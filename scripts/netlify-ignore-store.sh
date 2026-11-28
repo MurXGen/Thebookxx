@@ -14,6 +14,7 @@ git diff --quiet "$CACHED_COMMIT_REF" "$COMMIT_REF" -- . \
   ':(exclude)src/app/manage-orders' \
   ':(exclude)src/components/manage-orders' \
   ':(exclude)src/components/AdminLock.jsx' \
+  ':(exclude)src/utils/shippingForms.js' \
   ':(exclude)src/components/AdminLock.styles.css' \
   ':(exclude)scripts/netlify-ignore-store.sh' \
   ':(exclude)vercel.json'

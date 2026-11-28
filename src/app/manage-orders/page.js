@@ -128,7 +128,7 @@ import BarcodeScanner from "@/components/UI/BarcodeScanner";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { bookImages } from "@/utils/bookImages";
 import { encodeProduct } from "@/utils/customBooks";
-import { parseAddonsField } from "@/utils/addonsField";
+import { parseAddonsField, encodeAddonsField } from "@/utils/addonsField";
 import {
   isGiftOrder,
   cleanNote,
@@ -3971,6 +3971,22 @@ function LabelPickSheet({ pick, onClose }) {
   const done = list.filter((o) => dlMap[idOf(o)]);
   const [sel, setSel] = useState(() => new Set(fresh.map(idOf)));
   const [showDone, setShowDone] = useState(fresh.length === 0);
+  // 6 labels per A4 page (2×3, portrait) instead of 4 — remembered here.
+  const [sixUp, setSixUp] = useState(() => {
+    try {
+      return localStorage.getItem("mo_labels_6up") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleSix = (v) => {
+    setSixUp(v);
+    try {
+      localStorage.setItem("mo_labels_6up", v ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
   const toggle = (id) =>
     setSel((s) => {
       const n = new Set(s);
@@ -3987,7 +4003,7 @@ function LabelPickSheet({ pick, onClose }) {
   const picked = list.filter((o) => sel.has(idOf(o)));
   const go = () => {
     if (!picked.length) return;
-    run(picked);
+    run(picked, { perPage: sixUp ? 6 : 4 });
     markLabelDl(kind, picked.map(idOf));
     onClose();
   };
@@ -4072,6 +4088,62 @@ function LabelPickSheet({ pick, onClose }) {
               </button>,
             )}
           {showDone && done.map((o) => row(o, true))}
+        </div>
+        {/* Labels per A4 page: 4 (2×2 landscape) or 6 (2×3 portrait). */}
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            padding: "12px 16px 0",
+            borderTop: "1px solid #eef1f5",
+          }}
+        >
+          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+            <b style={{ fontSize: 13.5, fontWeight: 800, color: "#0f172a" }}>Labels per A4 page</b>
+            <span style={{ fontSize: 11.5, color: "#64748b" }}>
+              {sixUp ? "2 × 3 portrait · smaller labels" : "2 × 2 landscape · full size"}
+            </span>
+          </span>
+          <span
+            role="radiogroup"
+            aria-label="Labels per A4 page"
+            style={{
+              display: "inline-flex",
+              padding: 3,
+              borderRadius: 10,
+              background: "#f1f5f9",
+              border: "1px solid #e2e8f0",
+              flex: "none",
+            }}
+          >
+            {[4, 6].map((n) => {
+              const on = (n === 6) === sixUp;
+              return (
+                <button
+                  key={n}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => toggleSix(n === 6)}
+                  style={{
+                    minWidth: 44,
+                    height: 32,
+                    border: 0,
+                    borderRadius: 8,
+                    cursor: "pointer",
+                    fontSize: 14,
+                    fontWeight: 800,
+                    background: on ? "#0f172a" : "transparent",
+                    color: on ? "#fff" : "#475569",
+                    boxShadow: on ? "0 1px 2px rgba(0,0,0,.15)" : "none",
+                  }}
+                >
+                  {n}
+                </button>
+              );
+            })}
+          </span>
         </div>
         <div className="lp-foot">
           <button type="button" className="lp-cancel" onClick={onClose}>
@@ -8070,7 +8142,9 @@ export default function ManageOrdersPage() {
     // If the ₹99 advance is already paid online, deduct it BEFORE the COD fee so
     // the label shows only the remaining cash to collect (matches the card + JSON).
     const advancePaid = /^\s*yes/i.test(String(o["Advance Paid"] || ""));
-    const codBase = isCOD && advancePaid ? Math.max(0, rev - 99) : rev;
+    const advanceAmt =
+      Number(String(o["Advance Amount"] ?? "").replace(/[^\d.]/g, "")) || 99;
+    const codBase = isCOD && advancePaid ? Math.max(0, rev - advanceAmt) : rev;
     // COD orders collect the NET amount (base − 1.5%); non-COD unchanged.
     const codAmount = isCOD
       ? Math.max(0, codBase - Math.round(codBase * 0.015))
@@ -8115,6 +8189,7 @@ export default function ManageOrdersPage() {
       })(),
       // Thunder (24/48 Speed Post, metros) gets the storm label template.
       isThunder: isThunderOrder(o),
+      bookmarkQty: parseAddonsField(String(o["Gift Wrap"] || "")).bookmarkQty || 0,
       books: (o.parsedBooks || parseBooksList(o["Books List"])).map((b) => ({
         name: b.name,
         qty: b.quantity,
@@ -8191,33 +8266,45 @@ export default function ManageOrdersPage() {
 
   // Template label sets: "gift" → gift-wrap orders, "speed" → express /
   // Speed Post orders. Printed 4 per A4 landscape page in colour or B&W.
+  // "p24": orders whose pincode is inside an India Post 24/48h Speed Post
+  // zone (Delhi, Mumbai, Kolkata, Chennai, Bengaluru, Hyderabad).
   const labelSetOf = (list, kind) =>
     kind === "gift"
       ? list.filter(isGiftOrder)
       : kind === "speed"
         ? list.filter((o) => orderFormData(o).isFaster)
-        : list;
+        : kind === "p24"
+          ? list.filter((o) => thunderCity(o["Pincode"]))
+          : list;
   const downloadLabelSet = (list, kind, mono) => {
     const all = labelSetOf(list, kind);
     if (!all.length) {
       showToast(
-        `No ${kind === "gift" ? "gift" : "express"} orders in this selection.`,
+        kind === "p24"
+          ? "No orders in a 24h Speed Post zone in this selection."
+          : `No ${kind === "gift" ? "gift" : "express"} orders in this selection.`,
         "info",
       );
       return;
     }
-    const name = kind === "gift" ? "Gift labels" : kind === "speed" ? "Express labels" : "Address labels";
+    const name =
+      kind === "gift" ? "Gift labels"
+      : kind === "speed" ? "Express labels"
+      : kind === "p24" ? "24h Speed Post labels"
+      : "Address labels";
     setLabelPick({
       list: all,
       kind: kind === "all" ? "addr" : kind,
       title: `${name} · ${mono ? "black & white" : "colour"}`,
-      run: (pick) => downloadLabelGridPDF(
+      run: (pick, opt) => downloadLabelGridPDF(
       pick.map((o) => ({
         ...orderFormData(o),
-        variant: kind === "all" ? undefined : kind,
+        // 24h zone orders print on the Express template (Thunder orders
+        // still get the Thunder template).
+        variant: kind === "all" ? undefined : kind === "p24" ? "speed" : kind,
       })),
-      `${kind === "speed" ? "express" : kind}_labels_${mono ? "bw" : "color"}_${new Date().toISOString().slice(0, 10)}.pdf`,
-      { mono },
+      `${kind === "speed" ? "express" : kind === "p24" ? "24h_speedpost" : kind}_labels_${mono ? "bw" : "color"}_${new Date().toISOString().slice(0, 10)}.pdf`,
+      { mono, perPage: opt?.perPage },
     ),
     });
   };
@@ -12271,48 +12358,94 @@ export default function ManageOrdersPage() {
     });
     const books = Array.from(map.values());
     const subtotal = books.reduce((s, b) => s + (b.total || 0), 0);
-    const isCOD = grpOrders.some((o) =>
-      /cash|cod/i.test(o["Payment Type"] || ""),
-    );
-    // Sum the component columns across every order being merged so the merged
-    // order carries a correct, checkout-consistent breakdown (not just a flat
-    // total). Delivery + COD fee are recomputed on the combined subtotal.
-    const sumCol = (k) =>
-      grpOrders.reduce((s, o) => {
-        const v = parseFloat(String(o[k] ?? "").replace(/[^\d.-]/g, ""));
-        return s + (Number.isFinite(v) ? v : 0);
-      }, 0);
+    const numOf = (o, k) => {
+      const v = parseFloat(String(o[k] ?? "").replace(/[^\d.-]/g, ""));
+      return Number.isFinite(v) ? v : 0;
+    };
+    const sumCol = (k) => grpOrders.reduce((s, o) => s + numOf(o, k), 0);
+    const isCodOrder = (o) => /cash|cod/i.test(o["Payment Type"] || "");
+    const isCOD = grpOrders.some(isCodOrder);
+
+    // Every charge is carried over exactly as each order was billed — nothing
+    // is recalculated on the combined amount, so merging never changes what
+    // the customer pays (no new Handling fee, no bigger COD fee).
     const mrpTotal = sumCol("Total MRP");
+    const itemDiscount = sumCol("Item Discount") || (mrpTotal > 0 ? Math.max(0, mrpTotal - subtotal) : 0);
+    const deliveryCharge = sumCol("Delivery Charge");
+    const handlingCare = sumCol("Handling & Care");
     const giftFee = sumCol("Gift Wrap Charge");
     const bookmarkFee = sumCol("Bookmark Charge");
     const quickReadsTotal = sumCol("QuickReads Total");
     const offerDiscount = sumCol("Offer Discount");
     const couponDiscount = sumCol("Coupon Discount");
     const walletApplied = sumCol("Wallet Applied");
-    const itemDiscount = mrpTotal > 0 ? Math.max(0, mrpTotal - subtotal) : 0;
-    const isFaster = grpOrders.some((o) =>
-      /faster|express/i.test(o["Delivery Type"] || ""),
-    );
-    const deliveryCharge = getDeliveryCharge(subtotal, isFaster, false);
-    const preCod =
-      subtotal +
-      deliveryCharge +
-      giftFee +
-      bookmarkFee +
-      quickReadsTotal -
-      offerDiscount -
-      couponDiscount -
-      walletApplied;
-    // Checkout's COD fee: ₹29 minimum, or 5.9% of the bill when higher.
-    const codFee = isCOD ? Math.max(29, Math.round(Math.max(0, preCod) * 0.059)) : 0;
-    const total = Math.max(0, Math.round(preCod + codFee));
-    const codCollectible = isCOD ? total : 0;
+    const codFee = sumCol("COD Fee");
+
+    // Each order's own bill total (the column, else rebuilt from its parts).
+    const orderTotal = (o) => {
+      const t = numOf(o, "Total Amount");
+      if (t > 0) return t;
+      const sub = numOf(o, "Subtotal") || (o.parsedBooks || []).reduce((s, b) => s + (b.total || 0), 0);
+      return Math.max(
+        0,
+        sub + numOf(o, "Delivery Charge") + numOf(o, "Gift Wrap Charge") + numOf(o, "Bookmark Charge") +
+          numOf(o, "QuickReads Total") + numOf(o, "COD Fee") -
+          numOf(o, "Offer Discount") - numOf(o, "Coupon Discount") - numOf(o, "Wallet Applied"),
+      );
+    };
+    // What is still to be collected at the door for each order: prepaid
+    // orders 0; COD orders their COD Collectible (already net of any advance).
+    const advanceOf = (o) =>
+      /^\s*yes/i.test(String(o["Advance Paid"] || "")) ? numOf(o, "Advance Amount") || 99 : 0;
+    const collectOf = (o) => {
+      if (!isCodOrder(o)) return 0;
+      const col = numOf(o, "COD Collectible");
+      return col > 0 ? col : Math.max(0, orderTotal(o) - advanceOf(o));
+    };
+    const total = Math.round(grpOrders.reduce((s, o) => s + orderTotal(o), 0));
+    const codCollectible = Math.round(grpOrders.reduce((s, o) => s + collectOf(o), 0));
+    // Already paid = prepaid orders in full + advances paid on COD orders.
+    const paidAlready = Math.max(0, total - codCollectible);
+
     // Most-recent order supplies the address / name for the merged order.
     const primary = grpOrders.reduce((a, b) => {
       const ta = getOrderDate(a)?.getTime() || 0;
       const tb = getOrderDate(b)?.getTime() || 0;
       return tb > ta ? b : a;
     }, grpOrders[0]);
+    // Delivery: Thunder beats Faster beats Standard — keep that order's label.
+    const delivOf = (o) => String(o["Delivery Type"] || "");
+    const deliveryType =
+      delivOf(grpOrders.find((o) => /thunder/i.test(delivOf(o))) || {}) ||
+      delivOf(grpOrders.find((o) => /faster|express/i.test(delivOf(o))) || {}) ||
+      delivOf(primary) ||
+      "Standard Delivery";
+    const isFaster = /thunder|faster|express/i.test(deliveryType);
+
+    // Add-ons: gift wrap if any order had it; bookmarks added up.
+    const addons = grpOrders.map((o) => parseAddonsField(String(o["Gift Wrap"] || "")));
+    const bookmarkQty = addons.reduce((n, a) => n + (a.bookmarkQty || 0), 0) || sumCol("Bookmark Qty");
+    const bookmarkFree = addons.reduce((n, a) => n + (a.bookmarkFree || 0), 0);
+    const giftMsg = [...new Set(addons.map((a) => a.message).filter(Boolean))].join(" / ");
+    const giftFieldStr = encodeAddonsField({
+      giftOn: addons.some((a) => a.giftOn),
+      bookmarkQty,
+      bookmarkFree: Math.min(bookmarkFree || bookmarkQty, bookmarkQty),
+      message: giftMsg,
+    });
+
+    // First non-empty value of a column, most-recent order first.
+    const byRecent = [primary, ...grpOrders.filter((o) => o !== primary)];
+    const firstOf = (k) => {
+      for (const o of byRecent) {
+        const v = String(o[k] ?? "").trim();
+        if (v) return v;
+      }
+      return "";
+    };
+    const joinOf = (k, sep = " | ") =>
+      [...new Set(grpOrders.map((o) => String(o[k] ?? "").trim()).filter(Boolean))].join(sep);
+
     const booksListStr = books
       .map(
         (b, i) =>
@@ -12325,10 +12458,14 @@ export default function ManageOrdersPage() {
       subtotal,
       isCOD,
       isFaster,
+      deliveryType,
       deliveryCharge,
+      handlingCare,
       codFee,
       giftFee,
       bookmarkFee,
+      bookmarkQty,
+      giftFieldStr,
       quickReadsTotal,
       offerDiscount,
       couponDiscount,
@@ -12336,9 +12473,12 @@ export default function ManageOrdersPage() {
       mrpTotal,
       itemDiscount,
       codCollectible,
+      paidAlready,
       total,
       primary,
       booksListStr,
+      firstOf,
+      joinOf,
     };
   };
 
@@ -12357,45 +12497,56 @@ export default function ManageOrdersPage() {
     try {
       // 1 — Append the new merged order (header-keyed, via Apps Script).
       const now = new Date();
+      // Every column filled the way checkout fills a single order.
+      const phone = primary["Phone Number"] || "";
+      const allPrepaid = !m.isCOD;
       await appendOrderRow({
         Timestamp: formatDateForSheet(now),
         "Order ID": newId,
+        "Phone Number": phone,
+        "Alternate number": m.firstOf("Alternate number"),
+        Email: m.firstOf("Email"),
+        "Total Amount": String(m.total),
+        "Gift Wrap Note": m.joinOf("Gift Wrap Note", " / "),
         "Customer Name": primary["Customer Name"] || "",
-        "Phone Number": primary["Phone Number"] || "",
+        "Shipping ID": "",
         Pincode: primary["Pincode"] || "",
         City: primary["City"] || "",
-        State: primary["State"] || "",
         Address: primary["Address"] || "",
         "Books List": m.booksListStr,
-        "Total Amount": String(m.total),
-        "Payment Type": m.isCOD
-          ? "Cash on Delivery (COD)"
-          : primary["Payment Type"] || "Prepaid",
-        "Delivery Type": m.isFaster ? "Faster Delivery" : "Standard Delivery",
-        "Delivery Charge": String(m.deliveryCharge),
+        "Payment Type": allPrepaid
+          ? primary["Payment Type"] || "Prepaid"
+          : m.orders.find((o) => /cash|cod/i.test(o["Payment Type"] || ""))["Payment Type"],
+        "Order Status": "Processing",
+        "Delivery Type": m.deliveryType,
+        "Total MRP": m.mrpTotal > 0 ? String(m.mrpTotal) : "",
+        "Item Discount": String(m.itemDiscount),
         Subtotal: String(m.subtotal),
-        "COD Fee": String(m.codFee),
-        "COD Collectible": String(m.isCOD ? m.codCollectible : m.total),
-        "Gift Wrap": m.giftFee > 0 ? "Yes" : "No",
-        "Gift Wrap Charge": String(m.giftFee),
-        "Bookmark Charge": String(m.bookmarkFee),
-        "QuickReads Total": String(m.quickReadsTotal),
         "Offer Discount": String(m.offerDiscount),
         "Coupon Discount": String(m.couponDiscount),
         "Wallet Applied": String(m.walletApplied),
-        ...(m.mrpTotal > 0
-          ? {
-              "Total MRP": String(m.mrpTotal),
-              "Item Discount": String(m.itemDiscount),
-            }
-          : {}),
+        "Handling & Care": String(m.handlingCare),
+        "Bookmark Qty": String(m.bookmarkQty),
+        "Bookmark Charge": String(m.bookmarkFee),
+        "QuickReads Total": String(m.quickReadsTotal),
+        "COD Fee": String(m.codFee),
+        // Money already paid online (prepaid orders + ₹99 advances) rides as
+        // the advance, so the door only collects the COD balance.
+        "Advance Amount": m.isCOD ? String(m.paidAlready) : "0",
+        "COD Collectible": String(m.isCOD ? m.codCollectible : 0),
+        Comment: m.joinOf("Comment"),
+        "Advance Paid": m.isCOD && m.paidAlready > 0 ? "Yes" : "",
+        TinyURL: phone ? `https://www.thebookx.in/profile/${phone}/orders/${newId}` : "",
+        "Delivery Charge": String(m.deliveryCharge),
+        State: primary["State"] || "",
+        "Gift Wrap": m.giftFieldStr,
+        "Gift Wrap Charge": String(m.giftFee),
         "Offer Applied": `Merged from ${m.orders.length} orders: ${m.orders
           .map((o) => o["Order ID"])
-          .join(", ")}`,
-        TinyURL: "",
-        "Order Status": "Processing",
-        "User Agent": navigator.userAgent,
-        "Shipping ID": "",
+          .join(", ")}${m.joinOf("Offer Applied") ? ` · ${m.joinOf("Offer Applied")}` : ""}`,
+        "User Agent": primary["User Agent"] || "",
+        "Order Comment": m.joinOf("Order Comment"),
+        Coupons: m.joinOf("Coupons", ", "),
       });
 
       // 2 — Cancel each original order, noting where it went.
@@ -17373,11 +17524,11 @@ export default function ManageOrdersPage() {
                   list: scope,
                   kind: "addr",
                   title: `Labels · ${mono ? "black & white" : "colour"}`,
-                  run: (pick) =>
+                  run: (pick, opt) =>
                     downloadDecoratedAddressLabelsPDF(
                       pick.map(orderFormData),
                       `dispatch_labels_${mono ? "bw" : "color"}.pdf`,
-                      { mono },
+                      { mono, perPage: opt?.perPage },
                     ),
                 });
               };
@@ -17980,6 +18131,7 @@ export default function ManageOrdersPage() {
                                         {[
                                           { kind: "gift", Icon: Gift, title: "Gift labels", em: "Confetti, surprise note & unwrap QR" },
                                           { kind: "speed", Icon: Truck, title: "Express labels", em: "Priority Speed Post template" },
+                                          { kind: "p24", Icon: Zap, title: "24h Speed Post labels", em: "Only pincodes in India Post 24/48h zones" },
                                         ].flatMap(({ kind, Icon, title, em }) => {
                                           const cnt = labelSetOf(scope, kind).length;
                                           return [false, true].map((mono) => (
@@ -21788,6 +21940,7 @@ export default function ManageOrdersPage() {
                                         {[
                                           { kind: "gift", Icon: Gift, title: "Gift labels", em: "Confetti, surprise note & unwrap QR" },
                                           { kind: "speed", Icon: Truck, title: "Express labels", em: "Priority Speed Post template" },
+                                          { kind: "p24", Icon: Zap, title: "24h Speed Post labels", em: "Only pincodes in India Post 24/48h zones" },
                                         ].flatMap(({ kind, Icon, title, em }) => {
                                           const cnt = labelSetOf(labelScope, kind).length;
                                           return [false, true].map((mono) => (
@@ -26200,7 +26353,11 @@ export default function ManageOrdersPage() {
                       </span>
                     </div>
 
+                    <div className="merge-body">
                     <div className="merge-orders-list">
+                      <div className="merge-sec-label">
+                        {m.orders.length} orders · {m.books.reduce((n, b) => n + (b.quantity || 0), 0)} books
+                      </div>
                       {m.orders.map((o) => {
                         const oBooks = o.parsedBooks || [];
                         const oTotal =
@@ -26259,27 +26416,22 @@ export default function ManageOrdersPage() {
                                 ))}
                               </select>
                             </div>
-                            <div className="merge-oc-books">
+                            <div className="merge-oc-books merge-covers">
                               {oBooks.map((b, i) => {
                                 const img = getBookImage(b.name);
                                 return (
-                                  <div className="merge-oc-book" key={i}>
-                                    {img ? (
-                                      <img src={img} alt="" loading="lazy" />
-                                    ) : (
-                                      <span className="merge-oc-ph">
-                                        <Package size={12} />
-                                      </span>
-                                    )}
-                                    <span className="merge-oc-bname">
-                                      {b.name}
-                                    </span>
-                                    <span className="merge-oc-bqty">
-                                      ×{b.quantity}
-                                    </span>
-                                    <span className="merge-oc-btotal">
-                                      ₹{b.total}
-                                    </span>
+                                  <div className="merge-cover" key={i} title={b.name}>
+                                    <div className="merge-cover-img">
+                                      {img ? (
+                                        <img src={img} alt="" loading="lazy" />
+                                      ) : (
+                                        <span className="merge-cover-ph">{String(b.name || "?").slice(0, 1)}</span>
+                                      )}
+                                      {b.quantity > 1 && <b className="merge-cover-qty">×{b.quantity}</b>}
+                                    </div>
+                                    <span className="merge-cover-name">{b.name}</span>
+                                    <span className="merge-cover-q">×{b.quantity}</span>
+                                    <span className="merge-cover-price">₹{b.total}</span>
                                   </div>
                                 );
                               })}
@@ -26289,6 +26441,8 @@ export default function ManageOrdersPage() {
                       })}
                     </div>
 
+                    <aside className="merge-side">
+                    <div className="merge-sec-label">Bill for the merged order</div>
                     <div className="merge-totals">
                       <div className="merge-total-row">
                         <span>Combined subtotal ({m.books.length} titles)</span>
@@ -26312,6 +26466,12 @@ export default function ManageOrdersPage() {
                             : `₹${m.deliveryCharge.toLocaleString()}`}
                         </span>
                       </div>
+                      {m.handlingCare > 0 && (
+                        <div className="merge-total-row">
+                          <span>Handling &amp; care</span>
+                          <span>₹{m.handlingCare.toLocaleString()}</span>
+                        </div>
+                      )}
                       {m.giftFee > 0 && (
                         <div className="merge-total-row">
                           <span>Gift wrap</span>
@@ -26366,13 +26526,42 @@ export default function ManageOrdersPage() {
                         </span>
                         <span>₹{m.total.toLocaleString()}</span>
                       </div>
+                      {m.isCOD && m.paidAlready > 0 && (
+                        <div className="merge-total-row">
+                          <span>Already paid online</span>
+                          <span className="green">−₹{m.paidAlready.toLocaleString()}</span>
+                        </div>
+                      )}
                       {m.isCOD && (
                         <div className="merge-total-row">
                           <span>Collect at door</span>
                           <span>₹{m.codCollectible.toLocaleString()}</span>
                         </div>
                       )}
+                      {m.bookmarkQty > 0 && (
+                        <div className="merge-total-row">
+                          <span>Bookmarks carried over</span>
+                          <span>{m.bookmarkQty}</span>
+                        </div>
+                      )}
                     </div>
+                    {(() => {
+                      const orig = m.orders.reduce(
+                        (s, o) => s + (parseFloat(String(o["Total Amount"] || "").replace(/[^\d.]/g, "")) || 0),
+                        0,
+                      );
+                      const same = Math.round(orig) === m.total;
+                      return (
+                        <div className={`merge-check${same ? "" : " warn"}`}>
+                          {same ? <CheckCircle size={15} /> : <AlertTriangle size={15} />}
+                          <span>
+                            {same
+                              ? `Matches the ${m.orders.length} orders exactly (₹${m.total.toLocaleString()}) — no new charges`
+                              : `Differs from the ${m.orders.length} orders (₹${Math.round(orig).toLocaleString()}) — check before merging`}
+                          </span>
+                        </div>
+                      );
+                    })()}
 
                     <p className="merge-note">
                       A new merged order will be created and the{" "}
@@ -26393,10 +26582,12 @@ export default function ManageOrdersPage() {
                       ) : (
                         <>
                           <Package size={15} /> Merge into one order · ₹
-                          {m.total}
+                          {m.total.toLocaleString()}
                         </>
                       )}
                     </button>
+                    </aside>
+                    </div>
                   </>
                 );
               })()}

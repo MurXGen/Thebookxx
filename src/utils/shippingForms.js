@@ -2124,8 +2124,8 @@ export function buildAddressLabelSheetCanvas(group, opts = {}) {
 
 // Many address labels → ONE ordered PDF, three labels per page, no CDF.
 export function downloadAddressLabelsPDF(dataArray, filename, opts = {}) {
-  // Every label PDF is now 4 per A4 landscape page (2×2), colour or B&W.
-  return downloadLabelGridPDF(dataArray, filename, { mono: !!opts.mono });
+  // Every label PDF is 4 per A4 page (2×2), or 6 (2×3) with opts.perPage 6.
+  return downloadLabelGridPDF(dataArray, filename, { mono: !!opts.mono, perPage: opts.perPage });
 }
 
 // Old 3-per-page portrait stack (kept for reference / PNG sheets).
@@ -2148,13 +2148,13 @@ export function downloadAddressLabelsStackPDF(dataArray, filename, opts = {}) {
 export function downloadDecoratedAddressLabelsPDF(
   dataArray,
   filename,
-  { mono = false } = {},
+  { mono = false, perPage = 4 } = {},
 ) {
   downloadAddressLabelsPDF(
     dataArray,
     filename ||
       `labels_${mono ? "bw" : "color"}_${new Date().toISOString().slice(0, 10)}.pdf`,
-    { decor: true, mono },
+    { decor: true, mono, perPage },
   );
 }
 
@@ -3221,7 +3221,7 @@ function drawGridLabel(ctx, data, { mono = true } = {}) {
   let infoEnd = ay;
   if (phones) {
     const boxTop = ay + 12;
-    const boxH = 112;
+    const boxH = 90;
     const ink = mono ? BW_INK : A;
     ctx.save();
     ctx.fillStyle = mono ? "#f2f2f2" : "#fff";
@@ -3233,19 +3233,13 @@ function drawGridLabel(ctx, data, { mono = true } = {}) {
     ctx.restore();
     // Heading at the same size as the numbers below it.
     bwEmoji(ctx, "📞", L + 16, boxTop + 37, 26);
-    bwFitText(ctx, "Call customer for delivery", L + 54, boxTop + 38, colW - 70, {
+    bwFitText(ctx, "Call before delivering to the customer", L + 54, boxTop + 38, colW - 70, {
       size: 30,
       min: 20,
       weight: "800",
       color: ink,
     });
-    bwFitText(ctx, "Postman, please call the receiver before delivering.", L + 16, boxTop + 64, colW - 32, {
-      size: 16,
-      min: 12,
-      weight: "600",
-      color: BW_SOFT,
-    });
-    bwFitText(ctx, phones, L + 16, boxTop + 100, colW - 32, { size: 30, min: 20, weight: "800" });
+    bwFitText(ctx, phones, L + 16, boxTop + 76, colW - 32, { size: 30, min: 20, weight: "800" });
     infoEnd = boxTop + boxH;
   }
 
@@ -3410,8 +3404,22 @@ function drawGridLabel(ctx, data, { mono = true } = {}) {
     const txt = books
       .map((b) => `${short(b.name)}${Number(b.qty) > 1 ? ` ×${b.qty}` : ""}`)
       .join("  ·  ");
+    // Bookmarks: "BM 2" at the end of the books line (only when ordered).
+    const bmQty = Number(data.bookmarkQty) || 0;
+    let bmW = 0;
+    if (bmQty > 0) {
+      const bm = `BM ${bmQty}`;
+      ctx.save();
+      ctx.font = `800 16px ${BW_FONT}`;
+      bmW = ctx.measureText(bm).width + 20;
+      ctx.fillStyle = BW_INK;
+      ctx.textAlign = "right";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(bm, R, nY + nH + 21);
+      ctx.restore();
+    }
     bwEmoji(ctx, "📚", L, nY + nH + 20, 15);
-    bwFitText(ctx, `${books.length} book${books.length === 1 ? "" : "s"}: ${txt}`, L + 26, nY + nH + 21, payW - 26, {
+    bwFitText(ctx, `${books.length} book${books.length === 1 ? "" : "s"}: ${txt}`, L + 26, nY + nH + 21, payW - 26 - bmW, {
       size: 15,
       min: 10,
       weight: "600",
@@ -3463,21 +3471,28 @@ function drawGridLabel(ctx, data, { mono = true } = {}) {
 const A4_W = 3508;
 const A4_H = 2480;
 const A4_PAD = 94; // 8 mm
-function buildLabelGridPage(group, { mono }) {
+// perPage 4 → A4 landscape, 2×2. perPage 6 → A4 portrait, 2 columns × 3 rows
+// (each label ~67% of the 4-up size). Dashed cut lines between used cells.
+function buildLabelGridPage(group, { mono, perPage = 4 }) {
+  const six = perPage === 6;
+  const PW = six ? A4_H : A4_W;
+  const PH = six ? A4_W : A4_H;
+  const cols = 2;
+  const rowsMax = six ? 3 : 2;
   const out = document.createElement("canvas");
-  out.width = A4_W;
-  out.height = A4_H;
+  out.width = PW;
+  out.height = PH;
   const ctx = out.getContext("2d");
   ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, A4_W, A4_H);
-  const cellW = (A4_W - A4_PAD * 3) / 2;
-  const cellH = (A4_H - A4_PAD * 3) / 2;
+  ctx.fillRect(0, 0, PW, PH);
+  const cellW = (PW - A4_PAD * (cols + 1)) / cols;
+  const cellH = (PH - A4_PAD * (rowsMax + 1)) / rowsMax;
   const k = Math.min(cellW / BW_W, cellH / BW_H);
   const lw = BW_W * k;
   const lh = BW_H * k;
   group.forEach((d, i) => {
-    const col = i % 2;
-    const row = Math.floor(i / 2);
+    const col = i % cols;
+    const row = Math.floor(i / cols);
     const x = A4_PAD + col * (cellW + A4_PAD) + (cellW - lw) / 2;
     const yy = A4_PAD + row * (cellH + A4_PAD) + (cellH - lh) / 2;
     ctx.save();
@@ -3490,35 +3505,38 @@ function buildLabelGridPage(group, { mono }) {
   ctx.strokeStyle = "#9a9a9a";
   ctx.lineWidth = 3;
   ctx.setLineDash([20, 14]);
-  const midX = A4_W / 2;
-  const midY = A4_H / 2;
-  const rows = Math.ceil(group.length / 2);
+  const rows = Math.ceil(group.length / cols);
+  const rowY = (r) => A4_PAD / 2 + r * (cellH + A4_PAD);
   ctx.beginPath();
   if (group.length > 1) {
+    const midX = PW / 2;
     ctx.moveTo(midX, 24);
-    ctx.lineTo(midX, rows > 1 ? A4_H - 24 : midY);
+    ctx.lineTo(midX, rows >= rowsMax ? PH - 24 : rowY(rows));
   }
-  if (rows > 1) {
-    ctx.moveTo(24, midY);
-    ctx.lineTo(group.length > 3 ? A4_W - 24 : midX, midY);
+  for (let r = 1; r < rows; r++) {
+    const y = rowY(r);
+    ctx.moveTo(24, y);
+    ctx.lineTo(group.length > r * cols + 1 ? PW - 24 : PW / 2, y);
   }
   ctx.stroke();
   ctx.restore();
   return out;
 }
 
-// Labels → ONE A4-landscape PDF, 4 per page (2×2). `mono` for black & white.
-export async function downloadLabelGridPDF(dataArray, filename, { mono = false } = {}) {
+// Labels → ONE A4 PDF. 4 per page (landscape 2×2) by default, or 6 per page
+// (portrait 2×3) with { perPage: 6 }. `mono` for black & white.
+export async function downloadLabelGridPDF(dataArray, filename, { mono = false, perPage = 4 } = {}) {
   if (!dataArray || !dataArray.length) return;
+  const per = perPage === 6 ? 6 : 4;
   await ensureBwFonts();
   const pages = [];
-  for (let i = 0; i < dataArray.length; i += 4) {
-    const cv = buildLabelGridPage(dataArray.slice(i, i + 4), { mono });
+  for (let i = 0; i < dataArray.length; i += per) {
+    const cv = buildLabelGridPage(dataArray.slice(i, i + per), { mono, perPage: per });
     const url = cv.toDataURL("image/jpeg", 0.92);
     pages.push({ data: dataUrlToBytes(url), w: cv.width, h: cv.height });
   }
   // Margin 0: the page image is already exactly A4, margins included.
-  const blob = jpegPagesToPdf(pages, 0, { landscape: true });
+  const blob = jpegPagesToPdf(pages, 0, { landscape: per === 4 });
   triggerDownload(
     blob,
     filename || `labels_${mono ? "bw" : "color"}_${new Date().toISOString().slice(0, 10)}.pdf`,

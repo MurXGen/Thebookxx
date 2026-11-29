@@ -17,6 +17,8 @@ import { motion } from "framer-motion";
 import { useTrackView } from "@/lib/trackingHooks";
 import { EVENTS } from "@/lib/trackingEvents";
 import { trackCartEvent } from "@/utils/cartEvents";
+import { isCareFeeBand } from "@/utils/cartOffers";
+import { useStore } from "@/context/StoreContext";
 
 export default function BillModal({
   open,
@@ -91,8 +93,9 @@ export default function BillModal({
 
   const hasTrackedClose = useRef(false);
   const finalPayable = totalDiscounted - offerDiscount - (walletApplied || 0);
-  // Handling & Care applies on carts above ₹1000.
-  const isHandling = totalDiscounted > 1000;
+  // Handling & Care band: above ₹1000, or from ₹409 when a ₹1 book is in the bag.
+  const { hasOneRupeeItem } = useStore();
+  const isHandling = isCareFeeBand(totalDiscounted, hasOneRupeeItem);
   const [showHandlingInfo, setShowHandlingInfo] = useState(false);
 
   useEffect(() => {

@@ -153,7 +153,7 @@ import {
   sendOrderStatusEmail,
   reviewBooksFor,
 } from "@/utils/orderEmail";
-import { getDeliveryCharge } from "@/utils/cartOffers";
+import { getDeliveryCharge, isCareFeeBand } from "@/utils/cartOffers";
 import { trackingUrl } from "@/utils/trackingLink";
 import {
   classifyOrderProduct,
@@ -11601,9 +11601,10 @@ export default function ManageOrdersPage() {
       : getDeliveryCharge(subtotal, isFaster, hasOneRupee);
     const deliveryOverridden = ovr(fd.deliveryOverride) != null;
     const delivery = deliveryOverridden ? ovr(fd.deliveryOverride) : deliveryAuto;
-    // Above ₹1000 the delivery line is the "Handling & Care" fee.
+    // In the care band (above ₹1000; from ₹409 with a ₹1 book) the delivery
+    // line is the "Handling & Care" fee.
     const isHandling =
-      subtotal > 1000 || /handling/i.test(fd.deliveryType || "");
+      isCareFeeBand(subtotal, hasOneRupee) || /handling/i.test(fd.deliveryType || "");
     const giftFee = /^yes/i.test(fd.giftWrap || "")
       ? parseFloat(fd.giftWrapCharge) || 0
       : 0;

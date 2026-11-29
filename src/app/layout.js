@@ -9,6 +9,7 @@ import RegisterSW from "@/components/RegisterSW";
 // import SplashScreen from "@/components/UI/SplashScreen"; // splash paused
 import GlobalHaptics from "@/components/UI/GlobalHaptics";
 import ClickFeedback from "@/components/UI/ClickFeedback";
+import PhonePasteFix from "@/components/PhonePasteFix";
 import ShareSheetHost from "@/components/UI/ShareSheet";
 import AppInstallSheet from "@/components/AppInstall";
 import OfferPricing from "@/components/OfferPricing";
@@ -283,6 +284,8 @@ export default function RootLayout({ children }) {
               <Suspense fallback={null}>
                 <ClickFeedback />
               </Suspense>
+              {/* Pasted phone numbers (+91 / 0 / spaces) → clean 10 digits, in every number box */}
+              <PhonePasteFix />
               <ShareSheetHost />
               <AppInstallSheet />
               {/* First visit (home / book page): free delivery + bookmarks gift */}

@@ -674,6 +674,61 @@ export const COST_BY_ID = {
   "bk-720": 2800, // The Adventures of Tintin (collector's box set)
   "bk-721": 700, // Solo Leveling Box Set (vol 1–10)
   "bk-722": 1699, // Demon Slayer Complete Box Set (vol 1–23)
+  "bk-752": 70, // Stop Letting Everything Affect You
+  "bk-753": 3000, // Asterix Complete Collection (40-Book Set)
+  "bk-754": 140, // Asterix #1: Asterix the Gaul
+  "bk-755": 140, // Asterix #2: Asterix and the Golden Sickle
+  "bk-756": 140, // Asterix #3: Asterix and the Goths
+  "bk-757": 140, // Asterix #4: Asterix the Gladiator
+  "bk-758": 140, // Asterix #5: Asterix and the Banquet
+  "bk-759": 140, // Asterix #6: Asterix and Cleopatra
+  "bk-760": 140, // Asterix #7: Asterix and the Big Fight
+  "bk-761": 140, // Asterix #8: Asterix in Britain
+  "bk-762": 140, // Asterix #9: Asterix and the Normans
+  "bk-763": 140, // Asterix #10: Asterix the Legionary
+  "bk-764": 140, // Asterix #11: Asterix and the Chieftain's Shield
+  "bk-765": 140, // Asterix #12: Asterix at the Olympic Games
+  "bk-766": 140, // Asterix #13: Asterix and the Cauldron
+  "bk-767": 140, // Asterix #14: Asterix in Spain
+  "bk-768": 140, // Asterix #15: Asterix and the Roman Agent
+  "bk-769": 140, // Asterix #16: Asterix in Switzerland
+  "bk-770": 140, // Asterix #17: Asterix and the Mansions of the Gods
+  "bk-771": 140, // Asterix #18: Asterix and the Laurel Wreath
+  "bk-772": 140, // Asterix #19: Asterix and the Soothsayer
+  "bk-773": 140, // Asterix #20: Asterix in Corsica
+  "bk-774": 140, // Asterix #21: Asterix and Caesar's Gift
+  "bk-775": 140, // Asterix #22: Asterix and the Great Crossing
+  "bk-776": 140, // Asterix #23: Obelix and Co.
+  "bk-777": 140, // Asterix #24: Asterix in Belgium
+  "bk-778": 140, // Asterix #25: Asterix and the Great Divide
+  "bk-779": 140, // Asterix #26: Asterix and the Black Gold
+  "bk-780": 140, // Asterix #27: Asterix and Son
+  "bk-781": 140, // Asterix #28: Asterix and the Magic Carpet
+  "bk-782": 140, // Asterix #29: Asterix and the Secret Weapon
+  "bk-783": 140, // Asterix #30: Asterix and Obelix All at Sea
+  "bk-784": 140, // Asterix #31: Asterix and the Actress
+  "bk-785": 140, // Asterix #32: Asterix and the Class Act
+  "bk-786": 140, // Asterix #33: Asterix and the Falling Sky
+  "bk-787": 140, // Asterix #34: Asterix and Obelix's Birthday: The Golden Book
+  "bk-788": 140, // Asterix #35: Asterix and the Picts
+  "bk-789": 140, // Asterix #36: Asterix and the Missing Scroll
+  "bk-790": 140, // Asterix #37: Asterix and the Chariot Race
+  "bk-791": 140, // Asterix #38: Asterix and the Chieftain's Daughter
+  "bk-792": 140, // Asterix #39: Asterix and the Griffin
+  "bk-793": 140, // Asterix #40: Asterix and the White Iris
+  "bk-794": 70, // The Creative Act: A Way of Being
+  "bk-795": 90, // Jaun Elia: Ek Ajab Ghazab Shayar (जौन एलिया: एक अजब ग़ज़ब शायर)
+  "bk-796": 80, // Strange Pictures
+  "bk-797": 80, // Strange Buildings
+  "bk-798": 80, // Strange Houses
+  "bk-799": 240, // Strange Pictures, Strange Buildings & Strange Houses Combo (Uketsu 3-Book Set)
+  "bk-800": 120, // Trust Fall
+  "bk-801": 110, // Hidden Pictures
+  "bk-802": 150, // Protocols: An Operating Manual for the Human Body
+  "bk-803": 90, // Not Safe for Work
+  "bk-804": 110, // To All the Men I've Killed Before
+  "bk-805": 80, // You Left Me on Read
+  "bk-806": 120, // Red Rising
 };
 
 export const getBookCost = (id) => COST_BY_ID[id] || 0;

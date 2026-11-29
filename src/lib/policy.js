@@ -53,10 +53,12 @@ export const GRIEVANCE = {
 export const DELIVERY = {
   freeMin: 249, // normal carts: free from ₹249 up to ₹1,000
   belowFreeFee: 69, // normal carts below ₹249
-  oneRupeeFreeMin: 399, // carts containing a ₹1 book
+  oneRupeeFreeMin: 399, // carts containing a ₹1 book: free ₹399–₹408
   oneRupeeBelowFee: 100,
-  careFeeAbove: 1000, // "Handling & Care" fee kicks in above this
-  careFeePct: 20, // % of order value
+  careFeeAbove: 1000, // normal carts: "Handling & Care" fee above this
+  careFeePct: 5, // % of order value (normal carts ₹1,001–₹2,000)
+  careFeePctHigh: 10, // % above ₹2,000 (normal) / above ₹1,000 (₹1-book carts)
+  oneRupeeCareFrom: 409, // ₹1-book carts: Handling & Care 5% from here
   careFeeCapOneRupee: 159, // cap for ₹1-book carts
   fasterPriority: [
     { label: "Below ₹499", fee: 49 },

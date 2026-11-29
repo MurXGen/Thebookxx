@@ -2,6 +2,7 @@
 import "./AddressModal.styles.css";
 
 import PlacingOrder from "@/components/UI/PlacingOrder";
+import { isCareFeeBand } from "@/utils/cartOffers";
 import GiftCardPay from "@/components/UI/GiftCardPay";
 import CheckoutAddMore from "@/components/UI/CheckoutAddMore";
 import CheckoutHelp from "@/components/UI/CheckoutHelp";
@@ -1571,7 +1572,7 @@ export default function AddressModal({
       );
       return sum + unit * q;
     }, 0);
-    const big = totalDiscounted > 1000;
+    const big = isCareFeeBand(totalDiscounted, oneRupeeQty > 0);
     const handling = proFreeDelivery ? 0 : big ? standardDeliveryCharge : 0;
     const deliveryStd = proFreeDelivery ? 0 : big ? 0 : standardDeliveryCharge;
     const priority = proFreeDelivery || !isFaster ? 0 : fasterExtra;
@@ -1714,10 +1715,10 @@ export default function AddressModal({
         "Wallet Top-up": String(n0(topUp)),
         "QuickReads Total": String(n0((quickReadItems || []).length * 19)),
         "COD Fee": String(n0(feeForThisOrder)),
-        // Handling & Care fee — applies on carts above ₹1000 (5%, or 10% above ₹2000) and
-        // only on Standard delivery (the express fee is not a handling charge).
+        // Handling & Care fee — the Standard charge once the cart is in the care
+        // band (above ₹1000; from ₹409 with a ₹1 book). Not the express fee.
         "Handling & Care": String(
-          !proFreeDelivery && totalDiscounted > 1000
+          !proFreeDelivery && isCareFeeBand(totalDiscounted, oneRupeeQty > 0)
             ? n0(standardDeliveryCharge)
             : 0,
         ),
@@ -4384,8 +4385,9 @@ export default function AddressModal({
                   // Standard delivery is always FREE. For >₹1000 carts the
                   // "standard charge" is really the Handling & Care fee — show it
                   // on its own line so delivery never looks chargeable.
-                  const handlingAmt =
-                    totalDiscounted > 1000 ? standardDeliveryCharge : 0;
+                  const handlingAmt = isCareFeeBand(totalDiscounted, oneRupeeQty > 0)
+                    ? standardDeliveryCharge
+                    : 0;
                   const stdDelivAmt = handlingAmt > 0 ? 0 : standardDeliveryCharge;
                   return (
                     <>

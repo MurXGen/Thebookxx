@@ -8,6 +8,25 @@ export const FREE_DELIVERY_BASE_AT = 249;
 export const FREE_DELIVERY_OFFER_AT = 149;
 export const FREE_DELIVERY_AT = FREE_DELIVERY_BASE_AT; // default, for static copy
 export const FREE_DELIVERY_AT_ONE_RUPEE = 399;
+// ₹1-book carts: free delivery ₹399–₹408, then the Handling & Care fee starts
+// at ₹409 (5%), 10% above ₹1,000, capped at ₹159. Normal carts: 5% above
+// ₹1,000, 10% above ₹2,000.
+export const CARE_FEE_FROM_ONE_RUPEE = 409;
+export const CARE_FEE_CAP_ONE_RUPEE = 159;
+// True when the order's "delivery" line is really the Handling & Care fee.
+export const isCareFeeBand = (orderAmount = 0, hasOneRupeeItem = false) => {
+  const amt = Number(orderAmount) || 0;
+  return hasOneRupeeItem ? amt >= CARE_FEE_FROM_ONE_RUPEE : amt > 1000;
+};
+// Care-fee rate for an order in the band.
+export const careFeeRate = (orderAmount = 0, hasOneRupeeItem = false) => {
+  const amt = Number(orderAmount) || 0;
+  if (hasOneRupeeItem) return amt > 1000 ? 0.1 : 0.05;
+  return amt > 2000 ? 0.1 : 0.05;
+};
+// Free-delivery threshold for this cart (₹399 with a ₹1 book).
+export const freeDeliveryAtFor = (hasOneRupeeItem = false) =>
+  hasOneRupeeItem ? FREE_DELIVERY_AT_ONE_RUPEE : freeDeliveryAt();
 export const GIFTS_CLAIMED_KEY = "tbx_gifts_claimed";
 // Claimed once on this device (home / book page / bag pop-up) → kept.
 export const freeDeliveryOfferOn = () => {
@@ -175,18 +194,17 @@ export const getDeliveryCharge = (
   const round = (n) => Math.round(n);
 
   // Standard delivery charge:
-  //   ₹1-book carts: below ₹399 → ₹100 · ₹399–₹1000 → FREE
-  //   Normal carts : below ₹149 → ₹69  · ₹149–₹1000 → FREE
-  //   Above ₹1000 (either) → "Handling & Care" fee = 5% of the order
-  //   Above ₹2000 (either) → "Handling & Care" fee = 10% of the order
-  //                          (capped at ₹159 for ₹1-book carts)
+  //   ₹1-book carts: below ₹399 → ₹100 · ₹399–₹408 → FREE
+  //                  ₹409–₹1000 → Handling & Care 5% · above ₹1000 → 10%
+  //                  (Handling & Care capped at ₹159)
+  //   Normal carts : below ₹249 (₹149 with the gift) → ₹69 · up to ₹1000 → FREE
+  //                  above ₹1000 → 5% · above ₹2000 → 10%
   let standard;
-  if (amt > 1000) {
-    // Lowered from a flat 20% so bigger orders aren't penalised.
-    const rate = amt > 2000 ? 0.1 : 0.05;
-    standard = hasOneRupeeItem ? Math.min(round(amt * rate), 159) : round(amt * rate);
+  if (isCareFeeBand(amt, hasOneRupeeItem)) {
+    const fee = round(amt * careFeeRate(amt, hasOneRupeeItem));
+    standard = hasOneRupeeItem ? Math.min(fee, CARE_FEE_CAP_ONE_RUPEE) : fee;
   } else if (hasOneRupeeItem) {
-    standard = amt < 399 ? 100 : 0;
+    standard = amt < FREE_DELIVERY_AT_ONE_RUPEE ? 100 : 0;
   } else {
     standard = amt < freeDeliveryAt() ? 69 : 0;
   }
@@ -216,9 +234,9 @@ export const getDeliveryLabel = (
   const amt = Number(orderAmount) || 0;
   const express = isFasterDelivery ? " · Express" : "";
 
-  if (amt > 1000) return "Handling & Care" + express; // 5% (10% above ₹2000; cap ₹159 for ₹1)
+  if (isCareFeeBand(amt, hasOneRupeeItem)) return "Handling & Care" + express;
   if (hasOneRupeeItem) {
-    if (amt < 399) return "Delivery" + express; // ₹100 flat
+    if (amt < FREE_DELIVERY_AT_ONE_RUPEE) return "Delivery" + express; // ₹100 flat
     return "Free Delivery" + express;
   }
   // Normal carts
@@ -240,13 +258,14 @@ export const getDeliveryDescription = (
 
   const eta = " Delivered within 5–9 days.";
 
-  if (amt > 1000) {
+  if (isCareFeeBand(amt, hasOneRupeeItem)) {
+    const pct = Math.round(careFeeRate(amt, hasOneRupeeItem) * 100);
     return hasOneRupeeItem
-      ? `Handling & care fee — ${amt > 2000 ? "10" : "5"}% of the order (max ₹159).` + eta
-      : `Handling & care fee — ${amt > 2000 ? "10" : "5"}% of the order value.` + eta;
+      ? `Handling & care fee — ${pct}% of the order (max ₹${CARE_FEE_CAP_ONE_RUPEE}).` + eta
+      : `Handling & care fee — ${pct}% of the order value.` + eta;
   }
   if (hasOneRupeeItem) {
-    if (amt < 399) return "₹100 delivery — free on orders above ₹399." + eta;
+    if (amt < FREE_DELIVERY_AT_ONE_RUPEE) return "₹100 delivery — free from ₹399." + eta;
     return "Free delivery on this order." + eta;
   }
   if (amt < freeDeliveryAt())

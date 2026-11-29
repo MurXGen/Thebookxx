@@ -3,13 +3,13 @@ import "./MobileBottomNav.styles.css";
 
 import { useEffect, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Home, LayoutGrid, Package, Zap, ShoppingBag } from "lucide-react";
+import { Home, LayoutGrid, Package, ShoppingBag } from "lucide-react";
 import { readProfileCache } from "@/utils/profileCache";
 import { useStore } from "@/context/StoreContext";
 
 /**
  * Fixed mobile-only bottom navigation for the storefront.
- * Tabs: Home · Cart · Categories · QuickReads · Orders. Hidden on tablets/desktop
+ * Tabs: Home · Cart · Categories · Orders. Hidden on tablets/desktop
  * (>=768px). The floating Checkout bar (CartBar) stacks just above this nav —
  * handled in CSS via `body.has-bottom-nav`.
  */
@@ -63,7 +63,7 @@ export default function MobileBottomNav() {
     { key: "home", label: "Home", Icon: Home, href: "/" },
     { key: "cart", label: "Cart", Icon: ShoppingBag, href: "/bag", badge: cartCount },
     { key: "categories", label: "Categories", Icon: LayoutGrid, href: "/books" },
-    { key: "quickreads", label: "QuickReads", Icon: Zap, href: "/my-quickreads" },
+    // QuickReads tab hidden for now.
     {
       key: "orders",
       label: "Orders",

@@ -68,7 +68,6 @@ const SECTIONS = [
   { id: "changes-shipping", label: "10. Changes to this policy" },
 ];
 
-const careFee = `${DELIVERY.careFeePct}% of the order value`;
 
 export default function ShippingDeliveryPolicy() {
   return (
@@ -188,14 +187,19 @@ export default function ShippingDeliveryPolicy() {
                 <strong>Free</strong>
               </td>
               <td>
-                <strong>Free</strong>
+                <strong>Free</strong> up to ₹{DELIVERY.oneRupeeCareFrom - 1}; from ₹
+                {DELIVERY.oneRupeeCareFrom}: Handling &amp; Care fee{" "}
+                {DELIVERY.careFeePct}% of the order, max ₹{DELIVERY.careFeeCapOneRupee}
               </td>
             </tr>
             <tr>
               <td>Above ₹1,000</td>
-              <td>Handling &amp; Care fee: {careFee}</td>
               <td>
-                Handling &amp; Care fee: {careFee}, max ₹
+                Handling &amp; Care fee: {DELIVERY.careFeePct}% of the order (
+                {DELIVERY.careFeePctHigh}% above ₹2,000)
+              </td>
+              <td>
+                Handling &amp; Care fee: {DELIVERY.careFeePctHigh}% of the order, max ₹
                 {DELIVERY.careFeeCapOneRupee}
               </td>
             </tr>

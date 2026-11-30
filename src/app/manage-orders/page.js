@@ -110,6 +110,9 @@ import {
   ListPlus,
   ListChecks,
   Zap,
+  ArrowUp,
+  Play,
+  Pause,
   Sparkles,
   BookOpen,
   Info,
@@ -1331,6 +1334,7 @@ const SLIDE = {
 // at the top. Each An2Group belongs to one view (its step) and renders only
 // while that view is active, so the page stays short and every card is open.
 const AN_VIEWS = [
+  { id: "0", label: "Today" },
   { id: "1", label: "Overview" },
   { id: "2", label: "Sales" },
   { id: "3", label: "Fulfilment" },
@@ -1339,14 +1343,20 @@ const AN_VIEWS = [
 ];
 const AnViewCtx = createContext("1");
 
-function An2Group({ step, title, sub, children }) {
-  const view = useContext(AnViewCtx);
-  if (view !== step) return null;
+function An2Group({ step, title, sub, right, children }) {
+  // One-page analytics: every group renders; the tab bar jumps between them.
   return (
-    <section className="an2-grp open an3-view">
+    <section className="an2-grp open an3-view" id={`an-sec-${step}`} data-an-step={step}>
       <header className="an3-view-head">
-        <h2 className="an3-view-title">{title}</h2>
-        {sub ? <p className="an3-view-sub">{sub}</p> : null}
+        <h2 className="an3-view-title">
+          {title}
+          {sub ? (
+            <span className="an-info" tabIndex={0} data-info={sub} aria-label={sub}>
+              i
+            </span>
+          ) : null}
+        </h2>
+        {right ? <div className="an3-view-right">{right}</div> : null}
       </header>
       <div className="an2-grp-inner an3-view-body">{children}</div>
     </section>
@@ -1359,8 +1369,14 @@ function An2Section({ title, sub, right, wide, children }) {
     <section className={`an2-card an2-acc open an3-card${wide ? " wide" : ""}`}>
       <div className="an2-acc-head an3-card-head">
         <div className="an2-acc-titles">
-          <h3 className="an2-card-title">{title}</h3>
-          {sub ? <p className="an2-card-sub">{sub}</p> : null}
+          <h3 className="an2-card-title">
+            {title}
+            {sub ? (
+              <span className="an-info" tabIndex={0} data-info={sub} aria-label={sub}>
+                i
+              </span>
+            ) : null}
+          </h3>
         </div>
         {right ? <div className="an2-acc-right">{right}</div> : null}
       </div>
@@ -2872,12 +2888,33 @@ function OrdersLoader() {
   });
   return (
     <div className={`my-orders-page mo-glass mo-loader${dark ? " mo-dark" : ""}`}>
-      {showSpin && (
-        <div className="mo-spin-wrap" role="status" aria-live="polite">
-          <span className="mo-loadspin" aria-hidden="true" />
-          <span className="mo-spin-l">Loading orders…</span>
+      {/* Skeleton of the dashboard shell — reads as "almost there" instead of
+          a blank page with a spinner. */}
+      <div className="sk-shell" aria-hidden="true">
+        <div className="sk-rail">
+          <i className="sk sk-logo" />
+          {[0, 1, 2, 3, 4, 5].map((k) => (
+            <i key={k} className="sk sk-nav" />
+          ))}
         </div>
-      )}
+        <div className="sk-main">
+          <i className="sk sk-top" />
+          <div className="sk-tiles">
+            {[0, 1, 2, 3].map((k) => (
+              <i key={k} className="sk sk-tile" />
+            ))}
+          </div>
+          <div className="sk-row">
+            <i className="sk sk-card wide" />
+            <i className="sk sk-card" />
+          </div>
+          <i className="sk sk-card full" />
+        </div>
+      </div>
+      <div className="sk-pill" role="status" aria-live="polite">
+        <span className="sk-dot" aria-hidden="true" />
+        {showSpin ? "Loading orders…" : "Loading…"}
+      </div>
     </div>
   );
 }
@@ -4159,6 +4196,36 @@ function LabelPickSheet({ pick, onClose }) {
   );
 }
 
+// Search box that keeps its own text while typing and tells the page only
+// after a short pause — so the huge order list doesn't re-render per key.
+function DebouncedInput({ value, onChange, delay = 220, ...rest }) {
+  const [text, setText] = useState(value || "");
+  const [seen, setSeen] = useState(value || "");
+  const timer = useRef(0);
+  // Outside changes (Clear button, restored filters) win — synced during
+  // render, the React-recommended way to follow a prop.
+  if ((value || "") !== seen) {
+    setSeen(value || "");
+    setText(value || "");
+  }
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <input
+      {...rest}
+      value={text}
+      onChange={(e) => {
+        const v = e.target.value;
+        setText(v);
+        clearTimeout(timer.current);
+        timer.current = setTimeout(() => {
+          setSeen(v);
+          onChange(v);
+        }, v ? delay : 0);
+      }}
+    />
+  );
+}
+
 export default function ManageOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [filteredOrders, setFilteredOrders] = useState([]);
@@ -4215,17 +4282,45 @@ export default function ManageOrdersPage() {
   const [anView, setAnView] = useState(() => {
     try {
       const v = localStorage.getItem("mo_an_view");
-      return AN_VIEWS.some((x) => x.id === v) ? v : "1";
+      return AN_VIEWS.some((x) => x.id === v) ? v : "0";
     } catch {
-      return "1";
+      return "0";
     }
   });
+  // Tabs jump to the section; a scroll spy keeps the active tab in sync.
   const pickAnView = (id) => {
     setAnView(id);
     try {
       localStorage.setItem("mo_an_view", id);
     } catch {}
+    const el = document.getElementById(`an-sec-${id}`);
+    if (el) {
+      const y = el.getBoundingClientRect().top + window.scrollY - 150;
+      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
+    }
   };
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const secs = [...document.querySelectorAll("[data-an-step]")];
+        if (!secs.length) return;
+        let cur = secs[0].getAttribute("data-an-step");
+        secs.forEach((el) => {
+          if (el.getBoundingClientRect().top < 170) cur = el.getAttribute("data-an-step");
+        });
+        setAnView((v) => (v === cur ? v : cur));
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    const t0 = setTimeout(onScroll, 600);
+    return () => {
+      clearTimeout(t0);
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
   // First-visit lead-capture rows (phone + source), for the conversion section.
   const [leads, setLeads] = useState([]);
   const [leadsLoading, setLeadsLoading] = useState(true);
@@ -4481,8 +4576,6 @@ export default function ManageOrdersPage() {
   // draft state for inline tracking-ID and address edits pushed to the sheet.
   const [expandedCards, setExpandedCards] = useState({}); // { orderId: true }
   const [billOrderId, setBillOrderId] = useState(null); // order whose bill modal is open
-  const longPressRef = useRef(false); // true right after a long-press selects a card
-  const lpTimer = useRef(null); // long-press timer handle
   // Unsaved card drafts survive a refresh: typed / scanned tracking IDs and
   // dispatch-card weight & size are mirrored to localStorage until saved.
   const readDraft = (k) => {
@@ -4892,6 +4985,30 @@ export default function ManageOrdersPage() {
   const [walletBusy, setWalletBusy] = useState(false);
   // Monthly run-rate chart hover (day-of-month under the cursor).
   const [mrrTip, setMrrTip] = useState(null); // { day, x }
+  // Run-rate chart "play": lines draw in day by day (1 → 31). null = static.
+  const [mrrPlayDay, setMrrPlayDay] = useState(null);
+  const mrrRafRef = useRef(0);
+  const playMrr = () => {
+    cancelAnimationFrame(mrrRafRef.current);
+    const DUR = 7000;
+    const t0 = performance.now();
+    const step = (t) => {
+      const k = Math.min(1, (t - t0) / DUR);
+      // Ease in-out so the start and the finish breathe a little.
+      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+      setMrrPlayDay(1 + e * 30);
+      if (k < 1) mrrRafRef.current = requestAnimationFrame(step);
+      else setMrrPlayDay(null);
+    };
+    setMrrTip(null);
+    setMrrPlayDay(1);
+    mrrRafRef.current = requestAnimationFrame(step);
+  };
+  const stopMrr = () => {
+    cancelAnimationFrame(mrrRafRef.current);
+    setMrrPlayDay(null);
+  };
+  useEffect(() => () => cancelAnimationFrame(mrrRafRef.current), []);
   const [runRateMetric, setRunRateMetric] = useState("orders"); // orders | revenue
   const mrrRef = useRef(null);
 
@@ -5000,6 +5117,19 @@ export default function ManageOrdersPage() {
     setAnalyticsPeriod(k);
     setPeriodOffset(0);
   };
+  // Brief skeleton shimmer whenever the date range changes, so it's clear
+  // every card re-calculated for the new range.
+  const [anSwitching, setAnSwitching] = useState(false);
+  const anSwitchFirst = useRef(true);
+  useEffect(() => {
+    if (anSwitchFirst.current) {
+      anSwitchFirst.current = false;
+      return;
+    }
+    setAnSwitching(true);
+    const t = setTimeout(() => setAnSwitching(false), 450);
+    return () => clearTimeout(t);
+  }, [analyticsPeriod, periodOffset]);
 
   // Which analytics sections are visible (Customize panel, persisted).
   const [showCustomize, setShowCustomize] = useState(false);
@@ -5030,7 +5160,42 @@ export default function ManageOrdersPage() {
   // Card view renders only this many at a time (perf — "Load more" reveals the
   // rest). Reset to the first page whenever the filter/search changes.
   const ORDERS_PAGE = 10; // cards per load; "Load more" adds 10 more
-  const [visibleCount, setVisibleCount] = useState(ORDERS_PAGE);
+  // Pagination for the order list: page size (10 / 25 / 50 / 100, saved on
+  // this device) and the current page. Any filter change goes back to page 1.
+  const [ordersPageSize, setOrdersPageSize] = useState(ORDERS_PAGE);
+  const [ordersPage, setOrdersPage] = useState(0);
+  useEffect(() => {
+    try {
+      const n = Number(localStorage.getItem("mo_orders_page_size"));
+      if ([10, 25, 50, 100].includes(n)) setOrdersPageSize(n);
+    } catch {}
+  }, []);
+  const pickOrdersPageSize = (n) => {
+    setOrdersPageSize(n);
+    setOrdersPage(0);
+    try {
+      localStorage.setItem("mo_orders_page_size", String(n));
+    } catch {}
+  };
+  // Floating "back to top" arrow once the page is scrolled down.
+  const [showToTop, setShowToTop] = useState(false);
+  useEffect(() => {
+    let raf = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const on = window.scrollY > 700;
+        setShowToTop((v) => (v === on ? v : on));
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, []);
+  // Kept for the many filter handlers that "reset the list".
+  const setVisibleCount = () => setOrdersPage(0);
   // Pick-bar filter: "" (all) | "ready" | "partial" | "none" (by books picked).
   const [packFilter, setPackFilter] = useState("");
   // Collapse all order cards to a tiny summary (name, status, price, books).
@@ -7765,6 +7930,32 @@ export default function ManageOrdersPage() {
 
       const headers = data.table.cols.map((col) => col.label);
       const rows = data.table.rows;
+      // Guard: if the sheet's "Order Status" header cell gets overwritten
+      // (e.g. someone typed "In Transit" into it), find the status column by
+      // its values so every order doesn't fall into "Pending".
+      if (!headers.includes("Order Status")) {
+        const STATUS_RE = /^(processing|in transit|out for delivery|delivered|cancelled|pre-?cancellation|unconfirmed|pending|payment pending|on hold|refund|money received|returned|rto)/i;
+        let best = -1;
+        let bestHits = 0;
+        headers.forEach((_, ci) => {
+          let hits = 0;
+          for (let ri = Math.max(0, rows.length - 200); ri < rows.length; ri++) {
+            if (STATUS_RE.test(String(rows[ri]?.c?.[ci]?.v ?? "").trim())) hits++;
+          }
+          if (hits > bestHits) {
+            bestHits = hits;
+            best = ci;
+          }
+        });
+        if (best >= 0 && bestHits >= 10) {
+          console.warn(`Order Status header missing; using column "${headers[best]}" (#${best + 1})`);
+          headers[best] = "Order Status";
+          showToast(
+            `The sheet's "Order Status" header was changed to "${data.table.cols[best].label}". Statuses are read anyway; please rename that header back to "Order Status".`,
+            "error",
+          );
+        }
+      }
 
       const parsedOrders = rows.map((row, index) => {
         const order = {};
@@ -9297,7 +9488,210 @@ export default function ManageOrdersPage() {
   // 1 — Top overview stats for the selected period, plus the previous period
   // clipped to the same elapsed span while this one is still running, so the
   // KPI deltas compare like with like ("vs same point last month").
-  const overview = useMemo(() => summarizeOrders(anOrders), [anOrders]);
+  // ── Today: live totals + predictions (independent of the period filter) ──
+  // Window for the first analytics section: 1 / 7 / 14 / 30 days ending now.
+  const [tdRange, setTdRange] = useState(1);
+  const todayInsights = useMemo(() => {
+    const N = [1, 7, 14, 30].includes(tdRange) ? tdRange : 1;
+    const real = orders.filter(
+      (o) => String(o["Order ID"] || "").trim() && isCountedStatus(o["Order Status"]),
+    );
+    const now = new Date();
+    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const isToday = N === 1;
+    const sum = (list) => {
+      const revenue = list.reduce((s, o) => s + (Number(o.revenue) || 0), 0);
+      const cost = list.reduce((s, o) => s + (Number(o.totalCost) || 0), 0);
+      const books = list.reduce(
+        (s, o) => s + (o.parsedBooks || []).reduce((t, b) => t + (Number(b.quantity) || 1), 0),
+        0,
+      );
+      const cod = list.filter((o) => /cash|cod/i.test(String(o["Payment Type"] || ""))).length;
+      return { n: list.length, revenue, profit: revenue - cost, books, cod, prepaid: list.length - cod };
+    };
+    const onDay = (d0) => {
+      const d1 = new Date(d0);
+      d1.setDate(d1.getDate() + 1);
+      return real.filter((o) => {
+        const d = getOrderDate(o);
+        return d && d >= d0 && d < d1;
+      });
+    };
+    // Window: the last N days up to now; compared with the N days before it.
+    const winStart = new Date(dayStart);
+    winStart.setDate(winStart.getDate() - (N - 1));
+    const prevStart = new Date(winStart);
+    prevStart.setDate(prevStart.getDate() - N);
+    const inRange = (a, b) =>
+      real.filter((o) => {
+        const d = getOrderDate(o);
+        return d && d >= a && d < b;
+      });
+    const winList = N === 1 ? onDay(dayStart) : inRange(winStart, new Date(now.getTime() + 1));
+    const today = sum(winList);
+    // Yesterday up to the same time of day, so the comparison is fair.
+    const yStart = new Date(dayStart);
+    yStart.setDate(yStart.getDate() - 1);
+    const ySame = new Date(now);
+    ySame.setDate(ySame.getDate() - 1);
+    const yesterday =
+      N === 1
+        ? sum(
+            onDay(yStart).filter((o) => {
+              const d = getOrderDate(o);
+              return d && d <= ySame;
+            }),
+          )
+        : sum(inRange(prevStart, winStart));
+    // Last 14 full days: daily average, and what share of a day's orders
+    // usually arrive before this time of day (to project today's close).
+    const past = [];
+    for (let i = 1; i <= 14; i++) {
+      const d0 = new Date(dayStart);
+      d0.setDate(d0.getDate() - i);
+      past.push(onDay(d0));
+    }
+    const pastAll = past.flat();
+    const avg = sum(pastAll);
+    const days = 14;
+    const avgDay = {
+      n: avg.n / days,
+      revenue: avg.revenue / days,
+      profit: avg.profit / days,
+      books: avg.books / days,
+    };
+    const minsNow = now.getHours() * 60 + now.getMinutes();
+    const before = pastAll.filter((o) => {
+      const d = getOrderDate(o);
+      return d && d.getHours() * 60 + d.getMinutes() <= minsNow;
+    }).length;
+    const share = pastAll.length ? before / pastAll.length : minsNow / 1440;
+    // Blend pace with the 14-day average so an early quiet hour doesn't
+    // project zero and an early spike doesn't project the moon.
+    const proj = (so, av) => {
+      if (!isToday) return so;
+      if (share < 0.08) return Math.max(so, av);
+      const pace = so / share;
+      const w = Math.min(1, share * 1.4);
+      return Math.max(so, pace * w + av * (1 - w));
+    };
+    const projected = {
+      n: Math.round(proj(today.n, avgDay.n)),
+      revenue: Math.round(proj(today.revenue, avgDay.revenue)),
+      profit: Math.round(proj(today.profit, avgDay.profit)),
+      books: Math.round(proj(today.books, avgDay.books)),
+    };
+    // Tomorrow: weighted last 7 days (recent days count more).
+    let wSum = 0;
+    let wN = 0;
+    let wRev = 0;
+    past.slice(0, 7).forEach((list, i) => {
+      const w = 7 - i;
+      const t = sum(list);
+      wSum += w;
+      wN += t.n * w;
+      wRev += t.revenue * w;
+    });
+    const tomorrow = { n: wSum ? Math.round(wN / wSum) : 0, revenue: wSum ? Math.round(wRev / wSum) : 0 };
+    // Best day in the last 30 days, for context.
+    let best = { n: 0, revenue: 0, date: null };
+    for (let i = 0; i <= 30; i++) {
+      const d0 = new Date(dayStart);
+      d0.setDate(d0.getDate() - i);
+      const t = sum(onDay(d0));
+      if (t.revenue > best.revenue) best = { n: t.n, revenue: t.revenue, date: d0 };
+    }
+    // Hourly orders today (24 buckets) for the mini chart.
+    const hours = Array.from({ length: 24 }, () => 0);
+    const hoursRev = Array.from({ length: 24 }, () => 0);
+    winList.forEach((o) => {
+      const d = getOrderDate(o);
+      if (!d) return;
+      hours[d.getHours()] += 1;
+      hoursRev[d.getHours()] += Number(o.revenue) || 0;
+    });
+    // Usual orders per hour (14-day average) for the faint "typical" marks.
+    const usual = Array.from({ length: 24 }, () => 0);
+    pastAll.forEach((o) => {
+      const d = getOrderDate(o);
+      if (d) usual[d.getHours()] += N / 14;
+    });
+    return {
+      today,
+      yesterday,
+      avgDay,
+      projected,
+      tomorrow,
+      best,
+      hours,
+      hoursRev,
+      usual,
+      share,
+      hourNow: now.getHours(),
+      minNow: now.getMinutes(),
+      isToday,
+      dayStart,
+      N,
+      perDay: {
+        n: today.n / N,
+        revenue: today.revenue / N,
+        profit: today.profit / N,
+        books: today.books / N,
+      },
+    };
+  }, [orders, tdRange]);
+
+  // ── Books likely to sell next: velocity from the last 7 / 30 days ──
+  const bookForecast = useMemo(() => {
+    const real = orders.filter(
+      (o) => String(o["Order ID"] || "").trim() && isCountedStatus(o["Order Status"]),
+    );
+    const now = Date.now();
+    const DAY = 86400000;
+    const map = new Map();
+    real.forEach((o) => {
+      const d = getOrderDate(o);
+      if (!d) return;
+      const age = (now - d.getTime()) / DAY;
+      if (age > 30) return;
+      (o.parsedBooks || []).forEach((b) => {
+        const name = String(b.name || "").replace(/\s+/g, " ").trim();
+        if (!name || Number(b.price) <= 1) return;
+        const q = Number(b.quantity) || 1;
+        const r = map.get(name.toLowerCase()) || { name, d7: 0, p7: 0, d30: 0, last: 0, rev: 0 };
+        if (age <= 7) r.d7 += q;
+        else if (age <= 14) r.p7 += q;
+        r.d30 += q;
+        r.rev += Number(b.total) || (Number(b.price) || 0) * q;
+        r.last = Math.max(r.last, d.getTime());
+        map.set(name.toLowerCase(), r);
+      });
+    });
+    return [...map.values()]
+      .map((r) => {
+        const perDay = 0.65 * (r.d7 / 7) + 0.35 * (r.d30 / 30);
+        const next7 = perDay * 7;
+        const trend = r.p7 ? (r.d7 - r.p7) / r.p7 : r.d7 ? 1 : 0;
+        return { ...r, next7, trend };
+      })
+      .filter((r) => r.next7 >= 0.5)
+      .sort((a, b) => b.next7 - a.next7)
+      .slice(0, 12);
+  }, [orders]);
+
+  // Cancel rate and delivery success always come from EVERY order in the
+  // period — with only "real" orders they'd read 0% cancelled / 100% success.
+  const overview = useMemo(() => {
+    const base = summarizeOrders(anOrders);
+    const all = summarizeOrders(analyticsOrdersAll.filter((o) => String(o["Order ID"] || "").trim()));
+    return {
+      ...base,
+      cancelled: all.cancelled,
+      preCancelled: all.preCancelled,
+      cancelRate: all.cancelRate,
+      successRate: all.successRate,
+    };
+  }, [anOrders, analyticsOrdersAll]);
   const prevOverview = useMemo(() => {
     const { start, end } = periodWindow;
     if (analyticsPeriod === "all" || !start || !end) return null;
@@ -12181,8 +12575,61 @@ export default function ManageOrdersPage() {
     return got === bk.length ? "ready" : got > 0 ? "partial" : "none";
   };
   const visibleOrders = packFilter ? listOrders.filter((o) => pickStateOf(o) === packFilter) : listOrders;
-  const renderedOrders = visibleOrders.slice(0, visibleCount);
-  const remainingCount = Math.max(0, visibleOrders.length - renderedOrders.length);
+  const ordersPageCount = Math.max(1, Math.ceil(visibleOrders.length / ordersPageSize));
+  const ordersPageSafe = Math.min(ordersPage, ordersPageCount - 1);
+  const ordersPageStart = ordersPageSafe * ordersPageSize;
+  const renderedOrders = visibleOrders.slice(ordersPageStart, ordersPageStart + ordersPageSize);
+  const goOrdersPage = (pg) => {
+    setOrdersPage(Math.max(0, Math.min(ordersPageCount - 1, pg)));
+    requestAnimationFrame(() => {
+      const el = document.querySelector(".admin-orders-grid, .mo-table-wrap");
+      if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 140, behavior: "smooth" });
+    });
+  };
+  const ordersPager = visibleOrders.length > 0 && (
+    <div className="mo-pager">
+      <label className="mo-pager-size">
+        <span>Show</span>
+        <select
+          value={ordersPageSize}
+          onChange={(e) => pickOrdersPageSize(Number(e.target.value))}
+          aria-label="Orders per page"
+        >
+          {[10, 25, 50, 100].map((n) => (
+            <option key={n} value={n}>
+              {n}
+            </option>
+          ))}
+        </select>
+        <span>per page</span>
+      </label>
+      <span className="mo-pager-info">
+        {ordersPageStart + 1}–{Math.min(ordersPageStart + ordersPageSize, visibleOrders.length)} of{" "}
+        {visibleOrders.length}
+      </span>
+      <span className="mo-pager-nav">
+        <button
+          type="button"
+          onClick={() => goOrdersPage(ordersPageSafe - 1)}
+          disabled={ordersPageSafe === 0}
+          aria-label="Previous page"
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <span className="mo-pager-page">
+          {ordersPageSafe + 1} / {ordersPageCount}
+        </span>
+        <button
+          type="button"
+          onClick={() => goOrdersPage(ordersPageSafe + 1)}
+          disabled={ordersPageSafe >= ordersPageCount - 1}
+          aria-label="Next page"
+        >
+          <ChevronRight size={16} />
+        </button>
+      </span>
+    </div>
+  );
 
   // Overview stats for the current filter (component-scope so the Overview card
   // can render inside the orders header, below the controls).
@@ -12847,34 +13294,12 @@ export default function ManageOrdersPage() {
                                   ? "#f59e0b"
                                   : moStatusColor(order.status),
                             }}
-                            onPointerDown={() => {
-                              if (selMode) return;
-                              longPressRef.current = false;
-                              clearTimeout(lpTimer.current);
-                              lpTimer.current = setTimeout(() => {
-                                longPressRef.current = true;
-                                setCardSelectMode(true);
-                                setSelectedIds((p) =>
-                                  p.includes(orderId)
-                                    ? p
-                                    : [...p, orderId],
-                                );
-                                if (navigator.vibrate) navigator.vibrate(15);
-                              }, 480);
-                            }}
-                            onPointerUp={() =>
-                              clearTimeout(lpTimer.current)
-                            }
-                            onPointerMove={() =>
-                              clearTimeout(lpTimer.current)
-                            }
-                            onPointerLeave={() =>
-                              clearTimeout(lpTimer.current)
-                            }
+                            // Long-press to select is off: select only via
+                            // the select button / checkbox.
                             // Tap anywhere that isn't a control → open the
                             // order detail (deep-linked as ?order=ID).
                             onClick={(e) => {
-                              if (selMode || longPressRef.current) return;
+                              if (selMode) return;
                               // Portaled sheets (bill, menus) still bubble here
                               // through React — only real taps on the card count.
                               if (!e.currentTarget.contains(e.target)) return;
@@ -14425,7 +14850,7 @@ export default function ManageOrdersPage() {
   };
 
   return (
-    <div className={`my-orders-page mo-glass${darkMode ? " mo-dark" : ""}${bottomSearch ? " has-bsearch" : ""}${pendingShipIds.length ? " has-shipbar" : ""}${activeTab === "book" && bookSubTab === "queue" ? " mo-in-dispatch" : ""}${topHidden ? " mo-top-hidden" : ""}`}>
+    <div className={`my-orders-page mo-glass${anSwitching ? " an-loading" : ""}${darkMode ? " mo-dark" : ""}${bottomSearch ? " has-bsearch" : ""}${pendingShipIds.length ? " has-shipbar" : ""}${activeTab === "book" && bookSubTab === "queue" ? " mo-in-dispatch" : ""}${topHidden ? " mo-top-hidden" : ""}`}>
       {/* New-order chime (drop the audio file at /public/sounds/new-order.mp3) */}
       <audio
         ref={newOrderAudioRef}
@@ -14436,66 +14861,106 @@ export default function ManageOrdersPage() {
       <div className={`mo-shell${railCollapsed ? " is-collapsed" : ""}`}>
         {/* ===== Left navigation rail (desktop) ===== */}
         <aside className="mo-rail" aria-label="Dashboard sections">
-          <Link href="/" className="mo-rail-brand" title="Back to store">
-            <span className="mo-rail-logo">
-              <ArrowLeft size={18} />
+          {/* Brand: logo tile + name; the store link sits on the right. */}
+          <div className="mo-rail-brand rv-brand">
+            <span className="rv-logo" aria-hidden="true">
+              TB
             </span>
             <span className="mo-rail-brand-text">
-              <span className="mo-rail-title">Manage Orders</span>
-              <span className="mo-rail-sub">TheBookX console</span>
+              <span className="mo-rail-title">TheBookX</span>
+              <span className="mo-rail-sub">Admin console</span>
             </span>
-          </Link>
-
-          <div className="mo-rail-scroll">
-            <div className="mo-rail-label">Workspace</div>
-            {SECTION_TABS.map((t) => {
-              const Icon = t.Icon;
-              const isActive = activeTab === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  data-tip={t.label}
-                  className={`mo-nav-item${isActive ? " active" : ""}`}
-                  onClick={() => goToTab(t.key)}
-                  aria-current={isActive ? "page" : undefined}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="mo-nav-pill"
-                      className="mo-nav-pill"
-                      transition={PILL_SPRING}
-                    />
-                  )}
-                  <Icon size={18} />
-                  <span>{t.label}</span>
-                  {t.key === "orders" && filteredOrders.length > 0 && (
-                    <span className="mo-nav-count">
-                      {filteredOrders.length > 99 ? "99+" : filteredOrders.length}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
+            <Link href="/" className="rv-store" title="Open the store" aria-label="Open the store">
+              <ExternalLink size={15} />
+            </Link>
           </div>
 
-          <div className="mo-rail-foot">
-            <button
-              type="button"
-              className="mo-rail-collapse"
-              onClick={toggleRail}
-              aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-            >
-              {railCollapsed ? (
-                <PanelLeft size={16} />
-              ) : (
-                <PanelLeftClose size={16} />
-              )}
-              <span>Collapse</span>
-            </button>
+          <div className="mo-rail-scroll rv-scroll">
+            {[
+              { label: "Overview", keys: ["analytics"] },
+              { label: "Operations", keys: ["orders", "book", "track"] },
+              { label: "People", keys: ["users", "timers"] },
+            ].map((g) => (
+              <div className="rv-group" key={g.label}>
+                <div className="mo-rail-label rv-label">{g.label}</div>
+                {g.keys.map((key) => {
+                  const t = SECTION_TABS.find((x) => x.key === key);
+                  if (!t) return null;
+                  const Icon = t.Icon;
+                  const isActive = activeTab === t.key;
+                  const count =
+                    t.key === "orders"
+                      ? filteredOrders.length
+                      : t.key === "book"
+                        ? dispatchIds.length
+                        : 0;
+                  return (
+                    <button
+                      key={t.key}
+                      type="button"
+                      data-tip={t.label}
+                      className={`mo-nav-item rv-item${isActive ? " active" : ""}`}
+                      onClick={() => goToTab(t.key)}
+                      aria-current={isActive ? "page" : undefined}
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="mo-nav-pill"
+                          className="mo-nav-pill rv-pill"
+                          transition={PILL_SPRING}
+                        />
+                      )}
+                      <span className="rv-ico">
+                        <Icon size={17} />
+                      </span>
+                      <span>{t.label}</span>
+                      {count > 0 && (
+                        <span className="mo-nav-count rv-count">{count > 99 ? "99+" : count}</span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+
+          {/* Footer: sync status, theme, collapse. */}
+          <div className="mo-rail-foot rv-foot">
+            {(() => {
+              const mins = ordersFetchedAt ? Math.max(0, Math.round((Date.now() - ordersFetchedAt) / 60000)) : null;
+              return (
+                <div className="rv-sync" title="Orders last loaded from the sheet">
+                  <i className={`rv-dot${mins !== null && mins < 10 ? " live" : ""}`} />
+                  <span>{mins === null ? "Loading…" : mins === 0 ? "Synced just now" : `Synced ${mins} min ago`}</span>
+                </div>
+              );
+            })()}
+            <div className="rv-foot-row">
+              <button
+                type="button"
+                className="rv-foot-btn"
+                onClick={toggleDark}
+                title={darkMode ? "Light mode" : "Dark mode"}
+                aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              >
+                {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+                <span>{darkMode ? "Light" : "Dark"}</span>
+              </button>
+            </div>
           </div>
         </aside>
+
+        {/* Edge handle: centred on the sidebar's right edge, collapses /
+            expands it. Lives outside the rail so the rail can clip. */}
+        <button
+          type="button"
+          className="rv-edge"
+          onClick={toggleRail}
+          aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          title={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+        >
+          <ChevronLeft size={15} className="rv-edge-ico" />
+        </button>
 
         {/* ===== Main column ===== */}
         <div className="mo-main">
@@ -14513,15 +14978,54 @@ export default function ManageOrdersPage() {
               </button>
             )}
             <div className="mo-topbar-heading">
+              <span className="tb-crumb">
+                {activeTab === "analytics"
+                  ? "Overview"
+                  : activeTab === "users" || activeTab === "timers"
+                    ? "People"
+                    : "Operations"}
+              </span>
               <h1>
                 {SECTION_TABS.find((t) => t.key === activeTab)?.label ||
                   "Manage Orders"}
               </h1>
               <span className="mo-topbar-sub">
-                {filteredOrders.length}{" "}
-                {filteredOrders.length === 1 ? "order" : "orders"} in view
+                {activeTab === "analytics"
+                  ? periodWindow?.label || "All time"
+                  : activeTab === "book"
+                    ? `${dispatchIds.length} in the dispatch queue`
+                    : activeTab === "users"
+                      ? "Customers, wallets and reviews"
+                      : activeTab === "track"
+                        ? "Tracking IDs, live status and updates"
+                        : activeTab === "timers"
+                          ? "Who's on the store right now"
+                          : `${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"} in view`}
               </span>
             </div>
+
+            {/* Analytics section tabs live in the top bar (jump + scroll spy). */}
+            {activeTab === "analytics" && (
+              <nav className="tb-tabs" aria-label="Analytics sections">
+                {AN_VIEWS.map((v) => {
+                  const on = anView === v.id;
+                  return (
+                    <button
+                      key={v.id}
+                      type="button"
+                      aria-current={on ? "true" : undefined}
+                      className={`tb-tab${on ? " on" : ""}`}
+                      onClick={() => pickAnView(v.id)}
+                    >
+                      {on && (
+                        <motion.span layoutId="tb-tab-pill" className="tb-tab-pill" transition={PILL_SPRING} />
+                      )}
+                      <span>{v.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
 
           <div className="mo-head-actions">
             <button
@@ -14575,7 +15079,7 @@ export default function ManageOrdersPage() {
             </label>
             <button
               type="button"
-              className="mo-bell"
+              className="mo-bell tb-theme"
               onClick={toggleDark}
               title={darkMode ? "Switch to light" : "Switch to dark"}
               aria-label="Toggle dark mode"
@@ -14696,8 +15200,25 @@ export default function ManageOrdersPage() {
 
           {/* Period/timeline nav + calendar, now inline in the glass topbar */}
           <div className="mo-tabs-right">
-            {activeTab === "analytics" && analyticsPeriod !== "all" && (
-              <div className="an-nav an-nav-inline">
+            {activeTab === "analytics" && (
+              <div className="an-nav an-nav-inline tb-date">
+                {/* Range: every analytics card below follows this. */}
+                <label className="tb-date-sel">
+                  <select
+                    value={analyticsPeriod}
+                    onChange={(e) => selectPeriod(e.target.value)}
+                    aria-label="Date range"
+                  >
+                    <option value="day">Day</option>
+                    <option value="week">Week</option>
+                    <option value="month">Month</option>
+                    <option value="year">Year</option>
+                    <option value="all">All time</option>
+                  </select>
+                  <ChevronDown size={13} />
+                </label>
+                {analyticsPeriod !== "all" && (
+                <>
                 <button
                   type="button"
                   className="an-nav-btn"
@@ -14716,6 +15237,8 @@ export default function ManageOrdersPage() {
                 >
                   <ChevronRight size={16} />
                 </button>
+                </>
+                )}
               </div>
             )}
           </div>
@@ -14753,18 +15276,6 @@ export default function ManageOrdersPage() {
               )}
 
             {/* Which orders the numbers are built from. */}
-            {(() => {
-              const all = analyticsOrdersAll.filter((o) => String(o["Order ID"] || "").trim()).length;
-              const kept = anOrders.length;
-              const left = all - kept;
-              return left > 0 ? (
-                <p className="an-scope-note">
-                  Counting <b>{kept.toLocaleString()}</b> real orders · {left.toLocaleString()} unconfirmed, pending,
-                  cancelled, refunded or on-hold left out
-                </p>
-              ) : null;
-            })()}
-
             {/* View switcher + live status — sticky, one view at a time. */}
             <div className="an3-bar">
               <div className="an3-tabs" role="tablist" aria-label="Analytics views">
@@ -14818,6 +15329,204 @@ export default function ManageOrdersPage() {
             </div>
 
             <AnViewCtx.Provider value={anView}>
+
+            {/* ===== Today: live totals and predictions ===== */}
+            {(() => {
+              const t = todayInsights;
+              const rs = (v) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+              const delta = (cur, base) => {
+                if (!base) return null;
+                const p = Math.round(((cur - base) / base) * 100);
+                return p;
+              };
+              const tiles = [
+                { k: "Orders", Ic: ShoppingBag, v: t.today.n, f: (x) => Math.round(x).toLocaleString("en-IN"), p: t.projected.n, pd: t.perDay.n, a: t.avgDay.n, y: t.yesterday.n },
+                { k: "Revenue", Ic: IndianRupee, v: t.today.revenue, f: rs, p: t.projected.revenue, pd: t.perDay.revenue, a: t.avgDay.revenue, y: t.yesterday.revenue },
+                { k: "Gross profit", Ic: TrendingUp, v: t.today.profit, f: rs, p: t.projected.profit, pd: t.perDay.profit, a: t.avgDay.profit, y: t.yesterday.profit },
+                { k: "Books", Ic: BookOpen, v: t.today.books, f: (x) => Math.round(x).toLocaleString("en-IN"), p: t.projected.books, pd: t.perDay.books, a: t.avgDay.books, y: t.yesterday.books },
+              ];
+              const maxH = Math.max(1, ...t.hours);
+              return (
+                <An2Group
+                  step="0"
+                  title={t.N === 1 ? "Today" : `Last ${t.N} days`}
+                  sub={
+                    t.N === 1
+                      ? `Live totals for ${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })} and where the day should land`
+                      : `Totals for the last ${t.N} days, compared with the ${t.N} days before`
+                  }
+                  right={
+                    <div className="td-range" role="radiogroup" aria-label="Days">
+                      {[1, 7, 14, 30].map((d) => (
+                        <button
+                          key={d}
+                          type="button"
+                          role="radio"
+                          aria-checked={t.N === d}
+                          className={`td-range-b${t.N === d ? " on" : ""}`}
+                          onClick={() => setTdRange(d)}
+                        >
+                          {d === 1 ? "Today" : `${d}D`}
+                        </button>
+                      ))}
+                    </div>
+                  }
+                >
+                  <div className="td-tiles">
+                    {tiles.map((x) => {
+                      const dy = delta(x.v, x.y);
+                      const pctOfAvg =
+                        t.N === 1
+                          ? x.a
+                            ? Math.min(100, Math.round((x.v / Math.max(x.p, 1)) * 100))
+                            : 0
+                          : Math.min(100, Math.round((x.v / Math.max(x.y, x.v, 1)) * 100));
+                      return (
+                        <div
+                          className="td-tile"
+                          key={x.k}
+                          data-info={
+                            t.N === 1
+                              ? `14-day average ${x.f(x.a)} · yesterday by now ${x.f(x.y)}`
+                              : `Previous ${t.N} days ${x.f(x.y)}`
+                          }
+                        >
+                          <div className="td-top">
+                            <span className="td-ic" aria-hidden="true">
+                              <x.Ic size={15} />
+                            </span>
+                            <div className="td-k">
+                              {x.k}
+                              {t.N === 1 && <span className="td-k-suffix"> today</span>}
+                            </div>
+                          </div>
+                          <div className="td-v">{x.f(x.v)}</div>
+                          <div className="td-meta">
+                            {dy != null && (
+                              <span className={`td-chip ${dy >= 0 ? "up" : "down"}`}>
+                                {dy >= 0 ? "▲" : "▼"} {Math.abs(dy)}%{" "}
+                                <span className="td-chip-long">{t.N === 1 ? "vs this time yesterday" : `vs previous ${t.N} days`}</span>
+                                <span className="td-chip-short">vs yday</span>
+                              </span>
+                            )}
+                          </div>
+                          <div className="td-bar" aria-hidden="true">
+                            <i style={{ width: `${pctOfAvg}%` }} />
+                          </div>
+                          <div className="td-pred">
+                            <span>{t.N === 1 ? "Predicted close" : "Per day"}</span>
+                            <b>{t.N === 1 ? x.f(x.p) : x.f(x.pd)}</b>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="td-row td-panel">
+                    <div className="td-card">
+                      {(() => {
+                        const total = t.hours.reduce((a, b) => a + b, 0);
+                        const peak = t.hours.reduce((bi, v, i, arr) => (v > arr[bi] ? i : bi), 0);
+                        const top = Math.max(1, ...t.hours, ...t.usual.map((u) => Math.ceil(u)));
+                        const hl = (h) => {
+                          const ap = h < 12 ? "am" : "pm";
+                          const x = h % 12 === 0 ? 12 : h % 12;
+                          return `${x} ${ap}`;
+                        };
+                        const nowPct = ((t.hourNow + t.minNow / 60) / 24) * 100;
+                        const nowLabel = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+                        return (
+                          <>
+                            <div className="td-card-h td-hh">
+                              <span>Orders by hour{t.N === 1 ? " today" : ` · last ${t.N} days`}</span>
+                              <span className="td-hh-stats">
+                                <b>{total}</b> orders
+                                {total > 0 && (
+                                  <>
+                                    {" "}· peak <b>{hl(peak)}</b>
+                                  </>
+                                )}
+                              </span>
+                            </div>
+                            <div className="td-hours" aria-label="Orders by hour today">
+                              {t.isToday && (
+                                <span className={`td-now${nowPct > 70 ? " flip" : ""}`} style={{ left: `${nowPct}%` }} aria-hidden="true">
+                                  <em>Now · {nowLabel}</em>
+                                </span>
+                              )}
+                              {t.hours.map((h, i) => {
+                                const isNow = t.isToday && i === t.hourNow;
+                                const future = t.isToday && i > t.hourNow;
+                                const cls = `td-hr${isNow ? (h > 0 ? " now has" : " now empty") : ""}${future ? " later" : ""}${h > 0 ? " has" : ""}`;
+                                return (
+                                  <span
+                                    key={i}
+                                    className={cls}
+                                    style={{ "--h": `${h > 0 ? Math.max(10, (h / top) * 100) : 4}%` }}
+                                  >
+                                    {h > 0 && <b className="td-hr-n">{h}</b>}
+                                    <i style={{ height: `${h > 0 ? Math.max(10, (h / top) * 100) : 4}%` }} />
+                                    {t.usual[i] >= 0.25 && !future && (
+                                      <s style={{ bottom: `${(t.usual[i] / top) * 100}%` }} />
+                                    )}
+                                    <span className="td-tip" role="tooltip">
+                                      <strong>
+                                        {hl(i)} – {hl((i + 1) % 24)}
+                                      </strong>
+                                      {future ? (
+                                        <>Not yet · usually {t.usual[i].toFixed(1)}</>
+                                      ) : (
+                                        <>
+                                          {h} order{h === 1 ? "" : "s"}
+                                          {h > 0 && ` · ₹${Math.round(t.hoursRev[i]).toLocaleString("en-IN")}`}
+                                          <br />
+                                          usually {t.usual[i].toFixed(1)}
+                                        </>
+                                      )}
+                                    </span>
+                                  </span>
+                                );
+                              })}
+                            </div>
+                            <div className="td-hours-x">
+                              {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
+                                <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
+                                  {h === 0 ? "12 am" : h === 12 ? "12 pm" : h % 12}
+                                </span>
+                              ))}
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </div>
+                    <div className="td-card td-fc">
+                      <div className="td-card-h">
+                        {t.N === 1 ? "Forecast" : "Compared"}
+                        <span className="an-info" tabIndex={0} data-info="Predicted from today&apos;s pace blended with the last 14 days" aria-label="How the forecast works">
+                          i
+                        </span>
+                      </div>
+                      {t.isToday ? (
+                        <>
+                          <div className="td-fc-row"><span>Today, by midnight</span><b>{t.projected.n} orders · {rs(t.projected.revenue)}</b></div>
+                          <div className="td-fc-row"><span>Tomorrow</span><b>{t.tomorrow.n} orders · {rs(t.tomorrow.revenue)}</b></div>
+                          <div className="td-fc-row"><span>Day so far</span><b>{Math.round(t.share * 100)}% of usual orders are in by now</b></div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="td-fc-row"><span>Last {t.N} days</span><b>{t.today.n} orders · {rs(t.today.revenue)}</b></div>
+                          <div className="td-fc-row"><span>Previous {t.N} days</span><b>{t.yesterday.n} orders · {rs(t.yesterday.revenue)}</b></div>
+                          <div className="td-fc-row"><span>Per day</span><b>{t.perDay.n.toFixed(1)} orders · {rs(t.perDay.revenue)}</b></div>
+                          <div className="td-fc-row"><span>Tomorrow (forecast)</span><b>{t.tomorrow.n} orders · {rs(t.tomorrow.revenue)}</b></div>
+                        </>
+                      )}
+                      {t.best.date && (
+                        <div className="td-fc-row"><span>Best day (30 days)</span><b>{rs(t.best.revenue)} · {t.best.n} orders · {t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</b></div>
+                      )}
+                    </div>
+                  </div>
+                </An2Group>
+              );
+            })()}
 
             <An2Group
               step="1"
@@ -15100,6 +15809,36 @@ export default function ManageOrdersPage() {
                           `${i === 0 ? "M" : "L"}${xOf(p.day)},${yOf(valOf(p))}`,
                       )
                       .join(" ");
+                  // Playing: cut each line at the play day (interpolating the
+                  // last segment) and report where its tip is.
+                  const playing = mrrPlayDay != null;
+                  const clipAt = (pts, d) => {
+                    const out = [];
+                    for (let i = 0; i < pts.length; i++) {
+                      const p = pts[i];
+                      if (p.day <= d) {
+                        out.push({ day: p.day, v: valOf(p) });
+                        continue;
+                      }
+                      const prev = pts[i - 1];
+                      if (prev && prev.day < d) {
+                        const f = (d - prev.day) / (p.day - prev.day);
+                        out.push({ day: d, v: valOf(prev) + (valOf(p) - valOf(prev)) * f });
+                      }
+                      break;
+                    }
+                    return out;
+                  };
+                  const playLines = playing
+                    ? months.map((m) => {
+                        const c = clipAt(m.pts, mrrPlayDay);
+                        return {
+                          m,
+                          d: c.map((q, i) => `${i === 0 ? "M" : "L"}${xOf(q.day)},${yOf(q.v)}`).join(" "),
+                          tip: c.length ? c[c.length - 1] : null,
+                        };
+                      })
+                    : [];
                   const cur = months.find((m) => m.isCurrent);
                   let blink = null;
                   if (cur && cur.pts.length) {
@@ -15145,13 +15884,100 @@ export default function ManageOrdersPage() {
                     return (
                       <p className="an2-bp-empty">No orders yet this year.</p>
                     );
+                  const dayNow = playing ? Math.floor(mrrPlayDay) : null;
+                  // Keep tip labels from overlapping: sort by height and push
+                  // each at least 15px below the one above it.
+                  const boxH = mrrRef.current?.clientHeight || 220;
+                  const labelDy = {};
+                  if (playing) {
+                    const tips = playLines
+                      .filter((l) => l.tip)
+                      .map((l) => ({ k: l.m.month, y: (yOf(l.tip.v) / H) * boxH }))
+                      .sort((a, b) => a.y - b.y);
+                    let lastY = -Infinity;
+                    tips.forEach((t) => {
+                      const y = Math.max(t.y, lastY + 15);
+                      labelDy[t.k] = y - t.y;
+                      lastY = y;
+                    });
+                  }
                   return (
                     <>
                       <div
+                        style={{ display: "flex", alignItems: "center", gap: 10, margin: "2px 0 8px" }}
+                      >
+                        <button
+                          type="button"
+                          onClick={playing ? stopMrr : playMrr}
+                          aria-label={playing ? "Stop the animation" : "Play the month race"}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 6,
+                            height: 32,
+                            padding: "0 14px 0 10px",
+                            borderRadius: 999,
+                            border: 0,
+                            cursor: "pointer",
+                            background: "var(--g-ink, #111)",
+                            color: "#fff",
+                            fontSize: 13,
+                            fontWeight: 800,
+                            flex: "none",
+                          }}
+                        >
+                          {playing ? <Pause size={14} /> : <Play size={14} />}
+                          {playing ? "Stop" : "Play"}
+                        </button>
+                        {/* Day strip: the current play day is highlighted. */}
+                        <div
+                          aria-hidden="true"
+                          style={{
+                            flex: 1,
+                            minWidth: 0,
+                            display: "grid",
+                            gridTemplateColumns: "repeat(31, minmax(0, 1fr))",
+                            gap: 3,
+                            fontSize: 12.5,
+                            fontWeight: 700,
+                            textAlign: "center",
+                            color: "var(--g-ink-3, #94a3b8)",
+                            fontVariantNumeric: "tabular-nums",
+                          }}
+                        >
+                          {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
+                            const ref = playing ? dayNow : cur?.pts?.[cur.pts.length - 1]?.day || 0;
+                            const on = d === ref;
+                            const past = d < ref;
+                            const tint = cur?.color || "#16a34a";
+                            return (
+                              <span
+                                key={d}
+                                style={{
+                                  display: "grid",
+                                  placeItems: "center",
+                                  height: 26,
+                                  borderRadius: 7,
+                                  border: `1px solid ${on ? tint : "transparent"}`,
+                                  background: on ? tint : "transparent",
+                                  color: on ? "#fff" : past ? "var(--g-ink, #0f172a)" : "var(--g-ink-3, #94a3b8)",
+                                  fontWeight: on ? 800 : past ? 700 : 600,
+                                  boxShadow: on ? `0 3px 10px -3px ${tint}` : "none",
+                                  transform: on ? "scale(1.08)" : "none",
+                                  transition: "background .15s, transform .15s",
+                                }}
+                              >
+                                {d}
+                              </span>
+                            );
+                          })}
+                        </div>
+                      </div>
+                      <div
                         className="an2-mrr"
                         ref={mrrRef}
-                        onMouseMove={onMrrMove}
-                        onMouseLeave={onMrrLeave}
+                        onMouseMove={playing ? undefined : onMrrMove}
+                        onMouseLeave={playing ? undefined : onMrrLeave}
                       >
                         <svg
                           className="an2-mrr-svg"
@@ -15172,7 +15998,19 @@ export default function ManageOrdersPage() {
                               vectorEffect="non-scaling-stroke"
                             />
                           )}
-                          {months.map((m) => (
+                          {playing && playLines.map(({ m, d }) => (
+                            <path
+                              key={`play-${m.month}`}
+                              d={d}
+                              fill="none"
+                              stroke={m.color}
+                              strokeWidth="2.5"
+                              vectorEffect="non-scaling-stroke"
+                              strokeLinejoin="round"
+                              strokeLinecap="round"
+                            />
+                          ))}
+                          {!playing && months.map((m) => (
                             <path
                               key={m.month}
                               d={linePath(m.pts)}
@@ -15192,7 +16030,7 @@ export default function ManageOrdersPage() {
                             />
                           ))}
                           {/* Dashed forecast for the rest of the current month */}
-                          {months
+                          {!playing && months
                             .filter((m) => m.predicted && m.predicted.length > 1)
                             .map((m) => (
                               <path
@@ -15210,7 +16048,50 @@ export default function ManageOrdersPage() {
                             ))}
                         </svg>
 
-                        {blink && (
+                        {playing &&
+                          playLines
+                            .filter((l) => l.tip)
+                            .map(({ m, tip }) => (
+                              <span
+                                key={`tip-${m.month}`}
+                                style={{
+                                  position: "absolute",
+                                  left: `${(xOf(tip.day) / W) * 100}%`,
+                                  top: `${(yOf(tip.v) / H) * 100}%`,
+                                  transform: "translate(-50%, -50%)",
+                                  pointerEvents: "none",
+                                  zIndex: 2,
+                                }}
+                              >
+                                <i
+                                  style={{
+                                    display: "block",
+                                    width: 10,
+                                    height: 10,
+                                    borderRadius: "50%",
+                                    background: m.color,
+                                    boxShadow: "0 0 0 3px #fff",
+                                  }}
+                                />
+                                <b
+                                  style={{
+                                    position: "absolute",
+                                    left: 12,
+                                    top: "50%",
+                                    transform: `translateY(calc(-50% + ${labelDy[m.month] || 0}px))`,
+                                    whiteSpace: "nowrap",
+                                    fontSize: 11.5,
+                                    fontWeight: 800,
+                                    color: m.color,
+                                    textShadow: "0 0 3px #fff, 0 0 3px #fff",
+                                  }}
+                                >
+                                  {m.label} {fmtV(Math.round(tip.v))}
+                                </b>
+                              </span>
+                            ))}
+
+                        {blink && !playing && (
                           <span
                             className="an2-mrr-blink"
                             style={{
@@ -15474,6 +16355,74 @@ export default function ManageOrdersPage() {
                   }
                 />
               </div>
+
+              {/* Orders left out of the numbers above, with cancellations. */}
+              {(() => {
+                const withId = analyticsOrdersAll.filter((o) => String(o["Order ID"] || "").trim());
+                const out = withId.filter((o) => !isCountedStatus(o["Order Status"]));
+                const realN = withId.length - out.length;
+                const rev = (o) => Number(o.revenue) || parseFloat(String(o["Total Amount"] || "").replace(/[^\d.]/g, "")) || 0;
+                // Not-counted orders grouped by status, biggest first.
+                const groups = {};
+                out.forEach((o) => {
+                  const k = String(o["Order Status"] || "No status").trim() || "No status";
+                  (groups[k] = groups[k] || { n: 0, v: 0 }).n += 1;
+                  groups[k].v += rev(o);
+                });
+                const gList = Object.entries(groups).sort((a, b) => b[1].n - a[1].n);
+                const lost = withId
+                  .filter((o) => isLostStatus(o["Order Status"]) || isPreCancelStatus(o["Order Status"]))
+                  .sort((a, b) => (getOrderDate(b)?.getTime() || 0) - (getOrderDate(a)?.getTime() || 0));
+                const lostV = lost.reduce((s, o) => s + rev(o), 0);
+                const tone = (st) =>
+                  /cancel|return|rto|lost|fail/i.test(st) ? "#b91c1c" : /refund/i.test(st) ? "#0f766e" : "#a16207";
+                return out.length ? (
+                  <An2Section
+                    wide
+                    title="Other orders & cancellations"
+                    sub={`${out.length} of ${withId.length} orders not counted above (${realN} real) · ₹${Math.round(out.reduce((s, o) => s + rev(o), 0)).toLocaleString("en-IN")}`}
+                  >
+                    {gList.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+                        {gList.map(([st, g]) => (
+                          <span key={st} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 999, background: "var(--g-surface, #fff)", border: "1px solid var(--g-hairline, #e5e7eb)", fontSize: 12, fontWeight: 700, color: tone(st) }}>
+                            {st}
+                            <b style={{ color: "var(--g-ink, #111)" }}>{g.n}</b>
+                            <span style={{ fontWeight: 600, color: "var(--g-ink-3, #71717a)" }}>₹{Math.round(g.v).toLocaleString("en-IN")}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                    {lost.length > 0 && (
+                      <details style={{ marginTop: 12 }}>
+                        <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "#b91c1c" }}>
+                          Cancellation details · {lost.length} order{lost.length === 1 ? "" : "s"} · ₹{Math.round(lostV).toLocaleString("en-IN")} lost
+                        </summary>
+                        <div style={{ marginTop: 6, maxHeight: 320, overflowY: "auto", borderRadius: 10, background: "var(--g-surface, #fff)", border: "1px solid var(--g-hairline, #e5e7eb)" }}>
+                          {lost.map((o) => {
+                            const d = getOrderDate(o);
+                            const why = String(o["Comment"] || o["Order Comment"] || "").trim();
+                            return (
+                              <div key={o["Order ID"]} style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) auto auto", gap: "2px 12px", padding: "8px 12px", borderTop: "1px solid var(--g-hairline, #eef0f3)", fontSize: 12.5, alignItems: "baseline" }}>
+                                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                                  <b>{o["Customer Name"] || "—"}</b>
+                                  <span style={{ color: "var(--g-ink-3, #71717a)" }}> · {o["Order ID"]}{d ? ` · ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}</span>
+                                </span>
+                                <span style={{ fontWeight: 700, color: tone(o["Order Status"]) }}>{o["Order Status"]}</span>
+                                <span style={{ fontWeight: 800, textAlign: "right" }}>₹{Math.round(rev(o)).toLocaleString("en-IN")}</span>
+                                {why && (
+                                  <span style={{ gridColumn: "1 / -1", fontSize: 11.5, color: "var(--g-ink-3, #71717a)" }}>{why}</span>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </details>
+                    )}
+                  </An2Section>
+                ) : null;
+              })()}
+
 
             </An2Group>
 
@@ -16159,6 +17108,45 @@ export default function ManageOrdersPage() {
                 )}
               </An2Section>
               </div>
+              {/* ===== Books likely to sell next (7-day forecast) ===== */}
+              <An2Section
+                wide
+                title="Books likely to sell next"
+                sub="Forecast for the next 7 days from the last 7 and 30 days of sales · ₹1 books left out"
+              >
+                {bookForecast.length ? (
+                  <div className="bf-list">
+                    {bookForecast.map((b, i) => {
+                      const img = getBookImage(b.name);
+                      const tr = Math.round(b.trend * 100);
+                      return (
+                        <div className="bf-row" key={b.name}>
+                          <span className="bf-rank">{i + 1}</span>
+                          <span className="bf-cover">
+                            {img ? <img src={img} alt="" loading="lazy" /> : <BookOpen size={16} />}
+                          </span>
+                          <span className="bf-main">
+                            <b>{b.name}</b>
+                            <em>
+                              {b.d7} sold last 7 days · {b.d30} in 30 days · last sold{" "}
+                              {new Date(b.last).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
+                            </em>
+                          </span>
+                          <span className={`bf-trend ${tr > 5 ? "up" : tr < -5 ? "down" : "flat"}`}>
+                            {tr > 5 ? "▲" : tr < -5 ? "▼" : "•"} {Math.abs(tr)}%
+                          </span>
+                          <span className="bf-next">
+                            <b>~{Math.max(1, Math.round(b.next7))}</b>
+                            <em>next 7 days</em>
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="an2-bp-empty">Not enough recent sales to forecast yet.</p>
+                )}
+              </An2Section>
             </An2Group>
 
             <An2Group
@@ -16581,12 +17569,12 @@ export default function ManageOrdersPage() {
                   <div className="admin-search-bar mo-toolbar">
                     <div className="admin-search-input">
                       <Search size={16} />
-                      <input
+                      <DebouncedInput
                         type="text"
                         className="admin-input mo-search-field"
                         placeholder="Search name, order ID, phone or tracking ID"
                         value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
+                        onChange={setSearchQuery}
                         aria-label="Search orders"
                       />
                       {searchQuery && (
@@ -16691,10 +17679,10 @@ export default function ManageOrdersPage() {
                     aria-expanded={ovOpen}
                     onClick={toggleOvOpen}
                   >
-                    <b>Overview</b>
+                    <b>Overview & filters</b>
                     <span className="mo-ovcard-sub">This view</span>
                     <span className="mo-ovcard-toggle">
-                      {ovOpen ? "Hide details" : "Details"}
+                      {ovOpen ? "Hide" : "Show"}
                       <ChevronDown size={15} className="mo-ovacc-chev" aria-hidden="true" />
                     </span>
                   </button>
@@ -22199,11 +23187,11 @@ export default function ManageOrdersPage() {
                       if (b in payCount) payCount[b] += 1;
                     });
                     return (
-                      <div className="mo-pickbar" role="status" aria-label="Picking progress">
+                      <div className={`mo-pickbar mo-pickbar-merged${ovOpen ? "" : " is-folded"}`} role="status" aria-label="Picking progress">
                         <div className="mo-pickbar-row mo-payrow">
                           {[
                             ["UPI / Online", "upi", "Online"],
-                            ["₹99 advance", "adv", "₹99 advance"],
+                            ["₹99 advance", "adv", "₹99 adv"],
                             ["Cash on Delivery", "cod", "COD"],
                           ].map(([bucket, k, label]) => (
                             <button
@@ -22217,7 +23205,7 @@ export default function ManageOrdersPage() {
                                 setVisibleCount(ORDERS_PAGE);
                               }}
                             >
-                              <i /> <b>{payCount[bucket]}</b> {label}
+                              <i /> <b>{payCount[bucket]}</b> <span className="mo-pick-t">{label}</span>
                             </button>
                           ))}
                           {paymentFilter !== "all" && (
@@ -22228,8 +23216,10 @@ export default function ManageOrdersPage() {
                                 setPaymentFilter("all");
                                 setVisibleCount(ORDERS_PAGE);
                               }}
+                              aria-label="Clear payment filter"
+                              title="Clear payment filter"
                             >
-                              Clear
+                              <X size={15} />
                             </button>
                           )}
                         </div>
@@ -22237,7 +23227,7 @@ export default function ManageOrdersPage() {
                           {[
                             ["ready", ready, "ready to dispatch", "Ready"],
                             ["partial", partial, "partly picked", "Partly"],
-                            ["none", none, "not picked", "Not picked"],
+                            ["none", none, "not picked", "To pick"],
                           ].map(([k, n, label, short]) => (
                             <button
                               key={k}
@@ -22297,15 +23287,7 @@ export default function ManageOrdersPage() {
                             : renderOrderCard(order, idx),
                         )}
                       </div>
-                      {remainingCount > 0 && (
-                        <button
-                          type="button"
-                          className="mo-loadmore"
-                          onClick={() => setVisibleCount((c) => c + ORDERS_PAGE)}
-                        >
-                          Load {Math.min(ORDERS_PAGE, remainingCount)} more · {remainingCount} left
-                        </button>
-                      )}
+                      {ordersPager}
                     </>
                   ) : (
                     <div className="mo-table-wrap">
@@ -22396,15 +23378,7 @@ export default function ManageOrdersPage() {
                           })}
                         </tbody>
                       </table>
-                      {remainingCount > 0 && (
-                        <button
-                          type="button"
-                          className="mo-loadmore"
-                          onClick={() => setVisibleCount((c) => c + ORDERS_PAGE)}
-                        >
-                          Load {Math.min(ORDERS_PAGE, remainingCount)} more · {remainingCount} left
-                        </button>
-                      )}
+                      {ordersPager}
                     </div>
                   )}
 
@@ -24182,15 +25156,33 @@ export default function ManageOrdersPage() {
             );
           })()}
 
+        <AnimatePresence>
+          {showToTop && (
+            <motion.button
+              type="button"
+              className="mo-totop"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+              aria-label="Back to top"
+              title="Back to top"
+              initial={{ opacity: 0, y: 12, scale: 0.9 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, y: 12, scale: 0.9 }}
+              transition={{ duration: 0.18 }}
+            >
+              <ArrowUp size={18} />
+            </motion.button>
+          )}
+        </AnimatePresence>
+
         {/* ===== Mobile bottom search — Orders & Dispatch queue ===== */}
         {bottomSearch && (
           <div className="mo-bottomsearch" role="search">
             <Search size={17} aria-hidden="true" />
-            <input
+            <DebouncedInput
               type="search"
               enterKeyHint="search"
               value={bottomSearch.value}
-              onChange={(e) => bottomSearch.set(e.target.value)}
+              onChange={(v) => bottomSearch.set(v)}
               placeholder={bottomSearch.placeholder}
               aria-label={bottomSearch.placeholder}
             />

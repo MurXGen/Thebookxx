@@ -7,6 +7,8 @@ import AdminLock from "@/components/AdminLock";
 import "./manage-orders-globals.css";
 import "./manage-orders-mono.css";
 import "./manage-orders-ui.css";
+// Admin revamp phase 0: tokens, gradient backdrop, glass shell (loads last).
+import "./admin-tokens.css";
 
 export const metadata = {
   title: "Manage Orders",

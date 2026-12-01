@@ -1545,17 +1545,27 @@ const SECTION_TABS = [
   { key: "users", view: "users", label: "Users", short: "Users", Icon: Users },
   { key: "timers", view: "visitors", label: "Visitors", short: "Visitors", Icon: Timer },
   { key: "batch", view: "batch", label: "Batch labels", short: "Batch", Icon: Printer },
+  { key: "live", view: "live-status", label: "Live status", short: "Live", Icon: Radar },
+  { key: "paid", view: "mark-paid", label: "Mark paid", short: "Paid", Icon: IndianRupee },
+  { key: "deliv", view: "mark-delivered", label: "Mark delivered", short: "Delivered", Icon: CheckCircle },
+  { key: "carts", view: "abandoned-carts", label: "Abandoned carts", short: "Carts", Icon: ShoppingBag },
+  { key: "notes", view: "notes", label: "Team notes", short: "Notes", Icon: StickyNote },
 ];
+// Track page shows only "Paste & match"; its other sections are their own
+// pages (opened from Settings). Page key → the section it renders.
+const TRACK_PAGES = { track: "paste", live: "live", paid: "paid", deliv: "deliv", carts: "carts", notes: "notes" };
 // Bottom bar / main rail: the four daily pages. Everything else lives in
 // Settings (top-right gear).
 const MAIN_TABS = ["analytics", "orders", "confirm", "track"];
-const SUB_TAB_OF = { book: "book", users: "users", track: "track" };
 const routeFromUrl = () => {
   if (typeof window === "undefined") return { tab: "analytics", sub: "" };
   const q = new URLSearchParams(window.location.search);
   const v = q.get("view");
   const t = SECTION_TABS.find((x) => x.view === v);
-  return { tab: t ? t.key : "analytics", sub: q.get("sub") || "" };
+  const sub = q.get("sub") || "";
+  // Old links (?view=track&sub=notes) open the section's own page.
+  if (t?.key === "track" && sub && TRACK_PAGES[sub] && sub !== "paste") return { tab: sub, sub: "" };
+  return { tab: t ? t.key : "analytics", sub: t?.key === "track" ? "" : sub };
 };
 
 // Custom confetti — small coloured paper bits. `once` makes a single full-
@@ -4431,6 +4441,7 @@ export default function ManageOrdersPage() {
   // Users tab — WhatsApp remind panel (one open at a time) + when each
   // customer was last reminded (localStorage, so a double nudge is visible).
   const [umRemind, setUmRemind] = useState(null); // phone | null
+  const [stQuery, setStQuery] = useState(""); // Settings search
   const [umTpl, setUmTpl] = useState({}); // phone -> template key
   const [umReminded, setUmReminded] = useState(() => {
     if (typeof window === "undefined") return {};
@@ -5447,10 +5458,7 @@ export default function ManageOrdersPage() {
     const r = routeFromUrl();
     return r.tab === "users" && r.sub ? r.sub : "customers";
   });
-  const [trackSubTab, setTrackSubTab] = useState(() => {
-    const r = routeFromUrl();
-    return r.tab === "track" && r.sub ? r.sub : "paste";
-  });
+  const [trackSubTab, setTrackSubTab] = useState(() => TRACK_PAGES[routeFromUrl().tab] || "paste");
   // Operator notes board (Track → Notes).
   const [notesList, setNotesList] = useState([]);
   const [notesLoading, setNotesLoading] = useState(false);
@@ -6796,8 +6804,8 @@ export default function ManageOrdersPage() {
     if (sub) {
       if (key === "book") setBookSubTab(sub);
       else if (key === "users") setUserSubTab(sub);
-      else if (key === "track") setTrackSubTab(sub);
     }
+    if (TRACK_PAGES[key]) setTrackSubTab(TRACK_PAGES[key]);
     setActiveTab(key);
     setAccOpen((p) => ({ ...p, [key]: true }));
     if (typeof window !== "undefined") window.scrollTo({ top: 0 });
@@ -6818,7 +6826,7 @@ export default function ManageOrdersPage() {
     const url = new URL(window.location.href);
     url.searchParams.set("view", t.view);
     const sub =
-      activeTab === "book" ? bookSubTab : activeTab === "users" ? userSubTab : activeTab === "track" ? trackSubTab : "";
+      activeTab === "book" ? bookSubTab : activeTab === "users" ? userSubTab : "";
     if (sub) url.searchParams.set("sub", sub);
     else url.searchParams.delete("sub");
     const next = url.pathname + url.search + url.hash;
@@ -6833,15 +6841,15 @@ export default function ManageOrdersPage() {
     try {
       localStorage.setItem("mo_active_tab", activeTab);
     } catch {}
-  }, [activeTab, bookSubTab, userSubTab, trackSubTab]);
+  }, [activeTab, bookSubTab, userSubTab]);
   useEffect(() => {
     const onPop = () => {
       const r = routeFromUrl();
       if (r.sub) {
         if (r.tab === "book") setBookSubTab(r.sub);
         else if (r.tab === "users") setUserSubTab(r.sub);
-        else if (r.tab === "track") setTrackSubTab(r.sub);
       }
+      if (TRACK_PAGES[r.tab]) setTrackSubTab(TRACK_PAGES[r.tab]);
       setActiveTab(r.tab);
     };
     window.addEventListener("popstate", onPop);
@@ -15569,14 +15577,36 @@ export default function ManageOrdersPage() {
   const renderSettings = () => {
     const groups = [
       {
-        title: "Pages",
+        title: "Orders & shipping",
         items: [
           { k: "dispatch", Icon: Package, tone: "or", title: "Dispatch", sub: "Queue, scan, paste and labels", count: dispatchIds.length, go: () => goToTab("book", "queue") },
+          { k: "ip", Icon: Truck, tone: "bl", title: "India Post booking", sub: "Bulk book shipments", count: gettingShippedCount, go: () => setShowIndiaPost(true) },
+          { k: "batch", Icon: Printer, tone: "sl", title: "Batch labels", sub: "Labels for a pasted list of order IDs", go: () => goToTab("batch") },
+          { k: "new", Icon: Bell, tone: "or", title: "New orders", sub: "Since you last checked", count: newOrderCount, go: () => setShowNewModal(true) },
+        ],
+      },
+      {
+        title: "Tracking & follow-ups",
+        items: [
+          { k: "live", Icon: Radar, tone: "bl", title: "Live status", sub: "India Post status for shipped orders", go: () => goToTab("live") },
+          { k: "paid", Icon: IndianRupee, tone: "gr", title: "Mark paid", sub: "COD orders that have paid", go: () => goToTab("paid") },
+          { k: "deliv", Icon: CheckCircle, tone: "gr", title: "Mark delivered", sub: "Close out delivered orders", go: () => goToTab("deliv") },
+          { k: "carts", Icon: ShoppingBag, tone: "or", title: "Abandoned carts", sub: "Bags left behind, nudge on WhatsApp", go: () => goToTab("carts") },
+          { k: "tnotes", Icon: StickyNote, tone: "ye", title: "Team notes", sub: "Notes saved to the sheet", go: () => goToTab("notes") },
+        ],
+      },
+      {
+        title: "Customers",
+        items: [
           { k: "users", Icon: Users, tone: "gr", title: "Customers", sub: "Wallets, WhatsApp reminders", go: () => goToTab("users", "customers") },
           { k: "ustats", Icon: BarChart3, tone: "bl", title: "Customer stats", sub: "Repeat buyers, wallet liability", go: () => goToTab("users", "stats") },
           { k: "reviews", Icon: Gift, tone: "pk", title: "Review rewards", sub: "Approve and credit review posts", go: () => goToTab("users", "reviews") },
           { k: "visitors", Icon: Timer, tone: "vi", title: "Visitors", sub: "Who's on the store right now", go: () => goToTab("timers") },
-          { k: "batch", Icon: Printer, tone: "sl", title: "Batch labels", sub: "Labels for a pasted list of order IDs", go: () => goToTab("batch") },
+        ],
+      },
+      {
+        title: "Store & money",
+        items: [
           { k: "product", Icon: ShoppingBag, tone: "or", title: "Create product", sub: "Add a book to the store", go: () => goToTab("book", "product") },
           { k: "utm", Icon: ExternalLink, tone: "bl", title: "UTM links", sub: "Campaign links for ads and posts", go: () => goToTab("book", "utm") },
           { k: "tx", Icon: Wallet, tone: "gr", title: "Transactions", sub: "Payments ledger", href: "/manage-orders/transactions" },
@@ -15585,19 +15615,35 @@ export default function ManageOrdersPage() {
       {
         title: "Tools",
         items: [
-          { k: "new", Icon: Bell, tone: "or", title: "New orders", sub: "Since you last checked", count: newOrderCount, go: () => setShowNewModal(true) },
-          { k: "notes", Icon: StickyNote, tone: "ye", title: "Notes", sub: "Your saved notes", count: notes.length, go: () => setShowNotes(true) },
-          { k: "ip", Icon: Truck, tone: "bl", title: "India Post booking", sub: "Bulk book shipments", count: gettingShippedCount, go: () => setShowIndiaPost(true) },
+          { k: "notes", Icon: StickyNote, tone: "ye", title: "Quick notes", sub: "Notes on this device", count: notes.length, go: () => setShowNotes(true) },
           { k: "calc", Icon: Calculator, tone: "sl", title: "Calculator", sub: "Quick sums and margins", go: () => setShowCalc(true) },
           { k: "party", Icon: Gift, tone: "pk", title: "Celebrate", sub: "Confetti for a good day", go: () => fireConfetti() },
         ],
       },
     ];
+    const q = stQuery.trim().toLowerCase();
+    const shown = groups
+      .map((g) => ({ ...g, items: g.items.filter((it) => !q || `${it.title} ${it.sub}`.toLowerCase().includes(q)) }))
+      .filter((g) => g.items.length);
     return (
       <div className="st-page">
-        {groups.map((g) => (
+        <label className="st-search">
+          <Search size={16} aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search settings"
+            aria-label="Search settings"
+            value={stQuery}
+            onChange={(e) => setStQuery(e.target.value)}
+          />
+        </label>
+        <div className="st-grid">
+        {shown.map((g) => (
           <section className="st-group" key={g.title}>
-            <h2 className="st-h">{g.title}</h2>
+            <h2 className="st-h">
+              {g.title}
+              <span>{g.items.length}</span>
+            </h2>
             <div className="st-list">
               {g.items.map((it) => {
                 const Icon = it.Icon;
@@ -15628,6 +15674,7 @@ export default function ManageOrdersPage() {
           </section>
         ))}
 
+        {(!q || "dark mode lock console preferences".includes(q)) && (
         <section className="st-group">
           <h2 className="st-h">Preferences</h2>
           <div className="st-list">
@@ -15659,6 +15706,11 @@ export default function ManageOrdersPage() {
             </button>
           </div>
         </section>
+        )}
+        </div>
+        {q && !shown.length && !"dark mode lock console preferences".includes(q) && (
+          <p className="st-empty">Nothing matches “{stQuery}”.</p>
+        )}
       </div>
     );
   };
@@ -16195,7 +16247,7 @@ export default function ManageOrdersPage() {
                     : activeTab === "users"
                       ? "Customers, wallets and reviews"
                       : activeTab === "track"
-                        ? "Tracking IDs, live status and updates"
+                        ? "Paste tracking IDs, match and notify"
                         : activeTab === "timers"
                           ? "Who's on the store right now"
                           : activeTab === "confirm"
@@ -16204,6 +16256,16 @@ export default function ManageOrdersPage() {
                               : "All caught up"
                             : activeTab === "settings"
                               ? "Pages, tools and preferences"
+                              : activeTab === "live"
+                                ? "Live India Post status for shipped orders"
+                                : activeTab === "paid"
+                                  ? "Mark COD orders as paid"
+                                  : activeTab === "deliv"
+                                    ? "Mark orders as delivered"
+                                    : activeTab === "carts"
+                                      ? "Shoppers' bags, with a WhatsApp nudge"
+                                      : activeTab === "notes"
+                                        ? "Notes saved to the sheet"
                               : activeTab === "batch"
                                 ? "Labels for a list of order IDs"
                                 : `${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"} in view`}
@@ -21614,27 +21676,8 @@ export default function ManageOrdersPage() {
         {activeTab === "timers" && <VisitorsPanel />}
 
         {/* ===== Track orders ===== */}
-        {activeTab === "track" && (
+        {TRACK_PAGES[activeTab] && (
           <div className="mo-track-notify mo-track-plain">
-            <div className="mo-book-subtabs mo-trk-tabs" role="tablist">
-              {[
-                { k: "paste", label: "Paste & match", Ic: Copy, n: trackList.length },
-                { k: "carts", label: "Abandoned carts", Ic: ShoppingBag },
-                { k: "live", label: "Live status", Ic: Radar },
-                { k: "paid", label: "Mark paid", Ic: IndianRupee },
-                { k: "deliv", label: "Mark delivered", Ic: CheckCircle },
-                { k: "notes", label: "Notes", Ic: StickyNote },
-              ].map((t) => (
-                <button key={t.k} type="button" role="tab"
-                  aria-selected={trackSubTab === t.k}
-                  className={`mo-book-subtab mo-trk-tab${trackSubTab === t.k ? " on" : ""}`}
-                  onClick={() => setTrackSubTab(t.k)}>
-                  <t.Ic size={15} aria-hidden="true" />
-                  {t.label}
-                  {t.n > 0 && <span className="mo-trk-tab-n">{t.n}</span>}
-                </button>
-              ))}
-            </div>
             {/* Abandoned carts board — live view of shoppers' bags (saved to the
                 "Abandoned Cart" sheet tab) with a one-tap WhatsApp nudge. */}
             {trackSubTab === "carts" && (

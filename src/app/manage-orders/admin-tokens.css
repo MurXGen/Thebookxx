@@ -5308,3 +5308,84 @@ html:has(.my-orders-page.mo-glass) {
   }
   .my-orders-page.mo-glass .mo-topbar:has(.mo-topbar-back) .mo-topbar-heading { padding-left: 42px; }
 }
+
+/* Settings v2: full width, searchable, grouped cards in a responsive grid. */
+.my-orders-page.mo-glass .st-page,
+.my-orders-page.mo-glass .st-page:is(*) {
+  display: flex !important;
+  flex-direction: column;
+  gap: 14px;
+  max-width: none !important;
+  width: 100%;
+  margin: 0;
+  padding: 2px 0 28px;
+}
+.my-orders-page.mo-glass .st-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 14px;
+  border-radius: 14px;
+  border: 1px solid var(--adm-hairline);
+  background: var(--adm-surface);
+  color: var(--adm-ink-3);
+}
+.my-orders-page.mo-glass .st-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  font: inherit;
+  font-size: 14.5px;
+  color: var(--adm-ink-1);
+}
+.my-orders-page.mo-glass .st-search:focus-within { border-color: rgba(234, 88, 12, 0.5); box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.12); }
+.my-orders-page.mo-glass .st-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: start;
+}
+@media (min-width: 720px) {
+  .my-orders-page.mo-glass .st-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 1280px) {
+  .my-orders-page.mo-glass .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.my-orders-page.mo-glass .st-page > .st-group:first-child { grid-row: auto; }
+.my-orders-page.mo-glass .st-group {
+  border-radius: 18px;
+  border: 1px solid var(--adm-hairline);
+  background: var(--adm-surface);
+  overflow: hidden;
+  min-width: 0;
+}
+.my-orders-page.mo-glass .st-group .st-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--adm-hairline);
+  background: var(--adm-surface-2);
+}
+.my-orders-page.mo-glass .st-group .st-h span {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--adm-ink-3);
+  letter-spacing: 0;
+}
+.my-orders-page.mo-glass .st-group .st-list {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.my-orders-page.mo-glass .st-empty {
+  margin: 8px 0;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--adm-ink-3);
+}
+.my-orders-page.mo-glass .st-page { align-items: stretch !important; }

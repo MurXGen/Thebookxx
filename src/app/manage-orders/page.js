@@ -460,6 +460,14 @@ const waMessages = (order) => {
       text: `✅ *Confirm your order*\n\n${hi}\nReply *YES* to confirm and we'll pack & ship right away. 📚${linkBlock}`,
     },
     {
+      key: "askemail",
+      label: "Ask for email",
+      text:
+        `📧 *Share your email for order updates*\n\n${hi}\n` +
+        `We'd love to send your order updates, tracking link and bill on email too. ` +
+        `Just reply here with your *email address* and we'll add it to your order. ✉️${minimalBlock}`,
+    },
+    {
       key: "payonline",
       label: "Pay online (prepaid)",
       text:
@@ -5218,8 +5226,56 @@ export default function ManageOrdersPage() {
   const setVisibleCount = () => setOrdersPage(0);
   // Pick-bar filter: "" (all) | "ready" | "partial" | "none" (by books picked).
   const [packFilter, setPackFilter] = useState("");
+  // Packing row (Ready / Partly / To pick) shown above the phone search bar.
+  const [packOpen, setPackOpen] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("mo_pack_open") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const togglePackOpen = () =>
+    setPackOpen((v) => {
+      try {
+        localStorage.setItem("mo_pack_open", v ? "0" : "1");
+      } catch {}
+      return !v;
+    });
   // Collapse all order cards to a tiny summary (name, status, price, books).
-  const [compactCards, setCompactCards] = useState(false);
+  const [compactCards, setCompactCardsRaw] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("mo_compact_cards") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setCompactCards = (v) => {
+    setCompactCardsRaw(v);
+    try {
+      localStorage.setItem("mo_compact_cards", v ? "1" : "0");
+    } catch {}
+  };
+  // Pinned order cards stay at the top of the list (kept in this browser).
+  const [pinnedIds, setPinnedIds] = useState(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const l = JSON.parse(localStorage.getItem("mo_pinned_orders") || "[]");
+      return Array.isArray(l) ? l.map(String) : [];
+    } catch {
+      return [];
+    }
+  });
+  const togglePin = (oid) =>
+    setPinnedIds((prev) => {
+      const id = String(oid);
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [id, ...prev];
+      try {
+        localStorage.setItem("mo_pinned_orders", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   // Tap-to-enlarge book cover (lightbox) — { src, name }.
   const [viewerImg, setViewerImg] = useState(null);
   // "Orders by date" accordion in the Overview — collapsed by default, state
@@ -8579,6 +8635,17 @@ export default function ManageOrdersPage() {
           actions: (
             <>
               <button
+              type="button"
+              className={`mo-bottomsearch-btn mo-pack-toggle${packOpen ? " on" : ""}`}
+              onClick={togglePackOpen}
+              aria-pressed={packOpen}
+              aria-label={packOpen ? "Hide packing" : "Show packing"}
+              title={packOpen ? "Hide packing" : "Show packing"}
+            >
+              <Package size={17} />
+              {packFilter && !packOpen && <i className="mo-pack-dot" aria-hidden="true" />}
+            </button>
+              <button
                 type="button"
                 className={`mo-bottomsearch-btn${filterChipCount ? " set" : ""}`}
                 onClick={() => setShowFilters(true)}
@@ -9120,9 +9187,17 @@ export default function ManageOrdersPage() {
     const c = Object.fromEntries(ORDER_PHASES.map((p) => [p.key, 0]));
     c.active = 0;
     c.refunds = 0;
+    // The day tabs (dateFrom / dateTo) narrow the tab counts too.
+    const lo = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
+    const hi = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
     orders.forEach((o) => {
       const oid = String(o["Order ID"] || "").trim();
       if (!oid) return;
+      if (lo != null || hi != null) {
+        const d = getOrderDate(o);
+        const t = d ? d.getTime() : NaN;
+        if (isNaN(t) || (lo != null && t < lo) || (hi != null && t > hi)) return;
+      }
       c[phaseOf(o)] += 1;
       if (isActiveOrder(o)) c.active += 1;
       const req = returnsByOrder[oid];
@@ -9130,7 +9205,7 @@ export default function ManageOrdersPage() {
         c.refunds += 1;
     });
     return c;
-  }, [orders, returnsByOrder]);
+  }, [orders, returnsByOrder, dateFrom, dateTo]);
 
   const quickStatuses = useMemo(() => {
     const seen = new Set();
@@ -12759,7 +12834,16 @@ export default function ManageOrdersPage() {
     const got = bk.filter((_, i) => pickChecked[bookKey(o["Order ID"], i)]).length;
     return got === bk.length ? "ready" : got > 0 ? "partial" : "none";
   };
-  const visibleOrders = packFilter ? listOrders.filter((o) => pickStateOf(o) === packFilter) : listOrders;
+  const visibleOrdersRaw = packFilter ? listOrders.filter((o) => pickStateOf(o) === packFilter) : listOrders;
+  // Pinned cards first (in pin order), then the rest as sorted.
+  const visibleOrders = pinnedIds.length
+    ? [
+        ...pinnedIds
+          .map((id) => visibleOrdersRaw.find((o) => String(o["Order ID"]) === id))
+          .filter(Boolean),
+        ...visibleOrdersRaw.filter((o) => !pinnedIds.includes(String(o["Order ID"]))),
+      ]
+    : visibleOrdersRaw;
   const ordersPageCount = Math.max(1, Math.ceil(visibleOrders.length / ordersPageSize));
   const ordersPageSafe = Math.min(ordersPage, ordersPageCount - 1);
   const ordersPageStart = ordersPageSafe * ordersPageSize;
@@ -13287,66 +13371,75 @@ export default function ManageOrdersPage() {
   // Dispatch queue so the dispatch list shows the exact same cards.
   // Tiny collapsed card — name, status, price, books only. Click opens the full
   // bill/details; the whole card is clickable to the order's detail flow.
-  const renderCompactCard = (order) => {
+  // Collapsed card: one tidy row (delivery-app style). Tap → it opens as the
+  // full card with its details; the pin keeps it on top.
+  const renderCompactCard = (order, idx) => {
     const orderId = order["Order ID"];
+    if (openCardId === orderId) return renderOrderCard(order, idx);
     const books = order.parsedBooks || [];
     const status = String(order["Order Status"] || "").trim() || "—";
     const total = Number(order.revenue || 0);
     const name = String(order["Customer Name"] || "")
       .replace(/\s*\(unconfirmed\)\s*/i, "")
       .trim();
+    const pay = payModeOf(order["Payment Type"], order["Advance Paid"]);
+    const payT = pay === "cod" ? "COD" : pay === "advance" ? "₹99 adv" : "Paid";
+    const pinned = pinnedIds.includes(String(orderId));
+    const d = getOrderDate(order);
+    const when = d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "";
+    const place = String(order["City"] || "").trim();
+    const nBooks = books.reduce((n, b) => n + (Number(b.quantity) || 1), 0);
     return (
-      <div
-        key={orderId}
-        className={`mo-compact-card${/cash|cod/i.test(order["Payment Type"] || "") ? " cod" : " online"}`}
-        onClick={() => setBillOrderId(orderId)}
+      <motion.div
+        key={`crow-${orderId}`}
+        initial={{ opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.18 }}
+        className={`mo-crow pay-${pay}${pinned ? " is-pinned" : ""}`}
+        onClick={(e) => {
+          if (e.target.closest("button, a")) return;
+          setOpenCardId(orderId);
+        }}
         role="button"
         tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") setOpenCardId(orderId);
+        }}
       >
-        <div className="mo-compact-top">
-          <span className="mo-compact-name">{name || "Customer"}</span>
-          <span className="mo-compact-status">{status}</span>
-        </div>
-        <div className="mo-compact-bottom">
-          {/* Static cover thumbnails (served from /public, no CDN optimisation). */}
-          <div className="mo-compact-covers">
-            {books.slice(0, 5).map((b, i) => {
-              const img = getBookImage(b.name);
-              return img ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  key={i}
-                  src={img}
-                  alt={b.name}
-                  loading="lazy"
-                  className="mo-compact-cover"
-                  title={b.name}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setViewerImg({ src: img, name: b.name });
-                  }}
-                />
-              ) : (
-                <span
-                  key={i}
-                  className="mo-compact-cover mo-compact-cover-ph"
-                  title={b.name}
-                >
-                  <Package size={12} />
-                </span>
-              );
-            })}
-            {books.length > 5 && (
-              <span className="mo-compact-cover mo-compact-more">
-                +{books.length - 5}
+        <span className="mo-crow-covers" aria-hidden="true">
+          {books.slice(0, 3).map((b, i) => {
+            const img = getBookImage(b.name);
+            return img ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img key={i} src={img} alt="" loading="lazy" />
+            ) : (
+              <span key={i} className="ph">
+                <Package size={12} />
               </span>
-            )}
-          </div>
-          <span className="mo-compact-price">
-            ₹{total.toLocaleString("en-IN")}
-          </span>
-        </div>
-      </div>
+            );
+          })}
+        </span>
+        <span className="mo-crow-main">
+          <b>{name || "Customer"}</b>
+          <small>
+            <em className="mo-crow-st">{status}</em>
+            {[place, when, `${nBooks} book${nBooks === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
+          </small>
+        </span>
+        <span className="mo-crow-r">
+          <b>₹{total.toLocaleString("en-IN")}</b>
+          <span className={`mo-crow-pay ${pay}`}>{payT}</span>
+        </span>
+        <button
+          type="button"
+          className={`mo-crow-pin${pinned ? " on" : ""}`}
+          onClick={() => togglePin(orderId)}
+          aria-pressed={pinned}
+          aria-label={pinned ? "Unpin card" : "Pin card to top"}
+        >
+          <Pin size={14} />
+        </button>
+      </motion.div>
     );
   };
 
@@ -13519,7 +13612,7 @@ export default function ManageOrdersPage() {
                                 : ""
                             }${isThunderOrder(order) ? " mo-card-thunder" : ""}${
                               openCardId === orderId ? " is-open" : ""
-                            }`}
+                            }${pinnedIds.includes(String(orderId)) ? " is-pinned" : ""}`}
                             style={{
                               "--card-accent": isUrgentNoTrack
                                 ? "#dc2626"
@@ -13538,7 +13631,7 @@ export default function ManageOrdersPage() {
                               if (!e.currentTarget.contains(e.target)) return;
                               if (
                                 e.target.closest(
-                                  "button, a, input, select, textarea, label, summary, details, [role='button']",
+                                  "button, a, input, select, textarea, label, summary, details, [role='button'], .mo2-parcel, .mo-card-inline",
                                 )
                               )
                                 return;
@@ -13771,7 +13864,7 @@ export default function ManageOrdersPage() {
                             {/* Covers — static <img> (served from /public, no
                                 CDN optimisation). Tap to mark picked/packed. */}
                             {books.length > 0 && (
-                              <div className="mo2-covers" onClick={(e) => e.stopPropagation()}>
+                              <div className="mo2-covers">
                                 {books.map((b, ci) => {
                                   const img = getBookImage(b.name);
                                   const picked =
@@ -13831,7 +13924,6 @@ export default function ManageOrdersPage() {
                               return (
                                 <div
                                   className="mo2-badges"
-                                  onClick={(e) => e.stopPropagation()}
                                 >
                                   {liveTrack && (
                                     <span
@@ -13944,7 +14036,7 @@ export default function ManageOrdersPage() {
                                       order["Order Comment"],
                                   );
                               return (
-                                <div className="mo2-keys" onClick={(e) => e.stopPropagation()}>
+                                <div className="mo2-keys">
                                   <div className="mo2-money">
                                     <div className="mo2-money-l">
                                       <span
@@ -13956,8 +14048,10 @@ export default function ManageOrdersPage() {
                                     <button
                                       type="button"
                                       className="mo2-money-r"
-                                      onClick={() => setBillOrderId(orderId)}
-                                      title="View bill"
+                                      onClick={() =>
+                                        setOpenCardId((id) => (id === orderId ? null : orderId))
+                                      }
+                                      title="Show order details"
                                     >
                                       <span className="mo2-money-v">
                                         ₹{Number(order.revenue || 0).toLocaleString("en-IN")}
@@ -14157,7 +14251,7 @@ export default function ManageOrdersPage() {
                             <div className="mo2-div" />
 
                             {/* Bottom bar — contact icons (left) + 3-dot options (right) */}
-                            <div className="mo2-actions" onClick={(e) => e.stopPropagation()}>
+                            <div className="mo2-actions">
                               <div className="mo2-actions-l">
                                 <button
                                   type="button"
@@ -14235,6 +14329,19 @@ export default function ManageOrdersPage() {
                                   );
                                 })()}
                               </div>
+                              {!selCtx && (
+                                <button
+                                  type="button"
+                                  className={`mo-frame-ic mo-frame-pin${pinnedIds.includes(String(orderId)) ? " on" : ""}`}
+                                  onClick={() => togglePin(orderId)}
+                                  aria-pressed={pinnedIds.includes(String(orderId))}
+                                  aria-label={pinnedIds.includes(String(orderId)) ? "Unpin card" : "Pin card to top"}
+                                  title={pinnedIds.includes(String(orderId)) ? "Unpin" : "Pin to top"}
+                                >
+                                  <Pin size={17} className="mo-act-ic" />
+                                  <small className="mo-act-l">{pinnedIds.includes(String(orderId)) ? "Pinned" : "Pin"}</small>
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className={`mo-frame-ic mo-frame-dispatch mo-frame-dispatch-r${dispatchIds.includes(orderId) ? " on" : ""}`}
@@ -18283,6 +18390,53 @@ export default function ManageOrdersPage() {
             filters the list to that phase; tapping it again goes back to the
             default Active view. Always rendered, so a phase with no orders
             never strands the user without a way back. */}
+        {/* Day range first — it narrows the phase tabs, totals and list. */}
+        {activeTab === "orders" && (
+          <div className="mo-daybar">
+                  {(() => {
+                    const ymd = (d) =>
+                      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                    const today = new Date();
+                    const ago = (n) => {
+                      const d = new Date(today);
+                      d.setDate(d.getDate() - n);
+                      return ymd(d);
+                    };
+                    const tabs = [
+                      { k: "all", label: "All time", from: "", to: "" },
+                      { k: "1", label: "Today", from: ymd(today), to: ymd(today) },
+                      { k: "7", label: "7 days", from: ago(6), to: ymd(today) },
+                      { k: "14", label: "14 days", from: ago(13), to: ymd(today) },
+                      { k: "30", label: "30 days", from: ago(29), to: ymd(today) },
+                    ];
+                    const cur = tabs.find((t) => t.from === (dateFrom || "") && t.to === (dateTo || ""));
+                    return (
+                      <div className="mo-daytabs" role="tablist" aria-label="Orders by date">
+                        {tabs.map((t) => {
+                          const on = cur?.k === t.k;
+                          return (
+                            <button
+                              key={t.k}
+                              type="button"
+                              role="tab"
+                              aria-selected={on}
+                              className={`mo-daytab${on ? " on" : ""}`}
+                              onClick={() => {
+                                setDateFrom(t.from);
+                                setDateTo(t.to);
+                                setVisibleCount();
+                              }}
+                            >
+                              {t.label}
+                            </button>
+                          );
+                        })}
+                        {!cur && <span className="mo-daytab on custom">Custom range</span>}
+                      </div>
+                    );
+                  })()}
+          </div>
+        )}
         {activeTab === "orders" && (
           <nav className="mo-phases" aria-label="Order phases">
             {(() => {
@@ -18590,49 +18744,7 @@ export default function ManageOrdersPage() {
                       line is the short version. */}
                   {/* Stats for this view as one compact label row, apart
                       from the tabs above and the analytics card below. */}
-                  <section className="mo-sec mo-sec-stats" aria-label="Range and totals">
-                  {(() => {
-                    const ymd = (d) =>
-                      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                    const today = new Date();
-                    const ago = (n) => {
-                      const d = new Date(today);
-                      d.setDate(d.getDate() - n);
-                      return ymd(d);
-                    };
-                    const tabs = [
-                      { k: "all", label: "All time", from: "", to: "" },
-                      { k: "1", label: "Today", from: ymd(today), to: ymd(today) },
-                      { k: "7", label: "7 days", from: ago(6), to: ymd(today) },
-                      { k: "14", label: "14 days", from: ago(13), to: ymd(today) },
-                      { k: "30", label: "30 days", from: ago(29), to: ymd(today) },
-                    ];
-                    const cur = tabs.find((t) => t.from === (dateFrom || "") && t.to === (dateTo || ""));
-                    return (
-                      <div className="mo-daytabs" role="tablist" aria-label="Orders by date">
-                        {tabs.map((t) => {
-                          const on = cur?.k === t.k;
-                          return (
-                            <button
-                              key={t.k}
-                              type="button"
-                              role="tab"
-                              aria-selected={on}
-                              className={`mo-daytab${on ? " on" : ""}`}
-                              onClick={() => {
-                                setDateFrom(t.from);
-                                setDateTo(t.to);
-                                setVisibleCount();
-                              }}
-                            >
-                              {t.label}
-                            </button>
-                          );
-                        })}
-                        {!cur && <span className="mo-daytab on custom">Custom range</span>}
-                      </div>
-                    );
-                  })()}
+                  <section className="mo-sec mo-sec-stats" aria-label="Totals">
                   <div className="mo-statstrip" role="list" aria-label="This view">
                     <span className="mo-stat" role="listitem">
                       <ShoppingBag size={13} />
@@ -18694,13 +18806,21 @@ export default function ManageOrdersPage() {
                       dayRange.kind === "custom" &&
                       fromYmd(dayRange.from) &&
                       fromYmd(dayRange.to);
-                    const rangeEnd = isCustom ? fromYmd(dayRange.to) : today;
+                    // The day tabs at the top drive the chart window
+                    // (Today shows the last 7 days for context; All time 14).
+                    const topFrom = fromYmd(dateFrom);
+                    const topTo = fromYmd(dateTo);
+                    const topDays =
+                      topFrom && topTo ? Math.round((topTo - topFrom) / 86400000) + 1 : 0;
+                    const rangeEnd = isCustom ? fromYmd(dayRange.to) : topTo || today;
                     const DAYS = isCustom
                       ? Math.min(
                           MAX_DAYS,
                           Math.round((rangeEnd - fromYmd(dayRange.from)) / 86400000) + 1,
                         )
-                      : Number(dayRange.kind) || 14;
+                      : topDays
+                        ? Math.min(MAX_DAYS, Math.max(7, topDays))
+                        : 14;
                     const fmtShort = (d) =>
                       d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
                     const rangeLabel = isCustom
@@ -24202,8 +24322,14 @@ export default function ManageOrdersPage() {
                       const b = paymentBucket(o["Payment Type"]);
                       if (b in payCount) payCount[b] += 1;
                     });
-                    return (
-                      <div className={`mo-pickbar mo-pickbar-merged${ovOpen ? "" : " is-folded"}`} role="status" aria-label="Picking progress">
+                    // Phones: the packing row floats above the search bar, so it
+                    // is portaled out of the (transformed) list container.
+                    const phonePack =
+                      packOpen &&
+                      typeof window !== "undefined" &&
+                      window.matchMedia("(max-width: 1023px)").matches;
+                    const bar = (
+                      <div className={`mo-pickbar mo-pickbar-merged${ovOpen ? "" : " is-folded"}${packOpen ? " is-open" : ""}`} role="status" aria-label="Picking progress">
                         <div className="mo-pickbar-row mo-payrow">
                           {[
                             ["UPI / Online", "upi", "Online"],
@@ -24290,16 +24416,55 @@ export default function ManageOrdersPage() {
                         </div>
                       </div>
                     );
+                    return phonePack ? createPortal(bar, moPortalTarget()) : bar;
                   })()}
 
                   {orderView === "cards" ? (
                     <>
+                      <div className="mo-viewbar">
+                        <span className="mo-viewbar-t">
+                          {visibleOrders.length.toLocaleString()} order{visibleOrders.length === 1 ? "" : "s"}
+                          {(() => {
+                            const n = pinnedIds.filter((id) =>
+                              visibleOrders.some((o) => String(o["Order ID"]) === id),
+                            ).length;
+                            return n ? (
+                              <em>
+                                <Pin size={11} /> {n} pinned
+                              </em>
+                            ) : null;
+                          })()}
+                        </span>
+                        <div className="mo-viewbar-seg" role="tablist" aria-label="Card size">
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={compactCards}
+                            className={compactCards ? "on" : ""}
+                            onClick={() => {
+                              setCompactCards(true);
+                              setOpenCardId(null);
+                            }}
+                          >
+                            <List size={14} /> Collapse all
+                          </button>
+                          <button
+                            type="button"
+                            role="tab"
+                            aria-selected={!compactCards}
+                            className={!compactCards ? "on" : ""}
+                            onClick={() => setCompactCards(false)}
+                          >
+                            <LayoutGrid size={14} /> Expand all
+                          </button>
+                        </div>
+                      </div>
                       <div
                         className={`admin-orders-grid${compactCards ? " mo-compact-grid" : ""}`}
                       >
                         {renderedOrders.map((order, idx) =>
                           compactCards
-                            ? renderCompactCard(order)
+                            ? renderCompactCard(order, idx)
                             : renderOrderCard(order, idx),
                         )}
                       </div>
@@ -26838,13 +27003,19 @@ export default function ManageOrdersPage() {
                   nm ? " " + nm.split(" ")[0] : ""
                 } 👋 Thanks for shopping with TheBookX!\n\n🔗 Your order details: ${detailUrl}\n👤 All your orders: ${PROFILE_URL}\n\n— Team TheBookX 📚`;
 
+                // "Ask for email" only when the order has none — and then first.
+                const hasMail = !!String(waPickerOrder["Email"] || "").trim();
+                const waAll = waMessages(waPickerOrder).filter(
+                  (m) => m.key !== "askemail" || !hasMail,
+                );
                 const opts = [
-                  ...waMessages(waPickerOrder).map((m) => ({
-                    key: m.key,
-                    label: m.label,
-                    text: m.text,
-                  })),
-                ];
+                  ...waAll.filter((m) => m.key === "askemail"),
+                  ...waAll.filter((m) => m.key !== "askemail"),
+                ].map((m) => ({
+                  key: m.key,
+                  label: m.label,
+                  text: m.text,
+                }));
                 if (unpicked.length > 0) {
                   opts.push({
                     key: "unavail",

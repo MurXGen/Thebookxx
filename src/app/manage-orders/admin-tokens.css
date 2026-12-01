@@ -478,9 +478,13 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   opacity: 1 !important;
   pointer-events: auto !important;
 }
+/* Pick bar scrolls with the page (no sticky: it covered the cards and
+   flickered while scrolling on phones). */
 .my-orders-page.mo-glass .mo-pickbar,
 .my-orders-page.mo-glass.mo-top-hidden .mo-pickbar {
-  top: 80px !important;
+  position: relative !important;
+  top: auto !important;
+  z-index: 1 !important;
 }
 
 /* Heading: small group crumb, title, one-line context */
@@ -578,10 +582,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   }
   .my-orders-page.mo-glass .tb-crumb {
     display: none;
-  }
-  .my-orders-page.mo-glass .mo-pickbar,
-  .my-orders-page.mo-glass.mo-top-hidden .mo-pickbar {
-    top: 66px !important;
   }
 }
 

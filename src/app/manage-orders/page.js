@@ -5264,7 +5264,7 @@ export default function ManageOrdersPage() {
     const oid = order?.["Order ID"] || "";
     if (
       window.confirm(
-        `Delete ${nm}'s order (${oid}) from the sheet?\n\nThis also removes any wallet reward credited for it. You can undo for 5 minutes.`,
+        `Delete ${nm}'s order (${oid}) from the sheet?\n\nThis also removes any wallet reward credited for it. This cannot be undone.`,
       )
     ) {
       deleteOrderRow(order, { skipConfirm: true });
@@ -6804,6 +6804,9 @@ export default function ManageOrdersPage() {
   // ── Weight & sizes entry (per-order, feeds the India Post bulk file) ──
   // Saved to the sheet as Weight(gm) (e.g. "400") and Sizes(Lxbxh) ("22x13x2").
   const [wsOrder, setWsOrder] = useState(null);
+  const [wsInline, setWsInline] = useState(false); // editor shown inside the card
+  const [openCardId, setOpenCardId] = useState(null); // order card expanded inline
+  const [parcelOpenId, setParcelOpenId] = useState(null); // Parcel row open on an Orders card
   const [wsWeight, setWsWeight] = useState("");
   const [wsL, setWsL] = useState("");
   const [wsB, setWsB] = useState("");
@@ -10823,6 +10826,7 @@ export default function ManageOrdersPage() {
 
   // Open the weight & sizes sheet for an order, prefilling saved values.
   const openWeightSize = (order) => {
+    setWsInline(false);
     setWsOrder(order);
     setWsWeight(
       String(order["Weight(gm)"] || order["Weight (gm)"] || "").replace(
@@ -10840,7 +10844,10 @@ export default function ManageOrdersPage() {
     setWsB(b || "");
     setWsH(h || "");
   };
-  const closeWeightSize = () => setWsOrder(null);
+  const closeWeightSize = () => {
+    setWsOrder(null);
+    setWsInline(false);
+  };
   // Most-used weights and box sides across all orders, for one-tap chips in
   // the shipment-details sheet (top 5 each; L, B, H counted separately).
   const shipPresets = useMemo(() => {
@@ -11966,44 +11973,30 @@ export default function ManageOrdersPage() {
     return p;
   };
 
-  // ── Undo for 5 minutes (deletes + status changes) ───────────────────────
-  // Every single or bulk action is saved to localStorage first:
-  //   { kind: "delete", ts, row }               → Undo appends the row back
-  //   { kind: "status", ts, oid, name, prev, next } → Undo writes `prev` back
-  // Undo reverts the LATEST action (all entries sharing its timestamp, so a
-  // bulk delete comes back in one tap). Entries expire after 5 minutes.
-  const UNDO_MS = 5 * 60 * 1000;
-  const UNDO_KEY = "mo_deleted_undo";
-  const readUndo = () => {
+  // ── Confirm queue: decisions are STAGED, nothing is written until Apply ──
+  // Accept / Reject / Delete on the Confirm orders page only queue a change
+  // (kept in localStorage so a refresh doesn't lose it). The review list lets
+  // you undo any one, discard all, or apply them all to the sheet.
+  const CQ_KEY = "mo_cq_staged";
+  const [cqStaged, setCqStaged] = useState(() => {
+    if (typeof window === "undefined") return [];
     try {
-      const list = JSON.parse(localStorage.getItem(UNDO_KEY) || "[]");
-      return Array.isArray(list)
-        ? list
-            .map((u) => (u && !u.kind && u.row ? { ...u, kind: "delete" } : u))
-            .filter(
-              (u) =>
-                u &&
-                (u.kind === "delete" ? u.row : u.kind === "status" && u.oid) &&
-                Date.now() - u.ts < UNDO_MS,
-            )
-        : [];
+      const l = JSON.parse(localStorage.getItem(CQ_KEY) || "[]");
+      return Array.isArray(l) ? l.filter((x) => x && x.oid && x.act) : [];
     } catch {
       return [];
     }
-  };
-  const [undoList, setUndoList] = useState(() =>
-    typeof window === "undefined" ? [] : readUndo(),
-  );
-  const [undoNow, setUndoNow] = useState(() => Date.now());
-  const [undoBusy, setUndoBusy] = useState(false);
-  const writeUndo = (list) => {
+  });
+  const [cqReview, setCqReview] = useState(false);
+  const [cqApplying, setCqApplying] = useState(false);
+  const writeCq = (list) => {
     try {
-      localStorage.setItem(UNDO_KEY, JSON.stringify(list));
+      localStorage.setItem(CQ_KEY, JSON.stringify(list));
     } catch {}
-    setUndoList(list);
+    setCqStaged(list);
   };
   // Snapshot of the sheet columns only (drops parsed/derived objects).
-  const undoRowOf = (order) => {
+  const cqRowOf = (order) => {
     const row = {};
     Object.entries(order || {}).forEach(([k, v]) => {
       if (v == null) return;
@@ -12012,136 +12005,66 @@ export default function ManageOrdersPage() {
     });
     return row;
   };
-  const undoKeyOf = (u) =>
-    `${u.kind}|${u.kind === "delete" ? u.row["Order ID"] : u.oid}`;
-  const pushUndo = (entries) => {
-    const keys = new Set(entries.map(undoKeyOf));
-    writeUndo([...readUndo().filter((u) => !keys.has(undoKeyOf(u))), ...entries]);
-    setUndoNow(Date.now());
-  };
-  const rememberDeleted = (list) => {
-    const ts = Date.now();
-    pushUndo(list.map((o) => ({ kind: "delete", ts, row: undoRowOf(o) })));
-  };
-  const rememberStatus = (order, next) => {
-    pushUndo([
-      {
-        kind: "status",
-        ts: Date.now(),
-        oid: String(order["Order ID"] || ""),
-        name: String(order["Customer Name"] || "").replace(/\s*\(unconfirmed\)\s*/i, "").trim(),
-        prev: String(order["Order Status"] || order.status || "Unconfirmed"),
-        next,
-      },
+  const stageCq = (order, act) => {
+    const oid = String(order?.["Order ID"] || "");
+    if (!oid) return;
+    writeCq([
+      ...cqStaged.filter((x) => x.oid !== oid),
+      { oid, act, ts: Date.now(), row: cqRowOf(order) },
     ]);
   };
-  useEffect(() => {
-    if (!undoList.length) return undefined;
-    const t = setInterval(() => {
-      const now = Date.now();
-      setUndoNow(now);
-      if (undoList.some((u) => now - u.ts >= UNDO_MS)) {
-        const live = undoList.filter((u) => now - u.ts < UNDO_MS);
-        try {
-          localStorage.setItem(UNDO_KEY, JSON.stringify(live));
-        } catch {}
-        setUndoList(live);
-      }
-    }, 1000);
-    return () => clearInterval(t);
-  }, [undoList, UNDO_MS]);
-  // The newest action (what Undo will revert) and a label for the bar.
-  const undoTop = (() => {
-    if (!undoList.length) return null;
-    const ts = Math.max(...undoList.map((u) => u.ts));
-    const group = undoList.filter((u) => u.ts === ts);
-    const first = group[0];
-    let label;
-    if (first.kind === "status") {
-      const who = first.name || first.oid;
-      label = /processing|confirmed/i.test(first.next)
-        ? `Accepted ${who}`
-        : /cancel/i.test(first.next)
-          ? `Rejected ${who}`
-          : `${who} → ${first.next}`;
-    } else if (group.length === 1) {
-      const nm = String(first.row["Customer Name"] || "")
-        .replace(/\s*\(unconfirmed\)\s*/i, "")
-        .trim();
-      label = `Deleted ${nm || first.row["Order ID"] || "order"}`;
-    } else {
-      label = `Deleted ${group.length} orders`;
-    }
-    return { ts, group, label, left: Math.max(0, UNDO_MS - (undoNow - ts)) };
-  })();
-  const undoLast = async () => {
-    const list = readUndo();
-    if (!list.length || undoBusy) {
-      writeUndo(list);
+  const unstageCq = (oid) => {
+    const next = cqStaged.filter((x) => x.oid !== oid);
+    writeCq(next);
+    if (!next.length) setCqReview(false);
+  };
+  const acceptOrder = (order) => stageCq(order, "accept");
+  const rejectOrder = (order) => stageCq(order, "reject");
+  const deleteQueuedOrder = (order) => stageCq(order, "delete");
+  const applyCq = async () => {
+    const list = [...cqStaged];
+    if (!list.length || cqApplying) return;
+    const dels = list.filter((x) => x.act === "delete").length;
+    if (
+      dels &&
+      !window.confirm(
+        `Apply ${list.length} change(s)?\n\n${dels} order(s) will be deleted permanently from the sheet (with any wallet reward credited for them). This cannot be undone.`,
+      )
+    )
       return;
-    }
-    const ts = Math.max(...list.map((u) => u.ts));
-    const group = list.filter((u) => u.ts === ts);
-    setUndoBusy(true);
+    setCqApplying(true);
+    const failed = [];
     try {
-      for (const u of group) {
-        if (u.kind === "status") {
-          patchLocalOrder(u.oid, { "Order Status": u.prev, status: u.prev });
-          // eslint-disable-next-line no-await-in-loop
-          await updateOrderRow(u.oid, { "Order Status": u.prev });
-        } else {
-          // eslint-disable-next-line no-await-in-loop
-          await appendOrderRow(u.row);
+      // One at a time — never two sheet writes racing each other.
+      for (const x of list) {
+        try {
+          if (x.act === "delete") {
+            // eslint-disable-next-line no-await-in-loop
+            const ok = await deleteOrderRequest(x.oid);
+            if (!ok) throw new Error("delete failed");
+            setOrders((prev) => prev.filter((o) => String(o["Order ID"]) !== x.oid));
+          } else {
+            const st = x.act === "accept" ? "Processing" : "Cancelled";
+            // eslint-disable-next-line no-await-in-loop
+            await updateOrderRow(x.oid, { "Order Status": st });
+            patchLocalOrder(x.oid, { "Order Status": st, status: st });
+          }
+        } catch (e) {
+          console.error("Apply failed for", x.oid, e);
+          failed.push(x);
         }
       }
-      writeUndo(list.filter((u) => u.ts !== ts));
+      writeCq(failed);
+      if (!failed.length) setCqReview(false);
       showToast(
-        group[0].kind === "status"
-          ? `Undone · back to ${group[0].prev}`
-          : `Restored ${group.length} order${group.length === 1 ? "" : "s"} ✓`,
-        "success",
+        failed.length
+          ? `Applied ${list.length - failed.length} of ${list.length} — ${failed.length} left in the list, try again.`
+          : `Applied ${list.length} change${list.length === 1 ? "" : "s"} ✓`,
+        failed.length ? "error" : "success",
       );
       setTimeout(fetchOrders, 1600);
-    } catch (e) {
-      console.error("Undo failed:", e);
-      showToast("Couldn't undo — try again.", "error");
     } finally {
-      setUndoBusy(false);
-    }
-  };
-
-  // ── Confirm queue (unconfirmed orders): accept / reject / delete ─────────
-  const [cqBusy, setCqBusy] = useState(""); // orderId being written
-  const setConfirmStatus = async (order, next) => {
-    const oid = order?.["Order ID"];
-    if (!oid || cqBusy) return;
-    setCqBusy(oid);
-    rememberStatus(order, next);
-    patchLocalOrder(oid, { "Order Status": next, status: next });
-    try {
-      await updateOrderRow(oid, { "Order Status": next });
-      setTimeout(fetchOrders, 1300);
-    } catch (e) {
-      console.error("Status update failed:", e);
-      showToast("Couldn't save — check the order and try again.", "error");
-    } finally {
-      setCqBusy("");
-    }
-  };
-  const acceptOrder = (order) => setConfirmStatus(order, "Processing");
-  const rejectOrder = (order) => setConfirmStatus(order, "Cancelled");
-  const deleteQueuedOrder = async (order) => {
-    const oid = order?.["Order ID"];
-    if (!oid || cqBusy || !SHEET_EDIT_API_URL) return;
-    setCqBusy(oid);
-    rememberDeleted([order]);
-    // Off the list straight away; the delete itself runs in the queue.
-    setOrders((prev) => prev.filter((o) => o["Order ID"] !== oid));
-    try {
-      await deleteOrderRequest(oid);
-      setTimeout(fetchOrders, 1600);
-    } finally {
-      setCqBusy("");
+      setCqApplying(false);
     }
   };
 
@@ -12156,11 +12079,10 @@ export default function ManageOrdersPage() {
     if (
       !skipConfirm &&
       !window.confirm(
-        `Delete order ${orderId} from the sheet?\n\nThis also removes any wallet reward credited for this order. You can undo for 5 minutes.`,
+        `Delete order ${orderId} from the sheet?\n\nThis also removes any wallet reward credited for this order. This cannot be undone.`,
       )
     )
       return;
-    rememberDeleted([order]);
     const ok = await deleteOrderRequest(orderId);
     if (ok) {
       setDetailOrder(null);
@@ -12978,7 +12900,12 @@ export default function ManageOrdersPage() {
     (o) => o["Order ID"] && (isUnconfirmedOrder(o) || phaseOf(o) === "confirm"),
   );
   // Oldest first (longest wait on top), grouped by day for the queue page.
-  const cqSorted = sortByDate(unconfirmedOrders, "asc");
+  // Orders with a staged decision drop out of the queue until applied/undone.
+  const cqStagedIds = new Set(cqStaged.map((x) => x.oid));
+  const cqSorted = sortByDate(
+    unconfirmedOrders.filter((o) => !cqStagedIds.has(String(o["Order ID"]))),
+    "asc",
+  );
   const cqGroups = (() => {
     const today = new Date(liveNow);
     today.setHours(0, 0, 0, 0);
@@ -13029,14 +12956,13 @@ export default function ManageOrdersPage() {
     if (!unconfDelSel.length) return;
     if (
       !window.confirm(
-        `Delete ${unconfDelSel.length} order(s) from the sheet?\n\nThis also removes any wallet reward credited for them. You can undo for 5 minutes.`,
+        `Delete ${unconfDelSel.length} order(s) from the sheet?\n\nThis also removes any wallet reward credited for them. This cannot be undone.`,
       )
     )
       return;
     const ids = [...unconfDelSel];
     setUnconfDeleting(true);
     try {
-      rememberDeleted(orders.filter((o) => ids.includes(o["Order ID"])));
       // One at a time (see deleteOrderRequest), then refresh ONCE.
       const results = [];
       for (const oid of ids) {
@@ -13049,7 +12975,7 @@ export default function ManageOrdersPage() {
       setUnconfDelSel([]);
       showToast(
         okCount === ids.length
-          ? `Deleted ${okCount} order(s) · Undo for 5 min`
+          ? `Deleted ${okCount} order(s) permanently`
           : `Deleted ${okCount} of ${ids.length} — refreshing`,
         okCount === ids.length ? "success" : "error",
       );
@@ -13591,7 +13517,9 @@ export default function ManageOrdersPage() {
                               /faster|express/i.test(String(order["Delivery Type"] || ""))
                                 ? " mo-card-speed"
                                 : ""
-                            }${isThunderOrder(order) ? " mo-card-thunder" : ""}`}
+                            }${isThunderOrder(order) ? " mo-card-thunder" : ""}${
+                              openCardId === orderId ? " is-open" : ""
+                            }`}
                             style={{
                               "--card-accent": isUrgentNoTrack
                                 ? "#dc2626"
@@ -13614,7 +13542,8 @@ export default function ManageOrdersPage() {
                                 )
                               )
                                 return;
-                              setDetailOrder(order);
+                              // Expand / collapse the card in place.
+                              setOpenCardId((id) => (id === orderId ? null : orderId));
                             }}
                           >
                             {/* Gift order — flowing confetti decoration across
@@ -14054,8 +13983,9 @@ export default function ManageOrdersPage() {
                                       <p>“{giftNoteOf(order)}”</p>
                                     </div>
                                   )}
-                                  {selCtx && (() => {
-                                    // Dispatch only: the Parcel sheet's inputs, right on the card.
+                                  {(selCtx || parcelOpenId === orderId) && (() => {
+                                    // Dispatch cards, and Orders cards when the Parcel
+                                    // icon is tapped: the same compact parcel row.
                                     const st = parcelStateOf(order);
                                     const { d, t, sizes, dirty } = st;
                                     const setD = (k, v) =>
@@ -14082,8 +14012,11 @@ export default function ManageOrdersPage() {
                                     };
                                     const ready = d.w && sizes && trk && !dirty;
                                     return (
-                                      <div
-                                        className={`mo2-parcel${ready ? " ok" : ""}`}
+                                      <motion.div
+                                        className={`mo2-parcel${ready ? " ok" : ""}${selCtx ? "" : " mo2-parcel-card"}`}
+                                        initial={selCtx ? false : { height: 0, opacity: 0 }}
+                                        animate={{ height: "auto", opacity: 1 }}
+                                        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
                                         onKeyDown={(e) => {
                                           if (e.key === "Enter" && dirty) save();
                                         }}
@@ -14178,7 +14111,7 @@ export default function ManageOrdersPage() {
                                           kind === "speed" ? "speed" : "contractual",
                                           "mo-est mo2-parcel-est",
                                         )}
-                                      </div>
+                                      </motion.div>
                                     );
                                   })()}
                                   {!selCtx && (w || sz || trk) && (
@@ -14283,8 +14216,11 @@ export default function ManageOrdersPage() {
                                   return (
                                     <button
                                       type="button"
-                                      className={`mo-frame-ic mo-frame-ship ${done ? "ok" : "todo"}`}
-                                      onClick={() => openShipEdit(order)}
+                                      className={`mo-frame-ic mo-frame-ship ${done ? "ok" : "todo"}${parcelOpenId === orderId ? " on" : ""}`}
+                                      aria-expanded={parcelOpenId === orderId}
+                                      onClick={() =>
+                                        setParcelOpenId((id) => (id === orderId ? null : orderId))
+                                      }
                                       title={done ? "Edit weight, size & tracking" : `Add ${missing.join(" and ")}`}
                                       aria-label={done ? "Edit weight, size & tracking" : `Add ${missing.join(" and ")}`}
                                     >
@@ -14452,6 +14388,36 @@ export default function ManageOrdersPage() {
                                 header kebab (⋯) — see .mo-card-menu. */}
 
                             {/* Comment + Book online moved into the bill modal. */}
+
+                            {/* Tap the card → all details open in place. */}
+                            <AnimatePresence initial={false}>
+                              {openCardId === orderId && !selMode && (
+                                <motion.div
+                                  key="detail-inline"
+                                  className="mo-card-inline mo-card-detail"
+                                  initial={{ height: 0, opacity: 0 }}
+                                  animate={{ height: "auto", opacity: 1 }}
+                                  exit={{ height: 0, opacity: 0 }}
+                                  transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
+                                >
+                                  <div className="mo-card-inline-in">
+                                    <div className="mo-card-detail-h">
+                                      <b>Order details</b>
+                                      <button
+                                        type="button"
+                                        className="mo-card-detail-x"
+                                        onClick={() => setOpenCardId(null)}
+                                        aria-label="Collapse details"
+                                      >
+                                        <ChevronUp size={16} /> Collapse
+                                      </button>
+                                    </div>
+                                    {renderOrderQuick(order)}
+                                  </div>
+                                </motion.div>
+                              )}
+                            </AnimatePresence>
+
 
                             {billOrderId === orderId &&
                               typeof document !== "undefined" &&
@@ -15154,6 +15120,603 @@ export default function ManageOrdersPage() {
                         );
   };
 
+  // Shipment details editor (weight, sizes, tracking). Rendered in the
+  // slide-up sheet, or inline inside an order card when opened from it.
+  const renderShipEditor = () =>
+    wsOrder ? (
+      <>
+                    <div className="mo-ws-head">
+                      <div className="mo-ws-head-txt">
+                        <span className="mo-ws-title">
+                          <Package size={16} /> Shipment details
+                        </span>
+                        <span className="mo-ws-sub">
+                          {wsOrder["Customer Name"] || wsOrder["Order ID"]}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="mo-ws-close"
+                        onClick={closeWeightSize}
+                        aria-label="Close"
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div className="mo-ws-body">
+                      <label className="mo-ws-field">
+                        <span className="mo-ws-label">Weight (grams)</span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          className="mo-ws-input"
+                          placeholder="e.g. 400"
+                          value={wsWeight}
+                          onChange={(e) => setWsWeight(e.target.value)}
+                          autoFocus
+                        />
+                      </label>
+                      {shipPresets.w.length > 0 && (
+                        <div className="mo-ws-chips" aria-label="Most used weights">
+                          {shipPresets.w.map(({ v, n }) => (
+                            <button
+                              key={v}
+                              type="button"
+                              className={`mo-ws-chip${String(wsWeight) === v ? " on" : ""}`}
+                              onClick={() => setWsWeight(v)}
+                              title={`Used on ${n} order${n === 1 ? "" : "s"}`}
+                            >
+                              {v} g<em>×{n}</em>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      {/* Live India Post bucket — Express-opted orders are
+                          always Speed; otherwise under SPEED_MAX_GRAMS = Speed,
+                          at or over it = Standard (Contractual). */}
+                      {(() => {
+                        // Tracking ID (typed/scanned here or saved) decides
+                        // first: E… = Speed, C… = Contractual.
+                        const byTrk = productFromTracking(
+                          String(
+                            trackDrafts[wsOrder["Order ID"]] ??
+                              (wsOrder.shippingId || wsOrder["Shipping ID"] || ""),
+                          ).trim(),
+                        );
+                        const faster = /faster|express/i.test(
+                          String(wsOrder["Delivery Type"] || ""),
+                        );
+                        const w = parseInt(
+                          String(wsWeight).replace(/[^\d]/g, ""),
+                          10,
+                        );
+                        const hasW = Number.isFinite(w) && w > 0;
+                        let kind = null;
+                        let reason = "";
+                        if (byTrk) {
+                          kind = byTrk === "speed" ? "speed" : "standard";
+                          reason = `${byTrk === "speed" ? "E" : "C"}… tracking ID${hasW && (byTrk === "speed") !== (w < SPEED_MAX_GRAMS) ? ` (overrides ${w} g)` : ""}`;
+                        } else if (faster) {
+                          kind = "speed";
+                          reason = "Express delivery opted";
+                        } else if (hasW) {
+                          kind = w < SPEED_MAX_GRAMS ? "speed" : "standard";
+                          reason = `${w} g · ${w < SPEED_MAX_GRAMS ? "under" : "at or over"} ${SPEED_MAX_GRAMS} g`;
+                        }
+                        return (
+                          <div
+                            className={`mo-ws-kind${kind ? ` ${kind}` : " none"}`}
+                          >
+                            {kind === "speed" ? (
+                              <span className="mo-ws-kind-l">
+                                🚚 <b>Speed Post</b>
+                              </span>
+                            ) : kind === "standard" ? (
+                              <span className="mo-ws-kind-l">
+                                📦 <b>Standard (Contractual)</b>
+                              </span>
+                            ) : (
+                              <span className="mo-ws-kind-l muted">
+                                Enter weight to classify
+                              </span>
+                            )}
+                            {reason && (
+                              <span className="mo-ws-kind-r">{reason}</span>
+                            )}
+                            {kind &&
+                              hasW &&
+                              postageBoth(
+                                { grams: w, pincode: wsOrder["Pincode"], state: wsOrder["State"], l: wsL, b: wsB, h: wsH },
+                                kind === "speed" ? "speed" : "contractual",
+                                "mo-est mo-ws-est",
+                              )}
+                          </div>
+                        );
+                      })()}
+
+                      <div className="mo-ws-field">
+                        <span className="mo-ws-label">Sizes (L × B × H, cm)</span>
+                        <div className="mo-ws-dims2">
+                          {[
+                            ["L", wsL, setWsL, shipPresets.L],
+                            ["B", wsB, setWsB, shipPresets.B],
+                            ["H", wsH, setWsH, shipPresets.H],
+                          ].map(([k, val, set, list], i) => (
+                            <Fragment key={k}>
+                              {i > 0 && <span className="mo-ws-x">×</span>}
+                              <div className="mo-ws-dimcol">
+                                <input
+                                  type="number"
+                                  inputMode="numeric"
+                                  className="mo-ws-input"
+                                  placeholder={k}
+                                  aria-label={k === "L" ? "Length (cm)" : k === "B" ? "Breadth (cm)" : "Height (cm)"}
+                                  value={val}
+                                  onChange={(e) => set(e.target.value)}
+                                />
+                                {list.length > 0 && (
+                                  <div className="mo-ws-chips col" aria-label={`Most used ${k}`}>
+                                    {list.slice(0, 4).map(({ v, n }) => (
+                                      <button
+                                        key={v}
+                                        type="button"
+                                        className={`mo-ws-chip${String(val) === v ? " on" : ""}`}
+                                        onClick={() => set(v)}
+                                        title={`Used on ${n} order${n === 1 ? "" : "s"}`}
+                                      >
+                                        {v}
+                                      </button>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </Fragment>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="mo-ws-field">
+                        <span className="mo-ws-label">Tracking ID</span>
+                        <div className="mo-ws-trk">
+                          <input
+                            className="mo-ws-input"
+                            placeholder="e.g. CX123456789IN"
+                            value={trackDrafts[wsOrder["Order ID"]] ?? ""}
+                            onChange={(e) =>
+                              setTrackDrafts((p) => ({
+                                ...p,
+                                [wsOrder["Order ID"]]: e.target.value,
+                              }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            className="mo-ws-scan"
+                            title="Scan tracking barcode"
+                            aria-label="Scan tracking barcode"
+                            onClick={() => setTrackScanFor(wsOrder["Order ID"])}
+                          >
+                            <Camera size={16} />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mo-ws-foot">
+                      <button
+                        type="button"
+                        className="mo-ws-cancel"
+                        onClick={closeWeightSize}
+                        disabled={wsSaving}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="mo-ws-save"
+                        onClick={saveWeightSize}
+                        disabled={wsSaving}
+                      >
+                        {wsSaving ? (
+                          <Loader2 size={15} className="mo-spin" />
+                        ) : (
+                          <Check size={15} />
+                        )}
+                        Save
+                      </button>
+                    </div>
+      </>
+    ) : null;
+
+  // Short, simple details for an expanded Orders card (Dispatch style):
+  // who, where, what, money, and one row of actions. "All details" opens the
+  // full sheet for the rarer extras (message templates etc.).
+  const renderOrderQuick = (order) => {
+    const oid = order["Order ID"];
+    const ph = String(order["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+    const email = String(order["Email"] || "").trim();
+    const addr = [order["Address"], order["City"], order["State"]]
+      .filter(Boolean)
+      .join(", ");
+    const addrLine = order["Pincode"] ? `${addr} - ${order["Pincode"]}` : addr;
+    const books = order.parsedBooks || [];
+    const pnl = Number(order.pnl) || 0;
+    const packed = !!packedOrders[oid];
+    const inr = (v) => `₹${Math.round(Number(v) || 0).toLocaleString("en-IN")}`;
+    const copy = (text, key, label) => {
+      copyToClipboard(text, key);
+      showToast(`${label} copied ✓`, "success");
+    };
+    return (
+      <div className="moq">
+        <div className="moq-row">
+          <span className="moq-ic"><User size={14} /></span>
+          <span className="moq-main">
+            <b>{order["Customer Name"] || "—"}</b>
+            <small>{[ph && `+91 ${ph}`, email].filter(Boolean).join(" · ") || "No contact"}</small>
+          </span>
+          {ph && (
+            <button type="button" className="moq-mini" onClick={() => copy(ph, `ph-${oid}`, "Phone")} aria-label="Copy phone">
+              <Copy size={13} />
+            </button>
+          )}
+        </div>
+        {addrLine && (
+          <div className="moq-row">
+            <span className="moq-ic"><MapPin size={14} /></span>
+            <span className="moq-main">
+              <span className="moq-addr">{addrLine}</span>
+            </span>
+            <button type="button" className="moq-mini" onClick={() => copy(addrLine, `ad-${oid}`, "Address")} aria-label="Copy address">
+              <Copy size={13} />
+            </button>
+          </div>
+        )}
+        {books.length > 0 && (
+          <ul className="moq-books">
+            {books.map((b, i) => (
+              <li key={i}>
+                <span>{b.name}{Number(b.quantity) > 1 ? ` ×${b.quantity}` : ""}</span>
+                <em>{inr(b.total || (Number(b.price) || 0) * (Number(b.quantity) || 1))}</em>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="moq-money">
+          <span><small>Revenue</small><b>{inr(order.revenue)}</b></span>
+          <span><small>Cost</small><b>{inr(order.totalCost)}</b></span>
+          <span className={pnl >= 0 ? "pos" : "neg"}>
+            <small>Profit</small>
+            <b>{pnl >= 0 ? "+" : "−"}{inr(Math.abs(pnl))}</b>
+          </span>
+        </div>
+        <div className="moq-meta">
+          {order["Payment Type"] || "—"} · {cleanDeliveryType(order["Delivery Type"])}
+        </div>
+        <div className="moq-acts">
+          {ph && (
+            <a className="moq-act" href={`tel:+91${ph}`}>
+              <Phone size={16} /><small>Call</small>
+            </a>
+          )}
+          <button type="button" className={`moq-act${packed ? " on" : ""}`} onClick={() => togglePacked(oid)}>
+            {packed ? <PackageCheck size={16} /> : <Package size={16} />}
+            <small>{packed ? "Packed" : "Pack"}</small>
+          </button>
+          <button type="button" className="moq-act" onClick={() => openEditModal(order)}>
+            <Edit size={16} /><small>Edit</small>
+          </button>
+          <button type="button" className="moq-act" onClick={() => setDetailOrder(order)}>
+            <Maximize2 size={16} /><small>All details</small>
+          </button>
+          <button type="button" className="moq-act danger" onClick={() => confirmDeleteOrder(order)}>
+            <Trash2 size={16} /><small>Delete</small>
+          </button>
+        </div>
+      </div>
+    );
+  };
+
+  // Full order details — used by the detail sheet (deep links, table).
+  const renderOrderDetailBody = (order) => {
+            const oid = order["Order ID"];
+            const dbooks = order.parsedBooks || [];
+            const dpnl = order.pnl;
+            // Books not yet picked (checked) offer an out-of-stock hold message
+            const dUnpicked = dbooks.filter(
+              (_b, i) => !pickChecked[bookKey(oid, i)],
+            );
+            const dCustName = order["Customer Name"]
+              ? String(order["Customer Name"]).trim()
+              : "there";
+            const oosMany = dUnpicked.length > 1;
+            const oosMessage =
+              `Hi ${dCustName}, this is TheBookX \n\n` +
+              `A quick update on your order${
+                oid ? ` (Order ${oid})` : ""
+              } — the following ${dUnpicked.length} book${
+                oosMany ? "s are" : " is"
+              } *temporarily out of stock*:\n\n` +
+              `${dUnpicked.map((b) => `• ${b.name}`).join("\n")}\n\n` +
+              `We're restocking ${
+                oosMany ? "them" : "it"
+              } and will *inform you the moment ${
+                oosMany ? "they're" : "it's"
+              } back*. Until then we're *holding your order as Processing* so your ${
+                oosMany ? "copies are" : "copy is"
+              } reserved for you. \n\n` +
+              `Thank you for your patience! \n\n` +
+              ` View your order anytime: ${PROFILE_URL}\n— Team TheBookX `;
+            const dHasTracking =
+              order.shippingId && String(order.shippingId).trim() !== "";
+            const dTiny = order["TinyURL"];
+            const dHasTiny = dTiny && String(dTiny).trim() !== "";
+            const dAddr = [order["Address"], order["City"], order["State"]]
+              .filter(Boolean)
+              .join(", ");
+            const dAddrLine = order["Pincode"]
+              ? `${dAddr} - ${order["Pincode"]}`
+              : dAddr;
+            const dPacked = !!packedOrders[oid];
+    return (
+      <>
+                    <div className="mo-modal-status">
+                      <div
+                        className={`order-status-badge ${getStatusColor(order.status)}`}
+                      >
+                        {getStatusIcon(order.status)}
+                        <span>{order.status}</span>
+                      </div>
+                      <span className="aoc-rev-pill">
+                        ₹{order.revenue.toLocaleString()}
+                      </span>
+                      <button
+                        type="button"
+                        className={`mo-pack-btn lg${dPacked ? " on" : ""}`}
+                        onClick={() => togglePacked(oid)}
+                      >
+                        {dPacked ? (
+                          <>
+                            <Check size={16} /> Packed
+                          </>
+                        ) : (
+                          <>
+                            <Package size={16} /> Mark as packed
+                          </>
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="aoc-chips" style={{ marginTop: 12 }}>
+                      <button
+                        type="button"
+                        className="aoc-chip"
+                        onClick={() =>
+                          copyToClipboard(
+                            order["Customer Name"] || "",
+                            "m-name",
+                          )
+                        }
+                        title="Copy name"
+                      >
+                        <User size={13} />
+                        <span>{order["Customer Name"] || "—"}</span>
+                        {copiedId === "m-name" ? (
+                          <Check size={12} className="text-green" />
+                        ) : (
+                          <Copy size={12} className="gray-500" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        className="aoc-chip"
+                        onClick={() =>
+                          copyToClipboard(
+                            String(order["Phone Number"] || ""),
+                            "m-phone",
+                          )
+                        }
+                        title="Copy phone"
+                      >
+                        <Phone size={13} />
+                        <span>+91 {order["Phone Number"]}</span>
+                        {copiedId === "m-phone" ? (
+                          <Check size={12} className="text-green" />
+                        ) : (
+                          <Copy size={12} className="gray-500" />
+                        )}
+                      </button>
+                    </div>
+
+                    <div className="aoc-section">
+                      <div className="aoc-section-title">
+                        <MapPin size={13} /> Shipping
+                      </div>
+                      {dAddrLine && (
+                        <div className="aoc-rowline aoc-rowline-static">
+                          <span className="aoc-rowline-text mo-meta-val">
+                            {dAddrLine}
+                          </span>
+                        </div>
+                      )}
+                      {(dHasTracking || dHasTiny) && (
+                        <div className="aoc-track">
+                          {dHasTracking ? (
+                            <span className="aoc-track-id">
+                              Tracking: <strong>{order.shippingId}</strong>
+                            </span>
+                          ) : (
+                            <span className="aoc-track-id">
+                              Order link ready
+                            </span>
+                          )}
+                          <div className="flex flex-row gap-8">
+                            {dHasTracking && (
+                              <button
+                                type="button"
+                                className="track-btn-small flex flex-row items-center gap-4"
+                                onClick={() =>
+                                  handleTrackPackage(order.shippingId)
+                                }
+                              >
+                                <Truck size={12} /> Track
+                              </button>
+                            )}
+                            {dHasTiny && (
+                              <button
+                                type="button"
+                                className="track-btn-small flex flex-row items-center gap-4"
+                                onClick={() =>
+                                  window.open(
+                                    dTiny,
+                                    "_blank",
+                                    "noopener,noreferrer",
+                                  )
+                                }
+                              >
+                                <ShoppingBag size={12} /> User bag{" "}
+                                <ExternalLink size={10} />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="aoc-section">
+                      <div className="aoc-section-title">
+                        <MessageCircle size={13} /> WhatsApp the customer
+                      </div>
+                      <div className="aoc-wa-grid">
+                        {waMessages(order).map((m) => (
+                          <button
+                            key={m.key}
+                            type="button"
+                            className="aoc-wa-btn"
+                            title={m.text}
+                            onClick={() =>
+                              openWhatsApp(order["Phone Number"], m.text)
+                            }
+                          >
+                            {m.label}
+                          </button>
+                        ))}
+                        {dUnpicked.length > 0 && (
+                          <button
+                            type="button"
+                            className="aoc-wa-btn aoc-wa-oos"
+                            title={oosMessage}
+                            onClick={() =>
+                              openWhatsApp(order["Phone Number"], oosMessage)
+                            }
+                          >
+                            Out of stock ({dUnpicked.length}) · hold
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="aoc-section">
+                      <div className="aoc-section-title">
+                        <Package size={13} /> Items ({dbooks.length})
+                      </div>
+                      <div className="aoc-books-row">
+                        {dbooks.length > 0 ? (
+                          dbooks.map((b, bi) => {
+                            const img = getBookImage(b.name);
+                            return (
+                              <div key={bi} className="aoc-book">
+                                <div className="aoc-book-thumb">
+                                  {img ? (
+                                    <img
+                                      src={img}
+                                      alt={b.name}
+                                      className="aoc-book-img"
+                                      loading="lazy"
+                                    />
+                                  ) : (
+                                    <div className="aoc-book-ph">
+                                      <Package size={20} />
+                                    </div>
+                                  )}
+                                  {b.quantity > 1 && (
+                                    <span className="aoc-book-qty">
+                                      ×{b.quantity}
+                                    </span>
+                                  )}
+                                </div>
+                                <span className="aoc-book-name" title={b.name}>
+                                  {b.name}
+                                </span>
+                                <span className="aoc-book-price">
+                                  {b.total > 0
+                                    ? `₹${b.total}`
+                                    : b.price > 0
+                                      ? `₹${b.price}`
+                                      : "—"}
+                                </span>
+                              </div>
+                            );
+                          })
+                        ) : (
+                          <div className="aoc-book aoc-book-empty">
+                            Books not listed
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="aoc-money">
+                      <div className="aoc-money-cell">
+                        <span>Revenue</span>
+                        <strong>₹{order.revenue.toLocaleString()}</strong>
+                      </div>
+                      <div className="aoc-money-cell">
+                        <span>Cost</span>
+                        <strong>₹{order.totalCost.toLocaleString()}</strong>
+                      </div>
+                      <div
+                        className={`aoc-money-cell ${dpnl >= 0 ? "pos" : "neg"}`}
+                      >
+                        <span>Profit</span>
+                        <strong>
+                          {dpnl >= 0 ? "+" : "−"}₹
+                          {Math.abs(dpnl).toLocaleString()}
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="aoc-foot">
+                      <div className="aoc-meta">
+                        <span>{order["Payment Type"] || "—"}</span>
+                        <span className="aoc-dot">·</span>
+                        <span>{cleanDeliveryType(order["Delivery Type"])}</span>
+                      </div>
+                      <div className="aoc-edit-row">
+                        <button
+                          type="button"
+                          className="aoc-edit"
+                          onClick={() => {
+                            setDetailOrder(null);
+                            openEditModal(order);
+                          }}
+                        >
+                          <Edit size={14} /> Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="aoc-delete"
+                          onClick={() => deleteOrderRow(order)}
+                        >
+                          <Trash2 size={14} /> Delete
+                        </button>
+                      </div>
+                    </div>
+      </>
+    );
+  };
+
   return (
     <div className={`my-orders-page mo-glass${anSwitching ? " an-loading" : ""}${darkMode ? " mo-dark" : ""}${bottomSearch ? " has-bsearch" : ""}${pendingShipIds.length ? " has-shipbar" : ""}${activeTab === "book" && bookSubTab === "queue" ? " mo-in-dispatch" : ""}${topHidden ? " mo-top-hidden" : ""}`}>
       {/* New-order chime (drop the audio file at /public/sounds/new-order.mp3) */}
@@ -15634,7 +16197,7 @@ export default function ManageOrdersPage() {
             </div>
 
             {/* ===== Confirmation needed: top 3, tap for the full queue ===== */}
-            {unconfirmedOrders.length > 0 && (
+            {(cqSorted.length > 0 || cqStaged.length > 0) && (
               <section className="cq-home" aria-label="Orders needing confirmation">
                 <button
                   type="button"
@@ -15644,10 +16207,13 @@ export default function ManageOrdersPage() {
                   <span className="cq-home-dot" aria-hidden="true" />
                   <span className="cq-home-title">
                     Confirmation needed
-                    <b>{unconfirmedOrders.length}</b>
+                    <b>{cqSorted.length}</b>
                   </span>
+                  {cqStaged.length > 0 && (
+                    <span className="cq-home-staged">{cqStaged.length} to apply</span>
+                  )}
                   <span className="cq-home-all">
-                    {unconfirmedOrders.length > 3 ? "View all" : "Open"}
+                    {cqSorted.length > 3 ? "View all" : "Open"}
                     <ChevronRight size={15} />
                   </span>
                 </button>
@@ -18022,6 +18588,79 @@ export default function ManageOrdersPage() {
                   {/* Overview accordion — headline numbers, last-14-days chart and
                       the order map in one group. Closed by default; the head
                       line is the short version. */}
+                  {/* Stats for this view as one compact label row, apart
+                      from the tabs above and the analytics card below. */}
+                  <section className="mo-sec mo-sec-stats" aria-label="Range and totals">
+                  {(() => {
+                    const ymd = (d) =>
+                      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+                    const today = new Date();
+                    const ago = (n) => {
+                      const d = new Date(today);
+                      d.setDate(d.getDate() - n);
+                      return ymd(d);
+                    };
+                    const tabs = [
+                      { k: "all", label: "All time", from: "", to: "" },
+                      { k: "1", label: "Today", from: ymd(today), to: ymd(today) },
+                      { k: "7", label: "7 days", from: ago(6), to: ymd(today) },
+                      { k: "14", label: "14 days", from: ago(13), to: ymd(today) },
+                      { k: "30", label: "30 days", from: ago(29), to: ymd(today) },
+                    ];
+                    const cur = tabs.find((t) => t.from === (dateFrom || "") && t.to === (dateTo || ""));
+                    return (
+                      <div className="mo-daytabs" role="tablist" aria-label="Orders by date">
+                        {tabs.map((t) => {
+                          const on = cur?.k === t.k;
+                          return (
+                            <button
+                              key={t.k}
+                              type="button"
+                              role="tab"
+                              aria-selected={on}
+                              className={`mo-daytab${on ? " on" : ""}`}
+                              onClick={() => {
+                                setDateFrom(t.from);
+                                setDateTo(t.to);
+                                setVisibleCount();
+                              }}
+                            >
+                              {t.label}
+                            </button>
+                          );
+                        })}
+                        {!cur && <span className="mo-daytab on custom">Custom range</span>}
+                      </div>
+                    );
+                  })()}
+                  <div className="mo-statstrip" role="list" aria-label="This view">
+                    <span className="mo-stat" role="listitem">
+                      <ShoppingBag size={13} />
+                      <b>{realOrders.length.toLocaleString()}</b> orders
+                    </span>
+                    <span className="mo-stat" role="listitem">
+                      <IndianRupee size={13} />
+                      <b>{fRevenue.toLocaleString("en-IN")}</b>
+                    </span>
+                    <span className="mo-stat" role="listitem">
+                      <BookOpen size={13} />
+                      <b>{fBooks.toLocaleString()}</b> books
+                    </span>
+                    <button
+                      type="button"
+                      role="listitem"
+                      className={`mo-stat mo-stat-btn${unconfirmedOrders.length > 0 ? " att" : ""}`}
+                      onClick={() => unconfirmedOrders.length > 0 && setShowUnconfirmed(true)}
+                      disabled={!unconfirmedOrders.length}
+                      title={unconfirmedOrders.length ? "Open the confirm queue" : "Nothing to confirm"}
+                    >
+                      <AlertCircle size={13} />
+                      <b>{unconfirmedOrders.length.toLocaleString()}</b> to confirm
+                      {unconfirmedOrders.length > 0 && <ChevronRight size={12} />}
+                    </button>
+                  </div>
+                  </section>
+
                   <section className={`mo-ovcard${ovOpen ? " open" : ""}`} aria-label="Overview">
                   <button
                     type="button"
@@ -18029,37 +18668,14 @@ export default function ManageOrdersPage() {
                     aria-expanded={ovOpen}
                     onClick={toggleOvOpen}
                   >
-                    <b>Overview & filters</b>
-                    <span className="mo-ovcard-sub">This view</span>
+                    <BarChart3 size={16} className="mo-ovcard-ic" aria-hidden="true" />
+                    <b>Analytics</b>
+                    <span className="mo-ovcard-sub">Days & payments</span>
                     <span className="mo-ovcard-toggle">
                       {ovOpen ? "Hide" : "Show"}
                       <ChevronDown size={15} className="mo-ovacc-chev" aria-hidden="true" />
                     </span>
                   </button>
-                  <div className="mo-ovgrid">
-                    <div className="mo-ovcell">
-                      <span>Orders</span>
-                      <b>{realOrders.length.toLocaleString()}</b>
-                    </div>
-                    <div className="mo-ovcell">
-                      <span>Revenue</span>
-                      <b>₹{fRevenue.toLocaleString()}</b>
-                    </div>
-                    <div className="mo-ovcell">
-                      <span>Books</span>
-                      <b>{fBooks.toLocaleString()}</b>
-                    </div>
-                    <button
-                      type="button"
-                      className={`mo-ovcell mo-ovcell-btn${unconfirmedOrders.length > 0 ? " att" : ""}`}
-                      onClick={() => unconfirmedOrders.length > 0 && setShowUnconfirmed(true)}
-                      disabled={!unconfirmedOrders.length}
-                      title={unconfirmedOrders.length ? "Review unconfirmed orders" : "Nothing to review"}
-                    >
-                      <span>To review{unconfirmedOrders.length > 0 && <ChevronRight size={12} />}</span>
-                      <b>{unconfirmedOrders.length.toLocaleString()}</b>
-                    </button>
-                  </div>
                   <div className="mo-ovcard-days">
                   {/* Last 14 days at a glance for the current filters, stacked
                       by payment type. Tap a day to filter the list to it; tap
@@ -18532,9 +19148,13 @@ export default function ManageOrdersPage() {
                     );
                   })()}
 
-                  <OrdersMap orders={filteredOrders} dateOf={getOrderDate} onOpenOrder={setBillOrderId} />
                   </div>
                   )}
+                  </section>
+
+                  {/* Order map — its own section. */}
+                  <section className="mo-sec mo-sec-map" aria-label="Order map">
+                    <OrdersMap orders={filteredOrders} dateOf={getOrderDate} onOpenOrder={setBillOrderId} />
                   </section>
 
                   {/* Filters & view — slide-over sheet: from the right on
@@ -20622,19 +21242,22 @@ export default function ManageOrdersPage() {
         {/* ===== Track orders ===== */}
         {activeTab === "track" && (
           <div className="mo-track-notify mo-track-plain">
-            <div className="mo-book-subtabs" role="tablist">
+            <div className="mo-book-subtabs mo-trk-tabs" role="tablist">
               {[
-                { k: "paste", label: "Paste & match" },
-                { k: "carts", label: "Abandoned carts" },
-                { k: "live", label: "Live status" },
-                { k: "paid", label: "Mark paid" },
-                { k: "deliv", label: "Mark delivered" },
-                { k: "notes", label: "Notes" },
+                { k: "paste", label: "Paste & match", Ic: Copy, n: trackList.length },
+                { k: "carts", label: "Abandoned carts", Ic: ShoppingBag },
+                { k: "live", label: "Live status", Ic: Radar },
+                { k: "paid", label: "Mark paid", Ic: IndianRupee },
+                { k: "deliv", label: "Mark delivered", Ic: CheckCircle },
+                { k: "notes", label: "Notes", Ic: StickyNote },
               ].map((t) => (
-                <button key={t.k} type="button"
-                  className={`mo-book-subtab${trackSubTab === t.k ? " on" : ""}`}
+                <button key={t.k} type="button" role="tab"
+                  aria-selected={trackSubTab === t.k}
+                  className={`mo-book-subtab mo-trk-tab${trackSubTab === t.k ? " on" : ""}`}
                   onClick={() => setTrackSubTab(t.k)}>
+                  <t.Ic size={15} aria-hidden="true" />
                   {t.label}
+                  {t.n > 0 && <span className="mo-trk-tab-n">{t.n}</span>}
                 </button>
               ))}
             </div>
@@ -22803,8 +23426,30 @@ export default function ManageOrdersPage() {
                           <span role="columnheader">Customer</span>
                           <span role="columnheader">Result</span>
                         </div>
-                        {shown.map((h) => (
-                          <div className={`mo-phist-row${phistSel.has(h.id) ? " is-sel" : ""}`} role="row" key={h.id}>
+                        {shown.map((h, hi) => {
+                          const dayOf = (t) => new Date(t).toDateString();
+                          const newDay = hi === 0 || dayOf(shown[hi - 1].at) !== dayOf(h.at);
+                          const dayLbl = (() => {
+                            const d = new Date(h.at);
+                            const t0 = new Date();
+                            const y = new Date(t0);
+                            y.setDate(t0.getDate() - 1);
+                            if (d.toDateString() === t0.toDateString()) return "Today";
+                            if (d.toDateString() === y.toDateString()) return "Yesterday";
+                            return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+                          })();
+                          const dayN = newDay ? shown.filter((x) => dayOf(x.at) === dayOf(h.at)).length : 0;
+                          return (
+                          <Fragment key={h.id}>
+                          {newDay && (
+                            <div className="mo-phist-day" role="row">
+                              <span role="cell">
+                                <Calendar size={13} /> {dayLbl}
+                                <em>{dayN}</em>
+                              </span>
+                            </div>
+                          )}
+                          <div className={`mo-phist-row mo-phist-${tone(h.result)}${phistSel.has(h.id) ? " is-sel" : ""}`} role="row">
                             <label className="mo-phist-chk" role="cell">
                               <input
                                 type="checkbox"
@@ -22839,7 +23484,9 @@ export default function ManageOrdersPage() {
                               <em className={`mo-phist-res ${tone(h.result)}`}>{h.result}</em>
                             </span>
                           </div>
-                        ))}
+                          </Fragment>
+                          );
+                        })}
                       </div>
                       {pasteHistory.length > shown.length && (
                         <button
@@ -24220,7 +24867,7 @@ export default function ManageOrdersPage() {
         {typeof document !== "undefined" &&
           createPortal(
             <AnimatePresence>
-              {wsOrder && (
+              {wsOrder && !wsInline && (
                 <motion.div
                   className="mo-bd-overlay"
                   initial={{ opacity: 0 }}
@@ -24236,207 +24883,7 @@ export default function ManageOrdersPage() {
                     transition={{ duration: 0.32, ease: "easeOut" }}
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="mo-ws-head">
-                      <div className="mo-ws-head-txt">
-                        <span className="mo-ws-title">
-                          <Package size={16} /> Shipment details
-                        </span>
-                        <span className="mo-ws-sub">
-                          {wsOrder["Customer Name"] || wsOrder["Order ID"]}
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="mo-ws-close"
-                        onClick={closeWeightSize}
-                        aria-label="Close"
-                      >
-                        <X size={18} />
-                      </button>
-                    </div>
-
-                    <div className="mo-ws-body">
-                      <label className="mo-ws-field">
-                        <span className="mo-ws-label">Weight (grams)</span>
-                        <input
-                          type="number"
-                          inputMode="numeric"
-                          className="mo-ws-input"
-                          placeholder="e.g. 400"
-                          value={wsWeight}
-                          onChange={(e) => setWsWeight(e.target.value)}
-                          autoFocus
-                        />
-                      </label>
-                      {shipPresets.w.length > 0 && (
-                        <div className="mo-ws-chips" aria-label="Most used weights">
-                          {shipPresets.w.map(({ v, n }) => (
-                            <button
-                              key={v}
-                              type="button"
-                              className={`mo-ws-chip${String(wsWeight) === v ? " on" : ""}`}
-                              onClick={() => setWsWeight(v)}
-                              title={`Used on ${n} order${n === 1 ? "" : "s"}`}
-                            >
-                              {v} g<em>×{n}</em>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Live India Post bucket — Express-opted orders are
-                          always Speed; otherwise under SPEED_MAX_GRAMS = Speed,
-                          at or over it = Standard (Contractual). */}
-                      {(() => {
-                        // Tracking ID (typed/scanned here or saved) decides
-                        // first: E… = Speed, C… = Contractual.
-                        const byTrk = productFromTracking(
-                          String(
-                            trackDrafts[wsOrder["Order ID"]] ??
-                              (wsOrder.shippingId || wsOrder["Shipping ID"] || ""),
-                          ).trim(),
-                        );
-                        const faster = /faster|express/i.test(
-                          String(wsOrder["Delivery Type"] || ""),
-                        );
-                        const w = parseInt(
-                          String(wsWeight).replace(/[^\d]/g, ""),
-                          10,
-                        );
-                        const hasW = Number.isFinite(w) && w > 0;
-                        let kind = null;
-                        let reason = "";
-                        if (byTrk) {
-                          kind = byTrk === "speed" ? "speed" : "standard";
-                          reason = `${byTrk === "speed" ? "E" : "C"}… tracking ID${hasW && (byTrk === "speed") !== (w < SPEED_MAX_GRAMS) ? ` (overrides ${w} g)` : ""}`;
-                        } else if (faster) {
-                          kind = "speed";
-                          reason = "Express delivery opted";
-                        } else if (hasW) {
-                          kind = w < SPEED_MAX_GRAMS ? "speed" : "standard";
-                          reason = `${w} g · ${w < SPEED_MAX_GRAMS ? "under" : "at or over"} ${SPEED_MAX_GRAMS} g`;
-                        }
-                        return (
-                          <div
-                            className={`mo-ws-kind${kind ? ` ${kind}` : " none"}`}
-                          >
-                            {kind === "speed" ? (
-                              <span className="mo-ws-kind-l">
-                                🚚 <b>Speed Post</b>
-                              </span>
-                            ) : kind === "standard" ? (
-                              <span className="mo-ws-kind-l">
-                                📦 <b>Standard (Contractual)</b>
-                              </span>
-                            ) : (
-                              <span className="mo-ws-kind-l muted">
-                                Enter weight to classify
-                              </span>
-                            )}
-                            {reason && (
-                              <span className="mo-ws-kind-r">{reason}</span>
-                            )}
-                            {kind &&
-                              hasW &&
-                              postageBoth(
-                                { grams: w, pincode: wsOrder["Pincode"], state: wsOrder["State"], l: wsL, b: wsB, h: wsH },
-                                kind === "speed" ? "speed" : "contractual",
-                                "mo-est mo-ws-est",
-                              )}
-                          </div>
-                        );
-                      })()}
-
-                      <div className="mo-ws-field">
-                        <span className="mo-ws-label">Sizes (L × B × H, cm)</span>
-                        <div className="mo-ws-dims2">
-                          {[
-                            ["L", wsL, setWsL, shipPresets.L],
-                            ["B", wsB, setWsB, shipPresets.B],
-                            ["H", wsH, setWsH, shipPresets.H],
-                          ].map(([k, val, set, list], i) => (
-                            <Fragment key={k}>
-                              {i > 0 && <span className="mo-ws-x">×</span>}
-                              <div className="mo-ws-dimcol">
-                                <input
-                                  type="number"
-                                  inputMode="numeric"
-                                  className="mo-ws-input"
-                                  placeholder={k}
-                                  aria-label={k === "L" ? "Length (cm)" : k === "B" ? "Breadth (cm)" : "Height (cm)"}
-                                  value={val}
-                                  onChange={(e) => set(e.target.value)}
-                                />
-                                {list.length > 0 && (
-                                  <div className="mo-ws-chips col" aria-label={`Most used ${k}`}>
-                                    {list.slice(0, 4).map(({ v, n }) => (
-                                      <button
-                                        key={v}
-                                        type="button"
-                                        className={`mo-ws-chip${String(val) === v ? " on" : ""}`}
-                                        onClick={() => set(v)}
-                                        title={`Used on ${n} order${n === 1 ? "" : "s"}`}
-                                      >
-                                        {v}
-                                      </button>
-                                    ))}
-                                  </div>
-                                )}
-                              </div>
-                            </Fragment>
-                          ))}
-                        </div>
-                      </div>
-                      <div className="mo-ws-field">
-                        <span className="mo-ws-label">Tracking ID</span>
-                        <div className="mo-ws-trk">
-                          <input
-                            className="mo-ws-input"
-                            placeholder="e.g. CX123456789IN"
-                            value={trackDrafts[wsOrder["Order ID"]] ?? ""}
-                            onChange={(e) =>
-                              setTrackDrafts((p) => ({
-                                ...p,
-                                [wsOrder["Order ID"]]: e.target.value,
-                              }))
-                            }
-                          />
-                          <button
-                            type="button"
-                            className="mo-ws-scan"
-                            title="Scan tracking barcode"
-                            aria-label="Scan tracking barcode"
-                            onClick={() => setTrackScanFor(wsOrder["Order ID"])}
-                          >
-                            <Camera size={16} />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mo-ws-foot">
-                      <button
-                        type="button"
-                        className="mo-ws-cancel"
-                        onClick={closeWeightSize}
-                        disabled={wsSaving}
-                      >
-                        Cancel
-                      </button>
-                      <button
-                        type="button"
-                        className="mo-ws-save"
-                        onClick={saveWeightSize}
-                        disabled={wsSaving}
-                      >
-                        {wsSaving ? (
-                          <Loader2 size={15} className="mo-spin" />
-                        ) : (
-                          <Check size={15} />
-                        )}
-                        Save
-                      </button>
-                    </div>
+                    {renderShipEditor()}
                   </motion.div>
                 </motion.div>
               )}
@@ -25525,52 +25972,6 @@ export default function ManageOrdersPage() {
             );
           })()}
 
-        <AnimatePresence>
-          {undoTop && (
-            <motion.div
-              className="mo-undo"
-              role="status"
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: 14 }}
-              transition={{ duration: 0.18 }}
-            >
-              {undoTop.group[0].kind === "delete" ? (
-                <Trash2 size={15} />
-              ) : (
-                <RotateCcw size={15} />
-              )}
-              <span className="mo-undo-t">
-                {undoTop.label}
-                <small>
-                  {`Undo for ${Math.floor(undoTop.left / 60000)}:${String(
-                    Math.floor((undoTop.left % 60000) / 1000),
-                  ).padStart(2, "0")}`}
-                  {undoList.length > undoTop.group.length
-                    ? ` · ${undoList.length - undoTop.group.length} earlier`
-                    : ""}
-                </small>
-              </span>
-              <button
-                type="button"
-                className="mo-undo-btn"
-                onClick={undoLast}
-                disabled={undoBusy}
-              >
-                {undoBusy ? <Loader2 size={14} className="mo-spin" /> : null}
-                {undoBusy ? "Restoring…" : "Undo"}
-              </button>
-              <button
-                type="button"
-                className="mo-undo-x"
-                aria-label="Dismiss undo"
-                onClick={() => writeUndo([])}
-              >
-                <X size={14} />
-              </button>
-            </motion.div>
-          )}
-        </AnimatePresence>
         <AnimatePresence>
           {showToTop && (
             <motion.button
@@ -27529,19 +27930,23 @@ export default function ManageOrdersPage() {
               <div className="cq-top-t">
                 <h2>Confirm orders</h2>
                 <span>
-                  {unconfirmedOrders.length
-                    ? `${unconfirmedOrders.length} waiting · by day, longest wait first`
+                  {cqSorted.length
+                    ? `${cqSorted.length} waiting · by day, longest wait first`
                     : "All caught up"}
                 </span>
               </div>
             </header>
 
             <div className="cq-body">
-              {unconfirmedOrders.length === 0 ? (
+              {cqSorted.length === 0 ? (
                 <div className="cq-empty">
                   <CheckCircle size={34} />
                   <b>No orders waiting</b>
-                  <span>New unconfirmed orders show up here.</span>
+                  <span>
+                    {cqStaged.length
+                      ? "Review your changes below to apply them."
+                      : "New unconfirmed orders show up here."}
+                  </span>
                 </div>
               ) : (
                 cqGroups.map((g) => (
@@ -27560,7 +27965,7 @@ export default function ManageOrdersPage() {
                         const books = o.parsedBooks || [];
                         const ph = String(o["Phone Number"] || "").replace(/\D/g, "").slice(-10);
                         const email = String(o["Email"] || "").trim();
-                        const busy = cqBusy === oid;
+                        const busy = cqApplying;
                         const place = [o["City"], o["State"]].filter(Boolean).join(", ") || o["Pincode"] || "";
                         return (
                           <motion.article
@@ -27584,7 +27989,7 @@ export default function ManageOrdersPage() {
                               <button
                                 type="button"
                                 className="cq-del"
-                                title="Delete this order (undo for 5 min)"
+                                title="Delete this order (you review before it's applied)"
                                 aria-label="Delete order"
                                 disabled={busy}
                                 onClick={() => deleteQueuedOrder(o)}
@@ -27681,10 +28086,154 @@ export default function ManageOrdersPage() {
                 ))
               )}
               <p className="cq-foot">
-                Accept moves it to Processing · Reject marks it Cancelled ·
-                every action can be undone for 5 minutes.
+                Accept → Processing · Reject → Cancelled · Delete removes the
+                row. Nothing is saved until you review and apply.
               </p>
             </div>
+
+            {/* Staged decisions: shown only on this page, no timer. */}
+            {cqStaged.length > 0 && (
+              <div className="cq-stagebar">
+                <button
+                  type="button"
+                  className="cq-stagebar-open"
+                  onClick={() => setCqReview(true)}
+                >
+                  <span className="cq-stagebar-n">{cqStaged.length}</span>
+                  <span className="cq-stagebar-t">
+                    {cqStaged.length === 1 ? "change" : "changes"} to review
+                    <small>
+                      {["accept", "reject", "delete"]
+                        .map((a) => [a, cqStaged.filter((x) => x.act === a).length])
+                        .filter(([, n]) => n)
+                        .map(([a, n]) => `${n} ${a === "accept" ? "accept" : a === "reject" ? "reject" : "delete"}`)
+                        .join(" · ")}
+                    </small>
+                  </span>
+                  <span className="cq-stagebar-go">
+                    Review <ChevronRight size={15} />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="cq-stagebar-undo"
+                  title="Undo the last one"
+                  aria-label="Undo the last change"
+                  onClick={() => unstageCq(cqStaged[cqStaged.length - 1].oid)}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              </div>
+            )}
+
+            <AnimatePresence>
+              {cqReview && cqStaged.length > 0 && (
+                <motion.div
+                  className="cq-review-wrap"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => !cqApplying && setCqReview(false)}
+                >
+                  <motion.div
+                    className="cq-review"
+                    initial={{ y: 40 }}
+                    animate={{ y: 0 }}
+                    exit={{ y: 40 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="cq-review-h">
+                      <div>
+                        <b>Review changes</b>
+                        <span>Undo any one, or apply all to the sheet.</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="cq-back"
+                        aria-label="Close"
+                        disabled={cqApplying}
+                        onClick={() => setCqReview(false)}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <ul className="cq-review-list">
+                      {cqStaged.map((x) => {
+                        const nm = String(x.row?.["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "");
+                        const amt = parseFloat(x.row?.["Total Amount"]) || 0;
+                        return (
+                          <li key={x.oid} className={`cq-rv cq-rv-${x.act}`}>
+                            <span className="cq-rv-act">
+                              {x.act === "accept" ? (
+                                <>
+                                  <Check size={13} /> Accept
+                                </>
+                              ) : x.act === "reject" ? (
+                                <>
+                                  <X size={13} /> Reject
+                                </>
+                              ) : (
+                                <>
+                                  <Trash2 size={13} /> Delete
+                                </>
+                              )}
+                            </span>
+                            <span className="cq-rv-who">
+                              <b>{nm}</b>
+                              <small>
+                                {x.oid}
+                                {amt ? ` · ₹${Math.round(amt).toLocaleString("en-IN")}` : ""}
+                              </small>
+                            </span>
+                            <button
+                              type="button"
+                              className="cq-rv-undo"
+                              disabled={cqApplying}
+                              onClick={() => unstageCq(x.oid)}
+                            >
+                              <RotateCcw size={13} /> Undo
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="cq-review-f">
+                      <button
+                        type="button"
+                        className="cq-discard"
+                        disabled={cqApplying}
+                        onClick={() => {
+                          writeCq([]);
+                          setCqReview(false);
+                        }}
+                      >
+                        Discard all
+                      </button>
+                      <button
+                        type="button"
+                        className={`cq-apply${cqStaged.some((x) => x.act === "delete") ? " has-del" : ""}`}
+                        disabled={cqApplying}
+                        onClick={applyCq}
+                      >
+                        {cqApplying ? (
+                          <>
+                            <Loader2 size={16} className="mo-spin" /> Applying…
+                          </>
+                        ) : (
+                          <>
+                            <Check size={16} /> Apply {cqStaged.length}
+                            {cqStaged.some((x) => x.act === "delete")
+                              ? ` · ${cqStaged.filter((x) => x.act === "delete").length} delete permanently`
+                              : ""}
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </motion.div>
         )}
       </AnimatePresence>
@@ -28222,44 +28771,6 @@ export default function ManageOrdersPage() {
           (() => {
             const order = detailOrder;
             const oid = order["Order ID"];
-            const dbooks = order.parsedBooks || [];
-            const dpnl = order.pnl;
-            // Books not yet picked (checked) offer an out-of-stock hold message
-            const dUnpicked = dbooks.filter(
-              (_b, i) => !pickChecked[bookKey(oid, i)],
-            );
-            const dCustName = order["Customer Name"]
-              ? String(order["Customer Name"]).trim()
-              : "there";
-            const oosMany = dUnpicked.length > 1;
-            const oosMessage =
-              `Hi ${dCustName}, this is TheBookX \n\n` +
-              `A quick update on your order${
-                oid ? ` (Order ${oid})` : ""
-              } — the following ${dUnpicked.length} book${
-                oosMany ? "s are" : " is"
-              } *temporarily out of stock*:\n\n` +
-              `${dUnpicked.map((b) => `• ${b.name}`).join("\n")}\n\n` +
-              `We're restocking ${
-                oosMany ? "them" : "it"
-              } and will *inform you the moment ${
-                oosMany ? "they're" : "it's"
-              } back*. Until then we're *holding your order as Processing* so your ${
-                oosMany ? "copies are" : "copy is"
-              } reserved for you. \n\n` +
-              `Thank you for your patience! \n\n` +
-              ` View your order anytime: ${PROFILE_URL}\n— Team TheBookX `;
-            const dHasTracking =
-              order.shippingId && String(order.shippingId).trim() !== "";
-            const dTiny = order["TinyURL"];
-            const dHasTiny = dTiny && String(dTiny).trim() !== "";
-            const dAddr = [order["Address"], order["City"], order["State"]]
-              .filter(Boolean)
-              .join(", ");
-            const dAddrLine = order["Pincode"]
-              ? `${dAddr} - ${order["Pincode"]}`
-              : dAddr;
-            const dPacked = !!packedOrders[oid];
             return (
               <motion.div
                 className="bill-modal-overlay"
@@ -28296,258 +28807,7 @@ export default function ManageOrdersPage() {
                     className="address-form-content"
                     style={{ maxHeight: "72vh", overflowY: "auto" }}
                   >
-                    <div className="mo-modal-status">
-                      <div
-                        className={`order-status-badge ${getStatusColor(order.status)}`}
-                      >
-                        {getStatusIcon(order.status)}
-                        <span>{order.status}</span>
-                      </div>
-                      <span className="aoc-rev-pill">
-                        ₹{order.revenue.toLocaleString()}
-                      </span>
-                      <button
-                        type="button"
-                        className={`mo-pack-btn lg${dPacked ? " on" : ""}`}
-                        onClick={() => togglePacked(oid)}
-                      >
-                        {dPacked ? (
-                          <>
-                            <Check size={16} /> Packed
-                          </>
-                        ) : (
-                          <>
-                            <Package size={16} /> Mark as packed
-                          </>
-                        )}
-                      </button>
-                    </div>
-
-                    <div className="aoc-chips" style={{ marginTop: 12 }}>
-                      <button
-                        type="button"
-                        className="aoc-chip"
-                        onClick={() =>
-                          copyToClipboard(
-                            order["Customer Name"] || "",
-                            "m-name",
-                          )
-                        }
-                        title="Copy name"
-                      >
-                        <User size={13} />
-                        <span>{order["Customer Name"] || "—"}</span>
-                        {copiedId === "m-name" ? (
-                          <Check size={12} className="text-green" />
-                        ) : (
-                          <Copy size={12} className="gray-500" />
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="aoc-chip"
-                        onClick={() =>
-                          copyToClipboard(
-                            String(order["Phone Number"] || ""),
-                            "m-phone",
-                          )
-                        }
-                        title="Copy phone"
-                      >
-                        <Phone size={13} />
-                        <span>+91 {order["Phone Number"]}</span>
-                        {copiedId === "m-phone" ? (
-                          <Check size={12} className="text-green" />
-                        ) : (
-                          <Copy size={12} className="gray-500" />
-                        )}
-                      </button>
-                    </div>
-
-                    <div className="aoc-section">
-                      <div className="aoc-section-title">
-                        <MapPin size={13} /> Shipping
-                      </div>
-                      {dAddrLine && (
-                        <div className="aoc-rowline aoc-rowline-static">
-                          <span className="aoc-rowline-text mo-meta-val">
-                            {dAddrLine}
-                          </span>
-                        </div>
-                      )}
-                      {(dHasTracking || dHasTiny) && (
-                        <div className="aoc-track">
-                          {dHasTracking ? (
-                            <span className="aoc-track-id">
-                              Tracking: <strong>{order.shippingId}</strong>
-                            </span>
-                          ) : (
-                            <span className="aoc-track-id">
-                              Order link ready
-                            </span>
-                          )}
-                          <div className="flex flex-row gap-8">
-                            {dHasTracking && (
-                              <button
-                                type="button"
-                                className="track-btn-small flex flex-row items-center gap-4"
-                                onClick={() =>
-                                  handleTrackPackage(order.shippingId)
-                                }
-                              >
-                                <Truck size={12} /> Track
-                              </button>
-                            )}
-                            {dHasTiny && (
-                              <button
-                                type="button"
-                                className="track-btn-small flex flex-row items-center gap-4"
-                                onClick={() =>
-                                  window.open(
-                                    dTiny,
-                                    "_blank",
-                                    "noopener,noreferrer",
-                                  )
-                                }
-                              >
-                                <ShoppingBag size={12} /> User bag{" "}
-                                <ExternalLink size={10} />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="aoc-section">
-                      <div className="aoc-section-title">
-                        <MessageCircle size={13} /> WhatsApp the customer
-                      </div>
-                      <div className="aoc-wa-grid">
-                        {waMessages(order).map((m) => (
-                          <button
-                            key={m.key}
-                            type="button"
-                            className="aoc-wa-btn"
-                            title={m.text}
-                            onClick={() =>
-                              openWhatsApp(order["Phone Number"], m.text)
-                            }
-                          >
-                            {m.label}
-                          </button>
-                        ))}
-                        {dUnpicked.length > 0 && (
-                          <button
-                            type="button"
-                            className="aoc-wa-btn aoc-wa-oos"
-                            title={oosMessage}
-                            onClick={() =>
-                              openWhatsApp(order["Phone Number"], oosMessage)
-                            }
-                          >
-                            Out of stock ({dUnpicked.length}) · hold
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="aoc-section">
-                      <div className="aoc-section-title">
-                        <Package size={13} /> Items ({dbooks.length})
-                      </div>
-                      <div className="aoc-books-row">
-                        {dbooks.length > 0 ? (
-                          dbooks.map((b, bi) => {
-                            const img = getBookImage(b.name);
-                            return (
-                              <div key={bi} className="aoc-book">
-                                <div className="aoc-book-thumb">
-                                  {img ? (
-                                    <img
-                                      src={img}
-                                      alt={b.name}
-                                      className="aoc-book-img"
-                                      loading="lazy"
-                                    />
-                                  ) : (
-                                    <div className="aoc-book-ph">
-                                      <Package size={20} />
-                                    </div>
-                                  )}
-                                  {b.quantity > 1 && (
-                                    <span className="aoc-book-qty">
-                                      ×{b.quantity}
-                                    </span>
-                                  )}
-                                </div>
-                                <span className="aoc-book-name" title={b.name}>
-                                  {b.name}
-                                </span>
-                                <span className="aoc-book-price">
-                                  {b.total > 0
-                                    ? `₹${b.total}`
-                                    : b.price > 0
-                                      ? `₹${b.price}`
-                                      : "—"}
-                                </span>
-                              </div>
-                            );
-                          })
-                        ) : (
-                          <div className="aoc-book aoc-book-empty">
-                            Books not listed
-                          </div>
-                        )}
-                      </div>
-                    </div>
-
-                    <div className="aoc-money">
-                      <div className="aoc-money-cell">
-                        <span>Revenue</span>
-                        <strong>₹{order.revenue.toLocaleString()}</strong>
-                      </div>
-                      <div className="aoc-money-cell">
-                        <span>Cost</span>
-                        <strong>₹{order.totalCost.toLocaleString()}</strong>
-                      </div>
-                      <div
-                        className={`aoc-money-cell ${dpnl >= 0 ? "pos" : "neg"}`}
-                      >
-                        <span>Profit</span>
-                        <strong>
-                          {dpnl >= 0 ? "+" : "−"}₹
-                          {Math.abs(dpnl).toLocaleString()}
-                        </strong>
-                      </div>
-                    </div>
-
-                    <div className="aoc-foot">
-                      <div className="aoc-meta">
-                        <span>{order["Payment Type"] || "—"}</span>
-                        <span className="aoc-dot">·</span>
-                        <span>{cleanDeliveryType(order["Delivery Type"])}</span>
-                      </div>
-                      <div className="aoc-edit-row">
-                        <button
-                          type="button"
-                          className="aoc-edit"
-                          onClick={() => {
-                            setDetailOrder(null);
-                            openEditModal(order);
-                          }}
-                        >
-                          <Edit size={14} /> Edit
-                        </button>
-                        <button
-                          type="button"
-                          className="aoc-delete"
-                          onClick={() => deleteOrderRow(order)}
-                        >
-                          <Trash2 size={14} /> Delete
-                        </button>
-                      </div>
-                    </div>
+                    {renderOrderDetailBody(order)}
                   </div>
                 </motion.div>
               </motion.div>

@@ -215,7 +215,7 @@ export default function OrdersMap({ orders, dateOf, onOpenOrder }) {
     });
 
   // Group the orders in view by city (+ state), keeping each order's details.
-  const places = useMemo(() => {
+  const allPlaces = useMemo(() => {
     const m = new Map();
     (orders || []).forEach((o) => {
       const city = title(o["City"]);
@@ -265,27 +265,39 @@ export default function OrdersMap({ orders, dateOf, onOpenOrder }) {
   const stats = useMemo(() => {
     const total = (orders || []).length;
     const byState = new Map();
-    places.forEach((p) => {
+    allPlaces.forEach((p) => {
       if (!p.sk) return;
-      const cur = byState.get(p.sk) || { name: p.state, n: 0 };
+      const cur = byState.get(p.sk) || { sk: p.sk, name: p.state, n: 0, rev: 0, cities: 0 };
       cur.n += p.n;
+      cur.rev += p.rev;
+      cur.cities += 1;
       byState.set(p.sk, cur);
     });
-    const topState = [...byState.values()].sort((a, b) => b.n - a.n)[0];
-    const ages = places.flatMap((p) => p.list.map((x) => daysAgo(x.t))).filter((d) => d != null);
-    const repeatCities = places.filter((p) => p.n > 1).length;
+    const stateList = [...byState.values()].sort((a, b) => b.n - a.n);
     return {
       total,
-      cities: places.length,
+      cities: allPlaces.length,
       states: byState.size,
-      topState,
-      topCity: places[0],
-      repeatCities,
-      avgAge: ages.length ? ages.reduce((s2, d) => s2 + d, 0) / ages.length : null,
-      oldest: ages.length ? Math.max(...ages) : null,
-      rev: places.reduce((s2, p) => s2 + p.rev, 0),
+      stateList,
+      topState: stateList[0],
+      rev: allPlaces.reduce((s2, p) => s2 + p.rev, 0),
     };
-  }, [orders, places]);
+  }, [orders, allPlaces]);
+  // The map shows ONE state at a time — the busiest by default; pick another
+  // (or "All states") from the list under the map.
+  const [selState, setSelState] = useState(null); // null = busiest, "all" = every state
+  const [statesN, setStatesN] = useState(5);
+  const effState =
+    selState === "all"
+      ? "all"
+      : selState && stats.stateList.some((x) => x.sk === selState)
+        ? selState
+        : stats.topState?.sk || "all";
+  const curState = stats.stateList.find((x) => x.sk === effState) || null;
+  const places = useMemo(
+    () => (effState === "all" ? allPlaces : allPlaces.filter((p) => p.sk === effState)),
+    [allPlaces, effState],
+  );
   // City list: 4 at first; each "Show more" renders the next batch.
   const [listN, setListN] = useState(4);
   // Map height — drag the grip (or arrow keys), like the order page map.
@@ -677,7 +689,7 @@ export default function OrdersMap({ orders, dateOf, onOpenOrder }) {
           <b>Order map</b>
           <small>
             {stats.total} order{stats.total === 1 ? "" : "s"} · {stats.cities} cit{stats.cities === 1 ? "y" : "ies"} · {stats.states} state{stats.states === 1 ? "" : "s"}
-            {top ? ` · most from ${top.city || top.state} (${top.n})` : ""}
+            {stats.topState ? ` · most from ${stats.topState.name} (${stats.topState.n})` : ""}
           </small>
         </span>
       </button>
@@ -691,29 +703,20 @@ export default function OrdersMap({ orders, dateOf, onOpenOrder }) {
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             onAnimationComplete={fitAll}
           >
-            <div className="mo-map-stats" role="list" aria-label="Order map summary">
-              <div role="listitem">
-                <b>{stats.total}</b>
-                <span>Orders · {inr(stats.rev)}</span>
-              </div>
-              <div role="listitem">
-                <b>{stats.cities}</b>
-                <span>Cities · {stats.repeatCities} with 2+ orders</span>
-              </div>
-              <div role="listitem">
-                <b>{stats.states}</b>
-                <span>States &amp; UTs</span>
-              </div>
-              <div role="listitem">
-                <b>{stats.topState ? stats.topState.name : "—"}</b>
-                <span>
-                  Top state{stats.topState ? ` · ${stats.topState.n} (${pct(stats.topState.n, stats.total)}%)` : ""}
-                </span>
-              </div>
-              <div role="listitem">
-                <b>{stats.avgAge == null ? "—" : `${stats.avgAge.toFixed(1)} d`}</b>
-                <span>Avg order age{stats.oldest != null ? ` · oldest ${stats.oldest} d` : ""}</span>
-              </div>
+            <div className="mo-map-showing">
+              <MapPin size={14} />
+              <span>
+                Showing <b>{effState === "all" ? "all states" : curState?.name || "—"}</b>
+                {" · "}
+                {places.reduce((n2, p) => n2 + p.n, 0)} order
+                {places.reduce((n2, p) => n2 + p.n, 0) === 1 ? "" : "s"} · {places.length} cit
+                {places.length === 1 ? "y" : "ies"}
+              </span>
+              {effState !== "all" && stats.states > 1 && (
+                <button type="button" className="mo-map-allst" onClick={() => setSelState("all")}>
+                  All states
+                </button>
+              )}
             </div>
             <div className="mo-map-inner">
               <div ref={canvasRef} className={`mo-map-canvas${full ? " full" : ""}`}>
@@ -769,6 +772,47 @@ export default function OrdersMap({ orders, dateOf, onOpenOrder }) {
                 </button>
               </div>
               <div className="mo-map-side" style={{ maxHeight: mapH + 22 }}>
+                {stats.states > 1 && (
+                  <div className="mo-map-states">
+                    <span className="mo-map-sh">States · tap to show on map</span>
+                    <ul>
+                      {[{ sk: "all", name: "All states", n: stats.total, cities: stats.cities }, ...stats.stateList.slice(0, statesN)].map((st) => {
+                        const on = effState === st.sk;
+                        return (
+                          <li key={st.sk}>
+                            <button
+                              type="button"
+                              className={`mo-map-st${on ? " on" : ""}`}
+                              aria-pressed={on}
+                              onClick={() => {
+                                setSelState(st.sk);
+                                setListN(4);
+                              }}
+                            >
+                              <span className="mo-map-st-n2">{st.name}</span>
+                              <small>
+                                {st.cities} cit{st.cities === 1 ? "y" : "ies"}
+                              </small>
+                              <b>{st.n}</b>
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {stats.stateList.length > statesN ? (
+                      <button type="button" className="mo-map-all ghost" onClick={() => setStatesN((n2) => n2 + 10)}>
+                        Show {Math.min(10, stats.stateList.length - statesN)} more states
+                      </button>
+                    ) : stats.stateList.length > 5 ? (
+                      <button type="button" className="mo-map-all ghost" onClick={() => setStatesN(5)}>
+                        Show fewer states
+                      </button>
+                    ) : null}
+                    <span className="mo-map-sh">
+                      Cities in {effState === "all" ? "all states" : curState?.name || "—"}
+                    </span>
+                  </div>
+                )}
                 <ol className="mo-map-list" aria-label="Cities by number of orders">
                   {shownPlaces.map((p) => {
                     const dn = daysAgo(p.newest);

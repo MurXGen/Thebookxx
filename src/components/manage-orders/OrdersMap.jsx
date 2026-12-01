@@ -327,6 +327,13 @@ export default function OrdersMap({ orders, dateOf, onOpenOrder }) {
     const up = () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      // WCAG 2.5.7: a plain tap (no drag) toggles short / tall, so resizing
+      // never needs a drag.
+      if (last === startH) {
+        const tall = Math.round(window.innerHeight * 0.65);
+        last = startH < tall - 40 ? tall : 300;
+        setMapH(last);
+      }
       saveH(last);
     };
     window.addEventListener("pointermove", move);
@@ -765,8 +772,8 @@ export default function OrdersMap({ orders, dateOf, onOpenOrder }) {
                       nudgeH(-40);
                     }
                   }}
-                  aria-label="Resize map — drag, or use the arrow keys"
-                  title="Drag to resize"
+                  aria-label="Resize map — tap to toggle size, drag, or use the arrow keys"
+                  title="Tap or drag to resize"
                 >
                   <GripHorizontal size={18} />
                 </button>

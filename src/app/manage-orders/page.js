@@ -116,6 +116,9 @@ import {
   Sparkles,
   BookOpen,
   Info,
+  Settings,
+  ClipboardCheck,
+  LogOut,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import {
@@ -1530,14 +1533,30 @@ function WalletModal({ user, busy, onClose, onApply }) {
 
 // Toggleable analytics sections (Customize panel).
 // Top-level page sections for the scrollable navigation tabs.
+// Every page in the console. `view` is the ?view= URL name, so each page has
+// its own link and the browser Back button walks through them.
 const SECTION_TABS = [
-  { key: "analytics", label: "Analytics", short: "Stats", Icon: LayoutDashboard },
-  { key: "orders", label: "Orders", short: "Orders", Icon: ShoppingBag },
-  { key: "book", label: "Dispatch", short: "Dispatch", Icon: Package },
-  { key: "users", label: "Users", short: "Users", Icon: Users },
-  { key: "track", label: "Track orders", short: "Track", Icon: Radar },
-  { key: "timers", label: "Visitors", short: "Visitors", Icon: Timer },
+  { key: "analytics", view: "home", label: "Home", short: "Home", Icon: LayoutDashboard },
+  { key: "orders", view: "orders", label: "Orders", short: "Orders", Icon: ShoppingBag },
+  { key: "confirm", view: "confirm", label: "Confirm orders", short: "Confirm", Icon: ClipboardCheck },
+  { key: "track", view: "track", label: "Track orders", short: "Track", Icon: Radar },
+  { key: "settings", view: "settings", label: "Settings", short: "Settings", Icon: Settings },
+  { key: "book", view: "dispatch", label: "Dispatch", short: "Dispatch", Icon: Package },
+  { key: "users", view: "users", label: "Users", short: "Users", Icon: Users },
+  { key: "timers", view: "visitors", label: "Visitors", short: "Visitors", Icon: Timer },
+  { key: "batch", view: "batch", label: "Batch labels", short: "Batch", Icon: Printer },
 ];
+// Bottom bar / main rail: the four daily pages. Everything else lives in
+// Settings (top-right gear).
+const MAIN_TABS = ["analytics", "orders", "confirm", "track"];
+const SUB_TAB_OF = { book: "book", users: "users", track: "track" };
+const routeFromUrl = () => {
+  if (typeof window === "undefined") return { tab: "analytics", sub: "" };
+  const q = new URLSearchParams(window.location.search);
+  const v = q.get("view");
+  const t = SECTION_TABS.find((x) => x.view === v);
+  return { tab: t ? t.key : "analytics", sub: q.get("sub") || "" };
+};
 
 // Custom confetti — small coloured paper bits. `once` makes a single full-
 // screen celebratory shower (used by the Celebrate button); otherwise it loops.
@@ -4409,6 +4428,26 @@ export default function ManageOrdersPage() {
   const [userSort, setUserSort] = useState("recent");
   // Users tab — paginate: show N cards, "Load more" reveals another 20.
   const [userVisible, setUserVisible] = useState(20);
+  // Users tab — WhatsApp remind panel (one open at a time) + when each
+  // customer was last reminded (localStorage, so a double nudge is visible).
+  const [umRemind, setUmRemind] = useState(null); // phone | null
+  const [umTpl, setUmTpl] = useState({}); // phone -> template key
+  const [umReminded, setUmReminded] = useState(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      return JSON.parse(localStorage.getItem("mo_wallet_reminded") || "{}") || {};
+    } catch {
+      return {};
+    }
+  });
+  const markReminded = (phone) =>
+    setUmReminded((m) => {
+      const next = { ...m, [phone]: Date.now() };
+      try {
+        localStorage.setItem("mo_wallet_reminded", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
   // Users tab — which customer row's 3-dot action menu is open.
   const [openUserMenu, setOpenUserMenu] = useState(null);
   const [showFilters, setShowFilters] = useState(false);
@@ -5399,10 +5438,19 @@ export default function ManageOrdersPage() {
   // preview → push to the tracking_ids sheet (status "Not Used").
   const [scanOpen, setScanOpen] = useState(false);
   // Dispatch page sub-tabs (Queue / Scan / Create product / UTM / Book).
-  const [bookSubTab, setBookSubTab] = useState("queue");
+  const [bookSubTab, setBookSubTab] = useState(() => {
+    const r = routeFromUrl();
+    return r.tab === "book" && r.sub ? r.sub : "queue";
+  });
   // Users + Track pages — sub-tabs for their stacked sections.
-  const [userSubTab, setUserSubTab] = useState("customers");
-  const [trackSubTab, setTrackSubTab] = useState("paste");
+  const [userSubTab, setUserSubTab] = useState(() => {
+    const r = routeFromUrl();
+    return r.tab === "users" && r.sub ? r.sub : "customers";
+  });
+  const [trackSubTab, setTrackSubTab] = useState(() => {
+    const r = routeFromUrl();
+    return r.tab === "track" && r.sub ? r.sub : "paste";
+  });
   // Operator notes board (Track → Notes).
   const [notesList, setNotesList] = useState([]);
   const [notesLoading, setNotesLoading] = useState(false);
@@ -6631,7 +6679,7 @@ export default function ManageOrdersPage() {
   };
 
   // Scrollable section tabs — jump to a section, remembered across sessions.
-  const [activeTab, setActiveTab] = useState("analytics");
+  const [activeTab, setActiveTab] = useState(() => routeFromUrl().tab);
 
   // ── Review-reward submissions (Users tab manager) ──
   const [reviewSubs, setReviewSubs] = useState([]);
@@ -6741,20 +6789,68 @@ export default function ManageOrdersPage() {
       }
     } catch {}
   }, []);
-  useEffect(() => {
-    try {
-      const t = localStorage.getItem("mo_active_tab");
-      if (t) setActiveTab(t);
-    } catch {}
-  }, []);
-  // Money-emoji shower (triggered from the Revenue card + Analytics tab).
-  const goToTab = (key) => {
+  // ── Routing: the page lives in the URL (?view=…&sub=…). Navigating pushes
+  // a history entry, so the browser / phone Back button returns to the last
+  // page; Back/Forward re-read the URL. Other params (?order=…) are kept.
+  const goToTab = (key, sub) => {
+    if (sub) {
+      if (key === "book") setBookSubTab(sub);
+      else if (key === "users") setUserSubTab(sub);
+      else if (key === "track") setTrackSubTab(sub);
+    }
     setActiveTab(key);
-    try {
-      localStorage.setItem("mo_active_tab", key);
-    } catch {}
     setAccOpen((p) => ({ ...p, [key]: true }));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0 });
   };
+  // Back inside the console: previous page if we came from one, else a
+  // sensible parent (Settings for its pages, Home otherwise).
+  const goBack = () => {
+    if (typeof window !== "undefined" && window.history.state?.moView) {
+      window.history.back();
+      return;
+    }
+    goToTab(MAIN_TABS.includes(activeTab) ? "analytics" : "settings");
+  };
+  const routeBooted = useRef(false);
+  useEffect(() => {
+    const t = SECTION_TABS.find((x) => x.key === activeTab);
+    if (!t) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("view", t.view);
+    const sub =
+      activeTab === "book" ? bookSubTab : activeTab === "users" ? userSubTab : activeTab === "track" ? trackSubTab : "";
+    if (sub) url.searchParams.set("sub", sub);
+    else url.searchParams.delete("sub");
+    const next = url.pathname + url.search + url.hash;
+    const cur = window.location.pathname + window.location.search + window.location.hash;
+    const state = { ...(window.history.state || {}), moView: `${t.view}:${sub}` };
+    if (!routeBooted.current) {
+      routeBooted.current = true;
+      window.history.replaceState({ ...state, moView: undefined }, "", next);
+    } else if (next !== cur) {
+      window.history.pushState(state, "", next);
+    }
+    try {
+      localStorage.setItem("mo_active_tab", activeTab);
+    } catch {}
+  }, [activeTab, bookSubTab, userSubTab, trackSubTab]);
+  useEffect(() => {
+    const onPop = () => {
+      const r = routeFromUrl();
+      if (r.sub) {
+        if (r.tab === "book") setBookSubTab(r.sub);
+        else if (r.tab === "users") setUserSubTab(r.sub);
+        else if (r.tab === "track") setTrackSubTab(r.sub);
+      }
+      setActiveTab(r.tab);
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  // The confirm queue is a page now; its live timers follow the route.
+  useEffect(() => {
+    setShowUnconfirmed(activeTab === "confirm");
+  }, [activeTab]);
   // Orders calendar now lives in a modal opened from the tab row.
   const [showCalModal, setShowCalModal] = useState(false);
 
@@ -13402,8 +13498,14 @@ export default function ManageOrdersPage() {
         }}
         role="button"
         tabIndex={0}
+        aria-expanded={false}
+        aria-label={`Open order ${orderId}`}
         onKeyDown={(e) => {
-          if (e.key === "Enter") setOpenCardId(orderId);
+          if (e.target !== e.currentTarget) return;
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            setOpenCardId(orderId);
+          }
         }}
       >
         <span className="mo-crow-covers" aria-hidden="true">
@@ -13637,6 +13739,18 @@ export default function ManageOrdersPage() {
                                 return;
                               // Expand / collapse the card in place.
                               setOpenCardId((id) => (id === orderId ? null : orderId));
+                            }}
+                            // WCAG 2.1.1: the card opens from the keyboard too
+                            // (Enter / Space on the card itself, not its controls).
+                            tabIndex={selMode ? undefined : 0}
+                            aria-expanded={selMode ? undefined : openCardId === orderId}
+                            aria-label={`Order ${orderId}${order["Name"] ? `, ${order["Name"]}` : ""}`}
+                            onKeyDown={(e) => {
+                              if (selMode || e.target !== e.currentTarget) return;
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                setOpenCardId((id) => (id === orderId ? null : orderId));
+                              }
                             }}
                           >
                             {/* Gift order — flowing confetti decoration across
@@ -13873,6 +13987,17 @@ export default function ManageOrdersPage() {
                                     <div className="mo2-cover-item" key={ci} title={b.name}>
                                       <div
                                         className={`mo2-cover mo2-cover-pick${picked ? " picked" : ""}`}
+                                        role="checkbox"
+                                        aria-checked={picked}
+                                        aria-label={`${b.name} picked`}
+                                        tabIndex={0}
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            e.stopPropagation();
+                                            toggleBook(orderId, ci);
+                                          }
+                                        }}
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           toggleBook(orderId, ci);
@@ -15439,6 +15564,105 @@ export default function ManageOrdersPage() {
   // Short, simple details for an expanded Orders card (Dispatch style):
   // who, where, what, money, and one row of actions. "All details" opens the
   // full sheet for the rarer extras (message templates etc.).
+  // Settings hub — every page, tool and preference that isn't one of the four
+  // daily tabs. Pages open with their own ?view= link (Back returns here).
+  const renderSettings = () => {
+    const groups = [
+      {
+        title: "Pages",
+        items: [
+          { k: "dispatch", Icon: Package, tone: "or", title: "Dispatch", sub: "Queue, scan, paste and labels", count: dispatchIds.length, go: () => goToTab("book", "queue") },
+          { k: "users", Icon: Users, tone: "gr", title: "Customers", sub: "Wallets, WhatsApp reminders", go: () => goToTab("users", "customers") },
+          { k: "ustats", Icon: BarChart3, tone: "bl", title: "Customer stats", sub: "Repeat buyers, wallet liability", go: () => goToTab("users", "stats") },
+          { k: "reviews", Icon: Gift, tone: "pk", title: "Review rewards", sub: "Approve and credit review posts", go: () => goToTab("users", "reviews") },
+          { k: "visitors", Icon: Timer, tone: "vi", title: "Visitors", sub: "Who's on the store right now", go: () => goToTab("timers") },
+          { k: "batch", Icon: Printer, tone: "sl", title: "Batch labels", sub: "Labels for a pasted list of order IDs", go: () => goToTab("batch") },
+          { k: "product", Icon: ShoppingBag, tone: "or", title: "Create product", sub: "Add a book to the store", go: () => goToTab("book", "product") },
+          { k: "utm", Icon: ExternalLink, tone: "bl", title: "UTM links", sub: "Campaign links for ads and posts", go: () => goToTab("book", "utm") },
+          { k: "tx", Icon: Wallet, tone: "gr", title: "Transactions", sub: "Payments ledger", href: "/manage-orders/transactions" },
+        ],
+      },
+      {
+        title: "Tools",
+        items: [
+          { k: "new", Icon: Bell, tone: "or", title: "New orders", sub: "Since you last checked", count: newOrderCount, go: () => setShowNewModal(true) },
+          { k: "notes", Icon: StickyNote, tone: "ye", title: "Notes", sub: "Your saved notes", count: notes.length, go: () => setShowNotes(true) },
+          { k: "ip", Icon: Truck, tone: "bl", title: "India Post booking", sub: "Bulk book shipments", count: gettingShippedCount, go: () => setShowIndiaPost(true) },
+          { k: "calc", Icon: Calculator, tone: "sl", title: "Calculator", sub: "Quick sums and margins", go: () => setShowCalc(true) },
+          { k: "party", Icon: Gift, tone: "pk", title: "Celebrate", sub: "Confetti for a good day", go: () => fireConfetti() },
+        ],
+      },
+    ];
+    return (
+      <div className="st-page">
+        {groups.map((g) => (
+          <section className="st-group" key={g.title}>
+            <h2 className="st-h">{g.title}</h2>
+            <div className="st-list">
+              {g.items.map((it) => {
+                const Icon = it.Icon;
+                const inner = (
+                  <>
+                    <span className={`st-ic tone-${it.tone}`} aria-hidden="true">
+                      <Icon size={18} />
+                    </span>
+                    <span className="st-txt">
+                      <b>{it.title}</b>
+                      <small>{it.sub}</small>
+                    </span>
+                    {it.count > 0 && <span className="st-count">{it.count > 99 ? "99+" : it.count}</span>}
+                    <ChevronRight size={17} className="st-go" aria-hidden="true" />
+                  </>
+                );
+                return it.href ? (
+                  <Link key={it.k} href={it.href} className="st-row">
+                    {inner}
+                  </Link>
+                ) : (
+                  <button key={it.k} type="button" className="st-row" onClick={it.go}>
+                    {inner}
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+
+        <section className="st-group">
+          <h2 className="st-h">Preferences</h2>
+          <div className="st-list">
+            <button type="button" className="st-row" role="switch" aria-checked={darkMode} onClick={toggleDark}>
+              <span className="st-ic tone-sl" aria-hidden="true">
+                {darkMode ? <Sun size={18} /> : <Moon size={18} />}
+              </span>
+              <span className="st-txt">
+                <b>Dark mode</b>
+                <small>{darkMode ? "On" : "Off"}</small>
+              </span>
+              <span className={`st-switch${darkMode ? " on" : ""}`} aria-hidden="true"><i /></span>
+            </button>
+            <button
+              type="button"
+              className="st-row st-danger"
+              onClick={() => {
+                if (window.confirm("Lock the console on this device?")) window.__adminLogout?.();
+              }}
+            >
+              <span className="st-ic tone-rd" aria-hidden="true">
+                <LogOut size={18} />
+              </span>
+              <span className="st-txt">
+                <b>Lock console</b>
+                <small>Asks for the code again</small>
+              </span>
+              <ChevronRight size={17} className="st-go" aria-hidden="true" />
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  };
+
   const renderOrderQuick = (order) => {
     const oid = order["Order ID"];
     const ph = String(order["Phone Number"] || "").replace(/\D/g, "").slice(-10);
@@ -15852,9 +16076,8 @@ export default function ManageOrdersPage() {
 
           <div className="mo-rail-scroll rv-scroll">
             {[
-              { label: "Overview", keys: ["analytics"] },
-              { label: "Operations", keys: ["orders", "book", "track"] },
-              { label: "People", keys: ["users", "timers"] },
+              { label: "Daily", keys: MAIN_TABS },
+              { label: "More", keys: ["settings"] },
             ].map((g) => (
               <div className="rv-group" key={g.label}>
                 <div className="mo-rail-label rv-label">{g.label}</div>
@@ -15862,12 +16085,14 @@ export default function ManageOrdersPage() {
                   const t = SECTION_TABS.find((x) => x.key === key);
                   if (!t) return null;
                   const Icon = t.Icon;
-                  const isActive = activeTab === t.key;
+                  const isActive =
+                    activeTab === t.key ||
+                    (t.key === "settings" && !MAIN_TABS.includes(activeTab));
                   const count =
                     t.key === "orders"
                       ? filteredOrders.length
-                      : t.key === "book"
-                        ? dispatchIds.length
+                      : t.key === "confirm"
+                        ? cqSorted.length
                         : 0;
                   return (
                     <button
@@ -15941,24 +16166,22 @@ export default function ManageOrdersPage() {
         <div className="mo-main">
           {/* Sticky glass topbar */}
           <header className="mo-topbar">
-            {activeTab === "book" && bookSubTab === "queue" && (
+            {!MAIN_TABS.includes(activeTab) && (
               <button
                 type="button"
                 className="mo-topbar-back"
-                onClick={() => goToTab("orders")}
-                aria-label="Back to orders"
-                title="Back to orders"
+                onClick={goBack}
+                aria-label="Back"
+                title="Back"
               >
                 <ArrowLeft size={18} />
               </button>
             )}
             <div className="mo-topbar-heading">
               <span className="tb-crumb">
-                {activeTab === "analytics"
-                  ? "Overview"
-                  : activeTab === "users" || activeTab === "timers"
-                    ? "People"
-                    : "Operations"}
+                {MAIN_TABS.includes(activeTab) || activeTab === "settings"
+                  ? "TheBookX"
+                  : "Settings"}
               </span>
               <h1>
                 {SECTION_TABS.find((t) => t.key === activeTab)?.label ||
@@ -15975,7 +16198,15 @@ export default function ManageOrdersPage() {
                         ? "Tracking IDs, live status and updates"
                         : activeTab === "timers"
                           ? "Who's on the store right now"
-                          : `${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"} in view`}
+                          : activeTab === "confirm"
+                            ? cqSorted.length
+                              ? `${cqSorted.length} waiting to confirm`
+                              : "All caught up"
+                            : activeTab === "settings"
+                              ? "Pages, tools and preferences"
+                              : activeTab === "batch"
+                                ? "Labels for a list of order IDs"
+                                : `${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"} in view`}
               </span>
             </div>
 
@@ -16079,98 +16310,22 @@ export default function ManageOrdersPage() {
               )}
             </button>
 
-            {/* Kebab menu — Transactions, Notes, Calculator */}
-            <div className="mo-menu-wrap">
-              <button
-                type="button"
-                className="mo-bell"
-                onClick={() => setShowToolsMenu((v) => !v)}
-                title="More"
-                aria-haspopup="true"
-                aria-expanded={showToolsMenu}
-              >
-                <MoreVertical size={20} />
-                {notes.length > 0 && (
-                  <span className="mo-bell-badge notes">
-                    {notes.length > 99 ? "99+" : notes.length}
-                  </span>
-                )}
-              </button>
-              <AnimatePresence>
-                {showToolsMenu && (
-                  <>
-                    <div
-                      className="mo-menu-backdrop"
-                      onClick={() => setShowToolsMenu(false)}
-                    />
-                    <motion.div
-                      className="mo-menu"
-                      role="menu"
-                      initial={{ opacity: 0, scale: 0.94, y: -6 }}
-                      animate={{ opacity: 1, scale: 1, y: 0 }}
-                      exit={{ opacity: 0, scale: 0.94, y: -6 }}
-                      transition={{ duration: 0.16, ease: "easeOut" }}
-                    >
-                      <Link
-                        href="/manage-orders/transactions"
-                        className="mo-menu-item"
-                        onClick={() => setShowToolsMenu(false)}
-                      >
-                        <Wallet size={16} /> Transactions
-                      </Link>
-                      <button
-                        type="button"
-                        className="mo-menu-item"
-                        onClick={() => {
-                          setShowNotes(true);
-                          setShowToolsMenu(false);
-                        }}
-                      >
-                        <StickyNote size={16} /> Notes
-                        {notes.length > 0 && (
-                          <span className="mo-menu-count">{notes.length}</span>
-                        )}
-                      </button>
-                      <button
-                        type="button"
-                        className="mo-menu-item"
-                        onClick={() => {
-                          fireConfetti();
-                          setShowToolsMenu(false);
-                        }}
-                      >
-                        <Gift size={16} /> Celebrate
-                      </button>
-                      <button
-                        type="button"
-                        className="mo-menu-item"
-                        onClick={() => {
-                          setShowCalc(true);
-                          setShowToolsMenu(false);
-                        }}
-                      >
-                        <Calculator size={16} /> Calculator
-                      </button>
-                      <button
-                        type="button"
-                        className="mo-menu-item"
-                        onClick={() => {
-                          setShowIndiaPost(true);
-                          setShowToolsMenu(false);
-                        }}
-                      >
-                        <Truck size={16} /> India Post booking
-                        {gettingShippedCount > 0 && (
-                          <span className="mo-menu-count">
-                            {gettingShippedCount}
-                          </span>
-                        )}
-                      </button>
-                    </motion.div>
-                  </>
-                )}
-              </AnimatePresence>
-            </div>
+            {/* Settings — every other page, tool and preference. */}
+            <button
+              type="button"
+              className={`mo-bell mo-gear${activeTab === "settings" ? " on" : ""}`}
+              onClick={() => (activeTab === "settings" ? goBack() : goToTab("settings"))}
+              aria-label="Settings"
+              title="Settings"
+              aria-current={activeTab === "settings" ? "page" : undefined}
+            >
+              <Settings size={19} />
+              {notes.length > 0 && (
+                <span className="mo-bell-badge notes">
+                  {notes.length > 99 ? "99+" : notes.length}
+                </span>
+              )}
+            </button>
           </div>
 
           {/* Period/timeline nav + calendar, now inline in the glass topbar */}
@@ -16309,7 +16464,7 @@ export default function ManageOrdersPage() {
                 <button
                   type="button"
                   className="cq-home-h"
-                  onClick={() => setShowUnconfirmed(true)}
+                  onClick={() => goToTab("confirm")}
                 >
                   <span className="cq-home-dot" aria-hidden="true" />
                   <span className="cq-home-title">
@@ -16336,7 +16491,7 @@ export default function ManageOrdersPage() {
                         <button
                           type="button"
                           className="cq-home-row"
-                          onClick={() => setShowUnconfirmed(true)}
+                          onClick={() => goToTab("confirm")}
                         >
                           <span className={`cq-chip cq-${cqTone(ms)}`}>
                             <Clock size={12} /> {d ? cqElapsed(ms) : "—"}
@@ -18392,52 +18547,7 @@ export default function ManageOrdersPage() {
             never strands the user without a way back. */}
         {/* Day range first — it narrows the phase tabs, totals and list. */}
         {activeTab === "orders" && (
-          <div className="mo-daybar">
-                  {(() => {
-                    const ymd = (d) =>
-                      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-                    const today = new Date();
-                    const ago = (n) => {
-                      const d = new Date(today);
-                      d.setDate(d.getDate() - n);
-                      return ymd(d);
-                    };
-                    const tabs = [
-                      { k: "all", label: "All time", from: "", to: "" },
-                      { k: "1", label: "Today", from: ymd(today), to: ymd(today) },
-                      { k: "7", label: "7 days", from: ago(6), to: ymd(today) },
-                      { k: "14", label: "14 days", from: ago(13), to: ymd(today) },
-                      { k: "30", label: "30 days", from: ago(29), to: ymd(today) },
-                    ];
-                    const cur = tabs.find((t) => t.from === (dateFrom || "") && t.to === (dateTo || ""));
-                    return (
-                      <div className="mo-daytabs" role="tablist" aria-label="Orders by date">
-                        {tabs.map((t) => {
-                          const on = cur?.k === t.k;
-                          return (
-                            <button
-                              key={t.k}
-                              type="button"
-                              role="tab"
-                              aria-selected={on}
-                              className={`mo-daytab${on ? " on" : ""}`}
-                              onClick={() => {
-                                setDateFrom(t.from);
-                                setDateTo(t.to);
-                                setVisibleCount();
-                              }}
-                            >
-                              {t.label}
-                            </button>
-                          );
-                        })}
-                        {!cur && <span className="mo-daytab on custom">Custom range</span>}
-                      </div>
-                    );
-                  })()}
-          </div>
-        )}
-        {activeTab === "orders" && (
+          <div className="mo-phasebar">
           <nav className="mo-phases" aria-label="Order phases">
             {(() => {
               // "All" — every order across the flow; tap again for Active.
@@ -18538,6 +18648,70 @@ export default function ManageOrdersPage() {
               );
             })}
           </nav>
+          {/* Day range — right side of the tabs row on desktop (segmented),
+              a compact dropdown on phones. Narrows tabs, totals and list. */}
+          {(() => {
+            const ymd = (d) =>
+              `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+            const today = new Date();
+            const ago = (n) => {
+              const d = new Date(today);
+              d.setDate(d.getDate() - n);
+              return ymd(d);
+            };
+            const tabs = [
+              { k: "all", label: "All time", from: "", to: "" },
+              { k: "1", label: "Today", from: ymd(today), to: ymd(today) },
+              { k: "7", label: "7 days", from: ago(6), to: ymd(today) },
+              { k: "14", label: "14 days", from: ago(13), to: ymd(today) },
+              { k: "30", label: "30 days", from: ago(29), to: ymd(today) },
+            ];
+            const cur = tabs.find((t) => t.from === (dateFrom || "") && t.to === (dateTo || ""));
+            const pick = (t) => {
+              setDateFrom(t.from);
+              setDateTo(t.to);
+              setVisibleCount();
+            };
+            return (
+              <div className="mo-dayctl">
+                <div className="mo-daytabs" role="group" aria-label="Orders by date">
+                  {tabs.map((t) => {
+                    const on = cur?.k === t.k;
+                    return (
+                      <button
+                        key={t.k}
+                        type="button"
+                        aria-pressed={on}
+                        className={`mo-daytab${on ? " on" : ""}`}
+                        onClick={() => pick(t)}
+                      >
+                        {t.label}
+                      </button>
+                    );
+                  })}
+                  {!cur && <span className="mo-daytab on custom">Custom</span>}
+                </div>
+                <label className={`mo-daysel${cur && cur.k !== "all" ? " is-set" : ""}`}>
+                  <Calendar size={14} aria-hidden="true" />
+                  <select
+                    aria-label="Orders by date"
+                    value={cur ? cur.k : "custom"}
+                    onChange={(e) => {
+                      const t = tabs.find((x) => x.k === e.target.value);
+                      if (t) pick(t);
+                    }}
+                  >
+                    {tabs.map((t) => (
+                      <option key={t.k} value={t.k}>{t.label}</option>
+                    ))}
+                    {!cur && <option value="custom" disabled>Custom range</option>}
+                  </select>
+                  <ChevronDown size={14} aria-hidden="true" />
+                </label>
+              </div>
+            );
+          })()}
+          </div>
         )}
 
         {/* Search + Filter row — inside the Orders tab only */}
@@ -18762,7 +18936,7 @@ export default function ManageOrdersPage() {
                       type="button"
                       role="listitem"
                       className={`mo-stat mo-stat-btn${unconfirmedOrders.length > 0 ? " att" : ""}`}
-                      onClick={() => unconfirmedOrders.length > 0 && setShowUnconfirmed(true)}
+                      onClick={() => unconfirmedOrders.length > 0 && goToTab("confirm")}
                       disabled={!unconfirmedOrders.length}
                       title={unconfirmedOrders.length ? "Open the confirm queue" : "Nothing to confirm"}
                     >
@@ -21166,6 +21340,7 @@ export default function ManageOrdersPage() {
                   <input
                     type="text"
                     placeholder="Search name or phone…"
+                    aria-label="Search customers"
                     value={userSearch}
                     onChange={(e) => setUserSearch(e.target.value)}
                   />
@@ -21180,36 +21355,31 @@ export default function ManageOrdersPage() {
                     </button>
                   )}
                 </div>
+                <div className="umc-chips" role="group" aria-label="Quick filters">
+                  {[
+                    { k: "all", label: "All", on: !walletMinFilter && !walletHoldFilter, set: () => { setWalletMinFilter(0); setWalletHoldFilter(0); } },
+                    { k: "w1", label: "Has wallet", on: walletMinFilter === 1 && !walletHoldFilter, set: () => { setWalletMinFilter(1); setWalletHoldFilter(0); } },
+                    { k: "w50", label: "₹50+", on: walletMinFilter === 50, set: () => { setWalletMinFilter(50); setWalletHoldFilter(0); } },
+                    { k: "h15", label: "Held 15d+", on: walletHoldFilter === 15, set: () => { setWalletMinFilter(1); setWalletHoldFilter(15); } },
+                    { k: "h30", label: "Held 30d+", on: walletHoldFilter === 30, set: () => { setWalletMinFilter(1); setWalletHoldFilter(30); } },
+                    { k: "h45", label: "Held 45d+", on: walletHoldFilter === 45, set: () => { setWalletMinFilter(1); setWalletHoldFilter(45); } },
+                  ].map((c) => (
+                    <button
+                      key={c.k}
+                      type="button"
+                      className={`umc-chip${c.on ? " on" : ""}`}
+                      aria-pressed={c.on}
+                      onClick={c.set}
+                    >
+                      {c.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="um-filters">
                   <select
                     className="um-hold-filter"
-                    value={walletMinFilter}
-                    onChange={(e) => setWalletMinFilter(Number(e.target.value))}
-                    title="Show only customers whose wallet balance is above this"
-                  >
-                    <option value={0}>Balance: any</option>
-                    <option value={1}>Balance above ₹0</option>
-                    <option value={10}>Balance above ₹10</option>
-                    <option value={25}>Balance above ₹25</option>
-                    <option value={50}>Balance above ₹50</option>
-                    <option value={100}>Balance above ₹100</option>
-                    <option value={200}>Balance above ₹200</option>
-                  </select>
-                  <select
-                    className="um-hold-filter"
-                    value={walletHoldFilter}
-                    onChange={(e) => setWalletHoldFilter(Number(e.target.value))}
-                    title="Filter by how long the wallet balance has been held"
-                  >
-                    <option value={0}>Holding: all</option>
-                    <option value={7}>Holding ≥ 7 days</option>
-                    <option value={15}>Holding ≥ 15 days</option>
-                    <option value={30}>Holding ≥ 30 days</option>
-                    <option value={45}>Holding ≥ 45 days</option>
-                  </select>
-                  <select
-                    className="um-hold-filter"
                     value={userSort}
+                    aria-label="Sort customers"
                     onChange={(e) => setUserSort(e.target.value)}
                     title="Sort customers"
                   >
@@ -21252,85 +21422,169 @@ export default function ManageOrdersPage() {
                       </div>
                     );
                   })()}
-                {filteredUsers.slice(0, userVisible).map((u) => (
-                  <LazyMount key={u.phone} className="um-row" minHeight={168}>
-                    <div className="um-row-top">
-                    <div className="um-main">
-                      <div className="um-name-row">
-                        <span className="um-name">{u.name || "Unknown"}</span>
-                        {u.repeat && (
-                          <span className="um-badge repeat">Repeat</span>
-                        )}
-                        {u.wallet > 0 && (
-                          <span className="um-badge wallet">
-                            ₹{u.wallet.toLocaleString()} wallet
-                          </span>
-                        )}
-                        {u.wallet > 0 && u.holdingDays != null && (
-                          <span
-                            className={`um-badge hold${u.holdingDays >= 45 ? " urgent" : ""}`}
-                          >
-                            holding {u.holdingDays}d
-                          </span>
-                        )}
+                {filteredUsers.slice(0, userVisible).map((u) => {
+                  const first = String(u.name || "").trim().split(/\s+/)[0] || "";
+                  const hi = `Hi${first ? " " + first : ""}!`;
+                  const initials =
+                    String(u.name || "?")
+                      .trim()
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((w) => w[0] || "")
+                      .join("")
+                      .toUpperCase() || "?";
+                  const hue =
+                    [...String(u.phone)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+                  const held = u.wallet > 0 ? u.holdingDays : null;
+                  const heldTone = held == null ? "" : held >= 45 ? " urgent" : held >= 15 ? " warn" : "";
+                  const tpls =
+                    u.wallet > 0
+                      ? [
+                          { k: "balance", label: "Balance", text: `${hi} You have ₹${u.wallet.toLocaleString()} in your TheBookX wallet. Use it on your next order. See your balance & orders here: ${PROFILE_URL}` },
+                          ...(held != null && held >= 15
+                            ? [{ k: "nudge", label: `Waiting ${held}d`, text: `${hi} A gentle reminder: your ₹${u.wallet.toLocaleString()} TheBookX wallet credit has been waiting for ${held} days. Pick your next read and use it at checkout: ${PROFILE_URL}` }]
+                            : []),
+                          { k: "new", label: "New arrivals", text: `${hi} New books just landed on TheBookX. Your ₹${u.wallet.toLocaleString()} wallet credit works on any of them: https://www.thebookx.in` },
+                        ]
+                      : [
+                          { k: "thanks", label: "Thank you", text: `${hi} Thanks for shopping with TheBookX. View your orders & wallet here: ${PROFILE_URL}` },
+                          { k: "back", label: "Come back", text: `${hi} It's been a while. New titles are in at TheBookX, take a look: https://www.thebookx.in` },
+                        ];
+                  const tpl = tpls.find((t) => t.k === umTpl[u.phone]) || tpls[held != null && held >= 15 ? 1 : 0] || tpls[0];
+                  const open = umRemind === u.phone;
+                  const remindedAt = umReminded[u.phone];
+                  const remindedAgo = remindedAt
+                    ? (() => {
+                        const m = Math.floor((Date.now() - remindedAt) / 60000);
+                        if (m < 60) return m <= 1 ? "just now" : `${m}m ago`;
+                        const h = Math.floor(m / 60);
+                        if (h < 24) return `${h}h ago`;
+                        return `${Math.floor(h / 24)}d ago`;
+                      })()
+                    : null;
+                  return (
+                  <LazyMount key={u.phone} className={`um-row umc${u.wallet > 0 ? " has-wallet" : ""}${open ? " is-open" : ""}`} minHeight={132}>
+                    <div className="umc-top">
+                      <span className="umc-av" style={{ "--umc-h": hue }} aria-hidden="true">
+                        {initials}
+                      </span>
+                      <div className="umc-id">
+                        <div className="umc-name">
+                          <span>{u.name || "Unknown"}</span>
+                          {u.repeat && <em className="umc-tag">Repeat</em>}
+                        </div>
+                        <div className="umc-sub">
+                          +91 {u.phone}
+                          {u.city ? ` · ${u.city}` : ""}
+                        </div>
                       </div>
-                      <div className="um-meta">
-                        <span>+91 {u.phone}</span>
-                        {u.city ? <span>· {u.city}</span> : null}
-                        {u.lastDate ? (
+                      {u.wallet > 0 && (
+                        <div className="umc-wal">
+                          <span className="umc-wal-l">Wallet</span>
+                          <b>₹{u.wallet.toLocaleString()}</b>
+                          {held != null && (
+                            <span className={`umc-held${heldTone}`}>held {held}d</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="umc-stats">
+                      <span><b>{u.orders}</b> {u.orders === 1 ? "order" : "orders"}</span>
+                      <i aria-hidden="true" />
+                      <span><b>₹{u.spent.toLocaleString()}</b> spent</span>
+                      <i aria-hidden="true" />
+                      <span><b>₹{u.avg.toLocaleString()}</b> avg</span>
+                      {u.lastDate ? (
+                        <>
+                          <i aria-hidden="true" />
                           <span>
-                            · last{" "}
-                            {u.lastDate.toLocaleDateString("en-IN", {
-                              day: "numeric",
-                              month: "short",
-                              year: "numeric",
-                            })}
+                            <Clock size={11} aria-hidden="true" />{" "}
+                            {u.lastDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
                           </span>
-                        ) : null}
+                        </>
+                      ) : null}
+                    </div>
+
+                    <div className="umc-foot">
+                      {remindedAgo && (
+                        <span className="umc-reminded">
+                          <Check size={12} aria-hidden="true" /> Reminded {remindedAgo}
+                        </span>
+                      )}
+                      <div className="umc-acts">
+                        <button
+                          type="button"
+                          className="umc-adj"
+                          onClick={() => setWalletModal(u)}
+                          aria-label={`Adjust wallet balance for ${u.name || u.phone}`}
+                        >
+                          <Wallet size={14} aria-hidden="true" /> Adjust
+                        </button>
+                        <button
+                          type="button"
+                          className={`umc-wa${open ? " on" : ""}`}
+                          aria-expanded={open}
+                          onClick={() => setUmRemind(open ? null : u.phone)}
+                        >
+                          <FaWhatsapp size={15} aria-hidden="true" />
+                          {u.wallet > 0 ? "Remind" : "Message"}
+                          <ChevronDown size={13} className="umc-wa-caret" aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
-                    <div className="um-stats">
-                      <div className="um-stat">
-                        <strong>{u.orders}</strong>
-                        <span>orders</span>
-                      </div>
-                      <div className="um-stat">
-                        <strong>₹{u.spent.toLocaleString()}</strong>
-                        <span>spent</span>
-                      </div>
-                      <div className="um-stat">
-                        <strong>₹{u.avg.toLocaleString()}</strong>
-                        <span>avg</span>
-                      </div>
-                    </div>
-                    </div>
-                    <div className="um-btns">
-                      <button
-                        type="button"
-                        className="sec-big-btn um-btn um-btn-main"
-                        onClick={() => setWalletModal(u)}
-                      >
-                        <Wallet size={15} /> Adjust balance
-                      </button>
-                      <button
-                        type="button"
-                        className="sec-big-btn um-btn um-btn-wa"
-                        aria-label="WhatsApp the customer"
-                        title="WhatsApp the customer"
-                        onClick={() =>
-                          openWhatsApp(
-                            u.phone,
-                            u.wallet > 0
-                              ? `Hi${u.name ? " " + u.name.split(" ")[0] : ""}! You have ₹${u.wallet} waiting in your TheBookX wallet. Use it on your next order before it expires — view your balance & orders here: ${PROFILE_URL}`
-                              : `Hi${u.name ? " " + u.name.split(" ")[0] : ""}! Thanks for shopping with TheBookX. View your orders & wallet here: ${PROFILE_URL}`,
-                          )
-                        }
-                      >
-                        <FaWhatsapp size={17} />
-                      </button>
-                    </div>
+
+                    <AnimatePresence initial={false}>
+                      {open && (
+                        <motion.div
+                          key="remind"
+                          className="umc-remind"
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                        >
+                          <div className="umc-remind-in">
+                            <div className="umc-tpls" role="radiogroup" aria-label="Message">
+                              {tpls.map((t) => (
+                                <button
+                                  key={t.k}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={tpl.k === t.k}
+                                  className={`umc-tpl${tpl.k === t.k ? " on" : ""}`}
+                                  onClick={() => setUmTpl((m) => ({ ...m, [u.phone]: t.k }))}
+                                >
+                                  {t.label}
+                                </button>
+                              ))}
+                            </div>
+                            <p className="umc-preview">{tpl.text}</p>
+                            <div className="umc-remind-foot">
+                              {remindedAgo ? (
+                                <span className="umc-remind-note">Last reminded {remindedAgo}</span>
+                              ) : (
+                                <span className="umc-remind-note">Opens WhatsApp with this message</span>
+                              )}
+                              <button
+                                type="button"
+                                className="umc-send"
+                                onClick={() => {
+                                  openWhatsApp(u.phone, tpl.text);
+                                  markReminded(u.phone);
+                                  setUmRemind(null);
+                                }}
+                              >
+                                <FaWhatsapp size={15} aria-hidden="true" /> Open WhatsApp
+                              </button>
+                            </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </LazyMount>
-                ))}
+                  );
+                })}
 
                 {filteredUsers.length > userVisible && (
                   <button
@@ -24593,6 +24847,339 @@ export default function ManageOrdersPage() {
           </>
         )}
 
+        {activeTab === "confirm" && (
+          <motion.div
+            className="cq-page as-tab"
+            aria-label="Confirm orders"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+          >
+            <header className="cq-top">
+              <button
+                type="button"
+                className="cq-back"
+                aria-label="Back"
+                onClick={goBack}
+              >
+                <ArrowLeft size={18} />
+              </button>
+              <div className="cq-top-t">
+                <h2>Confirm orders</h2>
+                <span>
+                  {cqSorted.length
+                    ? `${cqSorted.length} waiting · by day, longest wait first`
+                    : "All caught up"}
+                </span>
+              </div>
+            </header>
+
+            <div className="cq-body">
+              {cqSorted.length === 0 ? (
+                <div className="cq-empty">
+                  <CheckCircle size={34} />
+                  <b>No orders waiting</b>
+                  <span>
+                    {cqStaged.length
+                      ? "Review your changes below to apply them."
+                      : "New unconfirmed orders show up here."}
+                  </span>
+                </div>
+              ) : (
+                cqGroups.map((g) => (
+                  <section key={g.key} className="cq-day">
+                    <h3 className="cq-day-h">
+                      <Calendar size={14} /> {g.label}
+                      <span>{g.list.length}</span>
+                    </h3>
+                    <AnimatePresence initial={false}>
+                      {g.list.map((o) => {
+                        const oid = o["Order ID"];
+                        const d = getOrderDate(o);
+                        const ms = d ? liveNow - d.getTime() : 0;
+                        const pay = cqPay(o);
+                        const amt = parseFloat(o["Total Amount"]) || o.revenue || 0;
+                        const books = o.parsedBooks || [];
+                        const ph = String(o["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+                        const email = String(o["Email"] || "").trim();
+                        const busy = cqApplying;
+                        const place = [o["City"], o["State"]].filter(Boolean).join(", ") || o["Pincode"] || "";
+                        return (
+                          <motion.article
+                            key={oid}
+                            className={`cq-card cq-card-${pay.k}`}
+                            layout
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, x: 60, transition: { duration: 0.2 } }}
+                          >
+                            <div className="cq-card-top">
+                              <span className={`cq-chip cq-${cqTone(ms)}`}>
+                                <Clock size={12} />
+                                {d ? `Waiting ${cqElapsed(ms)}` : "No time"}
+                              </span>
+                              <span className="cq-time">
+                                {d
+                                  ? d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
+                                  : ""}
+                              </span>
+                              <button
+                                type="button"
+                                className="cq-del"
+                                title="Delete this order (you review before it's applied)"
+                                aria-label="Delete order"
+                                disabled={busy}
+                                onClick={() => deleteQueuedOrder(o)}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
+
+                            <div className="cq-who">
+                              <div className="cq-who-l">
+                                <b>{String(o["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "")}</b>
+                                <span>
+                                  {oid}
+                                  {place ? ` · ${place}` : ""}
+                                </span>
+                              </div>
+                              <div className="cq-who-r">
+                                <b>₹{Math.round(amt).toLocaleString("en-IN")}</b>
+                                <span className={`cq-pay cq-pay-${pay.k}`}>{pay.t}</span>
+                              </div>
+                            </div>
+
+                            {books.length > 0 && (
+                              <ul className="cq-books">
+                                {books.slice(0, 4).map((b, i) => (
+                                  <li key={i}>
+                                    <span>{b.name}</span>
+                                    <em>
+                                      {b.quantity > 1 ? `×${b.quantity} · ` : ""}₹{b.total || b.price || 0}
+                                    </em>
+                                  </li>
+                                ))}
+                                {books.length > 4 && (
+                                  <li className="cq-more">+{books.length - 4} more</li>
+                                )}
+                              </ul>
+                            )}
+
+                            <div className="cq-contact">
+                              <button
+                                type="button"
+                                className="cq-ct cq-ct-wa"
+                                onClick={() => {
+                                  const msg = waMessages(o).find((m) => m.key === "confirm");
+                                  if (msg) openWhatsApp(o["Phone Number"], msg.text);
+                                }}
+                              >
+                                <FaWhatsapp size={15} /> WhatsApp
+                              </button>
+                              {ph && (
+                                <a className="cq-ct" href={`tel:+91${ph}`}>
+                                  <Phone size={14} /> Call
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                className="cq-ct"
+                                disabled={!email || emailingOrder !== ""}
+                                title={email ? `Email a confirm nudge to ${email}` : "No email on this order"}
+                                onClick={() => {
+                                  const tpl = emailStatusTemplates(o).find((t) => t.key === "confirm");
+                                  if (tpl) sendStatusEmailTemplate(o, tpl, { once: true });
+                                }}
+                              >
+                                {emailSentAt(o, "confirm") ? <MailCheck size={14} /> : <Mail size={14} />}
+                                {emailSentAt(o, "confirm") ? "Emailed" : "Email"}
+                              </button>
+                            </div>
+
+                            <div className="cq-actions">
+                              <button
+                                type="button"
+                                className="cq-reject"
+                                disabled={busy}
+                                onClick={() => rejectOrder(o)}
+                              >
+                                <X size={17} /> Reject
+                              </button>
+                              <button
+                                type="button"
+                                className="cq-accept"
+                                disabled={busy}
+                                onClick={() => acceptOrder(o)}
+                              >
+                                {busy ? <Loader2 size={17} className="mo-spin" /> : <Check size={17} />}
+                                Accept
+                              </button>
+                            </div>
+                          </motion.article>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </section>
+                ))
+              )}
+              <p className="cq-foot">
+                Accept → Processing · Reject → Cancelled · Delete removes the
+                row. Nothing is saved until you review and apply.
+              </p>
+            </div>
+
+            {/* Staged decisions: shown only on this page, no timer. */}
+            {cqStaged.length > 0 && (
+              <div className="cq-stagebar">
+                <button
+                  type="button"
+                  className="cq-stagebar-open"
+                  onClick={() => setCqReview(true)}
+                >
+                  <span className="cq-stagebar-n">{cqStaged.length}</span>
+                  <span className="cq-stagebar-t">
+                    {cqStaged.length === 1 ? "change" : "changes"} to review
+                    <small>
+                      {["accept", "reject", "delete"]
+                        .map((a) => [a, cqStaged.filter((x) => x.act === a).length])
+                        .filter(([, n]) => n)
+                        .map(([a, n]) => `${n} ${a === "accept" ? "accept" : a === "reject" ? "reject" : "delete"}`)
+                        .join(" · ")}
+                    </small>
+                  </span>
+                  <span className="cq-stagebar-go">
+                    Review <ChevronRight size={15} />
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="cq-stagebar-undo"
+                  title="Undo the last one"
+                  aria-label="Undo the last change"
+                  onClick={() => unstageCq(cqStaged[cqStaged.length - 1].oid)}
+                >
+                  <RotateCcw size={16} />
+                </button>
+              </div>
+            )}
+
+            {typeof document !== "undefined" &&
+              createPortal(
+            <AnimatePresence>
+              {cqReview && cqStaged.length > 0 && (
+                <motion.div
+                  className="cq-review-wrap"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onClick={() => !cqApplying && setCqReview(false)}
+                >
+                  <motion.div
+                    className="cq-review"
+                    initial={{ y: 40 }}
+                    animate={{ y: 0 }}
+                    exit={{ y: 40 }}
+                    transition={{ duration: 0.2, ease: "easeOut" }}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <div className="cq-review-h">
+                      <div>
+                        <b>Review changes</b>
+                        <span>Undo any one, or apply all to the sheet.</span>
+                      </div>
+                      <button
+                        type="button"
+                        className="cq-back"
+                        aria-label="Close"
+                        disabled={cqApplying}
+                        onClick={() => setCqReview(false)}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <ul className="cq-review-list">
+                      {cqStaged.map((x) => {
+                        const nm = String(x.row?.["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "");
+                        const amt = parseFloat(x.row?.["Total Amount"]) || 0;
+                        return (
+                          <li key={x.oid} className={`cq-rv cq-rv-${x.act}`}>
+                            <span className="cq-rv-act">
+                              {x.act === "accept" ? (
+                                <>
+                                  <Check size={13} /> Accept
+                                </>
+                              ) : x.act === "reject" ? (
+                                <>
+                                  <X size={13} /> Reject
+                                </>
+                              ) : (
+                                <>
+                                  <Trash2 size={13} /> Delete
+                                </>
+                              )}
+                            </span>
+                            <span className="cq-rv-who">
+                              <b>{nm}</b>
+                              <small>
+                                {x.oid}
+                                {amt ? ` · ₹${Math.round(amt).toLocaleString("en-IN")}` : ""}
+                              </small>
+                            </span>
+                            <button
+                              type="button"
+                              className="cq-rv-undo"
+                              disabled={cqApplying}
+                              onClick={() => unstageCq(x.oid)}
+                            >
+                              <RotateCcw size={13} /> Undo
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="cq-review-f">
+                      <button
+                        type="button"
+                        className="cq-discard"
+                        disabled={cqApplying}
+                        onClick={() => {
+                          writeCq([]);
+                          setCqReview(false);
+                        }}
+                      >
+                        Discard all
+                      </button>
+                      <button
+                        type="button"
+                        className={`cq-apply${cqStaged.some((x) => x.act === "delete") ? " has-del" : ""}`}
+                        disabled={cqApplying}
+                        onClick={applyCq}
+                      >
+                        {cqApplying ? (
+                          <>
+                            <Loader2 size={16} className="mo-spin" /> Applying…
+                          </>
+                        ) : (
+                          <>
+                            <Check size={16} /> Apply {cqStaged.length}
+                            {cqStaged.some((x) => x.act === "delete")
+                              ? ` · ${cqStaged.filter((x) => x.act === "delete").length} delete permanently`
+                              : ""}
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>,
+                moPortalTarget(),
+              )}
+          </motion.div>
+        )}
+
+        {activeTab === "settings" && renderSettings()}
+
         {activeTab === "batch" && (
           <div className="mo-batch">
             <div className="mo-batch-head">
@@ -26189,8 +26776,8 @@ export default function ManageOrdersPage() {
 
         {/* ===== Mobile bottom navigation ===== */}
         <nav className="mo-bottomnav" aria-label="Dashboard sections">
-          {/* "IDs" (tracking) tab hidden for now — filtered out here. */}
-          {SECTION_TABS.filter((t) => t.key !== "tracking").map((t) => {
+          {/* Four daily pages; the rest live in Settings (top-right gear). */}
+          {MAIN_TABS.map((k) => SECTION_TABS.find((x) => x.key === k)).map((t) => {
             const Icon = t.Icon;
             const isActive = activeTab === t.key;
             return (
@@ -26213,6 +26800,11 @@ export default function ManageOrdersPage() {
                 {t.key === "orders" && filteredOrders.length > 0 && (
                   <span className="mo-nav-count">
                     {filteredOrders.length > 99 ? "99+" : filteredOrders.length}
+                  </span>
+                )}
+                {t.key === "confirm" && cqSorted.length > 0 && (
+                  <span className="mo-nav-count">
+                    {cqSorted.length > 99 ? "99+" : cqSorted.length}
                   </span>
                 )}
               </button>
@@ -28078,335 +28670,7 @@ export default function ManageOrdersPage() {
           </motion.div>
         )}
 
-        {showUnconfirmed && (
-          <motion.div
-            className="cq-page"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Confirm orders"
-            initial={{ opacity: 0, x: 40 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 40 }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
-          >
-            <header className="cq-top">
-              <button
-                type="button"
-                className="cq-back"
-                aria-label="Back"
-                onClick={() => setShowUnconfirmed(false)}
-              >
-                <ArrowLeft size={18} />
-              </button>
-              <div className="cq-top-t">
-                <h2>Confirm orders</h2>
-                <span>
-                  {cqSorted.length
-                    ? `${cqSorted.length} waiting · by day, longest wait first`
-                    : "All caught up"}
-                </span>
-              </div>
-            </header>
 
-            <div className="cq-body">
-              {cqSorted.length === 0 ? (
-                <div className="cq-empty">
-                  <CheckCircle size={34} />
-                  <b>No orders waiting</b>
-                  <span>
-                    {cqStaged.length
-                      ? "Review your changes below to apply them."
-                      : "New unconfirmed orders show up here."}
-                  </span>
-                </div>
-              ) : (
-                cqGroups.map((g) => (
-                  <section key={g.key} className="cq-day">
-                    <h3 className="cq-day-h">
-                      <Calendar size={14} /> {g.label}
-                      <span>{g.list.length}</span>
-                    </h3>
-                    <AnimatePresence initial={false}>
-                      {g.list.map((o) => {
-                        const oid = o["Order ID"];
-                        const d = getOrderDate(o);
-                        const ms = d ? liveNow - d.getTime() : 0;
-                        const pay = cqPay(o);
-                        const amt = parseFloat(o["Total Amount"]) || o.revenue || 0;
-                        const books = o.parsedBooks || [];
-                        const ph = String(o["Phone Number"] || "").replace(/\D/g, "").slice(-10);
-                        const email = String(o["Email"] || "").trim();
-                        const busy = cqApplying;
-                        const place = [o["City"], o["State"]].filter(Boolean).join(", ") || o["Pincode"] || "";
-                        return (
-                          <motion.article
-                            key={oid}
-                            className={`cq-card cq-card-${pay.k}`}
-                            layout
-                            initial={{ opacity: 0, y: 8 }}
-                            animate={{ opacity: 1, y: 0 }}
-                            exit={{ opacity: 0, x: 60, transition: { duration: 0.2 } }}
-                          >
-                            <div className="cq-card-top">
-                              <span className={`cq-chip cq-${cqTone(ms)}`}>
-                                <Clock size={12} />
-                                {d ? `Waiting ${cqElapsed(ms)}` : "No time"}
-                              </span>
-                              <span className="cq-time">
-                                {d
-                                  ? d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
-                                  : ""}
-                              </span>
-                              <button
-                                type="button"
-                                className="cq-del"
-                                title="Delete this order (you review before it's applied)"
-                                aria-label="Delete order"
-                                disabled={busy}
-                                onClick={() => deleteQueuedOrder(o)}
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-
-                            <div className="cq-who">
-                              <div className="cq-who-l">
-                                <b>{String(o["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "")}</b>
-                                <span>
-                                  {oid}
-                                  {place ? ` · ${place}` : ""}
-                                </span>
-                              </div>
-                              <div className="cq-who-r">
-                                <b>₹{Math.round(amt).toLocaleString("en-IN")}</b>
-                                <span className={`cq-pay cq-pay-${pay.k}`}>{pay.t}</span>
-                              </div>
-                            </div>
-
-                            {books.length > 0 && (
-                              <ul className="cq-books">
-                                {books.slice(0, 4).map((b, i) => (
-                                  <li key={i}>
-                                    <span>{b.name}</span>
-                                    <em>
-                                      {b.quantity > 1 ? `×${b.quantity} · ` : ""}₹{b.total || b.price || 0}
-                                    </em>
-                                  </li>
-                                ))}
-                                {books.length > 4 && (
-                                  <li className="cq-more">+{books.length - 4} more</li>
-                                )}
-                              </ul>
-                            )}
-
-                            <div className="cq-contact">
-                              <button
-                                type="button"
-                                className="cq-ct cq-ct-wa"
-                                onClick={() => {
-                                  const msg = waMessages(o).find((m) => m.key === "confirm");
-                                  if (msg) openWhatsApp(o["Phone Number"], msg.text);
-                                }}
-                              >
-                                <FaWhatsapp size={15} /> WhatsApp
-                              </button>
-                              {ph && (
-                                <a className="cq-ct" href={`tel:+91${ph}`}>
-                                  <Phone size={14} /> Call
-                                </a>
-                              )}
-                              <button
-                                type="button"
-                                className="cq-ct"
-                                disabled={!email || emailingOrder !== ""}
-                                title={email ? `Email a confirm nudge to ${email}` : "No email on this order"}
-                                onClick={() => {
-                                  const tpl = emailStatusTemplates(o).find((t) => t.key === "confirm");
-                                  if (tpl) sendStatusEmailTemplate(o, tpl, { once: true });
-                                }}
-                              >
-                                {emailSentAt(o, "confirm") ? <MailCheck size={14} /> : <Mail size={14} />}
-                                {emailSentAt(o, "confirm") ? "Emailed" : "Email"}
-                              </button>
-                            </div>
-
-                            <div className="cq-actions">
-                              <button
-                                type="button"
-                                className="cq-reject"
-                                disabled={busy}
-                                onClick={() => rejectOrder(o)}
-                              >
-                                <X size={17} /> Reject
-                              </button>
-                              <button
-                                type="button"
-                                className="cq-accept"
-                                disabled={busy}
-                                onClick={() => acceptOrder(o)}
-                              >
-                                {busy ? <Loader2 size={17} className="mo-spin" /> : <Check size={17} />}
-                                Accept
-                              </button>
-                            </div>
-                          </motion.article>
-                        );
-                      })}
-                    </AnimatePresence>
-                  </section>
-                ))
-              )}
-              <p className="cq-foot">
-                Accept → Processing · Reject → Cancelled · Delete removes the
-                row. Nothing is saved until you review and apply.
-              </p>
-            </div>
-
-            {/* Staged decisions: shown only on this page, no timer. */}
-            {cqStaged.length > 0 && (
-              <div className="cq-stagebar">
-                <button
-                  type="button"
-                  className="cq-stagebar-open"
-                  onClick={() => setCqReview(true)}
-                >
-                  <span className="cq-stagebar-n">{cqStaged.length}</span>
-                  <span className="cq-stagebar-t">
-                    {cqStaged.length === 1 ? "change" : "changes"} to review
-                    <small>
-                      {["accept", "reject", "delete"]
-                        .map((a) => [a, cqStaged.filter((x) => x.act === a).length])
-                        .filter(([, n]) => n)
-                        .map(([a, n]) => `${n} ${a === "accept" ? "accept" : a === "reject" ? "reject" : "delete"}`)
-                        .join(" · ")}
-                    </small>
-                  </span>
-                  <span className="cq-stagebar-go">
-                    Review <ChevronRight size={15} />
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="cq-stagebar-undo"
-                  title="Undo the last one"
-                  aria-label="Undo the last change"
-                  onClick={() => unstageCq(cqStaged[cqStaged.length - 1].oid)}
-                >
-                  <RotateCcw size={16} />
-                </button>
-              </div>
-            )}
-
-            <AnimatePresence>
-              {cqReview && cqStaged.length > 0 && (
-                <motion.div
-                  className="cq-review-wrap"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  onClick={() => !cqApplying && setCqReview(false)}
-                >
-                  <motion.div
-                    className="cq-review"
-                    initial={{ y: 40 }}
-                    animate={{ y: 0 }}
-                    exit={{ y: 40 }}
-                    transition={{ duration: 0.2, ease: "easeOut" }}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <div className="cq-review-h">
-                      <div>
-                        <b>Review changes</b>
-                        <span>Undo any one, or apply all to the sheet.</span>
-                      </div>
-                      <button
-                        type="button"
-                        className="cq-back"
-                        aria-label="Close"
-                        disabled={cqApplying}
-                        onClick={() => setCqReview(false)}
-                      >
-                        <X size={16} />
-                      </button>
-                    </div>
-                    <ul className="cq-review-list">
-                      {cqStaged.map((x) => {
-                        const nm = String(x.row?.["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "");
-                        const amt = parseFloat(x.row?.["Total Amount"]) || 0;
-                        return (
-                          <li key={x.oid} className={`cq-rv cq-rv-${x.act}`}>
-                            <span className="cq-rv-act">
-                              {x.act === "accept" ? (
-                                <>
-                                  <Check size={13} /> Accept
-                                </>
-                              ) : x.act === "reject" ? (
-                                <>
-                                  <X size={13} /> Reject
-                                </>
-                              ) : (
-                                <>
-                                  <Trash2 size={13} /> Delete
-                                </>
-                              )}
-                            </span>
-                            <span className="cq-rv-who">
-                              <b>{nm}</b>
-                              <small>
-                                {x.oid}
-                                {amt ? ` · ₹${Math.round(amt).toLocaleString("en-IN")}` : ""}
-                              </small>
-                            </span>
-                            <button
-                              type="button"
-                              className="cq-rv-undo"
-                              disabled={cqApplying}
-                              onClick={() => unstageCq(x.oid)}
-                            >
-                              <RotateCcw size={13} /> Undo
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                    <div className="cq-review-f">
-                      <button
-                        type="button"
-                        className="cq-discard"
-                        disabled={cqApplying}
-                        onClick={() => {
-                          writeCq([]);
-                          setCqReview(false);
-                        }}
-                      >
-                        Discard all
-                      </button>
-                      <button
-                        type="button"
-                        className={`cq-apply${cqStaged.some((x) => x.act === "delete") ? " has-del" : ""}`}
-                        disabled={cqApplying}
-                        onClick={applyCq}
-                      >
-                        {cqApplying ? (
-                          <>
-                            <Loader2 size={16} className="mo-spin" /> Applying…
-                          </>
-                        ) : (
-                          <>
-                            <Check size={16} /> Apply {cqStaged.length}
-                            {cqStaged.some((x) => x.act === "delete")
-                              ? ` · ${cqStaged.filter((x) => x.act === "delete").length} delete permanently`
-                              : ""}
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </motion.div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </motion.div>
-        )}
       </AnimatePresence>
 
       {/* ===== Merge customer orders (slide-up) ===== */}

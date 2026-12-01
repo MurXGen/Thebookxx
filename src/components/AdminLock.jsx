@@ -124,12 +124,12 @@ export default function AdminLock({ children, pageName = "Admin" }) {
   const canSubmit = rememberMe ? !!rememberCode : !!code;
 
   return (
-    <div className="admin-lock-page">
+    <main className="admin-lock-page">
       <div className="admin-lock-card">
-        <div className="admin-lock-icon">
+        <div className="admin-lock-icon" aria-hidden="true">
           <Lock size={28} />
         </div>
-        <h2 className="admin-lock-title">{pageName} Locked</h2>
+        <h1 className="admin-lock-title">{pageName} Locked</h1>
         <p className="admin-lock-subtitle">
           Enter your code to continue. Session ends when you close the tab.
         </p>
@@ -140,22 +140,26 @@ export default function AdminLock({ children, pageName = "Admin" }) {
               type={showCode ? "text" : "password"}
               className="sec-mid-btn width100"
               placeholder="Enter code"
+              aria-label="Access code"
+              aria-invalid={!!error}
+              aria-describedby={error ? "admin-lock-error" : undefined}
               value={code}
               onChange={(e) => {
                 setCode(e.target.value);
                 if (error) setError("");
               }}
               autoFocus
-              autoComplete="off"
+              autoComplete="current-password"
               spellCheck={false}
             />
             <button
               type="button"
               className="admin-lock-eye"
               onClick={() => setShowCode((s) => !s)}
-              tabIndex={-1}
+              aria-label={showCode ? "Hide code" : "Show code"}
+              aria-pressed={showCode}
             >
-              {showCode ? <EyeOff size={16} /> : <Eye size={16} />}
+              {showCode ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
             </button>
           </div>
 
@@ -179,19 +183,20 @@ export default function AdminLock({ children, pageName = "Admin" }) {
                 type={showCode ? "text" : "password"}
                 className="sec-mid-btn width100"
                 placeholder="Enter remember code"
+                aria-label="Remember code"
                 value={rememberCode}
                 onChange={(e) => {
                   setRememberCode(e.target.value);
                   if (error) setError("");
                 }}
-                autoComplete="off"
+                autoComplete="one-time-code"
                 spellCheck={false}
               />
             </div>
           )}
 
           {error && (
-            <span className="admin-lock-error">
+            <span className="admin-lock-error" id="admin-lock-error" role="alert">
               {error}
               {attempts >= 3 && ", Check with admin if you forgot."}
             </span>
@@ -206,7 +211,7 @@ export default function AdminLock({ children, pageName = "Admin" }) {
           </button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }
 

@@ -32,7 +32,7 @@
 
   --g-ink: #141413;
   --g-ink-2: #5e5d59;
-  --g-ink-3: #8a8983;
+  --g-ink-3: #6b6a65; /* WCAG 1.4.3: ~5:1 on canvas (was #8a8983, 3.2:1) */
 
   --g-canvas-1: #faf9f5;
   --g-canvas-2: #faf9f5;
@@ -142,7 +142,7 @@
   --g-ink-rgb: 250 249 245;
   --g-ink: #faf9f5;
   --g-ink-2: #b7b5a9;
-  --g-ink-3: #85847d;
+  --g-ink-3: #a3a29a; /* WCAG 1.4.3 on dark canvas + raised chips */
 
   --g-canvas-1: #1f1e1d;
   --g-canvas-2: #1f1e1d;

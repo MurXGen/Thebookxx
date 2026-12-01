@@ -1,5 +1,6 @@
 // app/manage-orders/layout.js
 import AdminLock from "@/components/AdminLock";
+import A11yShell from "./A11yShell";
 // Monochrome design layer. Scoped to `.my-orders-page.mo-glass`, so it only
 // ever applies inside this route — the storefront is untouched. The generated
 // mono sheet remaps globals.css literals; the hand-written UI sheet loads last.
@@ -30,5 +31,7 @@ export const metadata = {
 };
 
 export default function ManageOrdersLayout({ children }) {
-  return <AdminLock pageName="Manage Orders">{children}</AdminLock>;
+  return <AdminLock pageName="Manage Orders">
+      <A11yShell>{children}</A11yShell>
+    </AdminLock>;
 }

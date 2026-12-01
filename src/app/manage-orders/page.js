@@ -881,6 +881,26 @@ const payModeOf = (paymentType, advancePaid) => {
   return "upi";
 };
 
+// Confirm queue: "12m", "3h 5m", "2d 4h" since the order came in.
+const cqElapsed = (ms) => {
+  const m = Math.max(0, Math.floor(ms / 60000));
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+};
+// Urgency colour for the elapsed chip: fresh / waiting / late.
+const cqTone = (ms) => (ms < 30 * 60000 ? "fresh" : ms < 3 * 3600000 ? "wait" : "late");
+const cqPay = (o) => {
+  const k = payModeOf(o?.["Payment Type"], o?.["Advance Paid"]);
+  return k === "cod"
+    ? { k, t: "COD" }
+    : k === "advance"
+      ? { k, t: "₹99 advance" }
+      : { k: "paid", t: "Paid online" };
+};
+
 // Parses every timestamp format we receive from Google Sheets
 // (the `Date(y,m,d,h,m,s)` string, the `dd/mm/yyyy hh:mm:ss` string,
 // raw Date objects, and ISO strings) into a real Date instance.
@@ -5244,7 +5264,7 @@ export default function ManageOrdersPage() {
     const oid = order?.["Order ID"] || "";
     if (
       window.confirm(
-        `Delete ${nm}'s order (${oid}) permanently from the sheet?\n\nThis also removes any wallet reward credited for it. This cannot be undone.`,
+        `Delete ${nm}'s order (${oid}) from the sheet?\n\nThis also removes any wallet reward credited for it. You can undo for 5 minutes.`,
       )
     ) {
       deleteOrderRow(order, { skipConfirm: true });
@@ -5871,6 +5891,12 @@ export default function ManageOrdersPage() {
   // the customer and move them to Processing — protecting conversion. A header
   // icon reopens it; a skip button dismisses it for the session.
   const [showUnconfirmed, setShowUnconfirmed] = useState(false);
+  // Keep the "waiting for" timers moving while the confirm queue is open.
+  useEffect(() => {
+    if (!showUnconfirmed) return undefined;
+    const id = setInterval(() => setLiveNow(Date.now()), 15000);
+    return () => clearInterval(id);
+  }, [showUnconfirmed]);
   const [unconfDelSel, setUnconfDelSel] = useState([]); // orderIds queued to delete
   const [unconfDeleting, setUnconfDeleting] = useState(false);
   const [cardBulkStatus, setCardBulkStatus] = useState("Getting Shipped");
@@ -10992,12 +11018,49 @@ export default function ManageOrdersPage() {
       },
     ];
   };
-  const sendStatusEmailTemplate = async (order, tpl) => {
+  // Which template went to which order: { [orderId]: { [tplKey]: ts } }.
+  // Mirrors localStorage "mo_email_sent" so the Track buttons re-render.
+  const [emailSentLog, setEmailSentLog] = useState(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      return JSON.parse(localStorage.getItem("mo_email_sent") || "{}");
+    } catch {
+      return {};
+    }
+  });
+  const emailInFlight = useRef(new Set()); // "orderId|tplKey" being sent now
+  const emailSentAt = (order, key) =>
+    emailSentLog[String(order?.["Order ID"] || "")]?.[key] || 0;
+  const markEmailSent = (oids, key) => {
+    const now = Date.now();
+    setEmailSentLog((prev) => {
+      const all = { ...prev };
+      oids.forEach((oid) => {
+        all[oid] = { ...(all[oid] || {}), [key]: now };
+      });
+      const ids = Object.keys(all);
+      if (ids.length > 1500) ids.slice(0, ids.length - 1500).forEach((k) => delete all[k]);
+      try {
+        localStorage.setItem("mo_email_sent", JSON.stringify(all));
+      } catch {}
+      return all;
+    });
+  };
+  const sendStatusEmailTemplate = async (order, tpl, { once = false } = {}) => {
     const to = String(order["Email"] || "").trim();
     if (!to) {
       showToast("No email on this order.", "error");
       return;
     }
+    const oidKey = String(order["Order ID"] || "");
+    const flightKey = `${oidKey}|${tpl.key}`;
+    // A double tap fires before React re-renders the disabled button.
+    if (emailInFlight.current.has(flightKey)) return;
+    if (once && emailSentAt(order, tpl.key)) {
+      showToast(`“${tpl.label}” was already emailed to ${to}.`, "error");
+      return;
+    }
+    emailInFlight.current.add(flightKey);
     const items = (order.parsedBooks || []).map((b) => ({
       name: b.name,
       qty: Number(b.quantity) || 1,
@@ -11024,17 +11087,11 @@ export default function ManageOrdersPage() {
       );
       if (ok) {
         // Remember what went to this order (shown as "Sent …" in the sheet).
-        try {
-          const all = JSON.parse(localStorage.getItem("mo_email_sent") || "{}");
-          const oid = String(order["Order ID"] || "");
-          all[oid] = { ...(all[oid] || {}), [tpl.key]: Date.now() };
-          const ids = Object.keys(all);
-          if (ids.length > 1500) ids.slice(0, ids.length - 1500).forEach((k) => delete all[k]);
-          localStorage.setItem("mo_email_sent", JSON.stringify(all));
-        } catch {}
+        markEmailSent([oidKey], tpl.key);
         setEmailTplOrder(null);
       }
     } finally {
+      emailInFlight.current.delete(flightKey);
       setEmailingOrder("");
     }
   };
@@ -11109,9 +11166,16 @@ export default function ManageOrdersPage() {
   // the same template set used by the per-row email picker.
   const sendBulkTrackEmail = async () => {
     const tplKey = trackEmailBulkKey;
-    const scope = trackList.filter((r) => String(r["Email"] || "").trim());
-    if (!scope.length) {
+    if (trackEmailBulkProgress) return; // already sending
+    const withMail = trackList.filter((r) => String(r["Email"] || "").trim());
+    if (!withMail.length) {
       showToast("No tracked orders have an email.", "error");
+      return;
+    }
+    // Never email the same template to an order twice.
+    const scope = withMail.filter((r) => !emailSentAt(r, tplKey));
+    if (!scope.length) {
+      showToast("Already emailed all tracked orders with this template.", "error");
       return;
     }
     setTrackEmailBulkProgress({ done: 0, total: scope.length });
@@ -11142,10 +11206,14 @@ export default function ManageOrdersPage() {
             heading: tpl.heading,
             subheading: tpl.subheading,
             reviewBooks: tpl.review ? reviewBooksFor(items) : undefined,
-          }).catch(() => false);
+          })
+            .then((r) => (r ? String(row["Order ID"] || "") : false))
+            .catch(() => false);
         }),
       );
-      ok += res.filter(Boolean).length;
+      const okIds = res.filter(Boolean);
+      if (okIds.length) markEmailSent(okIds, tplKey);
+      ok += okIds.length;
       setTrackEmailBulkProgress({
         done: Math.min(scope.length, i + CH),
         total: scope.length,
@@ -11155,7 +11223,10 @@ export default function ManageOrdersPage() {
     const tplLabel =
       emailStatusTemplates({}).find((t) => t.key === tplKey)?.label || "email";
     showToast(
-      `Sent “${tplLabel}” to ${ok}/${scope.length} tracked order(s) ✓`,
+      `Sent “${tplLabel}” to ${ok}/${scope.length} tracked order(s) ✓` +
+        (withMail.length > scope.length
+          ? ` · skipped ${withMail.length - scope.length} already sent`
+          : ""),
       ok ? "success" : "error",
     );
   };
@@ -11866,20 +11937,211 @@ export default function ManageOrdersPage() {
   // Permanently remove a row (user-triggered, confirmed).
   // Raw delete POST only — no confirm, no refetch, no local mutation. Returns
   // true on success. Callers decide how to refresh (once, after a batch).
-  const deleteOrderRequest = async (orderId) => {
-    if (!orderId || !SHEET_EDIT_API_URL) return false;
+  //
+  // Deletes run ONE AT A TIME. The Apps Script finds a row number and then
+  // deletes it; two deletes running together shift each other's rows, so the
+  // second one removed whatever order had moved into that row. Chaining them
+  // (plus a short settle gap) means each delete sees the sheet as it is now.
+  const deleteChain = useRef(Promise.resolve());
+  const deleteOrderRequest = (orderId) => {
+    if (!orderId || !SHEET_EDIT_API_URL) return Promise.resolve(false);
+    const run = async () => {
+      try {
+        const body = new URLSearchParams({ action: "delete", orderId });
+        invalidateCache("orders", "wallet");
+        await fetch(SHEET_EDIT_API_URL, {
+          method: "POST",
+          mode: "no-cors",
+          body,
+        });
+        await new Promise((r) => setTimeout(r, 600));
+        return true;
+      } catch (e) {
+        console.error("Delete failed:", e);
+        return false;
+      }
+    };
+    const p = deleteChain.current.then(run, run);
+    deleteChain.current = p.catch(() => {});
+    return p;
+  };
+
+  // ── Undo for 5 minutes (deletes + status changes) ───────────────────────
+  // Every single or bulk action is saved to localStorage first:
+  //   { kind: "delete", ts, row }               → Undo appends the row back
+  //   { kind: "status", ts, oid, name, prev, next } → Undo writes `prev` back
+  // Undo reverts the LATEST action (all entries sharing its timestamp, so a
+  // bulk delete comes back in one tap). Entries expire after 5 minutes.
+  const UNDO_MS = 5 * 60 * 1000;
+  const UNDO_KEY = "mo_deleted_undo";
+  const readUndo = () => {
     try {
-      const body = new URLSearchParams({ action: "delete", orderId });
-      invalidateCache("orders", "wallet");
-      await fetch(SHEET_EDIT_API_URL, {
-        method: "POST",
-        mode: "no-cors",
-        body,
-      });
-      return true;
+      const list = JSON.parse(localStorage.getItem(UNDO_KEY) || "[]");
+      return Array.isArray(list)
+        ? list
+            .map((u) => (u && !u.kind && u.row ? { ...u, kind: "delete" } : u))
+            .filter(
+              (u) =>
+                u &&
+                (u.kind === "delete" ? u.row : u.kind === "status" && u.oid) &&
+                Date.now() - u.ts < UNDO_MS,
+            )
+        : [];
+    } catch {
+      return [];
+    }
+  };
+  const [undoList, setUndoList] = useState(() =>
+    typeof window === "undefined" ? [] : readUndo(),
+  );
+  const [undoNow, setUndoNow] = useState(() => Date.now());
+  const [undoBusy, setUndoBusy] = useState(false);
+  const writeUndo = (list) => {
+    try {
+      localStorage.setItem(UNDO_KEY, JSON.stringify(list));
+    } catch {}
+    setUndoList(list);
+  };
+  // Snapshot of the sheet columns only (drops parsed/derived objects).
+  const undoRowOf = (order) => {
+    const row = {};
+    Object.entries(order || {}).forEach(([k, v]) => {
+      if (v == null) return;
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean")
+        row[k] = v;
+    });
+    return row;
+  };
+  const undoKeyOf = (u) =>
+    `${u.kind}|${u.kind === "delete" ? u.row["Order ID"] : u.oid}`;
+  const pushUndo = (entries) => {
+    const keys = new Set(entries.map(undoKeyOf));
+    writeUndo([...readUndo().filter((u) => !keys.has(undoKeyOf(u))), ...entries]);
+    setUndoNow(Date.now());
+  };
+  const rememberDeleted = (list) => {
+    const ts = Date.now();
+    pushUndo(list.map((o) => ({ kind: "delete", ts, row: undoRowOf(o) })));
+  };
+  const rememberStatus = (order, next) => {
+    pushUndo([
+      {
+        kind: "status",
+        ts: Date.now(),
+        oid: String(order["Order ID"] || ""),
+        name: String(order["Customer Name"] || "").replace(/\s*\(unconfirmed\)\s*/i, "").trim(),
+        prev: String(order["Order Status"] || order.status || "Unconfirmed"),
+        next,
+      },
+    ]);
+  };
+  useEffect(() => {
+    if (!undoList.length) return undefined;
+    const t = setInterval(() => {
+      const now = Date.now();
+      setUndoNow(now);
+      if (undoList.some((u) => now - u.ts >= UNDO_MS)) {
+        const live = undoList.filter((u) => now - u.ts < UNDO_MS);
+        try {
+          localStorage.setItem(UNDO_KEY, JSON.stringify(live));
+        } catch {}
+        setUndoList(live);
+      }
+    }, 1000);
+    return () => clearInterval(t);
+  }, [undoList, UNDO_MS]);
+  // The newest action (what Undo will revert) and a label for the bar.
+  const undoTop = (() => {
+    if (!undoList.length) return null;
+    const ts = Math.max(...undoList.map((u) => u.ts));
+    const group = undoList.filter((u) => u.ts === ts);
+    const first = group[0];
+    let label;
+    if (first.kind === "status") {
+      const who = first.name || first.oid;
+      label = /processing|confirmed/i.test(first.next)
+        ? `Accepted ${who}`
+        : /cancel/i.test(first.next)
+          ? `Rejected ${who}`
+          : `${who} → ${first.next}`;
+    } else if (group.length === 1) {
+      const nm = String(first.row["Customer Name"] || "")
+        .replace(/\s*\(unconfirmed\)\s*/i, "")
+        .trim();
+      label = `Deleted ${nm || first.row["Order ID"] || "order"}`;
+    } else {
+      label = `Deleted ${group.length} orders`;
+    }
+    return { ts, group, label, left: Math.max(0, UNDO_MS - (undoNow - ts)) };
+  })();
+  const undoLast = async () => {
+    const list = readUndo();
+    if (!list.length || undoBusy) {
+      writeUndo(list);
+      return;
+    }
+    const ts = Math.max(...list.map((u) => u.ts));
+    const group = list.filter((u) => u.ts === ts);
+    setUndoBusy(true);
+    try {
+      for (const u of group) {
+        if (u.kind === "status") {
+          patchLocalOrder(u.oid, { "Order Status": u.prev, status: u.prev });
+          // eslint-disable-next-line no-await-in-loop
+          await updateOrderRow(u.oid, { "Order Status": u.prev });
+        } else {
+          // eslint-disable-next-line no-await-in-loop
+          await appendOrderRow(u.row);
+        }
+      }
+      writeUndo(list.filter((u) => u.ts !== ts));
+      showToast(
+        group[0].kind === "status"
+          ? `Undone · back to ${group[0].prev}`
+          : `Restored ${group.length} order${group.length === 1 ? "" : "s"} ✓`,
+        "success",
+      );
+      setTimeout(fetchOrders, 1600);
     } catch (e) {
-      console.error("Delete failed:", e);
-      return false;
+      console.error("Undo failed:", e);
+      showToast("Couldn't undo — try again.", "error");
+    } finally {
+      setUndoBusy(false);
+    }
+  };
+
+  // ── Confirm queue (unconfirmed orders): accept / reject / delete ─────────
+  const [cqBusy, setCqBusy] = useState(""); // orderId being written
+  const setConfirmStatus = async (order, next) => {
+    const oid = order?.["Order ID"];
+    if (!oid || cqBusy) return;
+    setCqBusy(oid);
+    rememberStatus(order, next);
+    patchLocalOrder(oid, { "Order Status": next, status: next });
+    try {
+      await updateOrderRow(oid, { "Order Status": next });
+      setTimeout(fetchOrders, 1300);
+    } catch (e) {
+      console.error("Status update failed:", e);
+      showToast("Couldn't save — check the order and try again.", "error");
+    } finally {
+      setCqBusy("");
+    }
+  };
+  const acceptOrder = (order) => setConfirmStatus(order, "Processing");
+  const rejectOrder = (order) => setConfirmStatus(order, "Cancelled");
+  const deleteQueuedOrder = async (order) => {
+    const oid = order?.["Order ID"];
+    if (!oid || cqBusy || !SHEET_EDIT_API_URL) return;
+    setCqBusy(oid);
+    rememberDeleted([order]);
+    // Off the list straight away; the delete itself runs in the queue.
+    setOrders((prev) => prev.filter((o) => o["Order ID"] !== oid));
+    try {
+      await deleteOrderRequest(oid);
+      setTimeout(fetchOrders, 1600);
+    } finally {
+      setCqBusy("");
     }
   };
 
@@ -11894,10 +12156,11 @@ export default function ManageOrdersPage() {
     if (
       !skipConfirm &&
       !window.confirm(
-        `Delete order ${orderId} permanently from the sheet?\n\nThis also removes any wallet reward credited for this order. This cannot be undone.`,
+        `Delete order ${orderId} from the sheet?\n\nThis also removes any wallet reward credited for this order. You can undo for 5 minutes.`,
       )
     )
       return;
+    rememberDeleted([order]);
     const ok = await deleteOrderRequest(orderId);
     if (ok) {
       setDetailOrder(null);
@@ -12710,9 +12973,46 @@ export default function ManageOrdersPage() {
   const hasMoreOrders = false;
 
   // Orders still awaiting confirmation (by status OR legacy name tag).
+  // Same set as the "To confirm" tab: unconfirmed + pending payment.
   const unconfirmedOrders = orders.filter(
-    (o) => o["Order ID"] && isUnconfirmedOrder(o),
+    (o) => o["Order ID"] && (isUnconfirmedOrder(o) || phaseOf(o) === "confirm"),
   );
+  // Oldest first (longest wait on top), grouped by day for the queue page.
+  const cqSorted = sortByDate(unconfirmedOrders, "asc");
+  const cqGroups = (() => {
+    const today = new Date(liveNow);
+    today.setHours(0, 0, 0, 0);
+    const out = [];
+    const byKey = {};
+    cqSorted.forEach((o) => {
+      const d = getOrderDate(o);
+      let key = "Earlier";
+      let label = "Earlier";
+      if (d) {
+        const day = new Date(d);
+        day.setHours(0, 0, 0, 0);
+        const diff = Math.round((today - day) / 86400000);
+        key = day.toISOString();
+        label =
+          diff <= 0
+            ? "Today"
+            : diff === 1
+              ? "Yesterday"
+              : day.toLocaleDateString("en-IN", {
+                  weekday: "short",
+                  day: "numeric",
+                  month: "short",
+                });
+      }
+      if (!byKey[key]) {
+        byKey[key] = { key, label, list: [] };
+        out.push(byKey[key]);
+      }
+      byKey[key].list.push(o);
+    });
+    // Newest day first; oldest order first inside each day.
+    return out.reverse();
+  })();
 
   // Unconfirmed panel: queued "delete permanently" selection + bulk delete.
   const toggleUnconfDel = (oid) =>
@@ -12729,22 +13029,27 @@ export default function ManageOrdersPage() {
     if (!unconfDelSel.length) return;
     if (
       !window.confirm(
-        `Delete ${unconfDelSel.length} order(s) permanently from the sheet?\n\nThis also removes any wallet reward credited for them. This cannot be undone.`,
+        `Delete ${unconfDelSel.length} order(s) from the sheet?\n\nThis also removes any wallet reward credited for them. You can undo for 5 minutes.`,
       )
     )
       return;
     const ids = [...unconfDelSel];
     setUnconfDeleting(true);
     try {
-      // Fire every delete, then refresh ONCE (no per-row reload/flicker).
-      const results = await Promise.all(ids.map((oid) => deleteOrderRequest(oid)));
+      rememberDeleted(orders.filter((o) => ids.includes(o["Order ID"])));
+      // One at a time (see deleteOrderRequest), then refresh ONCE.
+      const results = [];
+      for (const oid of ids) {
+        // eslint-disable-next-line no-await-in-loop
+        results.push(await deleteOrderRequest(oid));
+      }
       const okCount = results.filter(Boolean).length;
       // Optimistically drop all deleted rows from local state immediately.
       setOrders((prev) => prev.filter((o) => !ids.includes(o["Order ID"])));
       setUnconfDelSel([]);
       showToast(
         okCount === ids.length
-          ? `Deleted ${okCount} order(s) permanently`
+          ? `Deleted ${okCount} order(s) · Undo for 5 min`
           : `Deleted ${okCount} of ${ids.length} — refreshing`,
         okCount === ids.length ? "success" : "error",
       );
@@ -15328,6 +15633,54 @@ export default function ManageOrdersPage() {
               </button>
             </div>
 
+            {/* ===== Confirmation needed: top 3, tap for the full queue ===== */}
+            {unconfirmedOrders.length > 0 && (
+              <section className="cq-home" aria-label="Orders needing confirmation">
+                <button
+                  type="button"
+                  className="cq-home-h"
+                  onClick={() => setShowUnconfirmed(true)}
+                >
+                  <span className="cq-home-dot" aria-hidden="true" />
+                  <span className="cq-home-title">
+                    Confirmation needed
+                    <b>{unconfirmedOrders.length}</b>
+                  </span>
+                  <span className="cq-home-all">
+                    {unconfirmedOrders.length > 3 ? "View all" : "Open"}
+                    <ChevronRight size={15} />
+                  </span>
+                </button>
+                <ul className="cq-home-list">
+                  {/* Newest first here: what just came in needs a call now. */}
+                  {[...cqSorted].reverse().slice(0, 3).map((o) => {
+                    const d = getOrderDate(o);
+                    const ms = d ? liveNow - d.getTime() : 0;
+                    const pay = cqPay(o);
+                    const amt = parseFloat(o["Total Amount"]) || o.revenue || 0;
+                    return (
+                      <li key={o["Order ID"]}>
+                        <button
+                          type="button"
+                          className="cq-home-row"
+                          onClick={() => setShowUnconfirmed(true)}
+                        >
+                          <span className={`cq-chip cq-${cqTone(ms)}`}>
+                            <Clock size={12} /> {d ? cqElapsed(ms) : "—"}
+                          </span>
+                          <span className="cq-home-name">
+                            {String(o["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "")}
+                          </span>
+                          <span className={`cq-pay cq-pay-${pay.k}`}>{pay.k === "paid" ? "Paid" : pay.k === "advance" ? "₹99" : "COD"}</span>
+                          <span className="cq-home-amt">₹{Math.round(amt).toLocaleString("en-IN")}</span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
             <AnViewCtx.Provider value={anView}>
 
             {/* ===== Today: live totals and predictions ===== */}
@@ -15930,21 +16283,9 @@ export default function ManageOrdersPage() {
                           {playing ? "Stop" : "Play"}
                         </button>
                         {/* Day strip: the current play day is highlighted. */}
-                        <div
-                          aria-hidden="true"
-                          style={{
-                            flex: 1,
-                            minWidth: 0,
-                            display: "grid",
-                            gridTemplateColumns: "repeat(31, minmax(0, 1fr))",
-                            gap: 3,
-                            fontSize: 12.5,
-                            fontWeight: 700,
-                            textAlign: "center",
-                            color: "var(--g-ink-3, #94a3b8)",
-                            fontVariantNumeric: "tabular-nums",
-                          }}
-                        >
+                        {/* Scrolls sideways on narrow screens; the active day
+                            is kept centred in view. */}
+                        <div aria-hidden="true" className="mrr-daystrip">
                           {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
                             const ref = playing ? dayNow : cur?.pts?.[cur.pts.length - 1]?.day || 0;
                             const on = d === ref;
@@ -15953,11 +16294,20 @@ export default function ManageOrdersPage() {
                             return (
                               <span
                                 key={d}
+                                ref={
+                                  on
+                                    ? (el) => {
+                                        const box = el?.parentElement;
+                                        if (!box || box.scrollWidth <= box.clientWidth) return;
+                                        const left = el.offsetLeft - box.clientWidth / 2 + el.offsetWidth / 2;
+                                        if (Math.abs(box.scrollLeft - left) > 4)
+                                          box.scrollTo({ left, behavior: playing ? "smooth" : "auto" });
+                                      }
+                                    : undefined
+                                }
+                                className="mrr-day"
                                 style={{
-                                  display: "grid",
-                                  placeItems: "center",
-                                  height: 26,
-                                  borderRadius: 7,
+                                  borderRadius: 8,
                                   border: `1px solid ${on ? tint : "transparent"}`,
                                   background: on ? tint : "transparent",
                                   color: on ? "#fff" : past ? "var(--g-ink, #0f172a)" : "var(--g-ink-3, #94a3b8)",
@@ -22227,32 +22577,49 @@ export default function ManageOrdersPage() {
                                             </option>
                                           ))}
                                         </select>
-                                        <button
-                                          type="button"
-                                          className="mo-track-send mo-track-send-email"
-                                          disabled={
-                                            !r["Email"] || emailingOrder !== ""
-                                          }
-                                          title={
-                                            r["Email"]
-                                              ? `Email ${r["Email"]}`
-                                              : "No email on this order"
-                                          }
-                                          aria-label="Send email"
-                                          onClick={() => {
-                                            const tpl = emailStatusTemplates(
-                                              r,
-                                            ).find(
-                                              (t) =>
-                                                t.key ===
-                                                (trackEmailPicks[key] || "ofd"),
-                                            );
-                                            if (tpl)
-                                              sendStatusEmailTemplate(r, tpl);
-                                          }}
-                                        >
-                                          <Mail size={15} />
-                                        </button>
+                                        {(() => {
+                                          const pickKey =
+                                            trackEmailPicks[key] || "ofd";
+                                          const sentTs = emailSentAt(r, pickKey);
+                                          return (
+                                            <button
+                                              type="button"
+                                              className={`mo-track-send mo-track-send-email${sentTs ? " is-sent" : ""}`}
+                                              disabled={
+                                                !r["Email"] ||
+                                                emailingOrder !== "" ||
+                                                !!sentTs
+                                              }
+                                              title={
+                                                !r["Email"]
+                                                  ? "No email on this order"
+                                                  : sentTs
+                                                    ? `Already sent ${new Date(sentTs).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}`
+                                                    : `Email ${r["Email"]}`
+                                              }
+                                              aria-label={
+                                                sentTs
+                                                  ? "Email already sent"
+                                                  : "Send email"
+                                              }
+                                              onClick={() => {
+                                                const tpl = emailStatusTemplates(
+                                                  r,
+                                                ).find((t) => t.key === pickKey);
+                                                if (tpl)
+                                                  sendStatusEmailTemplate(r, tpl, {
+                                                    once: true,
+                                                  });
+                                              }}
+                                            >
+                                              {sentTs ? (
+                                                <CheckCircle size={16} />
+                                              ) : (
+                                                <Mail size={15} />
+                                              )}
+                                            </button>
+                                          );
+                                        })()}
                                       </div>
                                       </div>
                                     </div>
@@ -22278,8 +22645,10 @@ export default function ManageOrdersPage() {
                       );
                     })}
                     {(() => {
-                      const withEmail = trackList.filter((r) =>
-                        String(r["Email"] || "").trim(),
+                      const withEmail = trackList.filter(
+                        (r) =>
+                          String(r["Email"] || "").trim() &&
+                          !emailSentAt(r, trackEmailBulkKey),
                       ).length;
                       if (trackList.length === 0) return null;
                       return (
@@ -22288,7 +22657,7 @@ export default function ManageOrdersPage() {
                             <Mail size={15} />
                             <span>
                               Email all tracked
-                              <b> · {withEmail} with email</b>
+                              <b> · {withEmail} not yet sent</b>
                             </span>
                           </div>
                           <div className="mo-track-emailall-row">
@@ -25157,6 +25526,52 @@ export default function ManageOrdersPage() {
           })()}
 
         <AnimatePresence>
+          {undoTop && (
+            <motion.div
+              className="mo-undo"
+              role="status"
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 14 }}
+              transition={{ duration: 0.18 }}
+            >
+              {undoTop.group[0].kind === "delete" ? (
+                <Trash2 size={15} />
+              ) : (
+                <RotateCcw size={15} />
+              )}
+              <span className="mo-undo-t">
+                {undoTop.label}
+                <small>
+                  {`Undo for ${Math.floor(undoTop.left / 60000)}:${String(
+                    Math.floor((undoTop.left % 60000) / 1000),
+                  ).padStart(2, "0")}`}
+                  {undoList.length > undoTop.group.length
+                    ? ` · ${undoList.length - undoTop.group.length} earlier`
+                    : ""}
+                </small>
+              </span>
+              <button
+                type="button"
+                className="mo-undo-btn"
+                onClick={undoLast}
+                disabled={undoBusy}
+              >
+                {undoBusy ? <Loader2 size={14} className="mo-spin" /> : null}
+                {undoBusy ? "Restoring…" : "Undo"}
+              </button>
+              <button
+                type="button"
+                className="mo-undo-x"
+                aria-label="Dismiss undo"
+                onClick={() => writeUndo([])}
+              >
+                <X size={14} />
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        <AnimatePresence>
           {showToTop && (
             <motion.button
               type="button"
@@ -25629,10 +26044,7 @@ export default function ManageOrdersPage() {
                 const all = emailStatusTemplates(o);
                 const picks = suggestKeys.map((k) => all.find((t) => t.key === k)).filter(Boolean);
                 const rest = all.filter((t) => !suggestKeys.includes(t.key));
-                let sent = {};
-                try {
-                  sent = JSON.parse(localStorage.getItem("mo_email_sent") || "{}")[oid] || {};
-                } catch {}
+                const sent = emailSentLog[oid] || {};
                 const ago = (ts) => {
                   const m = Math.round((Date.now() - ts) / 60000);
                   return m < 60 ? `${Math.max(1, m)}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
@@ -27096,204 +27508,183 @@ export default function ManageOrdersPage() {
 
         {showUnconfirmed && (
           <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowUnconfirmed(false)}
+            className="cq-page"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Confirm orders"
+            initial={{ opacity: 0, x: 40 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 40 }}
+            transition={{ duration: 0.22, ease: "easeOut" }}
           >
-            <motion.div
-              className="bill-modal mo-unconf-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex flex-col">
-                  <span className="flex flex-row gap-8 items-center">
-                    <AlertCircle size={18} /> Unconfirmed orders
-                  </span>
-                  <span className="font-12 dark-50">
-                    {unconfirmedOrders.length} awaiting confirmation · WhatsApp
-                    the customer, then mark Processing
-                  </span>
-                </span>
-                <span
-                  className="cursor-pointer"
-                  onClick={() => setShowUnconfirmed(false)}
-                >
-                  <X size={16} />
+            <header className="cq-top">
+              <button
+                type="button"
+                className="cq-back"
+                aria-label="Back"
+                onClick={() => setShowUnconfirmed(false)}
+              >
+                <ArrowLeft size={18} />
+              </button>
+              <div className="cq-top-t">
+                <h2>Confirm orders</h2>
+                <span>
+                  {unconfirmedOrders.length
+                    ? `${unconfirmedOrders.length} waiting · by day, longest wait first`
+                    : "All caught up"}
                 </span>
               </div>
+            </header>
 
+            <div className="cq-body">
               {unconfirmedOrders.length === 0 ? (
-                <div className="mo-unconf-empty">
-                  All caught up — no unconfirmed orders 🎉
+                <div className="cq-empty">
+                  <CheckCircle size={34} />
+                  <b>No orders waiting</b>
+                  <span>New unconfirmed orders show up here.</span>
                 </div>
               ) : (
-                <div className="mo-unconf-list">
-                  {unconfirmedOrders.map((o) => {
-                    const oid = o["Order ID"];
-                    const isCOD = /cash|cod/i.test(o["Payment Type"] || "");
-                    const amt =
-                      parseFloat(o["Total Amount"]) || o.revenue || 0;
-                    const booksArr = o.parsedBooks || [];
-                    const marked = unconfDelSel.includes(oid);
-                    const curStatus =
-                      o["Order Status"] || o.status || "Unconfirmed";
-                    return (
-                      <div
-                        className={`mo-unconf-item${marked ? " marked" : ""}`}
-                        key={oid}
-                      >
-                        <div className="mo-unconf-meta">
-                          <span className="mo-unconf-name">
-                            {o["Customer Name"] || "—"}
-                          </span>
-                          <span className="mo-unconf-sub">
-                            {oid} · {isCOD ? "COD" : "Prepaid"} · ₹{amt}
-                          </span>
-                          {booksArr.length > 0 && (
-                            <ul className="mo-unconf-books">
-                              {booksArr.map((b, bi) => (
-                                <li key={bi}>
-                                  {b.name}
-                                  {b.quantity > 1 ? ` ×${b.quantity}` : ""}
-                                  {b.price ? ` · ₹${b.total || b.price}` : ""}
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-
-                        <div className="mo-unconf-actions">
-                          <button
-                            type="button"
-                            className="mo-unconf-wa"
-                            title="Send confirmation on WhatsApp"
-                            onClick={() => {
-                              const msg = waMessages(o).find(
-                                (m) => m.key === "confirm",
-                              );
-                              if (msg)
-                                openWhatsApp(o["Phone Number"], msg.text);
-                            }}
+                cqGroups.map((g) => (
+                  <section key={g.key} className="cq-day">
+                    <h3 className="cq-day-h">
+                      <Calendar size={14} /> {g.label}
+                      <span>{g.list.length}</span>
+                    </h3>
+                    <AnimatePresence initial={false}>
+                      {g.list.map((o) => {
+                        const oid = o["Order ID"];
+                        const d = getOrderDate(o);
+                        const ms = d ? liveNow - d.getTime() : 0;
+                        const pay = cqPay(o);
+                        const amt = parseFloat(o["Total Amount"]) || o.revenue || 0;
+                        const books = o.parsedBooks || [];
+                        const ph = String(o["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+                        const email = String(o["Email"] || "").trim();
+                        const busy = cqBusy === oid;
+                        const place = [o["City"], o["State"]].filter(Boolean).join(", ") || o["Pincode"] || "";
+                        return (
+                          <motion.article
+                            key={oid}
+                            className={`cq-card cq-card-${pay.k}`}
+                            layout
+                            initial={{ opacity: 0, y: 8 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, x: 60, transition: { duration: 0.2 } }}
                           >
-                            <FaWhatsapp size={15} /> WhatsApp
-                          </button>
+                            <div className="cq-card-top">
+                              <span className={`cq-chip cq-${cqTone(ms)}`}>
+                                <Clock size={12} />
+                                {d ? `Waiting ${cqElapsed(ms)}` : "No time"}
+                              </span>
+                              <span className="cq-time">
+                                {d
+                                  ? d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
+                                  : ""}
+                              </span>
+                              <button
+                                type="button"
+                                className="cq-del"
+                                title="Delete this order (undo for 5 min)"
+                                aria-label="Delete order"
+                                disabled={busy}
+                                onClick={() => deleteQueuedOrder(o)}
+                              >
+                                <Trash2 size={15} />
+                              </button>
+                            </div>
 
-                          <button
-                            type="button"
-                            className="mo-unconf-email"
-                            disabled={
-                              !String(o["Email"] || "").trim() ||
-                              emailingOrder !== ""
-                            }
-                            title={
-                              String(o["Email"] || "").trim()
-                                ? `Email a confirm nudge to ${o["Email"]}`
-                                : "No email on this order"
-                            }
-                            onClick={() => {
-                              const tpl = emailStatusTemplates(o).find(
-                                (t) => t.key === "confirm",
-                              );
-                              if (tpl) sendStatusEmailTemplate(o, tpl);
-                            }}
-                          >
-                            <Mail size={15} /> Email
-                          </button>
+                            <div className="cq-who">
+                              <div className="cq-who-l">
+                                <b>{String(o["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "")}</b>
+                                <span>
+                                  {oid}
+                                  {place ? ` · ${place}` : ""}
+                                </span>
+                              </div>
+                              <div className="cq-who-r">
+                                <b>₹{Math.round(amt).toLocaleString("en-IN")}</b>
+                                <span className={`cq-pay cq-pay-${pay.k}`}>{pay.t}</span>
+                              </div>
+                            </div>
 
-                          <div className="mo-unconf-status">
-                            <select
-                              value={curStatus}
-                              onChange={(e) =>
-                                changeUnconfStatus(oid, e.target.value)
-                              }
-                              title="Change order status (saved to the sheet)"
-                            >
-                              {TRACK_STATUS_OPTIONS.map((s) => (
-                                <option key={s} value={s}>
-                                  {s}
-                                </option>
-                              ))}
-                            </select>
-                            <ChevronDown size={14} />
-                          </div>
-
-                          <button
-                            type="button"
-                            className={`mo-unconf-del${marked ? " on" : ""}`}
-                            title={
-                              marked
-                                ? "Remove from delete selection"
-                                : "Mark to delete permanently"
-                            }
-                            onClick={() => toggleUnconfDel(oid)}
-                          >
-                            {marked ? (
-                              <>
-                                <Check size={15} /> Marked
-                              </>
-                            ) : (
-                              <>
-                                <Trash2 size={15} /> Delete
-                              </>
+                            {books.length > 0 && (
+                              <ul className="cq-books">
+                                {books.slice(0, 4).map((b, i) => (
+                                  <li key={i}>
+                                    <span>{b.name}</span>
+                                    <em>
+                                      {b.quantity > 1 ? `×${b.quantity} · ` : ""}₹{b.total || b.price || 0}
+                                    </em>
+                                  </li>
+                                ))}
+                                {books.length > 4 && (
+                                  <li className="cq-more">+{books.length - 4} more</li>
+                                )}
+                              </ul>
                             )}
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
 
-              {unconfDelSel.length > 0 ? (
-                <div className="mo-unconf-delbar">
-                  <span className="mo-unconf-delcount">
-                    {unconfDelSel.length} selected to delete
-                  </span>
-                  <div className="mo-unconf-delbtns">
-                    <button
-                      type="button"
-                      className="mo-unconf-delclear"
-                      onClick={() => setUnconfDelSel([])}
-                      disabled={unconfDeleting}
-                    >
-                      Clear
-                    </button>
-                    <button
-                      type="button"
-                      className="mo-unconf-delpush"
-                      onClick={bulkDeleteUnconf}
-                      disabled={unconfDeleting}
-                    >
-                      {unconfDeleting ? (
-                        <>
-                          <Loader2 size={15} className="mo-spin" /> Deleting…
-                        </>
-                      ) : (
-                        <>
-                          <Trash2 size={15} /> Delete {unconfDelSel.length}{" "}
-                          permanently
-                        </>
-                      )}
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className="sec-big-btn width100"
-                  style={{ marginTop: 12 }}
-                  onClick={() => setShowUnconfirmed(false)}
-                >
-                  Skip for now
-                </button>
+                            <div className="cq-contact">
+                              <button
+                                type="button"
+                                className="cq-ct cq-ct-wa"
+                                onClick={() => {
+                                  const msg = waMessages(o).find((m) => m.key === "confirm");
+                                  if (msg) openWhatsApp(o["Phone Number"], msg.text);
+                                }}
+                              >
+                                <FaWhatsapp size={15} /> WhatsApp
+                              </button>
+                              {ph && (
+                                <a className="cq-ct" href={`tel:+91${ph}`}>
+                                  <Phone size={14} /> Call
+                                </a>
+                              )}
+                              <button
+                                type="button"
+                                className="cq-ct"
+                                disabled={!email || emailingOrder !== ""}
+                                title={email ? `Email a confirm nudge to ${email}` : "No email on this order"}
+                                onClick={() => {
+                                  const tpl = emailStatusTemplates(o).find((t) => t.key === "confirm");
+                                  if (tpl) sendStatusEmailTemplate(o, tpl, { once: true });
+                                }}
+                              >
+                                {emailSentAt(o, "confirm") ? <MailCheck size={14} /> : <Mail size={14} />}
+                                {emailSentAt(o, "confirm") ? "Emailed" : "Email"}
+                              </button>
+                            </div>
+
+                            <div className="cq-actions">
+                              <button
+                                type="button"
+                                className="cq-reject"
+                                disabled={busy}
+                                onClick={() => rejectOrder(o)}
+                              >
+                                <X size={17} /> Reject
+                              </button>
+                              <button
+                                type="button"
+                                className="cq-accept"
+                                disabled={busy}
+                                onClick={() => acceptOrder(o)}
+                              >
+                                {busy ? <Loader2 size={17} className="mo-spin" /> : <Check size={17} />}
+                                Accept
+                              </button>
+                            </div>
+                          </motion.article>
+                        );
+                      })}
+                    </AnimatePresence>
+                  </section>
+                ))
               )}
-            </motion.div>
+              <p className="cq-foot">
+                Accept moves it to Processing · Reject marks it Cancelled ·
+                every action can be undone for 5 minutes.
+              </p>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

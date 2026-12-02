@@ -36,10 +36,14 @@ function writeCache(pin, entry) {
 export function cachedPincode(pin) {
   const p = String(pin || "");
   if (!/^\d{6}$/.test(p)) return null;
-  return readCache()[p] || null;
+  const hit = readCache()[p] || null;
+  // Entries saved before area lists were kept → look the pincode up again.
+  if (hit && hit.ok && !Array.isArray(hit.areas)) return null;
+  return hit;
 }
 
-// { ok: true, city, district, area, state } for a real pincode,
+// { ok: true, city, district, area, areas, state } for a real pincode
+// (areas = every post office / locality under it, e.g. Koramangala, Agara),
 // { ok: false } when India Post doesn't know it,
 // { ok: null } when the lookup failed (offline / API down; not cached).
 export function lookupPincode(pin) {
@@ -54,12 +58,19 @@ export function lookupPincode(pin) {
     .then((d) => {
       let entry;
       if (d?.[0]?.Status === "Success") {
-        const po = d[0].PostOffice?.[0] || {};
+        const list = d[0].PostOffice || [];
+        const po = list[0] || {};
+        const seen = new Set();
+        const areas = list
+          .map((o) => String(o?.Name || "").trim())
+          .filter((n) => n && !seen.has(n.toLowerCase()) && seen.add(n.toLowerCase()))
+          .slice(0, 10);
         entry = {
           ok: true,
           city: po.District || "",
           district: po.District || "",
           area: po.Name || "",
+          areas,
           state: po.State || "",
         };
       } else {

@@ -8,13 +8,21 @@ import CheckoutAddMore from "@/components/UI/CheckoutAddMore";
 import CheckoutHelp from "@/components/UI/CheckoutHelp";
 import { XmasSnow } from "@/components/XmasDecor";
 import { motion, AnimatePresence } from "framer-motion";
-import { useEffect, useState, useRef, useMemo, Fragment } from "react";
+import { useEffect, useLayoutEffect, useState, useRef, useMemo, Fragment } from "react";
 import { createPortal } from "react-dom";
 import { readBagCoupon, saveBagCoupon } from "@/utils/bagCoupon";
 import { useStore } from "@/context/StoreContext";
 import { buildRecommendations } from "@/utils/recoEngine";
 import { books as ALL_BOOKS } from "@/utils/book";
 import LoadingButton from "./LoadingButton";
+import MapPinPicker from "./MapPinPicker";
+import { AddrTypeChips, AreaChips, MapPinField, useReverseGeo } from "./AddressBits";
+import {
+  INDIAN_STATES,
+  isForeignPlace,
+  isIndianState,
+  mapsLinkFor,
+} from "@/lib/indiaAddress";
 import {
   Copy,
   Download,
@@ -106,46 +114,6 @@ const UPI_APPS = [
   { k: "Other UPI apps", c: "#fb8500" },
 ];
 
-// All Indian States & Union Territories — used for the checkout State dropdown
-// when the pincode lookup can't resolve a state automatically.
-const INDIAN_STATES = [
-  "Andhra Pradesh",
-  "Arunachal Pradesh",
-  "Assam",
-  "Bihar",
-  "Chhattisgarh",
-  "Goa",
-  "Gujarat",
-  "Haryana",
-  "Himachal Pradesh",
-  "Jharkhand",
-  "Karnataka",
-  "Kerala",
-  "Madhya Pradesh",
-  "Maharashtra",
-  "Manipur",
-  "Meghalaya",
-  "Mizoram",
-  "Nagaland",
-  "Odisha",
-  "Punjab",
-  "Rajasthan",
-  "Sikkim",
-  "Tamil Nadu",
-  "Telangana",
-  "Tripura",
-  "Uttar Pradesh",
-  "Uttarakhand",
-  "West Bengal",
-  "Andaman and Nicobar Islands",
-  "Chandigarh",
-  "Dadra and Nagar Haveli and Daman and Diu",
-  "Delhi",
-  "Jammu and Kashmir",
-  "Ladakh",
-  "Lakshadweep",
-  "Puducherry",
-];
 
 const CITIES = [
   "Mumbai",
@@ -204,6 +172,19 @@ export const FastCheckout = () => (
     <Zap size={11} strokeWidth={2.6} /> Faster checkout
   </span>
 );
+
+// The shopper's number if this device knows it (logged in, or a saved draft).
+function knownPhoneOnDevice() {
+  try {
+    const p = String(localStorage.getItem("track_orders_phone") || "").replace(/\D/g, "").slice(-10);
+    if (p.length === 10) return p;
+    const d = JSON.parse(localStorage.getItem("checkoutAddress") || "null");
+    return String(d?.phone || "").replace(/\D/g, "").slice(-10);
+  } catch {
+    return "";
+  }
+}
+const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 export default function AddressModal({
   open,
@@ -277,6 +258,59 @@ export default function AddressModal({
       .trim();
     if (clean) setAddress((prev) => (overwrite ? clean : prev || clean));
   };
+  // Optional map pin → the shopper opens our map (MapPinPicker), drags the
+  // pin onto their door, and we save a Google Maps link for those exact
+  // coordinates to its own "Location URL" column for the delivery partner.
+  // Never cached: a stale pin would send the courier to the wrong place.
+  const [geoPos, setGeoPos] = useState(null); // { lat, lng }
+  // Road / locality around the map pin (house no. is never trusted — see
+  // /api/geocode POST) → offered as tap-to-add badges.
+  const pinAddr = useReverseGeo(geoPos);
+  // Localities under the pincode (India Post) → tap-to-add badges.
+  const [pinAreas, setPinAreas] = useState([]);
+  // Home / Office / Other → "Address Type" column (optional).
+  const [addrType, setAddrType] = useState("");
+  // Returning shopper: "loading" (skeleton while their details load) →
+  // "confirm" (one card to check) or "form" (the full form).
+  const [returning, setReturning] = useState("form");
+  const [prefillDone, setPrefillDone] = useState(false);
+  const prefillPromiseRef = useRef(null);
+  // Keyboard "Next" order: pincode → address → name → phone → email.
+  const pinInputRef = useRef(null);
+  const addrInputRef = useRef(null);
+  const nameInputRef = useRef(null);
+  const phoneInputRef = useRef(null);
+  const emailInputRef = useRef(null);
+  const goNext = (e, nextRef) => {
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent?.isComposing) return;
+    e.preventDefault();
+    const el = nextRef?.current;
+    if (el) el.focus();
+    else e.currentTarget.blur(); // last box → close the keyboard
+  };
+  // Append a locality / road to the typed address (skips one already there).
+  const addAddrPart = (part) => {
+    const p = String(part || "").trim();
+    if (!p) return;
+    const cur = String(address || "").trim();
+    if (cur.toLowerCase().includes(p.toLowerCase())) return;
+    const next = cur ? `${cur.replace(/[,\s]+$/, "")}, ${p}` : p;
+    setAddress(next);
+    // Empty box → cursor to the start so the house / flat no. goes first.
+    requestAnimationFrame(() => {
+      const el = addrInputRef.current;
+      if (!el) return;
+      el.focus();
+      const at = cur ? next.length : 0;
+      try {
+        el.setSelectionRange(at, at);
+      } catch {
+        /* ignore */
+      }
+    });
+  };
+  const [mapPickOpen, setMapPickOpen] = useState(false);
+  const geoUrl = mapsLinkFor(geoPos);
   // Structured address parts — combined into one address string on submit so
   // we capture strong, deliverable details instead of a vague single line.
   const [flatNo, setFlatNo] = useState("");
@@ -563,10 +597,10 @@ export default function AddressModal({
     if (onGiftWrapChange) onGiftWrapChange(giftWrap);
   }, [giftWrap, onGiftWrapChange]);
 
-  // Bookmark add-on: free up to a tier based on order value, then ₹9 each.
+  // Bookmark add-on: one free bookmark on every order, then ₹5 each.
   //   below ₹500  → 2 free · ₹500–999 → 3 free · ₹1000+ → 4 free
   const [bookmarkQty, setBookmarkQty] = useState(0);
-  const BOOKMARK_UNIT = 9;
+  const BOOKMARK_UNIT = 5;
   // Open with the bag's add-on choices (bookmarks + delivery speed).
   useEffect(() => {
     if (!open) return;
@@ -652,10 +686,8 @@ export default function AddressModal({
             });
             setPincode(parsedData.pincode);
           }
-          if (parsedData.city && !city) setCity(parsedData.city);
-          if (parsedData.area && !area) setArea(parsedData.area);
-          if (parsedData.district && !district)
-            setDistrict(parsedData.district);
+          // City / state are never taken from saved data — they always come
+          // fresh from the pincode lookup (see the open-time refresh below).
         } catch (error) {
           console.error("Error loading saved pincode data:", error);
         }
@@ -851,8 +883,6 @@ export default function AddressModal({
       const first = matches[0]; // their 1st address out of all past orders
       const nm = String(first["Customer Name"] ?? "").trim();
       const addr = String(first["Address"] ?? "").trim();
-      const cty = String(first["City"] ?? "").trim();
-      const st = String(first["State"] ?? "").trim();
       const pin = String(first["Pincode"] ?? "")
         .replace(/\D/g, "")
         .slice(0, 6);
@@ -862,13 +892,7 @@ export default function AddressModal({
       };
       put(setName, nm);
       applySavedAddress(addr, overwrite);
-      if (cty) {
-        put(setCity, cty);
-        put(setDistrict, cty);
-      } else if (st) {
-        put(setDistrict, st);
-      }
-      if (st) put(setState, st);
+      // City / state come fresh from this pincode's lookup, not the old row.
       if (pin) put(setPincode, pin);
     } catch (e) {
       console.error("Prefill from orders failed:", e);
@@ -895,8 +919,42 @@ export default function AddressModal({
       return;
     loginPrefillRef.current = loginPhone;
     setPhone(loginPhone); // drives the wallet lookup + marks this profile loaded
-    prefillFromOrders(loginPhone, true); // overwrite with their profile address
+    // overwrite with their profile address
+    prefillPromiseRef.current = prefillFromOrders(loginPhone, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  // Returning shopper (number known on this device): show a skeleton while
+  // their details load, then one "Deliver to" card to confirm. Anyone else —
+  // or if loading stalls — gets the normal form. Layout effect: decided before
+  // the first paint, so the full form never flashes in first.
+  useIsoLayoutEffect(() => {
+    if (!open) return;
+    if (knownPhoneOnDevice().length === 10) {
+      setReturning("loading");
+      setPrefillDone(false);
+    } else {
+      setReturning("form");
+    }
+  }, [open]);
+  // Wait for the profile prefill started above (normal effect → runs after
+  // the login effect has set prefillPromiseRef), capped so it never hangs.
+  useEffect(() => {
+    if (!open || knownPhoneOnDevice().length !== 10) return undefined;
+    let dead = false;
+    Promise.race([
+      Promise.resolve(prefillPromiseRef.current),
+      new Promise((r) => setTimeout(r, 5000)),
+    ]).finally(() => {
+      if (!dead) setPrefillDone(true);
+    });
+    const giveUp = setTimeout(() => {
+      if (!dead) setReturning((r) => (r === "loading" ? "form" : r));
+    }, 8000);
+    return () => {
+      dead = true;
+      clearTimeout(giveUp);
+    };
   }, [open]);
 
   // How much wallet (coins) can be applied to THIS order, by order value:
@@ -953,7 +1011,7 @@ export default function AddressModal({
       ? fasterDeliveryCharge
       : standardDeliveryCharge;
   const _bmFreeForCoupon =
-    totalDiscounted >= 1000 ? 4 : totalDiscounted >= 500 ? 3 : 2;
+    1 /* one free bookmark per order; extras ₹5 */;
   const _addOnsForCoupon =
     (giftWrap ? giftWrapCharge : 0) +
     Math.max(0, bookmarkQty - _bmFreeForCoupon) * BOOKMARK_UNIT;
@@ -1172,17 +1230,16 @@ export default function AddressModal({
   const totalWithDelivery = getTotalWithDelivery(fasterDelivery);
   const codAdvanceAmount = 99;
 
-  // Bookmark tier: how many are free for this order value, and the ₹9-each
-  // charge for any extra the shopper adds beyond the free allowance.
+  // One bookmark is free on every order; each extra the shopper adds is ₹5.
   const freeBookmarks =
-    totalDiscounted >= 1000 ? 4 : totalDiscounted >= 500 ? 3 : 2;
+    1 /* one free bookmark per order; extras ₹5 */;
   const bookmarkExtra = Math.max(0, bookmarkQty - freeBookmarks);
   const bookmarkCharge = bookmarkExtra * BOOKMARK_UNIT;
   // Small-gap wallet top-up chosen in the bag: paid with this order, credited
   // to the shopper's wallet (once the order qualifies) for their next order.
   const topUp = Math.max(0, Math.round(Number(walletTopUp) || 0));
   // Bookmark cap by payment type — 1 on Cash on Delivery orders; online orders
-  // can add up to 10 (free up to the order tier, then ₹9 each).
+  // can add up to 10 (the first one free, then ₹5 each).
   const maxBookmarks = paySel === "COD" ? 1 : 10;
 
   // Add-ons that ride on the bill. Gift wrap + chargeable bookmarks both apply
@@ -1291,6 +1348,7 @@ export default function AddressModal({
   // A pincode is fetched from India Post once per browser; repeat lookups are
   // instant and show no loader.
   const lastPinRef = useRef("");
+  const [pinRefresh, setPinRefresh] = useState(0);
   const applyPincodeResult = (pin, r) => {
     if (r.ok) {
       setCity(r.city);
@@ -1298,6 +1356,7 @@ export default function AddressModal({
       setArea(r.area);
       setState(r.state || "");
       setStateAutoFilled(!!r.state);
+      setPinAreas(Array.isArray(r.areas) ? r.areas : []);
       setIsValidPincode(true);
       setPincodeError("");
       // Keep the navbar stripe and book pages on the same pincode.
@@ -1311,14 +1370,23 @@ export default function AddressModal({
       }
     } else if (r.ok === false) {
       setIsValidPincode(true);
-      setPincodeError("Pincode could not be verified, but you can still proceed.");
+      setPincodeError("Pincode could not be verified — please type your city and state.");
+      setPinAreas([]);
       setArea("");
       setCity("");
       setDistrict("");
+      setState("");
       setStateAutoFilled(false);
     } else {
       setIsValidPincode(true);
-      setPincodeError("Unable to verify pincode. You can still proceed.");
+      setPincodeError("Unable to verify pincode — please type your city and state.");
+      // Don't keep a previous pincode's location: the shopper types it fresh.
+      if (stateAutoFilled) {
+        setCity("");
+        setDistrict("");
+        setArea("");
+        setState("");
+      }
       setStateAutoFilled(false);
     }
   };
@@ -1351,7 +1419,21 @@ export default function AddressModal({
       setIsValidPincode(true);
       setPincodeError("");
     }
-  }, [pincode]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pincode, pinRefresh]);
+
+  // Each time checkout opens: drop any city / state held from before and
+  // look the pincode up again, so the location always matches the pincode.
+  useEffect(() => {
+    if (!open) return;
+    setCity("");
+    setDistrict("");
+    setArea("");
+    setState("");
+    setStateAutoFilled(false);
+    lastPinRef.current = "";
+    setPinRefresh((n) => n + 1);
+  }, [open]);
 
   useEffect(() => {
     if (address && city) setShowContactFields(true);
@@ -1438,12 +1520,10 @@ export default function AddressModal({
     if (saved) {
       setName(saved.name || "");
       setPhone(normalizePhone(saved.phone || ""));
-      setCity(saved.city || "");
       setPincode(saved.pincode || stripePincode() || "");
       applySavedAddress(saved.address || "", true);
-      setDistrict(saved.district || "");
-      setArea(saved.area || "");
-      setState(saved.state || "");
+      setAddrType(saved.addrType || "");
+      // City / district / state: filled fresh from the pincode lookup.
       // Delivery speed comes from the bag's add-on choice (Standard by default).
       setFasterDelivery(!!initialFaster);
     setThunderPick(!!initialThunder);
@@ -1484,6 +1564,7 @@ export default function AddressModal({
           area,
           state,
           fasterDelivery,
+          addrType,
         }),
       );
     }
@@ -1497,6 +1578,7 @@ export default function AddressModal({
     area,
     state,
     fasterDelivery,
+    addrType,
     showContactFields,
   ]);
 
@@ -1699,7 +1781,9 @@ export default function AddressModal({
         "Order Status": confirmed ? "Processing" : "Unconfirmed",
         "Payment Type": resolvedPay,
         "Total Amount": String(totalForOrder),
-        ...(advance ? { "Advance Paid": "Yes" } : {}),
+        // Always written, so switching a ₹99-advance draft to full COD clears
+        // the old "Yes" (otherwise the row keeps reading as "₹99 paid").
+        "Advance Paid": advance ? "Yes" : "No",
         ...(appliedCoupon?.code ? { Coupon: appliedCoupon.code } : {}),
         // Itemised billing
         "Total MRP": String(n0(mrpTotal)),
@@ -1809,6 +1893,8 @@ export default function AddressModal({
           phone,
           altPhone: altPhone && altPhone.length === 10 ? altPhone : "",
           email: email.trim(),
+          locationUrl: geoUrl,
+          addressType: addrType,
           pincode,
           city,
           state,
@@ -2132,6 +2218,7 @@ export default function AddressModal({
         setPaySel(defaultPaySel());
         return;
       }
+      setAdvanceMode(false); // a ₹99-advance attempt is now a plain COD order
       const oid = ensureCheckoutOid();
       // COD ships Standard, except Faster on 1–2 book orders.
       codConfirmRef.current = { oid, isFaster: codFaster };
@@ -2380,6 +2467,7 @@ export default function AddressModal({
     if (pincode.length !== 6) return "Please enter a valid 6-digit pincode";
     if (!city.trim()) return "Please enter your city";
     if (!state.trim()) return "Please select your state";
+    if (!locInIndia) return "We deliver only within India — please enter an Indian city and state";
     if (address.trim().length <= ADDRESS_MIN_CHARS)
       return `Please enter your full address (more than ${ADDRESS_MIN_CHARS} characters)`;
     if (name.trim().length < 3) return "Please enter the receiver's full name";
@@ -2388,6 +2476,69 @@ export default function AddressModal({
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
       return "Please check your email address";
     return "Please complete your details to proceed";
+  };
+
+  // Address step → "Choose payment method" sheet.
+  const goToPaySelect = () => {
+    setPaySel(defaultPaySel()); // Pay in two parts by default
+    // Delivery speed as picked in the bag (Standard unless the shopper chose
+    // Faster there); changeable on that sheet.
+    setFasterDelivery(!!initialFaster);
+    setThunderPick(!!initialThunder);
+    setShowPaySelect(true);
+  };
+
+  // Email + alternate-number sheet: slides up once per checkout when either is
+  // missing, so most orders carry both. Always skippable.
+  const [extraOpen, setExtraOpen] = useState(false);
+  const [extraAsk, setExtraAsk] = useState({ email: false, alt: false });
+  const [extraErr, setExtraErr] = useState({});
+  const extraAskedRef = useRef(false);
+  useEffect(() => {
+    if (open) extraAskedRef.current = false;
+  }, [open]);
+  const maybeAskExtraContact = () => {
+    if (extraAskedRef.current) return false;
+    const ask = {
+      email: !email.trim(),
+      alt: String(altPhone || "").length !== 10,
+    };
+    if (!ask.email && !ask.alt) return false;
+    extraAskedRef.current = true;
+    setExtraAsk(ask);
+    setExtraErr({});
+    setExtraOpen(true);
+    return true;
+  };
+  const saveExtraContact = () => {
+    const em = email.trim();
+    const alt = String(altPhone || "");
+    const err = {};
+    if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))
+      err.email = "That email doesn't look right";
+    if (alt && !/^[6-9]\d{9}$/.test(alt))
+      err.alt = alt.length < 10 ? "Enter all 10 digits" : "Indian mobile numbers start with 6, 7, 8 or 9";
+    else if (alt && alt === phone) err.alt = "Use a different number from your main one";
+    if (err.email || err.alt) {
+      setExtraErr(err);
+      return;
+    }
+    if (em) {
+      try {
+        localStorage.setItem("checkoutEmail", em);
+      } catch {
+        /* ignore */
+      }
+    }
+    setExtraOpen(false);
+    setTimeout(goToPaySelect, 220);
+  };
+  const skipExtraContact = () => {
+    // Drop half-typed values so they can't block or end up on the order.
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) setEmail("");
+    if (altPhone && !/^[6-9]\d{9}$/.test(altPhone)) setAltPhone("");
+    setExtraOpen(false);
+    setTimeout(goToPaySelect, 220);
   };
 
   const attemptPayment = (method) => {
@@ -2678,6 +2829,7 @@ export default function AddressModal({
       return;
     }
     setShowUPIPayment(false);
+    setAdvanceMode(false);
     trackFunnelEvent(EVENTS.PAYMENT_METHOD_SELECTED, {
       method: "COD_from_UPI",
     });
@@ -2752,6 +2904,13 @@ export default function AddressModal({
   // of two inputs (tap Edit to change them).
   const locLocked = pincodeReady && !isFetchingLocation && !locEditing && !!city && !!state && stateAutoFilled;
   const contactReady = name.trim().length > 0 && phone.length === 10;
+  // India-only: typed city/state must not be abroad; a typed state must be an
+  // Indian state / UT (a pincode-filled one always is).
+  const cityAbroad = !!city.trim() && isForeignPlace(city);
+  const stateAbroad =
+    !!state.trim() &&
+    (isForeignPlace(state) || (!stateAutoFilled && !isIndianState(state)));
+  const locInIndia = !cityAbroad && !stateAbroad;
 
   // Accuracy rules for the delivery form (shown inline once a field is left).
   const nameOk =
@@ -2762,6 +2921,28 @@ export default function AddressModal({
   const addrOk = addrLen > ADDRESS_MIN_CHARS;
   const emailOk =
     !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  // Contact details, add-ons and Proceed appear only once the location and
+  // full address check out. Latched, so editing the address later doesn't
+  // make the rest of the form jump away (Proceed still re-validates).
+  const addrStepValid =
+    pincodeReady && !!city.trim() && !!state.trim() && locInIndia && addrOk;
+  const [addrRevealed, setAddrRevealed] = useState(false);
+  useEffect(() => {
+    if (addrStepValid) setAddrRevealed(true);
+  }, [addrStepValid]);
+  useEffect(() => {
+    if (!open) setAddrRevealed(false);
+  }, [open]);
+  const showRest = pincodeReady && addrRevealed;
+  // Returning shopper: once their details + the pincode lookup have landed,
+  // show the confirm card if everything checks out, else the full form.
+  useEffect(() => {
+    if (returning !== "loading" || !prefillDone) return;
+    const resolving =
+      pincode.length === 6 && (isFetchingLocation || (!city && !pincodeError));
+    if (resolving) return;
+    setReturning(addrStepValid && nameOk && phoneOk ? "confirm" : "form");
+  }, [returning, prefillDone, pincode, isFetchingLocation, city, pincodeError, addrStepValid, nameOk, phoneOk]);
   const [touched, setTouched] = useState({});
   const touch = (k) => setTouched((t) => (t[k] ? t : { ...t, [k]: true }));
   const fieldErr = {
@@ -2801,6 +2982,7 @@ export default function AddressModal({
     Boolean(
       pincode.length === 6 &&
         state &&
+        locInIndia &&
         nameOk &&
         phoneOk &&
         emailOk &&
@@ -2848,6 +3030,71 @@ export default function AddressModal({
             <XmasSnow className="sw-snow" density={0.5} max={40} ink />
 
             <div className="address-form-content" ref={addrBodyRef}>
+              {/* Returning shopper: skeleton while their details load … */}
+              {returning === "loading" && (
+                <div className="af-card rc-skel" aria-busy="true" aria-label="Loading your details">
+                  <span className="rc-sk rc-sk-t" />
+                  <span className="rc-sk rc-sk-l" />
+                  <span className="rc-sk rc-sk-m" />
+                  <span className="rc-sk rc-sk-s" />
+                  <span className="rc-sk-chips">
+                    <span className="rc-sk" />
+                    <span className="rc-sk" />
+                    <span className="rc-sk" />
+                  </span>
+                </div>
+              )}
+              {/* … then one card to confirm (Proceed below = deliver here). */}
+              {returning === "confirm" && (
+                <motion.div
+                  className="af-card rc-card"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.25 }}
+                >
+                  <div className="rc-head">
+                    <div className="dd-sec-title">
+                      <span className="dd-sec-ic">
+                        <MapPin size={15} />
+                      </span>
+                      Deliver to
+                    </div>
+                    <button
+                      type="button"
+                      className="rc-change"
+                      onClick={() => setReturning("form")}
+                      data-no-busy
+                    >
+                      Change
+                    </button>
+                  </div>
+                  <div className="rc-name">
+                    {name}
+                    {addrType && <span className="rc-tag">{addrType}</span>}
+                  </div>
+                  <div className="rc-addr">
+                    {address}, {city}, {state} – {pincode}
+                  </div>
+                  <div className="rc-meta">
+                    <span>
+                      <Phone size={13} /> +91 {phone}
+                    </span>
+                    {email.trim() && (
+                      <span>
+                        <Mail size={13} /> {email.trim()}
+                      </span>
+                    )}
+                    {geoPos && (
+                      <span className="rc-pin">
+                        <MapPin size={13} /> Location pinned
+                      </span>
+                    )}
+                  </div>
+                  <AddrTypeChips value={addrType} onChange={setAddrType} />
+                </motion.div>
+              )}
+
+              <div className="af-form" hidden={returning !== "form"}>
               {/* Location + address — grouped into one white card. */}
               <div className="af-card">
               <div className="dd-sec-title">
@@ -2871,6 +3118,9 @@ export default function AddressModal({
                       value={pincode}
                       maxLength={6}
                       onChange={handlePincodeChange}
+                      ref={pinInputRef}
+                      enterKeyHint="next"
+                      onKeyDown={(e) => goNext(e, addrInputRef)}
                       inputMode="numeric"
                       autoComplete="postal-code"
                       aria-busy={isFetchingLocation}
@@ -2890,10 +3140,11 @@ export default function AddressModal({
                   <label>City / District</label>
                   <input
                     list="cities"
-                    className="sec-mid-btn width100"
+                    className={`sec-mid-btn width100${cityAbroad ? " error-border" : ""}${stateAutoFilled && city ? " addr-locked" : ""}`}
                     placeholder="Enter your city"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
+                    disabled={stateAutoFilled && !!city}
                     tabIndex={pincodeReady ? 0 : -1}
                   />
                   <datalist id="cities">
@@ -2917,7 +3168,7 @@ export default function AddressModal({
                   </label>
                   <input
                     list="states"
-                    className={`sec-mid-btn width100 ${!state ? "error-border" : ""}${stateAutoFilled && state ? " addr-locked" : ""}`}
+                    className={`sec-mid-btn width100 ${!state || stateAbroad ? "error-border" : ""}${stateAutoFilled && state ? " addr-locked" : ""}`}
                     placeholder={
                       isFetchingLocation ? "Fetching…" : "Type your state"
                     }
@@ -2950,15 +3201,17 @@ export default function AddressModal({
                     <span className="af-loc-txt">
                       Delivering to <b>{city}, {state}</b>
                     </span>
-                    <button type="button" className="af-loc-edit" onClick={() => setLocEditing(true)} data-no-busy>
-                      Edit
-                    </button>
                   </motion.div>
                 )}
               </AnimatePresence>
               {pincodeReady && !state && (
                 <span className="addr-hint">
                   Please select your state for smooth delivery.
+                </span>
+              )}
+              {pincodeReady && !locInIndia && (
+                <span className="dd-err">
+                  We deliver only within India. Please enter an Indian city and state.
                 </span>
               )}
 
@@ -2977,6 +3230,9 @@ export default function AddressModal({
                   autoComplete="street-address"
                   aria-invalid={!!fieldErr.address}
                   onChange={(e) => setAddress(e.target.value)}
+                  ref={addrInputRef}
+                  enterKeyHint="next"
+                  onKeyDown={(e) => goNext(e, nameInputRef)}
                   onBlur={() => {
                     handleAddressBlur();
                     touch("address");
@@ -2986,13 +3242,42 @@ export default function AddressModal({
                 {fieldErr.address && (
                   <span className="dd-err">{fieldErr.address}</span>
                 )}
+                <AreaChips
+                  address={address}
+                  city={city}
+                  pincode={pincode}
+                  areas={pinAreas}
+                  pinAddr={pinAddr}
+                  onAdd={addAddrPart}
+                />
               </div>
               )}
+
+              {/* Optional: pin the exact spot on our map → Google Maps link in
+                  its own "Location URL" column for the delivery partner. */}
+              {pincodeReady && (
+                <MapPinField
+                  pinned={!!geoPos}
+                  onOpen={() => setMapPickOpen(true)}
+                  onClear={() => setGeoPos(null)}
+                />
+              )}
+              <MapPinPicker
+                open={mapPickOpen}
+                initial={geoPos}
+                searchQuery={[pincode, city, state, "India"].filter(Boolean).join(", ")}
+                onClose={() => setMapPickOpen(false)}
+                onConfirm={(pos) => {
+                  setGeoPos(pos);
+                  setMapPickOpen(false);
+                }}
+              />
+              {pincodeReady && <AddrTypeChips value={addrType} onChange={setAddrType} />}
               </div>
               {/* /af-card — location + address */}
 
               <AnimatePresence>
-                {pincodeReady && (
+                {showRest && (
                   <motion.div
                     className="contact-fields-container af-card"
                     initial={{ opacity: 0, height: 0, y: -20 }}
@@ -3019,6 +3304,9 @@ export default function AddressModal({
                             value={name}
                             autoComplete="name"
                             autoCapitalize="words"
+                            ref={nameInputRef}
+                            enterKeyHint="next"
+                            onKeyDown={(e) => goNext(e, phoneInputRef)}
                             aria-invalid={!!fieldErr.name}
                             onChange={(e) =>
                               setName(e.target.value.replace(/[^A-Za-z .']/g, ""))
@@ -3059,6 +3347,9 @@ export default function AddressModal({
                             maxLength={15}
                             inputMode="tel"
                             autoComplete="tel-national"
+                            ref={phoneInputRef}
+                            enterKeyHint={normalizePhone(phone).length === 10 ? "next" : "done"}
+                            onKeyDown={(e) => goNext(e, emailInputRef)}
                             aria-invalid={!!fieldErr.phone}
                             onChange={handlePhoneChange}
                             onPaste={handlePhonePaste}
@@ -3163,6 +3454,9 @@ export default function AddressModal({
                           autoCapitalize="off"
                           autoCorrect="off"
                           aria-invalid={!!fieldErr.email}
+                          ref={emailInputRef}
+                          enterKeyHint="done"
+                          onKeyDown={(e) => goNext(e, null)}
                           onChange={(e) => setEmail(e.target.value)}
                           onBlur={() => touch("email")}
                         />
@@ -3178,6 +3472,9 @@ export default function AddressModal({
                   </motion.div>
                 )}
               </AnimatePresence>
+
+              </div>
+              {/* /af-form */}
 
               {/* Delivery speed moved to its own step, shown when the shopper
                   taps "Choose payment method" (see showSpeedModal). */}
@@ -3201,17 +3498,21 @@ export default function AddressModal({
                   </motion.button>
                 )}
               </AnimatePresence>
-              {!pincodeReady && (
+              {returning === "form" && !pincodeReady && (
                 <div className="addr-warn addr-warn-orange">
                   <AlertCircle size={13} />
                   <span>Enter your 6-digit pincode to continue</span>
                 </div>
               )}
 
-              {pincodeReady && !isAddressValid() && (
+              {returning === "form" && pincodeReady && !showRest && (
                 <div className="addr-warn addr-warn-orange">
                   <AlertCircle size={13} />
-                  <span>Fill your city and full address to proceed</span>
+                  <span>
+                    {!locInIndia
+                      ? "We deliver only within India"
+                      : "Fill your city, state and full address to continue"}
+                  </span>
                 </div>
               )}
 
@@ -3235,7 +3536,7 @@ export default function AddressModal({
                     </button>
                   )}
                 </span>
-              {pincodeReady && (
+              {showRest && (
                 <LoadingButton
                   className="pri-mid-btn af-proceed"
                   onClick={() => {
@@ -3247,14 +3548,12 @@ export default function AddressModal({
                         email: true,
                       });
                       showToast(validationMessage(), "error");
+                      setReturning("form"); // show what needs fixing
                       return;
                     }
-                    setPaySel(defaultPaySel()); // Pay in two parts by default
-                    // Delivery speed as picked in the bag (Standard unless the
-                    // shopper chose Faster there); changeable on that sheet.
-                    setFasterDelivery(!!initialFaster);
-                    setThunderPick(!!initialThunder);
-                    setShowPaySelect(true);
+                    // No email / alternate number yet → ask once (skippable).
+                    if (maybeAskExtraContact()) return;
+                    goToPaySelect();
                   }}
                 >
                   <span className="flex flex-row items-center justify-center gap-6">
@@ -4029,7 +4328,7 @@ export default function AddressModal({
                       <span className="pa-card-sub">
                         {paySel === "COD"
                           ? "1 free with COD · pay online for 2"
-                          : "Up to 2 free with your order"}
+                          : "Free with your order"}
                       </span>
                       <AnimatePresence>
                         {bmFx && (
@@ -4347,6 +4646,108 @@ export default function AddressModal({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ========== Email + alternate number (after Proceed, skippable) ======
+          Same bottom sheet as the other checkout prompts (cdp / psh). */}
+      <Fragment key="extra-contact-sheet">
+      {extraOpen &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <AnimatePresence>
+            <motion.div
+              key="extra-contact"
+              className="cdp-back cdp-back-full"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={skipExtraContact}
+            >
+              <motion.div
+                className="cdp psh psh-full xc-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="xc-h"
+                initial={{ y: 40, opacity: 0 }}
+                animate={{ y: 0, opacity: 1 }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button type="button" className="cdp-x" onClick={skipExtraContact} aria-label="Close">
+                  <X size={18} />
+                </button>
+                <div className="psh-head">
+                  {extraAsk.email ? <Mail size={22} aria-hidden="true" /> : <Phone size={22} aria-hidden="true" />}
+                  <h3 id="xc-h">{extraAsk.email ? "Get order updates" : "Add a backup number"}</h3>
+                </div>
+                <p>
+                  {extraAsk.email && extraAsk.alt
+                    ? "Your bill and tracking link on email, and a second number so the courier can always reach you."
+                    : extraAsk.email
+                      ? "We'll send your bill and tracking link to your inbox."
+                      : "A second number so the courier can always reach you."}
+                </p>
+                {extraAsk.email && (
+                  <div className="input-group xc-field">
+                    <label className="flex flex-row gap-4 flex-center items-center">
+                      <Mail size={14} />
+                      Email
+                    </label>
+                    <input
+                      className={`sec-mid-btn width100${extraErr.email ? " error-border" : ""}`}
+                      type="email"
+                      placeholder="you@example.com"
+                      value={email}
+                      inputMode="email"
+                      autoComplete="email"
+                      autoCapitalize="off"
+                      autoCorrect="off"
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (extraErr.email) setExtraErr((x) => ({ ...x, email: "" }));
+                      }}
+                    />
+                    {extraErr.email && <span className="dd-err">{extraErr.email}</span>}
+                  </div>
+                )}
+                {extraAsk.alt && (
+                  <div className="input-group xc-field">
+                    <label className="flex flex-row gap-4 flex-center items-center">
+                      <Phone size={14} />
+                      Alternate number
+                    </label>
+                    <span className="addr-alt-field">
+                      <span className="addr-alt-cc">+91</span>
+                      <input
+                        className={`sec-mid-btn width100${extraErr.alt ? " error-border" : ""}`}
+                        placeholder="Second number for delivery"
+                        value={altPhone}
+                        maxLength={15}
+                        inputMode="tel"
+                        autoComplete="tel"
+                        onChange={(ev) => {
+                          setAltPhone(normalizePhone(ev.target.value));
+                          if (extraErr.alt) setExtraErr((x) => ({ ...x, alt: "" }));
+                        }}
+                      />
+                    </span>
+                    {extraErr.alt && <span className="dd-err">{extraErr.alt}</span>}
+                  </div>
+                )}
+                <button type="button" className="cdp-save" data-no-busy onClick={saveExtraContact}>
+                  {(extraAsk.email && email.trim()) || (extraAsk.alt && altPhone)
+                    ? "Save & continue"
+                    : "Continue"}
+                  <ArrowRight size={16} strokeWidth={2.4} />
+                </button>
+                <button type="button" className="cdp-skip" onClick={skipExtraContact}>
+                  Skip for now
+                </button>
+              </motion.div>
+            </motion.div>
+          </AnimatePresence>,
+          document.body,
+        )}
+      </Fragment>
 
       {/* ========== Delivery-speed step (after "Choose payment method") ====== */}
       <AnimatePresence>

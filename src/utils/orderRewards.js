@@ -3,42 +3,24 @@
 // uses for free bookmarks). One source of truth for the bag, checkout and the
 // order note.
 
-export const BASE_FREE_BOOKMARKS = 2;
+export const BASE_FREE_BOOKMARKS = 1; // copy says "free bookmark" — never the number
 
 export const REWARD_LEVELS = [
-  {
-    id: "bm3",
-    at: 500,
-    tag: "3 free",
-    title: "3 free bookmarks",
-    short: "a 3rd free bookmark",
-    bookmarks: 3,
-    perks: ["Pick 3 bookmarks free at checkout"],
-  },
-  {
-    id: "bm4",
-    at: 1000,
-    tag: "4 free",
-    title: "4 free bookmarks",
-    short: "a 4th free bookmark",
-    bookmarks: 4,
-    perks: ["Pick 4 bookmarks free at checkout"],
-  },
   {
     id: "mystery",
     at: 3000,
     tag: "Mystery Box",
     title: "The Mystery Box",
     short: "the Mystery Box",
-    bookmarks: 4,
+    bookmarks: BASE_FREE_BOOKMARKS,
     mystery: true,
-    perks: ["A sealed Mystery Box, packed with care", "Plus your 4 free bookmarks"],
+    perks: ["A sealed Mystery Box, packed with care", "Plus your free bookmark"],
   },
 ];
 
 // Free bookmarks for a books total (mirrors checkout).
-export const freeBookmarksFor = (amount) =>
-  amount >= 1000 ? 4 : amount >= 500 ? 3 : BASE_FREE_BOOKMARKS;
+// Every order gets the same free bookmark; extras are ₹5 each.
+export const freeBookmarksFor = () => BASE_FREE_BOOKMARKS;
 
 // { current, next, gap, unlocked[], level } for a books total.
 export function rewardProgress(amount) {

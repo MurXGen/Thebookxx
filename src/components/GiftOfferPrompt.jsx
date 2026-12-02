@@ -90,7 +90,7 @@ export default function GiftOfferPrompt() {
     trackOfferClaim("Free delivery + bookmarks");
     trackEvent("gift_prompt_claimed", { page: pathname });
     showToast(
-      `Free delivery from ₹${FREE_DELIVERY_OFFER_AT} + 2 free bookmarks unlocked. They apply in your bag.`,
+      `Free delivery from ₹${FREE_DELIVERY_OFFER_AT} + a free bookmark unlocked. They apply in your bag.`,
       "success",
       { title: "Gifts claimed 🎁" },
     );
@@ -104,7 +104,7 @@ export default function GiftOfferPrompt() {
       open={open}
       onApply={claim}
       onClose={() => setOpen(false)}
-      freeBookmarks={2}
+      freeBookmarks={1}
       deliveryFree
       freeAt={FREE_DELIVERY_OFFER_AT}
     />

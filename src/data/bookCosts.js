@@ -619,7 +619,7 @@ export const COST_BY_ID = {
   // ── Recently added titles ──
   "bk-677": 100, // Powerful
   "bk-678": 100, // Fearful
-  "bk-679": 360, // Powerless Saga 5-book set
+  "bk-679": 360, // Powerless Saga 4-book set (was 5; cost unchanged — confirm)
   "bk-680": 90, // My Husband's Wife
   "bk-681": 120, // The Brothers Karamazov
   "bk-682": 110, // The Idiot
@@ -729,6 +729,34 @@ export const COST_BY_ID = {
   "bk-804": 110, // To All the Men I've Killed Before
   "bk-805": 80, // You Left Me on Read
   "bk-806": 120, // Red Rising
+  "bk-807": 70, // Wise and Otherwise: A Salute to Life (₹1 price drop)
+  "bk-808": 60, // Three Thousand Stitches (₹1 price drop)
+  "bk-809": 60, // The Day I Stopped Drinking Milk (₹1 price drop)
+  "bk-810": 60, // The Old Man and His God (₹1 price drop)
+  "bk-811": 60, // Something Happened on the Way to Heaven (₹1 price drop)
+  "bk-812": 70, // Here, There and Everywhere (₹1 price drop)
+  "bk-813": 70, // Common Yet Uncommon (₹1 price drop)
+  "bk-814": 70, // Dollar Bahu (₹1 price drop)
+  "bk-815": 70, // Mahashweta (₹1 price drop)
+  "bk-816": 70, // Gently Falls the Bakula (₹1 price drop)
+  "bk-817": 70, // House of Cards (₹1 price drop)
+  "bk-818": 70, // The Mother I Never Knew (₹1 price drop)
+  "bk-819": 70, // Grandma's Bag of Stories (₹1 price drop)
+  "bk-820": 70, // Grandparents' Bag of Stories (₹1 price drop)
+  "bk-821": 70, // The Magic of the Lost Temple (₹1 price drop)
+  "bk-822": 70, // How I Taught My Grandmother to Read (₹1 price drop)
+  "bk-823": 70, // The Bird with Golden Wings (₹1 price drop)
+  "bk-824": 70, // The Magic Drum (₹1 price drop)
+  "bk-825": 70, // How the Earth Got Its Beauty (₹1 price drop)
+  "bk-826": 70, // How the Sea Became Salty (₹1 price drop)
+  "bk-827": 70, // How the Onion Got Its Layers (₹1 price drop)
+  "bk-828": 70, // How the Mango Got Its Magic (₹1 price drop)
+  "bk-829": 70, // The Serpent's Revenge (₹1 price drop)
+  "bk-830": 70, // The Upside-Down King (₹1 price drop)
+  "bk-831": 70, // The Man from the Egg (₹1 price drop)
+  "bk-832": 70, // The Sage with Two Horns (₹1 price drop)
+  "bk-833": 90, // Magic of the Lost Temple (₹1 price drop)
+  "bk-834": 70, // The Blue Umbrella (₹1 price drop)
 };
 
 export const getBookCost = (id) => COST_BY_ID[id] || 0;

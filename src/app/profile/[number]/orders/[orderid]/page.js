@@ -59,6 +59,7 @@ import SupportSheet from "@/components/profile/SupportSheet";
 import OrderScratchCard from "@/components/profile/OrderScratchCard";
 import ReferAndEarn from "@/components/profile/ReferAndEarn";
 import CodPayOnline from "@/components/profile/CodPayOnline";
+import CancelOrderSheet from "@/components/profile/CancelOrderSheet";
 import CommunityJoin from "@/components/CommunityJoin";
 import PwaInstallPromo from "@/components/PwaInstallPromo";
 import { AppPromoCard } from "@/components/AppInstall";
@@ -73,7 +74,6 @@ import {
   creditWalletReward,
 } from "@/utils/googleFormOrder";
 import { parseAddonsField } from "@/utils/addonsField";
-import OrderBookmarks from "@/components/profile/OrderBookmarks";
 import { isGiftOrder } from "@/utils/giftOrder";
 import { showToast } from "@/context/ToastContext";
 import { isPaymentPending, isPaymentDue, pendingSince, PENDING_NUDGE_MS, PAYMENT_PENDING_STATUS, markPaymentPending } from "@/lib/paymentPending";
@@ -86,6 +86,21 @@ import { books as ALL_BOOKS } from "@/utils/book";
 import { trackingUrl } from "@/utils/trackingLink";
 import { OrderPushPrompt } from "@/components/UI/PushPrompt";
 import ContactDetailsPrompt from "@/components/UI/ContactDetailsPrompt";
+import MapPinPicker from "@/components/UI/MapPinPicker";
+import {
+  AddrTypeChips,
+  AreaChips,
+  MapPinField,
+  appendAddrPart,
+  useReverseGeo,
+} from "@/components/UI/AddressBits";
+import { lookupPincode } from "@/lib/pincodeLookup";
+import {
+  isForeignPlace,
+  isIndianState,
+  mapsLinkFor,
+  parseMapsLink,
+} from "@/lib/indiaAddress";
 import {
   orderEmailFromRow,
   sendOrderConfirmationEmail,
@@ -1107,6 +1122,45 @@ export default function OrderDetailPage() {
   const [addrForm, setAddrForm] = useState(null);
   const [addrSaving, setAddrSaving] = useState(false);
   const [addrErr, setAddrErr] = useState({}); // { field: message }
+  const [cancelOpen, setCancelOpen] = useState(false);
+  // Same helpers as checkout: fresh city/state from the pincode (locked when
+  // found), area badges, an optional map pin and Home / Office / Other.
+  const [addrGeo, setAddrGeo] = useState(null); // { lat, lng }
+  const [addrMapOpen, setAddrMapOpen] = useState(false);
+  const [addrAreas, setAddrAreas] = useState([]);
+  const [addrLocAuto, setAddrLocAuto] = useState(false);
+  const [addrLooking, setAddrLooking] = useState(false);
+  const addrPinAddr = useReverseGeo(addrGeo);
+  const editPin = showAddrEdit && addrForm ? addrForm.pincode : "";
+  useEffect(() => {
+    if (!/^\d{6}$/.test(editPin)) {
+      setAddrAreas([]);
+      setAddrLocAuto(false);
+      return undefined;
+    }
+    let dead = false;
+    setAddrLooking(true);
+    lookupPincode(editPin).then((r) => {
+      if (dead) return;
+      setAddrLooking(false);
+      if (r?.ok) {
+        setAddrForm((f) => (f ? { ...f, city: r.city || "", state: r.state || "" } : f));
+        setAddrAreas(Array.isArray(r.areas) ? r.areas : []);
+        setAddrLocAuto(!!(r.city && r.state));
+        setAddrErr((x) => ({ ...x, city: "", state: "", pincode: "" }));
+      } else {
+        setAddrAreas([]);
+        setAddrLocAuto(false);
+        // Unknown pincode → the shopper types city & state fresh (a lookup
+        // that merely failed, e.g. offline, keeps what's there).
+        if (r?.ok === false)
+          setAddrForm((f) => (f ? { ...f, city: "", state: "" } : f));
+      }
+    });
+    return () => {
+      dead = true;
+    };
+  }, [editPin]);
   // Order note (Order Comment)
   const [noteEditing, setNoteEditing] = useState(false);
   const [noteDraft, setNoteDraft] = useState("");
@@ -2025,7 +2079,7 @@ export default function OrderDetailPage() {
     if (giftFee > 0) sumLine("Gift wrapping", `+₹${giftFee}`);
     if (bookmarkFee > 0)
       sumLine(
-        `Bookmarks (${bookmarkCharged} × ₹9${bookmarkFree > 0 ? `, ${bookmarkFree} free` : ""})`,
+        `Bookmarks (${bookmarkFree > 0 ? "free + " : ""}${bookmarkCharged} × ₹${bookmarkCharged ? Math.round(bookmarkFee / bookmarkCharged) : 5})`,
         `+₹${bookmarkFee}`,
       );
     if (codFee > 0) sumLine("COD handling fee", `+₹${codFee}`);
@@ -2308,6 +2362,10 @@ export default function OrderDetailPage() {
 
   // Address is editable before the parcel really moves: not delivered/cancelled/
   // out-for-delivery, and not in-transit UNLESS no tracking ID exists yet.
+  // Shipped = the parcel has left (any status from "Shipped" on, or it has a
+  // tracking ID). Before that, cancelling is free; after, it isn't allowed.
+  const parcelMoving =
+    shipped || inTransit || outForDelivery || !!String(shippingId).trim();
   const canEditAddress =
     !delivered &&
     !cancelled &&
@@ -2399,7 +2457,10 @@ export default function OrderDetailPage() {
       pincode: String(order["Pincode"] || ""),
       altPhone,
       email: String(order["Email"] || "").trim(),
+      addrType: String(order["Address Type"] || "").trim(),
     });
+    setAddrGeo(parseMapsLink(order["Location URL"]));
+    setAddrLocAuto(false);
     setShowAddrEdit(true);
   };
 
@@ -2486,6 +2547,12 @@ export default function OrderDetailPage() {
     if (!addrForm.state.trim()) errs.state = "Enter your state.";
     if (!/^\d{6}$/.test(addrForm.pincode))
       errs.pincode = "Pincode should be 6 digits.";
+    else if (
+      isForeignPlace(addrForm.city) ||
+      isForeignPlace(addrForm.state) ||
+      (addrForm.state.trim() && !addrLocAuto && !isIndianState(addrForm.state))
+    )
+      errs.state = "We deliver only within India. Please enter an Indian city and state.";
     if (alt && !/^[6-9]\d{9}$/.test(alt))
       errs.altPhone = "Enter a valid 10-digit mobile number.";
     else if (alt && alt === String(order["Phone Number"] || number).slice(-10))
@@ -2504,6 +2571,8 @@ export default function OrderDetailPage() {
         .replace(/\D/g, "")
         .slice(-10),
       Email: em,
+      "Location URL": mapsLinkFor(addrGeo),
+      "Address Type": addrForm.addrType || "",
     };
     try {
       const res = await updateOrderRow(orderId, fields);
@@ -2515,9 +2584,10 @@ export default function OrderDetailPage() {
         .filter(Boolean)
         .join(", ");
       const alt = fields["Alternate number"];
+      const pinLink = fields["Location URL"];
       const msg = `Hi TheBookX, I've updated the delivery address for order ${orderId}. New address: ${line}.${
         alt ? ` Alternate number: ${alt}.` : ""
-      } Please use this for shipping. (${number})`;
+      }${pinLink ? ` Map pin: ${pinLink}` : ""} Please use this for shipping. (${number})`;
       window.open(
         `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(msg)}`,
         "_blank",
@@ -3163,8 +3233,21 @@ export default function OrderDetailPage() {
           <div className="od-profile-addr">
             <MapPin size={15} />
             <span>
+              {order["Address Type"] && (
+                <span className="od-addr-type">{order["Address Type"]}</span>
+              )}
               {addr}
               {order["Pincode"] ? ` - ${order["Pincode"]}` : ""}
+              {parseMapsLink(order["Location URL"]) && (
+                <a
+                  className="od-addr-pinlink"
+                  href={order["Location URL"]}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Pinned location
+                </a>
+              )}
             </span>
           </div>
 
@@ -4143,13 +4226,6 @@ export default function OrderDetailPage() {
         </AnimatePresence>
       </section>
 
-      {/* Bookmarks packed with this order — drawn as a fan of ribbons. */}
-      <OrderBookmarks
-        qty={bd.bookmarkQty || Number(order?.["Bookmark Qty"]) || 0}
-        free={bd.bookmarkFree}
-        charged={bd.bookmarkCharged}
-      />
-
       {/* Gift message — the note the shopper added with gift wrapping. */}
       {bd.giftMessage && (
         <section className="od-block od-giftmsg">
@@ -4218,15 +4294,31 @@ export default function OrderDetailPage() {
             <span>+₹{bd.giftFee}</span>
           </div>
         )}
-        {bd.bookmarkFee > 0 && (
-          <div className="od-price-row">
-            <span>
-              Bookmarks ({bd.bookmarkCharged} × ₹9
-              {bd.bookmarkFree > 0 ? `, ${bd.bookmarkFree} free` : ""})
-            </span>
-            <span>+₹{bd.bookmarkFee}</span>
-          </div>
-        )}
+        {(() => {
+          // Bookmarks: "×1 · FREE", or "×3 (free + 2 × ₹5)" when extras were added.
+          // The unit comes from the saved charge, so older ₹9 orders still read right.
+          const qty = bd.bookmarkQty || Number(order?.["Bookmark Qty"]) || 0;
+          if (!qty && !(bd.bookmarkFee > 0)) return null;
+          const charged = bd.bookmarkFee > 0 ? bd.bookmarkCharged || 0 : 0;
+          const free = Math.max(0, (bd.bookmarkFree ?? qty - charged) || 0);
+          return (
+            <div className="od-price-row">
+              <span>
+                Bookmarks ×{qty || charged + free}
+                {charged > 0 && (
+                  <small className="od-bm-split">
+                    {" "}({free > 0 ? "free + " : ""}{charged} × ₹{Math.round(bd.bookmarkFee / charged)})
+                  </small>
+                )}
+              </span>
+              {charged > 0 ? (
+                <span>+₹{bd.bookmarkFee}</span>
+              ) : (
+                <span className="od-free">FREE</span>
+              )}
+            </div>
+          );
+        })()}
         {bd.codFee > 0 && (
           <div className="od-price-row">
             <span>COD handling fee</span>
@@ -4443,8 +4535,12 @@ export default function OrderDetailPage() {
             <Info size={14} /> Good to know
           </span>
           <ul className="ok-cancel-list">
-            <li>This order can&apos;t be cancelled once placed.</li>
-            {/cash on delivery|cod/i.test(order["Payment Type"] || "") && (
+            <li>
+              {parcelMoving
+                ? "Your order has shipped, so it can't be cancelled now."
+                : "Free cancellation until your order ships."}
+            </li>
+            {!parcelMoving && /cash on delivery|cod/i.test(order["Payment Type"] || "") && (
               <li>
                 You may get a call or WhatsApp to confirm your order — please
                 stay responsive so it isn&apos;t delayed.
@@ -4452,13 +4548,31 @@ export default function OrderDetailPage() {
             )}
           </ul>
           <a
-            href="/terms#cancellation-policy"
+            href="/refund"
             target="_blank"
             rel="noopener noreferrer"
             className="ok-cancel-link"
           >
             View cancellation policy →
           </a>
+          <button
+            type="button"
+            className={`od-cancel-btn${parcelMoving ? " is-shipped" : ""}`}
+            onClick={() => setCancelOpen(true)}
+          >
+            {parcelMoving ? "Need to cancel?" : "Cancel order"}
+          </button>
+          <CancelOrderSheet
+            open={cancelOpen}
+            onClose={() => setCancelOpen(false)}
+            orderId={orderId}
+            phone={String(order["Phone Number"] || number).replace(/\D/g, "").slice(-10)}
+            name={custName}
+            shipped={parcelMoving}
+            dueAmount={bd.isCOD ? Math.max(0, Math.round(bd.payAtDoor || 0)) : 0}
+            orderTotal={Math.round(Number(bd.grand) || Number(String(order["Total Amount"] || "").replace(/[^\d.]/g, "")) || 0)}
+            paidOnline={!bd.isCOD || !!bd.advancePaid}
+          />
         </div>
       )}
 
@@ -4723,37 +4837,18 @@ export default function OrderDetailPage() {
                   {addrErr.address && (
                     <span className="od-field-err">{addrErr.address}</span>
                   )}
+                  <AreaChips
+                    address={addrForm.address}
+                    city={addrForm.city}
+                    pincode={addrForm.pincode}
+                    areas={addrAreas}
+                    pinAddr={addrPinAddr}
+                    onAdd={(t) => {
+                      setAddrForm((f) => ({ ...f, address: appendAddrPart(f.address, t) }));
+                      setAddrErr((x) => ({ ...x, address: "" }));
+                    }}
+                  />
                   <div className="od-field-row3">
-                    <div>
-                      <label className="od-field-lbl" htmlFor="od-addr-city">
-                        City
-                      </label>
-                      <input
-                        id="od-addr-city"
-                        className={`od-field-input${addrErr.city ? " err" : ""}`}
-                        autoComplete="address-level2"
-                        value={addrForm.city}
-                        onChange={(e) => {
-                          setAddrForm((f) => ({ ...f, city: e.target.value }));
-                          setAddrErr((x) => ({ ...x, city: "" }));
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <label className="od-field-lbl" htmlFor="od-addr-state">
-                        State
-                      </label>
-                      <input
-                        id="od-addr-state"
-                        className={`od-field-input${addrErr.state ? " err" : ""}`}
-                        autoComplete="address-level1"
-                        value={addrForm.state}
-                        onChange={(e) => {
-                          setAddrForm((f) => ({ ...f, state: e.target.value }));
-                          setAddrErr((x) => ({ ...x, state: "" }));
-                        }}
-                      />
-                    </div>
                     <div>
                       <label className="od-field-lbl" htmlFor="od-addr-pin">
                         Pincode
@@ -4776,12 +4871,71 @@ export default function OrderDetailPage() {
                         }}
                       />
                     </div>
+                    <div>
+                      <label className="od-field-lbl" htmlFor="od-addr-city">
+                        City
+                      </label>
+                      <input
+                        id="od-addr-city"
+                        className={`od-field-input${addrErr.city ? " err" : ""}${addrLocAuto ? " od-locked" : ""}`}
+                        autoComplete="address-level2"
+                        readOnly={addrLocAuto}
+                        placeholder={addrLooking ? "Finding…" : "City"}
+                        value={addrForm.city}
+                        onChange={(e) => {
+                          setAddrForm((f) => ({ ...f, city: e.target.value }));
+                          setAddrErr((x) => ({ ...x, city: "" }));
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <label className="od-field-lbl" htmlFor="od-addr-state">
+                        State
+                      </label>
+                      <input
+                        id="od-addr-state"
+                        className={`od-field-input${addrErr.state ? " err" : ""}${addrLocAuto ? " od-locked" : ""}`}
+                        autoComplete="address-level1"
+                        readOnly={addrLocAuto}
+                        placeholder={addrLooking ? "Finding…" : "State"}
+                        value={addrForm.state}
+                        onChange={(e) => {
+                          setAddrForm((f) => ({ ...f, state: e.target.value }));
+                          setAddrErr((x) => ({ ...x, state: "" }));
+                        }}
+                      />
+                    </div>
                   </div>
-                  {(addrErr.city || addrErr.state || addrErr.pincode) && (
+                  {(addrErr.city || addrErr.state || addrErr.pincode) ? (
                     <span className="od-field-err">
                       {addrErr.city || addrErr.state || addrErr.pincode}
                     </span>
-                  )}
+                  ) : addrLocAuto ? (
+                    <span className="od-field-note">
+                      City &amp; state are filled from your pincode.
+                    </span>
+                  ) : null}
+                  <MapPinField
+                    pinned={!!addrGeo}
+                    onOpen={() => setAddrMapOpen(true)}
+                    onClear={() => setAddrGeo(null)}
+                  />
+                  <AddrTypeChips
+                    value={addrForm.addrType || ""}
+                    onChange={(v) => setAddrForm((f) => ({ ...f, addrType: v }))}
+                  />
+                  <MapPinPicker
+                    open={addrMapOpen}
+                    initial={addrGeo}
+                    searchQuery={[addrForm.pincode, addrForm.city, addrForm.state, "India"]
+                      .filter(Boolean)
+                      .join(", ")}
+                    onClose={() => setAddrMapOpen(false)}
+                    onConfirm={(pos) => {
+                      setAddrGeo(pos);
+                      setAddrMapOpen(false);
+                    }}
+                  />
                 </section>
 
                 <section className="od-addr-sec">

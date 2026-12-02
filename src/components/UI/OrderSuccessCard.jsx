@@ -80,7 +80,7 @@ export default function OrderSuccessCard({
   baseTotal = 0,
   faster = false,
   bookmarkQty = 0,
-  freeBookmarks = 2,
+  freeBookmarks = 1,
   // Payment still being verified ("I've paid, verify status"): no second
   // loader, no confetti; the copy says it'll be processed in a few minutes.
   pending = false,
@@ -730,7 +730,7 @@ export default function OrderSuccessCard({
                 <BookOpen size={15} /> Bookmarks
               </span>
               <span className="osc-bm-sub">
-                {freeBookmarks} free · +₹{BOOKMARK_UNIT} each beyond
+                Free · +₹{BOOKMARK_UNIT} each extra
               </span>
             </div>
             <div className="osc-stepper">

@@ -281,7 +281,7 @@ export default function HomePage() {
         icon={Library}
         badge="BOOK SETS"
         title="Complete book sets & box sets"
-        subtitle="Whole series in one box — Harry Potter, Shiva Trilogy, ACOTAR, manga and more."
+        subtitle="Whole series in one box — Tintin, Asterix, Harry Potter, ACOTAR, manga and more."
         viewAllHref="/book-sets"
         viewAllLabel={`View all ${BOX_SETS.length} sets`}
         books={BOX_SETS}

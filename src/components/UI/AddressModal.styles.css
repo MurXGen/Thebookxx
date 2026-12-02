@@ -3576,3 +3576,104 @@
 .sw-steps .sw-step, .sw-steps .sw-step:not(:first-child), .sw-steps .sw-step:not(:first-child):not(:last-child) { flex: 0 0 26px !important; width: 26px; min-width: 26px !important; align-items: center !important; }
 .sw-steps .sw-link { margin: 12px -1px 0 !important; z-index: 0; }
 .sw-steps .sw-step.on .sw-dot { box-shadow: none; }
+
+/* Email + alternate number sheet (after Proceed) — rides on .cdp / .psh */
+.xc-sheet .xc-field {
+  margin: 0 0 12px;
+  text-align: left;
+}
+.xc-sheet .addr-alt-field {
+  display: flex;
+}
+
+/* Returning shopper: skeleton → confirm card */
+.rc-skel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.rc-sk {
+  display: block;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #eef0f3 25%, #f7f8fa 50%, #eef0f3 75%);
+  background-size: 200% 100%;
+  animation: rc-shimmer 1.2s ease-in-out infinite;
+}
+.rc-sk-t { width: 34%; height: 14px; }
+.rc-sk-l { width: 52%; height: 16px; }
+.rc-sk-m { width: 92%; }
+.rc-sk-s { width: 60%; }
+.rc-sk-chips {
+  display: flex;
+  gap: 6px;
+  margin-top: 4px;
+}
+.rc-sk-chips .rc-sk {
+  width: 70px;
+  height: 28px;
+  border-radius: 99px;
+}
+@keyframes rc-shimmer {
+  to { background-position: -200% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rc-sk { animation: none; }
+}
+.rc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rc-head .dd-sec-title {
+  margin-bottom: 0;
+}
+.rc-change {
+  padding: 4px 2px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #fb8500;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.rc-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #111827;
+}
+.rc-tag {
+  padding: 2px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #166534;
+  background: #f0fdf4;
+  border-radius: 99px;
+}
+.rc-addr {
+  margin-top: 4px;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #374151;
+}
+.rc-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: #6b7280;
+}
+.rc-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.rc-pin {
+  color: #16a34a;
+}

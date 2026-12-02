@@ -4,10 +4,17 @@
      (+ the /api routes it calls). Every other page redirects to the store.
    Manage Orders changes often; splitting it means those pushes don't redeploy
    the storefront (see scripts/netlify-ignore-store.sh).
-   ADMIN_SITE_URL (store only, e.g. https://admin.thebookx.in) turns on the
-   /manage-orders → admin site redirect. Leave it unset until admin is live. */
+   The store always sends /manage-orders to the admin site (ADMIN_SITE_URL,
+   default https://admin.thebookx.in in production builds; "off" disables). */
 const SITE_ROLE = process.env.SITE_ROLE === "admin" ? "admin" : "store";
-const ADMIN_SITE_URL = (process.env.ADMIN_SITE_URL || "").replace(/\/+$/, "");
+const ADMIN_SITE_URL =
+  process.env.ADMIN_SITE_URL === "off"
+    ? ""
+    : (
+        process.env.ADMIN_SITE_URL ||
+        // Local dev keeps /manage-orders on localhost for testing.
+        (process.env.NODE_ENV === "production" ? "https://admin.thebookx.in" : "")
+      ).replace(/\/+$/, "");
 const STORE_URL = (process.env.STORE_SITE_URL || "https://thebookx.in").replace(/\/+$/, "");
 
 const ADMIN_REDIRECTS = [
@@ -39,6 +46,8 @@ const nextConfig = {
       { source: "/books/we-are-there-for-other", destination: "/books/we-are-there-for-each-other", permanent: true },
       // Duplicate Wimpy Kid set (bk-717, hidden) → the Series Set.
       { source: "/books/diary-of-a-wimpy-kid-15-book-set", destination: "/books/diary-of-a-wimpy-kid-series-set", permanent: true },
+      // Powerless Saga set went from 5 books to 4 (Fearful removed) → new URL.
+      { source: "/books/the-powerless-saga-5-book-set-powerless-reckless-powerful-fearless-fearful", destination: "/books/the-powerless-saga-4-book-set-powerless-reckless-powerful-fearless", permanent: true },
       { source: "/category/boxset", destination: "/book-sets", permanent: true },
       // Retired Art of Clarity combo pages → the matching 2-book combo (or /combos).
       { source: "/combos/the-art-of-clarity-and-blue-ocean-strategy-combo", destination: "/combos/the-hard-thing-about-hard-things-and-blue-ocean-strategy-combo", permanent: true },

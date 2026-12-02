@@ -864,7 +864,7 @@ export default function BookDetailsModal({ book: bookProp }) {
               <li>
                 <Bookmark size={16} />
                 <span>
-                  <b>{BASE_FREE_BOOKMARKS} free</b> bookmarks
+                  <b>Free</b> bookmark
                 </span>
               </li>
               <li>
@@ -1199,7 +1199,7 @@ export default function BookDetailsModal({ book: bookProp }) {
             {book.language ? ` in ${book.language}` : ""}
             {book.pages ? `, ${book.pages} pages` : ""}, shipped within a day in protective packaging.
             Pay by UPI or Cash on Delivery, get free delivery on orders above ₹{FREE_DELIVERY_MIN}, and
-            add {BASE_FREE_BOOKMARKS} free bookmarks to every order.
+            add a free bookmark to every order.
           </p>
           {cat && (
             <p>

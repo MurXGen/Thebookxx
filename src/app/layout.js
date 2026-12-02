@@ -1,5 +1,6 @@
 import { Poppins } from "next/font/google";
 import "./globals.css";
+import "./xmas-cards.css"; // seasonal book-card decor (remove after New Year)
 import "./layout.styles.css";
 import Script from "next/script";
 import { StoreProvider } from "@/context/StoreContext";

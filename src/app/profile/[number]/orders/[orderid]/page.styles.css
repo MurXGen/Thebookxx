@@ -3778,3 +3778,35 @@ h2.od-reco-title {
 .od-fabs-tip::after { content: ""; position: absolute; top: 100%; right: 62px; border: 6px solid transparent; border-top-color: #1c1814; }
 @keyframes odFabsTip { 0% { opacity: 0; transform: translateY(6px); } 8%, 88% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: reduce) { .od-fabs-tip { animation: none; } }
+.od-bm-split { color: #8a8f98; font-size: .92em; font-weight: 600; }
+
+/* Edit sheet: city / state filled from the pincode are read-only */
+.od-field-input.od-locked {
+  color: #374151;
+  background: #f3f4f6;
+  cursor: default;
+}
+.od-addr-sec .af-geo {
+  margin-top: 14px;
+}
+/* Profile card: Home / Office / Other tag + pinned-location link */
+.od-addr-type {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #166534;
+  background: #f0fdf4;
+  border-radius: 99px;
+  vertical-align: 1px;
+}
+.od-addr-pinlink {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #16a34a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

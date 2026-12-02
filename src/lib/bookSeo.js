@@ -125,7 +125,7 @@ export function faqsOf(book) {
       q: `What is the price of ${book.name}?`,
       a: `${book.name}${by} costs ₹${price} on TheBookX${
         pct ? `, ${pct}% off the ₹${mrp} MRP` : ""
-      }. ${freeLine}, and every order includes ${BASE_FREE_BOOKMARKS} free bookmarks.`,
+      }. ${freeLine}, and every order includes a free bookmark.`,
     },
     about && {
       q: `What is ${book.name} about?`,

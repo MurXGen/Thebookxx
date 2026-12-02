@@ -1,0 +1,234 @@
+/* Shared address pieces: checkout + order page edit sheet */
+/* Map pin field (below the full address) */
+.af-geo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 10px;
+}
+.af-geo-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: #f8fafc;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+.af-geo-row:hover:not(.is-on) {
+  border-color: #fb8500;
+  background: #fff7ed;
+}
+.af-geo-row:disabled {
+  cursor: progress;
+  opacity: 0.85;
+}
+.af-geo-row.is-on {
+  cursor: default;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+.af-geo-ic {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  color: #fb8500;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+.af-geo-row.is-on .af-geo-ic {
+  color: #16a34a;
+}
+.af-geo-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.af-geo-txt b {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #111827;
+}
+.af-geo-txt em {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 99px;
+  color: #6b7280;
+  background: #e5e7eb;
+}
+.af-geo-txt small {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #6b7280;
+}
+.af-geo-go {
+  flex: 0 0 auto;
+  color: #94a3b8;
+}
+.af-geo-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  color: #9ca3af;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.af-geo-input span {
+  flex: 1 1 auto;
+}
+.af-geo-input:hover,
+.af-geo-input:focus-visible {
+  border-color: #fb8500;
+  box-shadow: 0 0 0 3px rgba(251, 133, 0, 0.12);
+}
+.af-geo-input-ic {
+  flex: 0 0 auto;
+  color: #fb8500;
+}
+.af-geo-view {
+  flex: 0 0 auto;
+  padding: 0;
+  font: inherit;
+  background: none;
+  border: none;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #16a34a;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.af-geo-x {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  color: #6b7280;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.af-geo-x:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+
+/* Tap-to-add area badges (pincode localities + map-pin road / locality) */
+.aq {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.aq-lead {
+  font-size: 11.5px;
+  color: #6b7280;
+}
+.aq-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.aq-chip,
+.atc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: #374151;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s, color 0.15s;
+}
+.aq-chip:hover,
+.atc-chip:hover {
+  border-color: #fb8500;
+}
+.aq-chip.is-pin svg {
+  color: #fb8500;
+}
+.aq-plus {
+  font-weight: 800;
+  color: #fb8500;
+}
+.aq-chip.on,
+.atc-chip.on {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+.aq-chip.on svg {
+  color: #16a34a;
+}
+
+/* Home / Office / Other */
+.atc {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+.atc-lead {
+  margin-right: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b7280;
+}
+.atc-chip svg {
+  color: #9ca3af;
+}
+.atc-chip.on svg {
+  color: #16a34a;
+}
+
+.af-geo-lbl {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #374151;
+}
+.af-geo-opt {
+  font-size: 10px;
+  font-weight: 500;
+  color: #6b7280;
+}
+.aq-warn {
+  font-size: 11.5px;
+  color: #b45309;
+}

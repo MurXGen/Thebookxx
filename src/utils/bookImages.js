@@ -804,4 +804,6 @@ export const bookImages = {
   "to-all-the-men-ive-killed-before": `${BOOK_IMAGE_BASE_PATH}/to-all-the-men-ive-killed-before.jpeg`,
   "you-left-me-on-read": `${BOOK_IMAGE_BASE_PATH}/you-left-me-on-read.jpeg`,
   "red-rising": `${BOOK_IMAGE_BASE_PATH}/red-rising.jpeg`,
+  "kings-of-sin-set": `${BOOK_IMAGE_BASE_PATH}/kings-of-sin-set.jpeg`,
+  "the-powerless-saga-4-book-set": `${BOOK_IMAGE_BASE_PATH}/the-powerless-saga-4-book-set.jpeg`,
 };

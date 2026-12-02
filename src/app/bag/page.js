@@ -889,8 +889,8 @@ function BagContent() {
   const totalWithStandardDelivery = finalPayable + standardDeliveryCharge + walletTopUp;
   // Faster picked in the bag → the pay bar / bill card show the Faster price.
   const fasterExtraBag = billFaster ? Math.max(0, fasterDeliveryCharge - standardDeliveryCharge) : 0;
-  const bagFreeBookmarks = totalDiscounted >= 1000 ? 4 : totalDiscounted >= 500 ? 3 : 2;
-  // Bookmarks beyond the free tier are ₹9 each — same rule as checkout.
+  const bagFreeBookmarks = 1; // one free bookmark on every order; extras ₹5
+  // Bookmarks beyond the free one are ₹5 each — same rule as checkout.
   const bagBookmarkCharge = Math.max(0, bagBookmarks - bagFreeBookmarks) * BAG_BOOKMARK_UNIT;
 
   // QuickReads ride on the same physical-book bill (one combined checkout).
@@ -1073,8 +1073,8 @@ function BagContent() {
     const freeNow = !hasOneRupeeItem && totalDiscounted >= FREE_DELIVERY_OFFER_AT;
     showToast(
       freeNow
-        ? `Free delivery + ${bagFreeBookmarks} free bookmarks added to your order 🔖`
-        : `${bagFreeBookmarks} free bookmarks added · add ₹${Math.max(0, Math.ceil(FREE_DELIVERY_OFFER_AT - totalDiscounted))} more for free delivery`,
+        ? "Free delivery + a free bookmark added to your order 🔖"
+        : `Free bookmark added · add ₹${Math.max(0, Math.ceil(FREE_DELIVERY_OFFER_AT - totalDiscounted))} more for free delivery`,
       "success",
     );
     trackEvent("bag_bookmark_offer_claimed", { cart_value: finalPayable });

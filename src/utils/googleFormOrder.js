@@ -18,6 +18,8 @@ const SHEET_HEADERS = {
   phone: "Phone Number",
   altPhone: "Alternate number",
   email: "Email",
+  locationUrl: "Location URL",
+  addressType: "Address Type",
   pincode: "Pincode",
   city: "City",
   state: "State",
@@ -506,6 +508,10 @@ export const trackOrderToGoogleForm = async (orderDetails) => {
     ...(addressData.altPhone ? { altPhone: addressData.altPhone } : {}),
     // Optional email → its own "Email" column (tracking & communications).
     ...(addressData.email ? { email: String(addressData.email).trim() } : {}),
+    // Optional pinned current location (Google Maps link) → "Location URL".
+    ...(addressData.locationUrl ? { locationUrl: String(addressData.locationUrl) } : {}),
+    // Optional Home / Office / Other tag → "Address Type".
+    ...(addressData.addressType ? { addressType: String(addressData.addressType) } : {}),
     pincode: addressData.pincode || "",
     city: addressData.city || "",
     state: addressData.state || "",

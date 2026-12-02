@@ -9,7 +9,7 @@
 //   "Yes-Bookmark 0-1"          → gift wrap · 1 bookmark, all free
 //   Legacy: "No-Bookmark×6", "Yes-Bookmark" (count only / opt-in only)
 
-export const BOOKMARK_UNIT = 9;
+export const BOOKMARK_UNIT = 5;
 
 export function parseAddonsField(raw) {
   const s = String(raw || "");

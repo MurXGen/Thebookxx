@@ -22,7 +22,7 @@ export default function WelcomeCouponPopup({
   onApply,
   onClose,
   variant = "coupon",
-  freeBookmarks = 2,
+  freeBookmarks = 1,
   deliveryFree = false,
   deliveryShort = 0,
   freeAt = 149,
@@ -79,9 +79,7 @@ export default function WelcomeCouponPopup({
                 <span className="wcg-ic">
                   <Bookmark size={22} strokeWidth={2.2} className="wcg-bmk" />
                 </span>
-                <b>
-                  {freeBookmarks} FREE bookmark{freeBookmarks > 1 ? "s" : ""}
-                </b>
+                <b>FREE bookmarks</b>
                 <span className="wcg-st ok">
                   <Check size={12} strokeWidth={3.2} /> Yours to claim
                 </span>

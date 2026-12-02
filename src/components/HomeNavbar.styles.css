@@ -426,9 +426,14 @@ header.navbar-wrapper.home-nav .hn2 .hn-tab.on .hn-tile { box-shadow: 0 0 0 2px 
 
 /* desktop */
 @media (min-width: 1024px) {
+  /* Navy glass behind the whole header: invisible over the navy hero, and it
+     keeps the white bar text readable once the page scrolls onto white
+     sections (it used to be transparent, so content showed through). */
   header.navbar-wrapper.home-nav {
-    background: transparent !important; border-bottom: 0; box-shadow: none !important;
-    -webkit-backdrop-filter: none; backdrop-filter: none;
+    background: linear-gradient(180deg, rgba(8, 13, 38, 0.94) 0%, rgba(11, 18, 48, 0.9) 100%) !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    box-shadow: 0 14px 30px -22px rgba(0, 0, 0, 0.75) !important;
+    -webkit-backdrop-filter: blur(16px) saturate(140%); backdrop-filter: blur(16px) saturate(140%);
   }
   header.navbar-wrapper.home-nav .hnd-promo {
     background: rgba(255, 255, 255, 0.04) !important; border-bottom: 1px solid rgba(255, 255, 255, 0.07);

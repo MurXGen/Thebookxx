@@ -6,8 +6,8 @@ import { Zap, Check } from "lucide-react";
 import { showToast } from "@/context/ToastContext";
 
 export const BAG_ADDONS_KEY = "tbx_bag_addons";
-export const MAX_BAG_BOOKMARKS = 10; // free up to the order tier, then ₹9 each (checkout trims to 1 on Cash on Delivery)
-export const BAG_BOOKMARK_UNIT = 9;
+export const MAX_BAG_BOOKMARKS = 10; // first one free, then ₹5 each (checkout trims to 1 on Cash on Delivery)
+export const BAG_BOOKMARK_UNIT = 5;
 
 const buzz = (ms) => {
   try {
@@ -58,7 +58,7 @@ function BookmarkArt({ count }) {
 export default function BagAddons({
   bookmarks,
   onBookmarks,
-  freeBookmarks = 2,
+  freeBookmarks = 1,
   faster,
   onFaster,
   standardFee = 0,
@@ -99,16 +99,16 @@ export default function BagAddons({
           <small>
             {bookmarks > freeBookmarks ? (
               <>
-                {freeBookmarks} free + {bookmarks - freeBookmarks} × ₹{BAG_BOOKMARK_UNIT} ={" "}
+                Free + {bookmarks - freeBookmarks} × ₹{BAG_BOOKMARK_UNIT} ={" "}
                 <b className="bga-bm-paid">₹{(bookmarks - freeBookmarks) * BAG_BOOKMARK_UNIT}</b>
               </>
             ) : bookmarks > 0 ? (
               <>
-                <Check size={11} strokeWidth={3} /> {bookmarks} added · free
+                <Check size={11} strokeWidth={3} /> Added · free
                 {bookmarks === freeBookmarks ? ` · more ₹${BAG_BOOKMARK_UNIT} each` : ""}
               </>
             ) : (
-              `${freeBookmarks} free · then ₹${BAG_BOOKMARK_UNIT} each`
+              `Free with your order · more ₹${BAG_BOOKMARK_UNIT} each`
             )}
           </small>
         </span>

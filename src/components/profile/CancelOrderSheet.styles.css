@@ -1,0 +1,174 @@
+/* Cancel-order sheet — rides on the shared .cdp / .psh bottom sheet */
+.cxl-lbl {
+  display: block;
+  margin: 4px 0 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #6b7280;
+}
+.cxl-reasons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+.cxl-reason {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 12px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #374151;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 99px;
+  cursor: pointer;
+}
+.cxl-reason.on {
+  color: #166534;
+  background: #f0fdf4;
+  border-color: #86efac;
+}
+.cxl-ways {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.cxl-way {
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 800;
+  color: #111827;
+  background: #fff;
+  border: 1.5px solid #111827;
+  border-radius: 14px;
+  cursor: pointer;
+}
+.cxl-way.is-wa {
+  color: #fff;
+  background: #111827;
+}
+.cxl-way.is-wa svg {
+  color: #25d366;
+}
+.cxl-fine {
+  margin: 10px 0 0 !important;
+  font-size: 11.5px !important;
+  text-align: center;
+}
+
+/* Shipped: amount + QR */
+.cxl-pay {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 14px;
+  border: 1px solid #eef0f3;
+  border-radius: 16px;
+  background: #fafbfc;
+}
+.cxl-pay-top {
+  width: 100%;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #6b7280;
+}
+.cxl-pay-top b {
+  font-size: 22px;
+  font-weight: 800;
+  color: #111827;
+}
+.cxl-pay-sub {
+  align-self: flex-start;
+  margin-top: -4px;
+  font-size: 11.5px;
+  color: #6b7280;
+}
+.cxl-qr {
+  width: min(220px, 62vw);
+  padding: 10px;
+  background: #fff;
+  border-radius: 14px;
+  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08);
+}
+.cxl-qr img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.cxl-qr-hint {
+  font-size: 12.5px;
+  color: #374151;
+}
+.cxl-upi {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: #374151;
+  background: #fff;
+  border: 1px dashed #cbd5e1;
+  border-radius: 99px;
+  cursor: pointer;
+}
+.cxl-upi span {
+  color: #fb8500;
+  font-weight: 700;
+}
+.cxl-warn,
+.cxl-ok {
+  display: flex;
+  gap: 8px;
+  margin: 12px 0 4px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  border-radius: 12px;
+}
+.cxl-warn {
+  color: #92400e;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+}
+.cxl-ok {
+  color: #166534;
+  background: #f0fdf4;
+  border: 1px solid #bbf7d0;
+}
+.cxl-warn svg,
+.cxl-ok svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+/* Order page "Good to know" — cancel entry */
+.od-cancel-btn {
+  margin-top: 10px;
+  padding: 9px 14px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #b91c1c;
+  background: #fff;
+  border: 1px solid #fecaca;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.od-cancel-btn.is-shipped {
+  color: #374151;
+  border-color: #e5e7eb;
+}

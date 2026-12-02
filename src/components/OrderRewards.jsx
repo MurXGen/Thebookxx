@@ -38,7 +38,7 @@ function Ribbons({ count, fresh = 0, size = "md" }) {
 // 0 bookmarks → 2 free (every order, always reached) → ₹500 → ₹1000 → Box.
 const STOPS = [
   { id: "zero", at: -1, pos: 0, top: "0", reward: "" },
-  { id: "base", at: 0, pos: 18, top: `${BASE_FREE_BOOKMARKS} free`, reward: "" },
+  { id: "base", at: 0, pos: 18, top: "Free", reward: "" },
   ...REWARD_LEVELS.map((l, i, all) => ({
     id: l.id,
     at: l.at,
@@ -127,7 +127,7 @@ function LevelList({ amount }) {
         </span>
         <span className="orw-lvl-body">
           <span className="orw-lvl-top">
-            <b>{BASE_FREE_BOOKMARKS} free bookmarks</b>
+            <b>Free bookmark</b>
             <em>Every order</em>
           </span>
         </span>
@@ -196,7 +196,7 @@ export default function OrderRewards({
   }, [p.level, variant, celebrate]);
 
   const nextLabel = p.next
-    ? `${inr(p.gap)} to ${p.next.mystery ? "Mystery Box" : `${p.next.bookmarks === 3 ? "3rd" : `${p.next.bookmarks}th`} free`}`
+    ? `${inr(p.gap)} to Mystery Box`
     : "All unlocked";
 
   const head = (
@@ -204,7 +204,7 @@ export default function OrderRewards({
       <Ribbons count={p.bookmarks} size="sm" />
       <span className="orw-strip-txt">
         <b>
-          {p.bookmarks} free bookmarks{p.current?.mystery ? " + Mystery Box" : ""}
+          Free bookmark{p.current?.mystery ? " + Mystery Box" : ""}
         </b>
         <small className="orw-sub">
           {p.amount > 0 ? "Claim at checkout" : "On every order"}
@@ -244,18 +244,18 @@ export default function OrderRewards({
       {claimed != null &&
         (claimed >= p.bookmarks ? (
           <p className="orw-claim done">
-            <Check size={13} strokeWidth={3} /> {p.bookmarks} free bookmarks added
+            <Check size={13} strokeWidth={3} /> Free bookmark added
           </p>
         ) : (
           <div className="orw-claim-row">
             <span>
               {claimed > 0
                 ? `${p.bookmarks - claimed} more free, still unclaimed`
-                : `${p.bookmarks} free bookmarks, still unclaimed`}
+                : "Free bookmark, still unclaimed"}
             </span>
             {onClaim && (
               <button type="button" className="orw-claim-btn" onClick={() => onClaim(p.bookmarks)}>
-                Add {p.bookmarks - claimed} free
+                Add free bookmark
               </button>
             )}
           </div>

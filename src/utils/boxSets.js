@@ -15,9 +15,39 @@ export function isBoxSet(b) {
   );
 }
 
-// Bestsellers first, then trending, then the rest (stable within each group).
+// Hand-picked lead: Tintin and Asterix (biggest profit per order, strong
+// Christmas gifts), then the most in-demand series sets. Edit this list to
+// reorder the "Book sets" rail and the /book-sets page.
+const PRIORITY = [
+  "bk-720", // The Adventures of Tintin (Collector's Box Set)
+  "bk-482", // Tintin Set
+  "bk-753", // Asterix Complete Collection (40-Book Set)
+  "bk-109", // Harry Potter Series Set (Books 1-7)
+  "bk-631", // A Court of Thorns and Roses Box Set
+  "bk-117", // Diary of a Wimpy Kid Series Set
+  "bk-430", // Percy Jackson Ultimate Collection
+  "bk-113", // Kings of Sin Series Set
+  "bk-114", // Twisted Series Set
+  "bk-750", // Into Darkness Trilogy (Lights Out, Caught Up, Game On)
+  "bk-679", // The Powerless Saga 4-Book Set
+  "bk-074", // The Shiva Trilogy
+  "bk-711", // Dog Man: Complete Hardcover Set
+  "bk-721", // Solo Leveling Box Set
+  "bk-108", // Jujutsu Kaisen Set
+  "bk-719", // Geronimo Stilton Collection
+];
+const PRIORITY_POS = new Map(PRIORITY.map((id, i) => [id, i]));
+
+// Priority sets first (in the order above), then bestsellers, then trending,
+// then the rest (stable within each group).
 const rank = (b) =>
-  b.catalogue?.includes("bestseller") ? 0 : b.catalogue?.includes("trending") ? 1 : 2;
+  PRIORITY_POS.has(b.id)
+    ? -1000 + PRIORITY_POS.get(b.id)
+    : b.catalogue?.includes("bestseller")
+      ? 0
+      : b.catalogue?.includes("trending")
+        ? 1
+        : 2;
 
 export const BOX_SETS = books
   .filter(isBoxSet)

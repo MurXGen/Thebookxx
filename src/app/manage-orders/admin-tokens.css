@@ -5389,3 +5389,510 @@ html:has(.my-orders-page.mo-glass) {
   color: var(--adm-ink-3);
 }
 .my-orders-page.mo-glass .st-page { align-items: stretch !important; }
+
+/* Confirm card: set any other status (staged like Accept / Reject) */
+.my-orders-page.mo-glass .cq-status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--adm-ink-3);
+}
+.my-orders-page.mo-glass .cq-status select {
+  flex: 1;
+  max-width: 260px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--adm-line, rgba(0, 0, 0, 0.12));
+  border-radius: 10px;
+  background: var(--adm-surface);
+  color: var(--adm-ink-1);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-rv-status .cq-rv-act { background: var(--adm-surface-2); color: var(--adm-accent-ink); }
+
+/* Unsaved parcel drafts bar — "Save all" (Orders, Track, Settings pages…) */
+.my-orders-page.mo-glass .mo-draftbar {
+  position: fixed;
+  left: calc(var(--g-rail-w) + (100vw - var(--g-rail-w)) / 2);
+  bottom: 20px;
+  translate: -50% 0;
+  z-index: 948;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: min(620px, calc(100vw - var(--g-rail-w) - 32px));
+  padding: 8px 8px 8px 14px;
+  border: 1px solid #fcd34d;
+  border-radius: 14px;
+  background: var(--adm-surface);
+  color: var(--adm-ink-1);
+  box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.3);
+  animation: moShipIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.my-orders-page.mo-glass .mo-draftbar.rail-collapsed {
+  left: calc(var(--g-rail-w-collapsed) + (100vw - var(--g-rail-w-collapsed)) / 2);
+}
+.my-orders-page.mo-glass .mo-draftbar.stack { bottom: 84px; }
+.my-orders-page.mo-glass .mo-draftbar.above-sel { bottom: 84px; }
+.my-orders-page.mo-glass .mo-draftbar.stack.above-sel { bottom: 148px; }
+.my-orders-page.mo-glass .mo-draftbar-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.my-orders-page.mo-glass .mo-draftbar-info svg { flex: 0 0 auto; color: #b45309; }
+.my-orders-page.mo-glass .mo-draftbar-acts { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; }
+.my-orders-page.mo-glass .mo-draftbar-acts button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 10px;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .mo-draftbar-discard {
+  border: 0;
+  background: transparent;
+  color: var(--adm-ink-3);
+}
+.my-orders-page.mo-glass .mo-draftbar-discard:hover { color: var(--adm-bad-ink); }
+.my-orders-page.mo-glass .mo-draftbar-save {
+  border: 0;
+  background: #16a34a;
+  color: #fff;
+}
+.my-orders-page.mo-glass .mo-draftbar-save b {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 99px;
+  background: rgb(255 255 255 / 0.22);
+  font-size: 12px;
+}
+@media (max-width: 1023px) {
+  .my-orders-page.mo-glass .mo-draftbar {
+    left: 10px;
+    right: 10px;
+    translate: none;
+    width: auto;
+    bottom: calc(var(--g-bottombar-h) + var(--mo-bottomsearch-h, 0px) + 10px + env(safe-area-inset-bottom, 0px));
+    padding: 8px 8px 8px 12px;
+  }
+  .my-orders-page.mo-glass .mo-draftbar.above-sel {
+    bottom: calc(var(--g-bottombar-h) + var(--mo-bottomsearch-h, 0px) + 66px + env(safe-area-inset-bottom, 0px));
+  }
+  /* shipbar is a 2-row sheet (~100px) on phones — sit just above it */
+  .my-orders-page.mo-glass .mo-draftbar.stack {
+    bottom: calc(var(--g-bottombar-h) + var(--mo-bottomsearch-h, 0px) + 112px + env(safe-area-inset-bottom, 0px));
+  }
+  .my-orders-page.mo-glass .mo-draftbar.stack.above-sel {
+    bottom: calc(var(--g-bottombar-h) + var(--mo-bottomsearch-h, 0px) + 168px + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (max-width: 480px) {
+  .my-orders-page.mo-glass .mo-draftbar-info { font-size: 12.5px; }
+  .my-orders-page.mo-glass .mo-draftbar-discard { padding: 0 6px !important; }
+  .my-orders-page.mo-glass .mo-draftbar-save { padding: 0 12px !important; }
+}
+
+/* Confirm review sheet: email customers on Apply */
+.my-orders-page.mo-glass .cq-mail {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--adm-line, rgba(0, 0, 0, 0.12));
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--adm-ink-2);
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-mail.on { border-color: #86efac; background: #f0fdf4; color: var(--adm-good-ink); }
+.my-orders-page.mo-glass .cq-mail input { width: 18px; height: 18px; accent-color: #16a34a; flex: 0 0 auto; }
+.my-orders-page.mo-glass.mo-dark .cq-mail.on { background: rgb(22 163 74 / 0.14); border-color: rgb(22 163 74 / 0.5); }
+.my-orders-page.mo-glass.mo-dark .mo-draftbar { border-color: rgb(252 211 77 / 0.5); }
+@media (max-width: 560px) {
+  .my-orders-page.mo-glass .mo-draftbar-long { display: none; }
+}
+
+/* Confirm cards: swipe right → Processing, left → On hold */
+.my-orders-page.mo-glass .cq-swipe {
+  position: relative;
+  margin-bottom: 10px;
+  border-radius: 14px;
+}
+.my-orders-page.mo-glass .cq-swipe > .cq-card {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 0;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.my-orders-page.mo-glass .cq-swipe > .cq-card:active { cursor: grabbing; }
+.my-orders-page.mo-glass .cq-swipe-bg {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  border-radius: 14px;
+  background: var(--adm-surface-2);
+  font-size: 14px;
+  font-weight: 800;
+  opacity: 0;
+  transition: background 0.15s, opacity 0.15s;
+}
+.my-orders-page.mo-glass .cq-swipe-bg span { display: inline-flex; align-items: center; gap: 6px; opacity: 0; transition: opacity 0.15s, transform 0.15s; }
+.my-orders-page.mo-glass .cq-swipe[data-dir="ok"] .cq-swipe-bg { opacity: 1; background: #dcfce7; }
+.my-orders-page.mo-glass .cq-swipe[data-dir="ok"] .cq-swipe-ok { opacity: 1; color: #15803d; }
+.my-orders-page.mo-glass .cq-swipe[data-dir="hold"] .cq-swipe-bg { opacity: 1; background: #fef3c7; }
+.my-orders-page.mo-glass .cq-swipe[data-dir="hold"] .cq-swipe-hold { opacity: 1; color: #b45309; }
+.my-orders-page.mo-glass .cq-swipe[data-dir="ok"][data-armed="1"] .cq-swipe-bg { background: #16a34a; }
+.my-orders-page.mo-glass .cq-swipe[data-dir="ok"][data-armed="1"] .cq-swipe-ok { color: #fff; transform: scale(1.06); }
+.my-orders-page.mo-glass .cq-swipe[data-dir="hold"][data-armed="1"] .cq-swipe-bg { background: #d97706; }
+.my-orders-page.mo-glass .cq-swipe[data-dir="hold"][data-armed="1"] .cq-swipe-hold { color: #fff; transform: scale(1.06); }
+.my-orders-page.mo-glass .cq-swipe .cq-card input,
+.my-orders-page.mo-glass .cq-swipe .cq-card select { user-select: auto; }
+
+/* Undo list under the queue */
+.my-orders-page.mo-glass .cq-undo {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--adm-line, rgba(15, 23, 42, 0.1));
+  border-radius: 14px;
+  background: var(--adm-surface);
+}
+.my-orders-page.mo-glass .cq-undo-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.my-orders-page.mo-glass .cq-undo-h b { display: block; font-size: 14px; color: var(--adm-ink-1); }
+.my-orders-page.mo-glass .cq-undo-h small { font-size: 12px; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .cq-undo-keepall {
+  flex: none;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--adm-line, rgba(15, 23, 42, 0.12));
+  border-radius: 9px;
+  background: var(--adm-surface);
+  color: var(--adm-ink-2);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-undo-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.my-orders-page.mo-glass .cq-undo-list .cq-rv { overflow: hidden; }
+.my-orders-page.mo-glass .cq-rv-keep {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--adm-ink-3);
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-rv-keep:hover { background: var(--adm-surface-2); color: var(--adm-ink-1); }
+.my-orders-page.mo-glass .cq-rv-undo:disabled,
+.my-orders-page.mo-glass .cq-rv-keep:disabled { opacity: 0.5; cursor: wait; }
+.my-orders-page.mo-glass .cq-rv-status .cq-rv-act { background: #fef3c7; color: #b45309; }
+.my-orders-page.mo-glass.mo-dark .cq-swipe[data-dir="ok"] .cq-swipe-bg { background: rgb(22 163 74 / 0.25); }
+.my-orders-page.mo-glass.mo-dark .cq-swipe[data-dir="hold"] .cq-swipe-bg { background: rgb(217 119 6 / 0.25); }
+.my-orders-page.mo-glass.mo-dark .cq-swipe[data-dir="ok"] .cq-swipe-ok { color: #4ade80; }
+.my-orders-page.mo-glass.mo-dark .cq-swipe[data-dir="hold"] .cq-swipe-hold { color: #fbbf24; }
+@media (max-width: 480px) {
+  .my-orders-page.mo-glass .cq-undo-h small { display: none; }
+}
+.my-orders-page.mo-glass .cq-old {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 10px;
+  padding: 10px 12px;
+  border: 1px solid #fcd34d;
+  border-radius: 12px;
+  background: #fffbeb;
+}
+.my-orders-page.mo-glass .cq-old b { display: block; font-size: 13.5px; color: #92400e; }
+.my-orders-page.mo-glass .cq-old small { font-size: 12px; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .cq-old-acts { display: flex; gap: 6px; flex: none; }
+.my-orders-page.mo-glass .cq-old-acts button {
+  min-height: 34px;
+  padding: 0 12px;
+  border-radius: 9px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-old-x { border: 1px solid rgba(15, 23, 42, 0.12); background: var(--adm-surface); color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .cq-old-go { border: 0; background: #d97706; color: #fff; }
+.my-orders-page.mo-glass.mo-dark .cq-old { background: rgb(217 119 6 / 0.12); border-color: rgb(217 119 6 / 0.45); }
+.my-orders-page.mo-glass.mo-dark .cq-old b { color: #fbbf24; }
+
+/* Confirm cards: customer history / risk badge */
+.my-orders-page.mo-glass .cq-risk {
+  margin: 8px 0 0;
+  border: 1px solid var(--adm-line, rgba(15, 23, 42, 0.1));
+  border-radius: 12px;
+  background: var(--adm-surface);
+}
+.my-orders-page.mo-glass .cq-risk summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-height: 40px;
+  padding: 6px 10px;
+  list-style: none;
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-risk summary::-webkit-details-marker { display: none; }
+.my-orders-page.mo-glass .cq-risk-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 99px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.my-orders-page.mo-glass .cq-risk-sum { flex: 1; min-width: 0; font-size: 12.5px; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .cq-risk-chev { flex: none; color: var(--adm-ink-3); transition: transform 0.15s; }
+.my-orders-page.mo-glass .cq-risk[open] .cq-risk-chev { transform: rotate(180deg); }
+.my-orders-page.mo-glass .cq-risk-good { border-color: #bbf7d0; }
+.my-orders-page.mo-glass .cq-risk-good .cq-risk-tag { background: #dcfce7; color: #15803d; }
+.my-orders-page.mo-glass .cq-risk-bad { border-color: #fecaca; background: #fef2f2; }
+.my-orders-page.mo-glass .cq-risk-bad .cq-risk-tag { background: #dc2626; color: #fff; }
+.my-orders-page.mo-glass .cq-risk-warn { border-color: #fde68a; }
+.my-orders-page.mo-glass .cq-risk-warn .cq-risk-tag { background: #fef3c7; color: #b45309; }
+.my-orders-page.mo-glass .cq-risk-neutral .cq-risk-tag,
+.my-orders-page.mo-glass .cq-risk-new .cq-risk-tag { background: var(--adm-surface-2); color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .cq-risk-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.my-orders-page.mo-glass .cq-risk-row {
+  display: grid;
+  grid-template-columns: 74px 1fr auto;
+  gap: 8px;
+  padding: 5px 0;
+  border-top: 1px dashed var(--adm-line, rgba(15, 23, 42, 0.1));
+  font-size: 12.5px;
+  color: var(--adm-ink-2);
+}
+.my-orders-page.mo-glass .cq-risk-d { color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .cq-risk-st { font-weight: 700; }
+.my-orders-page.mo-glass .cq-risk-row.k-delivered .cq-risk-st { color: var(--adm-good-ink); }
+.my-orders-page.mo-glass .cq-risk-row.k-refused .cq-risk-st,
+.my-orders-page.mo-glass .cq-risk-row.k-returned .cq-risk-st { color: var(--adm-bad-ink); }
+.my-orders-page.mo-glass .cq-risk-row.k-cancelled .cq-risk-st { color: #b45309; }
+.my-orders-page.mo-glass .cq-risk-more { padding-top: 4px; font-size: 12px; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass.mo-dark .cq-risk-bad { background: rgb(220 38 38 / 0.1); border-color: rgb(220 38 38 / 0.4); }
+.my-orders-page.mo-glass.mo-dark .cq-risk-good { border-color: rgb(22 163 74 / 0.4); }
+.my-orders-page.mo-glass.mo-dark .cq-risk-good .cq-risk-tag { background: rgb(22 163 74 / 0.2); color: #4ade80; }
+.my-orders-page.mo-glass.mo-dark .cq-risk-warn .cq-risk-tag { background: rgb(217 119 6 / 0.2); color: #fbbf24; }
+.my-orders-page.mo-glass.mo-dark .cq-risk-row.k-cancelled .cq-risk-st { color: #fbbf24; }
+
+/* Home: Today checklist */
+.my-orders-page.mo-glass .td-card {
+  margin: 0 0 14px;
+  padding: 14px;
+  border: 1px solid var(--adm-line, rgba(15, 23, 42, 0.1));
+  border-radius: 16px;
+  background: var(--adm-surface);
+}
+.my-orders-page.mo-glass .td-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.my-orders-page.mo-glass .td-h b { display: block; font-size: 16px; color: var(--adm-ink-1); }
+.my-orders-page.mo-glass .td-h small { font-size: 12.5px; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .td-prog {
+  min-width: 44px; height: 28px; padding: 0 10px;
+  display: grid; place-items: center;
+  border-radius: 99px; background: var(--adm-surface-2);
+  font-size: 12.5px; font-weight: 800; color: var(--adm-ink-2);
+}
+.my-orders-page.mo-glass .td-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.my-orders-page.mo-glass .td-row {
+  width: 100%;
+  display: flex; align-items: center; gap: 12px;
+  min-height: 56px; padding: 8px 10px;
+  border: 1px solid var(--adm-line, rgba(15, 23, 42, 0.08));
+  border-radius: 12px;
+  background: var(--adm-surface);
+  color: var(--adm-ink-1);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+.my-orders-page.mo-glass .td-row:hover { border-color: var(--adm-accent, #f97316); }
+.my-orders-page.mo-glass .td-row.next { border-color: #fdba74; background: #fff7ed; }
+.my-orders-page.mo-glass .td-row.done { opacity: 0.62; }
+.my-orders-page.mo-glass .td-step {
+  flex: none; width: 28px; height: 28px; display: grid; place-items: center;
+  border-radius: 50%; background: var(--adm-surface-2);
+  font-size: 13px; font-weight: 800; color: var(--adm-ink-2);
+}
+.my-orders-page.mo-glass .td-row.next .td-step { background: #f97316; color: #fff; }
+.my-orders-page.mo-glass .td-row.done .td-step { background: #dcfce7; color: #15803d; }
+.my-orders-page.mo-glass .td-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.my-orders-page.mo-glass .td-t b { font-size: 14px; }
+.my-orders-page.mo-glass .td-t small { font-size: 12px; color: var(--adm-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.my-orders-page.mo-glass .td-n { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.my-orders-page.mo-glass .td-row.done .td-n { color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .td-go { flex: none; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass.mo-dark .td-row.next { background: rgb(249 115 22 / 0.12); border-color: rgb(249 115 22 / 0.45); }
+.my-orders-page.mo-glass.mo-dark .td-row.done .td-step { background: rgb(22 163 74 / 0.2); color: #4ade80; }
+.my-orders-page.mo-glass .td-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 0 10px; padding: 10px 12px;
+  border: 1px solid #fdba74; border-radius: 12px; background: #fff7ed;
+}
+.my-orders-page.mo-glass .td-banner b { display: block; font-size: 14px; color: #9a3412; }
+.my-orders-page.mo-glass .td-banner small { font-size: 12.5px; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .td-banner button {
+  flex: none; display: inline-flex; align-items: center; gap: 4px;
+  min-height: 34px; padding: 0 12px; border: 1px solid rgba(15, 23, 42, 0.12);
+  border-radius: 9px; background: var(--adm-surface); color: var(--adm-ink-1);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+.my-orders-page.mo-glass.mo-dark .td-banner { background: rgb(249 115 22 / 0.1); border-color: rgb(249 115 22 / 0.4); }
+.my-orders-page.mo-glass.mo-dark .td-banner b { color: #fdba74; }
+
+/* Confirm: Reject | Hold | Accept, key hints, selection, bulk bar */
+.my-orders-page.mo-glass .cq-actions { grid-template-columns: 1fr 1fr 1.6fr; }
+.my-orders-page.mo-glass .cq-hold {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 46px; border-radius: 12px;
+  border: 1.5px solid #fcd34d; background: var(--adm-surface); color: #b45309;
+  font-size: 15px; font-weight: 800; cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-hold:disabled { opacity: 0.6; cursor: wait; }
+.my-orders-page.mo-glass.mo-dark .cq-hold { color: #fbbf24; border-color: rgb(252 211 77 / 0.5); }
+.my-orders-page.mo-glass .cq-page kbd {
+  display: none;
+  min-width: 20px; height: 20px; padding: 0 5px;
+  place-items: center;
+  border: 1px solid currentColor; border-bottom-width: 2px;
+  border-radius: 5px;
+  font: 700 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  opacity: 0.7;
+}
+.my-orders-page.mo-glass .cq-accept kbd,
+.my-orders-page.mo-glass .cq-bulk-ok kbd { border-color: rgb(255 255 255 / 0.6); opacity: 0.9; }
+/* Key hints only where there's a keyboard + mouse */
+@media (hover: hover) and (pointer: fine) {
+  .my-orders-page.mo-glass .cq-page kbd { display: inline-grid; }
+}
+.my-orders-page.mo-glass .cq-keys-btn {
+  margin-left: auto; flex: none;
+  display: none; align-items: center; gap: 6px;
+  min-height: 34px; padding: 0 12px;
+  border: 1px solid var(--adm-line, rgba(15, 23, 42, 0.12)); border-radius: 9px;
+  background: var(--adm-surface); color: var(--adm-ink-2);
+  font: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+}
+@media (hover: hover) and (pointer: fine) {
+  .my-orders-page.mo-glass .cq-keys-btn { display: inline-flex; }
+}
+.my-orders-page.mo-glass .cq-keys {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px;
+  margin: 0 0 12px; padding: 12px 14px;
+  border: 1px solid var(--adm-line, rgba(15, 23, 42, 0.1)); border-radius: 12px;
+  background: var(--adm-surface); font-size: 13px; color: var(--adm-ink-2);
+}
+.my-orders-page.mo-glass .cq-keys span { display: flex; align-items: center; gap: 8px; }
+.my-orders-page.mo-glass .cq-keys kbd { flex: none; opacity: 1; color: var(--adm-ink-1); }
+.my-orders-page.mo-glass .cq-selbar {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: 0 0 12px;
+}
+.my-orders-page.mo-glass .cq-selbar-l { font-size: 12.5px; font-weight: 700; color: var(--adm-ink-3); margin-right: 2px; }
+.my-orders-page.mo-glass .cq-chipbtn {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 34px; padding: 0 12px;
+  border: 1px solid var(--adm-line, rgba(15, 23, 42, 0.12)); border-radius: 99px;
+  background: var(--adm-surface); color: var(--adm-ink-1);
+  font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-chipbtn b { font-weight: 800; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .cq-chipbtn:disabled { opacity: 0.45; cursor: not-allowed; }
+.my-orders-page.mo-glass .cq-chipbtn:hover:not(:disabled) { border-color: var(--adm-accent, #f97316); }
+.my-orders-page.mo-glass .cq-pick {
+  display: grid; place-items: center; width: 28px; height: 28px; margin: -2px 0 -2px -2px; cursor: pointer; flex: none;
+}
+.my-orders-page.mo-glass .cq-pick input { width: 18px; height: 18px; accent-color: #16a34a; cursor: pointer; }
+.my-orders-page.mo-glass .cq-card.is-sel { border-color: #86efac; box-shadow: 0 0 0 2px rgb(22 163 74 / 0.35); }
+.my-orders-page.mo-glass .cq-card.kb-focus { outline: 2px solid var(--adm-accent, #f97316); outline-offset: 2px; }
+.my-orders-page.mo-glass .cq-bulk {
+  position: sticky; bottom: calc(var(--g-bottombar-h, 0px) + 12px); z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-top: 12px; padding: 10px 12px;
+  border-radius: 14px; background: #0f172a; color: #fff;
+  box-shadow: 0 14px 30px -14px rgb(0 0 0 / 0.55);
+}
+.my-orders-page.mo-glass .cq-bulk-n { display: inline-flex; align-items: center; gap: 10px; font-size: 14px; }
+.my-orders-page.mo-glass .cq-bulk-clear {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 0; background: transparent; color: #cbd5e1; font: inherit; font-size: 13px; cursor: pointer; min-height: 32px;
+}
+.my-orders-page.mo-glass .cq-bulk-acts { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.my-orders-page.mo-glass .cq-bulk-acts > * {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 38px; padding: 0 12px; border-radius: 10px;
+  font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
+}
+.my-orders-page.mo-glass .cq-bulk-rej { border: 1px solid #f87171; background: transparent; color: #fecaca; }
+.my-orders-page.mo-glass .cq-bulk-hold { border: 1px solid #fbbf24; background: transparent; color: #fde68a; }
+.my-orders-page.mo-glass .cq-bulk-sel { border: 1px solid #475569; background: #1e293b; color: #fff; }
+.my-orders-page.mo-glass .cq-bulk-ok { border: 0; background: #16a34a; color: #fff; }
+.my-orders-page.mo-glass .cq-bulk-acts > *:disabled { opacity: 0.6; cursor: wait; }
+.my-orders-page.mo-glass .cq-bulk kbd { border-color: rgb(255 255 255 / 0.5); }
+@media (max-width: 640px) {
+  .my-orders-page.mo-glass .cq-actions { grid-template-columns: 1fr 1fr 1.4fr; }
+  .my-orders-page.mo-glass .cq-reject, .my-orders-page.mo-glass .cq-hold, .my-orders-page.mo-glass .cq-accept { font-size: 14px; }
+  .my-orders-page.mo-glass .cq-bulk-acts { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .my-orders-page.mo-glass .cq-bulk-acts > * { justify-content: center; }
+  .my-orders-page.mo-glass .cq-bulk-n { width: 100%; justify-content: space-between; }
+}

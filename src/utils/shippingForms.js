@@ -3007,9 +3007,14 @@ const labelVariant = (data) =>
             ? "speed"
             : "normal";
 
-function drawGridLabel(ctx, data, { mono = true } = {}) {
-  const W = BW_W;
-  const H = BW_H;
+function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
+  // width > BW_W draws a wider label (6-up landscape) — the address column
+  // and the strips stretch to fill it; the height stays BW_H.
+  const W = width || BW_W;
+  // height > BW_H draws a taller label (6-up, 3 × 2): the address runs the
+  // full width and a big map QR fills the band above the payment strip.
+  const H = height || BW_H;
+  const tall = H > BW_H;
   const P = mono ? GRID_PAL.mono : GRID_PAL.color;
   ctx.__mono = mono;
   const isCOD = !!data.isCOD;
@@ -3144,45 +3149,77 @@ function drawGridLabel(ctx, data, { mono = true } = {}) {
     ctx.restore();
   }
 
-  // ── Right column: QR (gift → unwrap the message; else → rate us) ──
+  // ── Right column: QR (gift → unwrap the message; else → the customer's
+  // map pin for the delivery agent, or a map search of the address) ──
   const giftQr = variant === "gift" && data.giftQrUrl;
-  const qSize = 192;
-  const qx = R - qSize;
+  const pinUrl = String(data.locationUrl || "").trim();
+  const mapQuery = [
+    String(data.customerAddress || "").replace(/,?\s*Pinned location:\s*https?:\/\/\S+/i, ""),
+    data.customerCity,
+    data.customerState,
+    data.customerPincode,
+  ]
+    .map((v) => String(v || "").trim())
+    .filter(Boolean)
+    .join(", ");
+  // The pinned link printed as text too (scheme and "www." dropped).
+  const pinText = pinUrl.replace(/^https?:\/\/(www\.)?/i, "");
+  const mapUrl = pinUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
   const y = M + HB + 44;
-  bwLead(ctx, giftQr ? "💌" : "⭐", giftQr ? "SCAN TO UNWRAP" : "SCAN & RATE US", qx + qSize / 2, y, {
-    font: `800 15px ${BW_FONT}`,
-    size: 16,
-    align: "center",
-    color: giftQr ? A : BW_INK,
-  });
-  ctx.save();
-  ctx.strokeStyle = giftQr ? A : BW_INK;
-  ctx.lineWidth = 2;
-  bwRoundRect(ctx, qx - 8, y + 10, qSize + 16, qSize + 16, 10);
-  ctx.stroke();
-  ctx.restore();
-  drawQrCode(ctx, giftQr ? data.giftQrUrl : REVIEW_URL, qx, y + 18, qSize);
-  const starY = y + 18 + qSize + 34;
-  if (giftQr) {
-    bwLead(ctx, "✨", "a message awaits", qx + qSize / 2, starY + 6, {
-      font: `700 24px ${BW_SCRIPT}`,
-      size: 18,
-      align: "center",
-      color: mono ? "#2a2a2a" : A,
-    });
-  } else {
-    const sr = 12;
-    const sGap = 9;
-    let sx = qx + (qSize - (5 * sr * 2 + 4 * sGap)) / 2 + sr;
-    for (let i = 0; i < 5; i++) {
-      drawStarOutline(ctx, sx, starY, sr, mono ? BW_INK : "#f59e0b", 2);
-      sx += sr * 2 + sGap;
+  const qInk = giftQr ? A : BW_INK;
+  const qrBox = (qx, qTop, qSize) => {
+    ctx.save();
+    ctx.strokeStyle = qInk;
+    ctx.lineWidth = 2;
+    bwRoundRect(ctx, qx - 8, qTop - 8, qSize + 16, qSize + 16, 10);
+    ctx.stroke();
+    ctx.restore();
+    drawQrCode(ctx, giftQr ? data.giftQrUrl : mapUrl, qx, qTop, qSize);
+  };
+  const qSize = W > BW_W ? 236 : 200;
+  const qx = tall ? R : R - qSize;
+  if (!tall) {
+    if (giftQr) {
+      bwLead(ctx, "💌", "SCAN TO UNWRAP", qx + qSize / 2, y, {
+        font: `800 15px ${BW_FONT}`,
+        size: 16,
+        align: "center",
+        color: A,
+      });
+    }
+    const qTop = giftQr ? y + 18 : y - 14;
+    qrBox(qx, qTop, qSize);
+    if (giftQr) {
+      bwLead(ctx, "✨", "a message awaits", qx + qSize / 2, qTop + qSize + 40, {
+        font: `700 24px ${BW_SCRIPT}`,
+        size: 18,
+        align: "center",
+        color: mono ? "#2a2a2a" : A,
+      });
+    } else {
+      ctx.save();
+      bwFitText(ctx, "SCAN FOR CUSTOMER MAP", qx + qSize / 2, qTop + qSize + 38, qSize + 16, {
+        size: 18,
+        min: 12,
+        weight: "800",
+        align: "center",
+      });
+      bwFitText(ctx, pinUrl ? pinText : "Map search of the address", qx + qSize / 2, qTop + qSize + 62, qSize + 16, {
+        size: 14,
+        min: 11,
+        weight: "600",
+        color: BW_SOFT,
+        align: "center",
+      });
+      ctx.restore();
     }
   }
 
-  // ── Left column: DELIVER TO ──
-  const colW = qx - 36 - L;
-  bwLead(ctx, "📍", variant === "gift" ? "A GIFT FOR" : "DELIVER TO", L, y, {
+  // ── Left column (full width on tall labels): DELIVER TO ──
+  const colW = tall ? R - L : qx - 36 - L;
+  // Home / Office / Other tag after the heading, e.g. "DELIVER TO · OFFICE".
+  const addrType = String(data.addressType || "").trim().toUpperCase();
+  bwLead(ctx, "📍", `${variant === "gift" ? "A GIFT FOR" : "DELIVER TO"}${addrType ? ` · ${addrType}` : ""}`, L, y, {
     font: `800 16px ${BW_FONT}`,
     size: 17,
     color: BW_SOFT,
@@ -3202,7 +3239,7 @@ function drawGridLabel(ctx, data, { mono = true } = {}) {
   // Address at the same size as the City, State — PIN line below it, so the
   // whole block reads as one. City and state go only on that line (not here
   // too), so they aren't printed twice.
-  let ay = bwWrap(ctx, cleanAddress, L, y + 96, colW, 34, 3, `700 30px ${BW_FONT}`, "#222");
+  let ay = bwWrap(ctx, cleanAddress, L, y + 96, colW, 34, tall ? 4 : 3, `700 30px ${BW_FONT}`, "#222");
 
   // City, State — PIN on one bold line (the PIN is what sorting offices read).
   ay += 40;
@@ -3243,14 +3280,70 @@ function drawGridLabel(ctx, data, { mono = true } = {}) {
     infoEnd = boxTop + boxH;
   }
 
-  const payY = 486;
+  const payY = tall ? H - 284 : 486;
+  // Tall label: a big QR on the right of the band between the phone box and
+  // the payment strip, its caption on the left.
+  if (tall) {
+    const bTop = infoEnd + 30;
+    const bH = payY - 24 - bTop;
+    const qs = Math.max(160, Math.min(340, bH - 16));
+    const qxT = R - 8 - qs;
+    const qTopT = bTop + 8 + Math.max(0, (bH - 16 - qs) / 2);
+    qrBox(qxT, qTopT, qs);
+    const tw = qxT - 40 - L;
+    const cy = qTopT + qs / 2;
+    ctx.save();
+    if (giftQr) {
+      bwLead(ctx, "💌", "SCAN TO UNWRAP", L, cy - 6, { font: `800 34px ${BW_FONT}`, size: 34, color: A });
+      bwLead(ctx, "✨", "a message awaits", L, cy + 44, {
+        font: `700 34px ${BW_SCRIPT}`,
+        size: 24,
+        color: mono ? "#2a2a2a" : A,
+      });
+    } else {
+      bwEmoji(ctx, "📍", L, cy - 34, 34);
+      bwFitText(ctx, "SCAN FOR", L + 48, cy - 34, tw - 48, { size: 36, min: 22, weight: "800" });
+      bwFitText(ctx, "CUSTOMER MAP", L, cy + 14, tw, { size: 46, min: 26, weight: "900" });
+      bwFitText(
+        ctx,
+        pinUrl ? "Location pinned by the customer · opens Google Maps" : "Map search of the address · opens Google Maps",
+        L,
+        cy + 54,
+        tw,
+        { size: 20, min: 13, weight: "600", color: BW_SOFT },
+      );
+      if (pinUrl) {
+        bwFitText(ctx, pinText, L, cy + 84, tw, { size: 20, min: 12, weight: "700", color: mono ? BW_INK : A });
+      }
+      // Arrow pointing at the QR.
+      ctx.strokeStyle = mono ? BW_INK : A;
+      ctx.fillStyle = mono ? BW_INK : A;
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      const ax0 = qxT - 120;
+      const ax1 = qxT - 30;
+      if (ax0 > L + 330) {
+        ctx.beginPath();
+        ctx.moveTo(ax0, cy);
+        ctx.lineTo(ax1, cy);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(ax1 + 6, cy);
+        ctx.lineTo(ax1 - 12, cy - 11);
+        ctx.lineTo(ax1 - 12, cy + 11);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
   // Gift: a bunting garland in the space above the payment strip.
-  if (variant === "gift") {
+  if (variant === "gift" && !tall) {
     const bTop = infoEnd + 26;
     if (bTop + 40 < payY) drawBunting(ctx, L, bTop, colW, P.confetti, mono);
   }
   // Thunder: an electric zigzag with small bolts in the space above payment.
-  if (variant === "thunder") {
+  if (variant === "thunder" && !tall) {
     const zy = (infoEnd + payY) / 2;
     if (payY - infoEnd > 50) {
       ctx.save();
@@ -3471,14 +3564,16 @@ function drawGridLabel(ctx, data, { mono = true } = {}) {
 const A4_W = 3508;
 const A4_H = 2480;
 const A4_PAD = 94; // 8 mm
-// perPage 4 → A4 landscape, 2×2. perPage 6 → A4 portrait, 2 columns × 3 rows
-// (each label ~67% of the 4-up size). Dashed cut lines between used cells.
+// perPage 4 → A4 landscape, 2×2. perPage 6 → A4 landscape, 3 columns × 2 rows
+// of tall labels. Dashed cut lines between used cells.
 function buildLabelGridPage(group, { mono, perPage = 4 }) {
   const six = perPage === 6;
-  const PW = six ? A4_H : A4_W;
-  const PH = six ? A4_W : A4_H;
-  const cols = 2;
-  const rowsMax = six ? 3 : 2;
+  // Both layouts are A4 landscape. 6-up: 3 columns × 2 rows of tall labels
+  // that fill each cell edge to edge (no blank space above or below).
+  const PW = A4_W;
+  const PH = A4_H;
+  const cols = six ? 3 : 2;
+  const rowsMax = 2;
   const out = document.createElement("canvas");
   out.width = PW;
   out.height = PH;
@@ -3487,9 +3582,11 @@ function buildLabelGridPage(group, { mono, perPage = 4 }) {
   ctx.fillRect(0, 0, PW, PH);
   const cellW = (PW - A4_PAD * (cols + 1)) / cols;
   const cellH = (PH - A4_PAD * (rowsMax + 1)) / rowsMax;
-  const k = Math.min(cellW / BW_W, cellH / BW_H);
+  const k = six ? cellW / BW_W : Math.min(cellW / BW_W, cellH / BW_H);
+  // 6-up: design height stretched so the label is exactly the cell's height.
+  const designH = six ? Math.max(BW_H, Math.floor(cellH / k)) : BW_H;
   const lw = BW_W * k;
-  const lh = BW_H * k;
+  const lh = designH * k;
   group.forEach((d, i) => {
     const col = i % cols;
     const row = Math.floor(i / cols);
@@ -3498,7 +3595,7 @@ function buildLabelGridPage(group, { mono, perPage = 4 }) {
     ctx.save();
     ctx.translate(x, yy);
     ctx.scale(k, k);
-    drawGridLabel(ctx, d, { mono });
+    drawGridLabel(ctx, d, { mono, height: designH });
     ctx.restore();
   });
   ctx.save();
@@ -3507,24 +3604,27 @@ function buildLabelGridPage(group, { mono, perPage = 4 }) {
   ctx.setLineDash([20, 14]);
   const rows = Math.ceil(group.length / cols);
   const rowY = (r) => A4_PAD / 2 + r * (cellH + A4_PAD);
+  const colX = (c) => A4_PAD / 2 + c * (cellW + A4_PAD);
   ctx.beginPath();
-  if (group.length > 1) {
-    const midX = PW / 2;
-    ctx.moveTo(midX, 24);
-    ctx.lineTo(midX, rows >= rowsMax ? PH - 24 : rowY(rows));
+  // Vertical cuts between used columns: full height when the next row has a
+  // label in that column too, else down to the end of the first row.
+  for (let c = 1; c < cols && c < group.length; c++) {
+    const x = colX(c);
+    ctx.moveTo(x, 24);
+    ctx.lineTo(x, group.length > cols + c - 1 ? PH - 24 : rowY(1));
   }
   for (let r = 1; r < rows; r++) {
     const y = rowY(r);
     ctx.moveTo(24, y);
-    ctx.lineTo(group.length > r * cols + 1 ? PW - 24 : PW / 2, y);
+    ctx.lineTo(PW - 24, y);
   }
   ctx.stroke();
   ctx.restore();
   return out;
 }
 
-// Labels → ONE A4 PDF. 4 per page (landscape 2×2) by default, or 6 per page
-// (portrait 2×3) with { perPage: 6 }. `mono` for black & white.
+// Labels → ONE A4 landscape PDF. 4 per page (2×2) by default, or 6 per page
+// (3 columns × 2 rows of tall labels) with { perPage: 6 }. `mono` for black & white.
 export async function downloadLabelGridPDF(dataArray, filename, { mono = false, perPage = 4 } = {}) {
   if (!dataArray || !dataArray.length) return;
   const per = perPage === 6 ? 6 : 4;
@@ -3536,7 +3636,7 @@ export async function downloadLabelGridPDF(dataArray, filename, { mono = false, 
     pages.push({ data: dataUrlToBytes(url), w: cv.width, h: cv.height });
   }
   // Margin 0: the page image is already exactly A4, margins included.
-  const blob = jpegPagesToPdf(pages, 0, { landscape: per === 4 });
+  const blob = jpegPagesToPdf(pages, 0, { landscape: true });
   triggerDownload(
     blob,
     filename || `labels_${mono ? "bw" : "color"}_${new Date().toISOString().slice(0, 10)}.pdf`,

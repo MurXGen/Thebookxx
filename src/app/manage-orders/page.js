@@ -2237,6 +2237,19 @@ const MONTH_COLORS = [
 // Reusable collapsible accordion section.
 // ── India Post copy-paste helpers ──────────────────────────────────────────
 // Strip anything the portal rejects (special chars) and collapse whitespace.
+// The map pin the customer added at checkout: the "Location URL" column,
+// else a "Pinned location: <url>" line inside the address. "" when none.
+function pinnedMapOf(o) {
+  const col = String((o && o["Location URL"]) || "").trim();
+  if (/^https?:\/\//i.test(col)) return col;
+  return (String((o && o["Address"]) || "").match(/Pinned location:\s*(https?:\/\/\S+)/i) || [])[1] || "";
+}
+
+// Home / Office / Other tag the customer picked at checkout ("" when none).
+function addrTypeOf(o) {
+  return String((o && o["Address Type"]) || "").trim();
+}
+
 function ipSanitize(s) {
   return String(s || "")
     .replace(/[^a-zA-Z0-9 ]+/g, " ")
@@ -4196,7 +4209,7 @@ function LabelPickSheet({ pick, onClose }) {
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
             <b style={{ fontSize: 13.5, fontWeight: 800, color: "#0f172a" }}>Labels per A4 page</b>
             <span style={{ fontSize: 11.5, color: "#64748b" }}>
-              {sixUp ? "2 × 3 portrait · smaller labels" : "2 × 2 landscape · full size"}
+              {sixUp ? "3 × 2 landscape · tall labels" : "2 × 2 landscape · full size"}
             </span>
           </span>
           <span
@@ -8547,6 +8560,10 @@ export default function ManageOrdersPage() {
       orderId: o["Order ID"],
       customerName: o["Customer Name"],
       customerAddress: o["Address"],
+      // Customer's pinned map: the "Location URL" column, else a "Pinned
+      // location: <url>" line inside the address. The label prints it as a QR.
+      locationUrl: pinnedMapOf(o),
+      addressType: addrTypeOf(o),
       customerCity: o["City"],
       customerState: o["State"],
       customerPincode: o["Pincode"],
@@ -14742,6 +14759,19 @@ export default function ManageOrdersPage() {
                                     <small className="mo-act-l">Email</small>
                                   </button>
                                 )}
+                                {pinnedMapOf(order) && (
+                                  <a
+                                    className="mo-frame-ic mo-frame-map"
+                                    href={pinnedMapOf(order)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={`Customer's pinned map${addrTypeOf(order) ? ` · ${addrTypeOf(order)}` : ""}`}
+                                    aria-label="Open the customer's pinned map"
+                                  >
+                                    <MapPin size={17} className="mo-act-ic" />
+                                    <small className="mo-act-l">Map</small>
+                                  </a>
+                                )}
                                 <span className="mo2-act-sep" aria-hidden="true" />
                                 <button
                                   type="button"
@@ -15332,6 +15362,9 @@ export default function ManageOrdersPage() {
                                           {!editing ? (
                                             <div className="aoc-addr">
                                               <div className="aoc-addr-line">
+                                                {addrTypeOf(order) && (
+                                                  <span className="mo-addr-type">{addrTypeOf(order)}</span>
+                                                )}
                                                 {order["Address"] || "—"}
                                               </div>
                                               <div className="aoc-addr-grid">
@@ -15391,6 +15424,17 @@ export default function ManageOrdersPage() {
                                                 >
                                                   <Edit size={12} /> Edit
                                                 </button>
+                                                {pinnedMapOf(order) ? (
+                                                  <a
+                                                    className="aoc-mini-btn"
+                                                    href={pinnedMapOf(order)}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    title={pinnedMapOf(order)}
+                                                  >
+                                                    <MapPin size={12} /> Customer map
+                                                  </a>
+                                                ) : null}
                                               </div>
                                             </div>
                                           ) : (
@@ -16079,7 +16123,13 @@ export default function ManageOrdersPage() {
           <div className="moq-row">
             <span className="moq-ic"><MapPin size={14} /></span>
             <span className="moq-main">
+              {addrTypeOf(order) && <span className="mo-addr-type">{addrTypeOf(order)}</span>}
               <span className="moq-addr">{addrLine}</span>
+              {pinnedMapOf(order) && (
+                <a className="mo-map-link" href={pinnedMapOf(order)} target="_blank" rel="noopener noreferrer">
+                  <MapPin size={12} /> Open customer map
+                </a>
+              )}
             </span>
             <button type="button" className="moq-mini" onClick={() => copy(addrLine, `ad-${oid}`, "Address")} aria-label="Copy address">
               <Copy size={13} />
@@ -16249,7 +16299,13 @@ export default function ManageOrdersPage() {
                       {dAddrLine && (
                         <div className="aoc-rowline aoc-rowline-static">
                           <span className="aoc-rowline-text mo-meta-val">
+                            {addrTypeOf(order) && <span className="mo-addr-type">{addrTypeOf(order)}</span>}
                             {dAddrLine}
+                            {pinnedMapOf(order) && (
+                              <a className="mo-map-link" href={pinnedMapOf(order)} target="_blank" rel="noopener noreferrer">
+                                <MapPin size={12} /> Open customer map
+                              </a>
+                            )}
                           </span>
                         </div>
                       )}

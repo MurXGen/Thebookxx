@@ -5896,3 +5896,44 @@ html:has(.my-orders-page.mo-glass) {
   .my-orders-page.mo-glass .cq-bulk-acts > * { justify-content: center; }
   .my-orders-page.mo-glass .cq-bulk-n { width: 100%; justify-content: space-between; }
 }
+
+/* ── Address type chip (Home / Office / Other) + customer map link ── */
+.my-orders-page.mo-glass .mo-addr-type {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  vertical-align: 1px;
+  color: var(--adm-accent-ink);
+  background: var(--adm-surface-2);
+  border: 1px solid currentColor;
+}
+.my-orders-page.mo-glass .mo-map-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--adm-accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.my-orders-page.mo-glass .moq-main .mo-map-link,
+.my-orders-page.mo-glass .mo-meta-val .mo-map-link {
+  display: flex;
+  width: fit-content;
+}
+.my-orders-page.mo-glass .mo2-actions .mo-frame-map {
+  --tint: rgb(16 185 129 / 0.12);
+  --tint-h: rgb(16 185 129 / 0.2);
+  --tint-s: rgb(16 185 129 / 0.6);
+  --ic: #059669;
+  text-decoration: none;
+}
+.my-orders-page.mo-glass.mo-dark .mo2-actions .mo-frame-map { --ic: #34d399; }

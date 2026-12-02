@@ -15240,7 +15240,7 @@ export default function ManageOrdersPage() {
                                                 <div className="mo-bill-row muted">
                                                   <span>
                                                     Bookmarks · {ad.bookmarkQty}{" "}
-                                                    ({ad.bookmarkCharged}×₹9
+                                                    ({ad.bookmarkCharged} paid
                                                     {ad.bookmarkFree > 0
                                                       ? `, ${ad.bookmarkFree} free`
                                                       : ""}

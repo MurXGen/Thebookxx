@@ -3149,22 +3149,22 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
     ctx.restore();
   }
 
-  // ── Right column: QR (gift → unwrap the message; else → the customer's
-  // map pin for the delivery agent, or a map search of the address) ──
+  // ── Right column: QR (gift → unwrap the message; customer pinned a map →
+  // their map for the delivery agent; else → rate us) ──
   const giftQr = variant === "gift" && data.giftQrUrl;
   const pinUrl = String(data.locationUrl || "").trim();
-  const mapQuery = [
-    String(data.customerAddress || "").replace(/,?\s*Pinned location:\s*https?:\/\/\S+/i, ""),
-    data.customerCity,
-    data.customerState,
-    data.customerPincode,
-  ]
-    .map((v) => String(v || "").trim())
-    .filter(Boolean)
-    .join(", ");
+  const reviewQr = !giftQr && !pinUrl;
   // The pinned link printed as text too (scheme and "www." dropped).
   const pinText = pinUrl.replace(/^https?:\/\/(www\.)?/i, "");
-  const mapUrl = pinUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`;
+  const mapUrl = pinUrl || REVIEW_URL;
+  // Five outline stars centred on cx.
+  const stars = (cx, cy, sr, sGap) => {
+    let sx = cx - (5 * sr * 2 + 4 * sGap) / 2 + sr;
+    for (let i = 0; i < 5; i++) {
+      drawStarOutline(ctx, sx, cy, sr, mono ? BW_INK : "#f59e0b", 2);
+      sx += sr * 2 + sGap;
+    }
+  };
   const y = M + HB + 44;
   const qInk = giftQr ? A : BW_INK;
   const qrBox = (qx, qTop, qSize) => {
@@ -3179,15 +3179,15 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
   const qSize = W > BW_W ? 236 : 200;
   const qx = tall ? R : R - qSize;
   if (!tall) {
-    if (giftQr) {
-      bwLead(ctx, "💌", "SCAN TO UNWRAP", qx + qSize / 2, y, {
+    if (giftQr || reviewQr) {
+      bwLead(ctx, giftQr ? "💌" : "⭐", giftQr ? "SCAN TO UNWRAP" : "SCAN & RATE US", qx + qSize / 2, y, {
         font: `800 15px ${BW_FONT}`,
         size: 16,
         align: "center",
-        color: A,
+        color: giftQr ? A : BW_INK,
       });
     }
-    const qTop = giftQr ? y + 18 : y - 14;
+    const qTop = giftQr || reviewQr ? y + 18 : y - 14;
     qrBox(qx, qTop, qSize);
     if (giftQr) {
       bwLead(ctx, "✨", "a message awaits", qx + qSize / 2, qTop + qSize + 40, {
@@ -3196,6 +3196,8 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
         align: "center",
         color: mono ? "#2a2a2a" : A,
       });
+    } else if (reviewQr) {
+      stars(qx + qSize / 2, qTop + qSize + 34, 12, 9);
     } else {
       ctx.save();
       bwFitText(ctx, "SCAN FOR CUSTOMER MAP", qx + qSize / 2, qTop + qSize + 38, qSize + 16, {
@@ -3204,7 +3206,7 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
         weight: "800",
         align: "center",
       });
-      bwFitText(ctx, pinUrl ? pinText : "Map search of the address", qx + qSize / 2, qTop + qSize + 62, qSize + 16, {
+      bwFitText(ctx, pinText, qx + qSize / 2, qTop + qSize + 62, qSize + 16, {
         size: 14,
         min: 11,
         weight: "600",
@@ -3300,21 +3302,32 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
         size: 24,
         color: mono ? "#2a2a2a" : A,
       });
+    } else if (reviewQr) {
+      bwEmoji(ctx, "⭐", L, cy - 34, 34);
+      bwFitText(ctx, "SCAN &", L + 48, cy - 34, tw - 48, { size: 36, min: 22, weight: "800" });
+      bwFitText(ctx, "RATE US", L, cy + 14, tw, { size: 46, min: 26, weight: "900" });
+      ctx.save();
+      const sr = 15;
+      let sx = L + sr;
+      for (let i = 0; i < 5; i++) {
+        drawStarOutline(ctx, sx, cy + 50, sr, mono ? BW_INK : "#f59e0b", 2.5);
+        sx += sr * 2 + 10;
+      }
+      ctx.restore();
+      bwFitText(ctx, "Tell us how your books arrived", L, cy + 94, tw, { size: 20, min: 13, weight: "600", color: BW_SOFT });
     } else {
       bwEmoji(ctx, "📍", L, cy - 34, 34);
       bwFitText(ctx, "SCAN FOR", L + 48, cy - 34, tw - 48, { size: 36, min: 22, weight: "800" });
       bwFitText(ctx, "CUSTOMER MAP", L, cy + 14, tw, { size: 46, min: 26, weight: "900" });
       bwFitText(
         ctx,
-        pinUrl ? "Location pinned by the customer · opens Google Maps" : "Map search of the address · opens Google Maps",
+        "Location pinned by the customer · opens Google Maps",
         L,
         cy + 54,
         tw,
         { size: 20, min: 13, weight: "600", color: BW_SOFT },
       );
-      if (pinUrl) {
-        bwFitText(ctx, pinText, L, cy + 84, tw, { size: 20, min: 12, weight: "700", color: mono ? BW_INK : A });
-      }
+      bwFitText(ctx, pinText, L, cy + 84, tw, { size: 20, min: 12, weight: "700", color: mono ? BW_INK : A });
       // Arrow pointing at the QR.
       ctx.strokeStyle = mono ? BW_INK : A;
       ctx.fillStyle = mono ? BW_INK : A;

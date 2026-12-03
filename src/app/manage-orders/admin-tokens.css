@@ -5937,3 +5937,28 @@ html:has(.my-orders-page.mo-glass) {
   text-decoration: none;
 }
 .my-orders-page.mo-glass.mo-dark .mo2-actions .mo-frame-map { --ic: #34d399; }
+
+/* India Post export: "New India Post format" checkbox next to Download */
+.my-orders-page.mo-glass .ip-bulk-fmt {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--adm-line, rgb(0 0 0 / 0.12));
+  background: var(--adm-surface);
+  color: var(--adm-ink-1);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+.my-orders-page.mo-glass .ip-bulk-fmt input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--adm-accent-ink);
+  cursor: pointer;
+}

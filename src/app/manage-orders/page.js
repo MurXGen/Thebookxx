@@ -167,6 +167,7 @@ import {
   SPEED_MAX_GRAMS,
   buildPreviewRow,
   downloadIpWorkbook,
+  downloadIpWorkbookV2,
   buildIpWorkbookBlob,
   parseIpWorkbookFile,
   parseTrackingStatusFile,
@@ -5881,6 +5882,23 @@ export default function ManageOrdersPage() {
   };
 
   const [ipDownloading, setIpDownloading] = useState(false);
+  // "New India Post format": one ArticleDetails sheet in the portal's newer
+  // column order. Off → the classic 4-tab file. Remembered on this device.
+  const [ipNewFormat, setIpNewFormat] = useState(() => {
+    try {
+      return localStorage.getItem("mo_ip_newfmt") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const toggleIpNewFormat = (on) => {
+    setIpNewFormat(on);
+    try {
+      localStorage.setItem("mo_ip_newfmt", on ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  };
   const downloadIpBulk = async () => {
     if (!ipBulk || ipBulk.rows.length === 0) return;
     // Guard: validate every row against India Post's field rules. The barcode /
@@ -5905,7 +5923,8 @@ export default function ManageOrdersPage() {
     try {
       const stamp = new Date().toISOString().slice(0, 10);
       const fname = `indiapost-${ipBulk.product}-${stamp}.xlsx`;
-      await downloadIpWorkbook(fname, ipBulk.rows, ipSender);
+      if (ipNewFormat) await downloadIpWorkbookV2(fname, ipBulk.rows, ipSender);
+      else await downloadIpWorkbook(fname, ipBulk.rows, ipSender);
       // Flip any pool barcodes consumed into this file to "Used" so they're not
       // handed out again. Fire-and-forget; the download already succeeded.
       const usedIds = [
@@ -8532,15 +8551,15 @@ export default function ManageOrdersPage() {
   const orderFormData = (o) => {
     const rev = Number(o.revenue) || 0;
     const isCOD = /cash|cod/i.test(o["Payment Type"] || "");
-    // If the ₹99 advance is already paid online, deduct it BEFORE the COD fee so
-    // the label shows only the remaining cash to collect (matches the card + JSON).
+    // Amount to collect at the door — the same figure as the order card and the
+    // customer's order page: the "COD Collectible" column, else the total minus
+    // any ₹99 advance already paid online. No 1.5% taken off.
+    const num = (v) => parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
     const advancePaid = /^\s*yes/i.test(String(o["Advance Paid"] || ""));
-    const advanceAmt =
-      Number(String(o["Advance Amount"] ?? "").replace(/[^\d.]/g, "")) || 99;
-    const codBase = isCOD && advancePaid ? Math.max(0, rev - advanceAmt) : rev;
-    // COD orders collect the NET amount (base − 1.5%); non-COD unchanged.
+    const advanceAmt = advancePaid ? num(o["Advance Amount"]) || 99 : 0;
+    const grandAmt = num(o["Total Amount"]) || rev;
     const codAmount = isCOD
-      ? Math.max(0, codBase - Math.round(codBase * 0.015))
+      ? Math.round(num(o["COD Collectible"]) || Math.max(0, grandAmt - advanceAmt))
       : rev;
     // Order note: packer's comment (local edits win) or the customer's note.
     const note =
@@ -29345,6 +29364,17 @@ export default function ManageOrdersPage() {
                   won&apos;t collect anything unless you set a COD type.
                 </span>
                 <div className="ip-bulk-foot-btns">
+                  <label
+                    className="ip-bulk-fmt"
+                    title="On: one ArticleDetails sheet in India Post's new column order. Off: the classic file with 4 tabs."
+                  >
+                    <input
+                      type="checkbox"
+                      checked={ipNewFormat}
+                      onChange={(e) => toggleIpNewFormat(e.target.checked)}
+                    />
+                    <span>New India Post format</span>
+                  </label>
                   <button
                     type="button"
                     className="ip-bulk-cancel"

@@ -604,6 +604,135 @@ async function buildIpWorkbook(previewRows, sender) {
   return { XLSX, wb };
 }
 
+// ── New India Post bulk format (one "ArticleDetails" sheet, 49 columns) ──
+// Header text and order copied from the portal's newer upload file. Only the
+// first tab — no PickupAddress / AltAddress / Information sheets.
+export const ARTICLE_HEADERS_V2 = [
+  "SERIAL NUMBER",
+  "BARCODE NO",
+  "PHYSICAL WEIGHT",
+  "REG",
+  "OTP",
+  "RECEIVER CITY",
+  "RECEIVER PINCODE",
+  "RECEIVER NAME",
+  "RECEIVER ADD LINE 1",
+  "RECEIVER ADD LINE 2",
+  "RECEIVER ADD LINE 3",
+  "ACK",
+  "SENDER MOBILE NO",
+  "RECEIVER MOBILE NO",
+  "PREPAYMENT CODE",
+  "VALUE OF PREPAYMENT",
+  "CODR/COD",
+  "VALUE FOR CODR/COD",
+  "DECLARED VALUE",
+  "INSURANCE TYPE",
+  "VALUE OF INSURANCE",
+  "SHAPE OF ARTICLE",
+  "LENGTH ", // trailing space matches the template
+  "BREADTH/DIAMETER",
+  "HEIGHT",
+  "PRIORITY FLAG",
+  "DELIVERY INSTRUCTION",
+  "DELIVERY SLOT",
+  "INSTRUCTION RTS",
+  "SENDER NAME",
+  "SENDER COMPANY NAME",
+  "SENDER CITY",
+  "SENDER STATE/UT",
+  "SENDER PINCODE",
+  "SENDER EMAILID",
+  "SENDER ALT CONTACT",
+  "SENDER KYC",
+  "SENDER TAX",
+  "RECEIVER COMPANY NAME",
+  "RECEIVER STATE/UT",
+  "RECEIVER EMAILID",
+  "RECEIVER ALT CONTACT",
+  "RECEIVER KYC",
+  "RECEIVER TAX REF",
+  "ALT ADDRESS FLAG",
+  "BULK REFERENCE",
+  "SENDER ADD LINE 1",
+  "SENDER ADD LINE 2",
+  "SENDER ADD LINE 3",
+];
+
+// Pincodes / mobiles as plain numbers (the template stores them as numbers).
+const numIf = (v) => {
+  const d = String(v ?? "").replace(/\D/g, "");
+  return d ? Number(d) : "";
+};
+
+// Same row data as the classic file, renamed / reordered for the new format.
+export function previewRowToArticleV2(row, sender) {
+  const a = previewRowToArticle(row, sender);
+  return {
+    "SERIAL NUMBER": a["SERIAL NUMBER"],
+    "BARCODE NO": a["BARCODE NO"],
+    "PHYSICAL WEIGHT": a["PHYSICAL WEIGHT"],
+    REG: a.REGISTRATION,
+    OTP: a["OTP BASED DELIVERY"],
+    "RECEIVER CITY": a["RECEIVER CITY"],
+    "RECEIVER PINCODE": numIf(a["RECEIVER PINCODE"]),
+    "RECEIVER NAME": a["RECEIVER NAME"],
+    "RECEIVER ADD LINE 1": a["RECEIVER ADD LINE 1"],
+    "RECEIVER ADD LINE 2": a["RECEIVER ADD LINE 2"],
+    "RECEIVER ADD LINE 3": "",
+    ACK: a.ACK,
+    "SENDER MOBILE NO": numIf(a["SENDER MOBILE NO"]),
+    "RECEIVER MOBILE NO": numIf(a["RECEIVER MOBILE NO"]),
+    "PREPAYMENT CODE": a["PREPAYMENT CODE"],
+    "VALUE OF PREPAYMENT": a["VALUE OF PREPAYMENT"],
+    "CODR/COD": a["CODR/COD"],
+    "VALUE FOR CODR/COD": a["VALUE FOR CODR/COD"],
+    "DECLARED VALUE": "",
+    "INSURANCE TYPE": a["INSURANCE TYPE"],
+    "VALUE OF INSURANCE": a["VALUE OF INSURANCE"],
+    "SHAPE OF ARTICLE": a["SHAPE OF ARTICLE"],
+    "LENGTH ": a["LENGTH "],
+    "BREADTH/DIAMETER": a["BREADTH/DIAMETER"],
+    HEIGHT: a.HEIGHT,
+    "PRIORITY FLAG": a["PRIORITY FLAG"],
+    "DELIVERY INSTRUCTION": a["DELIVERY INSTRUCTION"],
+    "DELIVERY SLOT": "",
+    "INSTRUCTION RTS": a["INSTRUCTION RTS"],
+    "SENDER NAME": a["SENDER NAME"],
+    "SENDER COMPANY NAME": a["SENDER COMPANY"],
+    "SENDER CITY": a["SENDER CITY"],
+    "SENDER STATE/UT": a["SENDER STATE"],
+    "SENDER PINCODE": numIf(a["SENDER PINCODE"]),
+    "SENDER EMAILID": a["SENDER EMAILID"],
+    "SENDER ALT CONTACT": a["SENDER ALT CONTACT"],
+    "SENDER KYC": a["SENDER KYC"],
+    "SENDER TAX": a["SENDER TAX REFERENCE"],
+    "RECEIVER COMPANY NAME": a["RECEIVER COMPANY"],
+    "RECEIVER STATE/UT": a["RECEIVER STATE"],
+    "RECEIVER EMAILID": a["RECEIVER EMAILID"],
+    "RECEIVER ALT CONTACT": numIf(a["RECEIVER ALT CONTACT"]),
+    "RECEIVER KYC": a["RECEIVER KYC"],
+    "RECEIVER TAX REF": a["RECEIVER TAX REFERENCE"],
+    "ALT ADDRESS FLAG": a["ALT ADDRESS FLAG"],
+    "BULK REFERENCE": a["BULK REFERENCE"],
+    "SENDER ADD LINE 1": a["SENDER ADD LINE 1"],
+    "SENDER ADD LINE 2": a["SENDER ADD LINE 2"],
+    "SENDER ADD LINE 3": "",
+  };
+}
+
+// Download the new-format file: one ArticleDetails sheet only.
+export async function downloadIpWorkbookV2(filename, previewRows, sender) {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.utils.book_new();
+  const rows = (previewRows || []).map((r, i) =>
+    previewRowToArticleV2({ ...r, serial: i + 1 }, sender),
+  );
+  const aoa = [ARTICLE_HEADERS_V2, ...rows.map((o) => ARTICLE_HEADERS_V2.map((h) => o[h] ?? ""))];
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), "ArticleDetails");
+  XLSX.writeFile(wb, filename);
+}
+
 // Build + trigger a browser download of the .xlsx.
 export async function downloadIpWorkbook(filename, previewRows, sender) {
   const { XLSX, wb } = await buildIpWorkbook(previewRows, sender);

@@ -1,0 +1,22 @@
+# Every 5 minutes: push new orders and team notes to admin devices, even when
+# the Manage Orders console is closed. Needs the repo secret PUSH_CRON_SECRET
+# (same value as on the admin Vercel project). GitHub may delay scheduled runs
+# by a few minutes at busy times; the endpoint catches up on anything missed.
+name: Admin alerts
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send new-order and note alerts
+        env:
+          SECRET: ${{ secrets.PUSH_CRON_SECRET }}
+        run: |
+          curl -fsS -m 60 -X POST "https://admin.thebookx.in/api/admin/push-check" \
+            -H "x-cron-secret: $SECRET"

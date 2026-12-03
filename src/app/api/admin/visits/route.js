@@ -1,0 +1,74 @@
+// Manage-orders → Home: store visitors by the hour they first landed, split
+// into converted (placed an order) and not. One "Timers" row per device:
+// "Started At" is the landing time, "Converted" = Yes once they order.
+// Also carts by the hour they were started ("Abandoned Cart" tab, "First
+// Added"), split into converted vs still sitting in the bag.
+// GET ?days=1|7|14|30 (IST days, today included). Admin only (x-admin-code).
+// Read-only.
+
+import { isValidAdminCode } from "@/lib/adminCode";
+import { gvizQuery, tableToObjects, TIMERS_SHEET_NAME, ABANDONED_CART_SHEET_NAME } from "@/lib/serverSheets";
+import { parseSheetTime } from "@/lib/sheetTime";
+
+export const dynamic = "force-dynamic";
+
+const IST = 330 * 60000;
+
+export async function GET(request) {
+  if (!isValidAdminCode(request.headers.get("x-admin-code")))
+    return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
+  const days = Math.min(30, Math.max(1, parseInt(new URL(request.url).searchParams.get("days") || "1", 10) || 1));
+
+  const read = (sheet) => gvizQuery({ sheet }).then(tableToObjects).catch(() => null);
+  const [rows, cartRows] = await Promise.all([read(TIMERS_SHEET_NAME), read(ABANDONED_CART_SHEET_NAME)]);
+  if (!rows) return Response.json({ ok: false, error: "Timers tab unreadable" }, { status: 502 });
+
+  // Start of today in IST, then back (days − 1) days.
+  const now = Date.now();
+  const istMidnight = Math.floor((now + IST) / 86400000) * 86400000 - IST;
+  const from = istMidnight - (days - 1) * 86400000;
+
+  const hours = Array.from({ length: 24 }, () => ({ visits: 0, converted: 0 }));
+  let visits = 0;
+  let converted = 0;
+  rows.forEach((r) => {
+    if (!String(r["Device ID"] ?? "").trim()) return;
+    const t = parseSheetTime(r["Started At"]);
+    if (!t || t < from || t > now) return;
+    const h = new Date(t + IST).getUTCHours();
+    const conv = /^\s*yes/i.test(String(r["Converted"] ?? "")) || !!String(r["Order ID"] ?? "").trim();
+    hours[h].visits += 1;
+    visits += 1;
+    if (conv) {
+      hours[h].converted += 1;
+      converted += 1;
+    }
+  });
+
+  // Carts: one row per shopper; "First Added" = when the bag was started.
+  let carts = null;
+  if (cartRows) {
+    const num = (v) => parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
+    carts = { total: 0, converted: 0, openValue: 0, hours: Array.from({ length: 24 }, () => ({ carts: 0, converted: 0 })) };
+    cartRows.forEach((r) => {
+      if (!String(r["Cart Key"] ?? "").trim()) return;
+      const t = parseSheetTime(r["First Added"]);
+      if (!t || t < from || t > now) return;
+      const conv = /convert/i.test(String(r["Status"] ?? "")) || !!String(r["Order ID"] ?? "").trim();
+      if (!conv && num(r["Item Count"]) <= 0) return; // emptied bag
+      const h = new Date(t + IST).getUTCHours();
+      carts.hours[h].carts += 1;
+      carts.total += 1;
+      if (conv) {
+        carts.hours[h].converted += 1;
+        carts.converted += 1;
+      } else carts.openValue += num(r["Cart Value"]);
+    });
+    carts.openValue = Math.round(carts.openValue);
+  }
+
+  return Response.json(
+    { ok: true, days, visits, converted, hours, carts },
+    { headers: { "Cache-Control": "no-store" } },
+  );
+}

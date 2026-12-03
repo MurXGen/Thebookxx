@@ -193,6 +193,7 @@ import {
   newNoteIds,
   notesReminderDue,
   markNotesReminded,
+  ensureServerPush,
 } from "./adminNotify";
 
 // ---- Book cover lookup (order stores names; resolve to cover image) ----
@@ -1379,7 +1380,6 @@ const SLIDE = {
 // at the top. Each An2Group belongs to one view (its step) and renders only
 // while that view is active, so the page stays short and every card is open.
 const AN_VIEWS = [
-  { id: "0", label: "Today" },
   { id: "1", label: "Overview" },
   { id: "2", label: "Sales" },
   { id: "3", label: "Fulfilment" },
@@ -1387,8 +1387,22 @@ const AN_VIEWS = [
   { id: "5", label: "Customers" },
 ];
 const AnViewCtx = createContext("1");
+// Date span the analytics cards cover (the timeframe bar at the top). A card
+// with its own window passes `range` instead; range={false} hides the chip.
+const AnRangeCtx = createContext("");
+function AnRangeChip({ range }) {
+  const ctx = useContext(AnRangeCtx);
+  const text = range === undefined ? ctx : range;
+  if (!text) return null;
+  return (
+    <span className="an-range-chip" title={`Data shown: ${text}`}>
+      <Calendar size={12} aria-hidden="true" />
+      {text}
+    </span>
+  );
+}
 
-function An2Group({ step, title, sub, right, children }) {
+function An2Group({ step, title, sub, right, range, children }) {
   // One-page analytics: every group renders; the tab bar jumps between them.
   return (
     <section className="an2-grp open an3-view" id={`an-sec-${step}`} data-an-step={step}>
@@ -1401,6 +1415,7 @@ function An2Group({ step, title, sub, right, children }) {
             </span>
           ) : null}
         </h2>
+        <AnRangeChip range={range} />
         {right ? <div className="an3-view-right">{right}</div> : null}
       </header>
       <div className="an2-grp-inner an3-view-body">{children}</div>
@@ -1409,7 +1424,7 @@ function An2Group({ step, title, sub, right, children }) {
 }
 
 // A titled analytics card. Always open — the view switcher does the hiding.
-function An2Section({ title, sub, right, wide, children }) {
+function An2Section({ title, sub, right, wide, range, children }) {
   return (
     <section className={`an2-card an2-acc open an3-card${wide ? " wide" : ""}`}>
       <div className="an2-acc-head an3-card-head">
@@ -1422,11 +1437,153 @@ function An2Section({ title, sub, right, wide, children }) {
               </span>
             ) : null}
           </h3>
+          <AnRangeChip range={range} />
         </div>
         {right ? <div className="an2-acc-right">{right}</div> : null}
       </div>
       <div className="an2-acc-body">{children}</div>
     </section>
+  );
+}
+
+// Store visitors by the hour they first landed (Timers tab), converted vs
+// not — a minimal stacked bar under "Orders by hour". Read-only.
+const visitsCache = new Map(); // days → { at, data }
+function VisitorsByHour({ days = 1 }) {
+  const [st, setSt] = useState({ days: 0, data: null, err: false });
+  useEffect(() => {
+    let stop = false;
+    const hit = visitsCache.get(days);
+    if (hit && Date.now() - hit.at < 120000) return;
+    let code = "";
+    try {
+      code = sessionStorage.getItem("admin_code") || localStorage.getItem("admin_code") || "";
+    } catch {}
+    fetch(`/api/admin/visits?days=${days}`, { headers: { "x-admin-code": code }, cache: "no-store" })
+      .then((r) => r.json())
+      .then((j) => {
+        if (stop) return;
+        if (!j?.ok) return setSt({ days, data: null, err: true });
+        visitsCache.set(days, { at: Date.now(), data: j });
+        setSt({ days, data: j, err: false });
+      })
+      .catch(() => !stop && setSt({ days, data: null, err: true }));
+    return () => {
+      stop = true;
+    };
+  }, [days]);
+  const mine = st.days === days;
+  const data = (mine && st.data) || visitsCache.get(days)?.data || null;
+  const err = mine && st.err && !data;
+
+  const hl = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`;
+  const hours = data?.hours || [];
+  const top = Math.max(1, ...hours.map((x) => x.visits));
+  const peak = hours.reduce((bi, x, i, arr) => (x.visits > (arr[bi]?.visits || 0) ? i : bi), 0);
+  const rate = data?.visits ? Math.round((data.converted / data.visits) * 1000) / 10 : 0;
+  const nowH = new Date().getHours();
+  return (
+    <div className="vh">
+      <div className="td-card-h td-hh vh-h">
+        <span>Visitors by hour{days === 1 ? " today" : ` · last ${days} days`}</span>
+        {data && (
+          <span className="td-hh-stats">
+            <b>{data.visits}</b> landed · <b>{rate}%</b> ordered
+          </span>
+        )}
+      </div>
+      {err ? (
+        <div className="vh-empty">Couldn’t load visitors from the Timers tab.</div>
+      ) : !data ? (
+        <div className="vh-empty">Loading visitors…</div>
+      ) : (
+        <>
+          <div className="vh-legend">
+            <span><i className="vh-dot conv" /> Ordered <b>{data.converted}</b></span>
+            <span><i className="vh-dot not" /> Didn’t order <b>{data.visits - data.converted}</b></span>
+            {data.visits > 0 && <span className="vh-peak">Peak <b>{hl(peak)}</b></span>}
+          </div>
+          <div className="vh-bars" role="img" aria-label={`${data.visits} visitors, ${data.converted} ordered`}>
+            {hours.map((x, i) => {
+              const later = days === 1 && i > nowH;
+              const not = x.visits - x.converted;
+              return (
+                <span
+                  key={i}
+                  className={`vh-col${later ? " later" : ""}`}
+                  data-tip={`${hl(i)} – ${hl((i + 1) % 24)}: ${x.visits} landed · ${x.converted} ordered · ${not} didn’t`}
+                >
+                  <span className="vh-stack" style={{ height: `${x.visits ? Math.max(6, (x.visits / top) * 100) : 0}%` }}>
+                    {not > 0 && <i className="not" style={{ flexGrow: not }} />}
+                    {x.converted > 0 && <i className="conv" style={{ flexGrow: x.converted }} />}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+          <div className="td-hours-x vh-x">
+            {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
+              <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
+                {h === 0 ? "12 am" : h === 12 ? "12 pm" : h % 12}
+              </span>
+            ))}
+          </div>
+        </>
+      )}
+      {data?.carts && <CartsByHour carts={data.carts} days={days} hl={hl} nowH={nowH} />}
+    </div>
+  );
+}
+
+// Bags started per hour ("Abandoned Cart" tab), ordered vs still in the bag.
+function CartsByHour({ carts, days, hl, nowH }) {
+  const hours = carts.hours || [];
+  const top = Math.max(1, ...hours.map((x) => x.carts));
+  const peak = hours.reduce((bi, x, i, arr) => (x.carts > (arr[bi]?.carts || 0) ? i : bi), 0);
+  const open = carts.total - carts.converted;
+  const rate = carts.total ? Math.round((carts.converted / carts.total) * 1000) / 10 : 0;
+  return (
+    <div className="vh vh-carts">
+      <div className="td-card-h td-hh vh-h">
+        <span>Carts by hour{days === 1 ? " today" : ` · last ${days} days`}</span>
+        <span className="td-hh-stats">
+          <b>{carts.total}</b> started · <b>{rate}%</b> ordered
+        </span>
+      </div>
+      <div className="vh-legend">
+        <span><i className="vh-dot conv" /> Ordered <b>{carts.converted}</b></span>
+        <span>
+          <i className="vh-dot ab" /> Abandoned <b>{open}</b>
+          {carts.openValue > 0 && <> · ₹{carts.openValue.toLocaleString("en-IN")}</>}
+        </span>
+        {carts.total > 0 && <span className="vh-peak">Peak <b>{hl(peak)}</b></span>}
+      </div>
+      <div className="vh-bars" role="img" aria-label={`${carts.total} carts, ${carts.converted} ordered, ${open} abandoned`}>
+        {hours.map((x, i) => {
+          const later = days === 1 && i > nowH;
+          const ab = x.carts - x.converted;
+          return (
+            <span
+              key={i}
+              className={`vh-col${later ? " later" : ""}`}
+              data-tip={`${hl(i)} – ${hl((i + 1) % 24)}: ${x.carts} carts · ${x.converted} ordered · ${ab} abandoned`}
+            >
+              <span className="vh-stack" style={{ height: `${x.carts ? Math.max(6, (x.carts / top) * 100) : 0}%` }}>
+                {ab > 0 && <i className="ab" style={{ flexGrow: ab }} />}
+                {x.converted > 0 && <i className="conv" style={{ flexGrow: x.converted }} />}
+              </span>
+            </span>
+          );
+        })}
+      </div>
+      <div className="td-hours-x vh-x">
+        {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
+          <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
+            {h === 0 ? "12 am" : h === 12 ? "12 pm" : h % 12}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -4360,9 +4517,9 @@ export default function ManageOrdersPage() {
   const [anView, setAnView] = useState(() => {
     try {
       const v = localStorage.getItem("mo_an_view");
-      return AN_VIEWS.some((x) => x.id === v) ? v : "0";
+      return AN_VIEWS.some((x) => x.id === v) ? v : "1";
     } catch {
-      return "0";
+      return "1";
     }
   });
   // Tabs jump to the section; a scroll spy keeps the active tab in sync.
@@ -4382,7 +4539,7 @@ export default function ManageOrdersPage() {
     const onScroll = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const secs = [...document.querySelectorAll("[data-an-step]")];
+        const secs = [...document.querySelectorAll("[data-an-step]:not([data-an-step=\"0\"])")];
         if (!secs.length) return;
         let cur = secs[0].getAttribute("data-an-step");
         secs.forEach((el) => {
@@ -8501,6 +8658,7 @@ export default function ManageOrdersPage() {
   useEffect(() => {
     setNotifyOn(isNotifyOn());
     setNotifyPerm(notifyPermission());
+    ensureServerPush();
   }, []);
   const toggleNotify = async () => {
     if (notifyOn) {
@@ -9703,6 +9861,29 @@ export default function ManageOrdersPage() {
       canNext: periodOffset < 0,
     };
   }, [analyticsPeriod, periodOffset]);
+
+  // The exact dates the analytics cover, e.g. "1 Dec – 3 Dec 2026 · so far".
+  const fmtRangeDay = (d, withYear) =>
+    d.toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) });
+  const fmtSpan = (a, b) =>
+    a.toDateString() === b.toDateString()
+      ? a.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" })
+      : `${fmtRangeDay(a, a.getFullYear() !== b.getFullYear())} – ${fmtRangeDay(b, true)}`;
+  const periodRangeText = useMemo(() => {
+    const now = new Date();
+    if (!periodWindow.start) {
+      let first = null;
+      orders.forEach((o) => {
+        const d = getOrderDate(o);
+        if (d && (!first || d < first)) first = d;
+      });
+      return first ? `${fmtSpan(first, now)} · all time` : "All time";
+    }
+    const lastDay = new Date(periodWindow.end.getTime() - 1);
+    const live = periodWindow.end > now;
+    return `${fmtSpan(periodWindow.start, live ? now : lastDay)}${live && analyticsPeriod !== "day" ? " · so far" : ""}`;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [periodWindow, orders, analyticsPeriod]);
 
   // Analytics are independent of the list's search/status/payment filters.
   // They scope to the selected, navigable period window (or all orders).
@@ -16260,7 +16441,7 @@ export default function ManageOrdersPage() {
                 <b>Notifications</b>
                 <small>
                   {notifyOn
-                    ? "On · new orders to confirm and team notes"
+                    ? "On · new orders and team notes, even with the console closed"
                     : notifyPerm === "denied"
                       ? "Blocked in this browser — allow it in site settings"
                       : "Alert me for new orders and team notes"}
@@ -16946,24 +17127,6 @@ export default function ManageOrdersPage() {
             >
               {darkMode ? <Sun size={20} /> : <Moon size={20} />}
             </button>
-            <button
-              type="button"
-              className={`mo-bell${newOrderCount > 0 ? " has-new" : ""}`}
-              onClick={() => setShowNewModal(true)}
-              title={
-                newOrderCount > 0
-                  ? `${newOrderCount} new order${newOrderCount > 1 ? "s" : ""} since your last visit`
-                  : "No new orders since your last visit"
-              }
-            >
-              <Bell size={20} />
-              {newOrderCount > 0 && (
-                <span className="mo-bell-badge">
-                  {newOrderCount > 99 ? "99+" : newOrderCount}
-                </span>
-              )}
-            </button>
-
             {/* Settings — every other page, tool and preference. */}
             <button
               type="button"
@@ -17112,45 +17275,67 @@ export default function ManageOrdersPage() {
               </button>
             </div>
 
-            {/* ===== Today checklist: work top to bottom until every count is 0 ===== */}
-            {(() => {
-              const rows = TODO_STEPS.map((t) => ({ ...t, n: t.k === "confirm" ? cqSorted.length : todoCounts[t.k] || 0 }));
-              const left = rows.reduce((a, r) => a + r.n, 0);
-              const firstOpen = rows.findIndex((r) => r.n > 0);
-              return (
-                <section className="td-card" aria-label="Today checklist">
-                  <div className="td-h">
-                    <span>
-                      <b>Today</b>
-                      <small>{left ? `${left} to clear · work top to bottom` : "All clear 🎉"}</small>
-                    </span>
-                    <span className="td-prog" aria-hidden="true">
-                      {rows.filter((r) => !r.n).length}/{rows.length}
-                    </span>
-                  </div>
-                  <ol className="td-list">
-                    {rows.map((r, i) => (
-                      <li key={r.k}>
-                        <button
-                          type="button"
-                          className={`td-row${r.n ? "" : " done"}${i === firstOpen ? " next" : ""}`}
-                          onClick={() => openTodo(r.k)}
-                          aria-label={`${r.label}: ${r.n}`}
-                        >
-                          <span className="td-step">{r.n ? i + 1 : <Check size={14} />}</span>
-                          <span className="td-t">
-                            <b>{r.label}</b>
-                            <small>{r.hint}</small>
-                          </span>
-                          <span className="td-n">{r.n}</span>
-                          <ChevronRight size={16} className="td-go" aria-hidden="true" />
-                        </button>
-                      </li>
-                    ))}
-                  </ol>
-                </section>
-              );
-            })()}
+            {/* ===== Timeframe: every card below follows it (unless it says otherwise) ===== */}
+            <section className="an-tf" aria-label="Timeframe">
+              <div className="an-tf-seg" role="radiogroup" aria-label="Timeframe">
+                {[
+                  { k: "day", t: "Day" },
+                  { k: "week", t: "Week" },
+                  { k: "month", t: "Month" },
+                  { k: "year", t: "Year" },
+                  { k: "all", t: "All time" },
+                ].map((p) => (
+                  <button
+                    key={p.k}
+                    type="button"
+                    role="radio"
+                    aria-checked={analyticsPeriod === p.k}
+                    className={`an-tf-opt${analyticsPeriod === p.k ? " on" : ""}`}
+                    onClick={() => selectPeriod(p.k)}
+                  >
+                    {p.t}
+                  </button>
+                ))}
+              </div>
+              <div className="an-tf-nav">
+                {analyticsPeriod !== "all" && (
+                  <button
+                    type="button"
+                    className="an-tf-arrow"
+                    onClick={() => setPeriodOffset((o) => o - 1)}
+                    aria-label={`Previous ${analyticsPeriod}`}
+                  >
+                    <ChevronLeft size={17} />
+                  </button>
+                )}
+                <span className="an-tf-label">
+                  <b>
+                    {periodOffset === 0
+                      ? { day: "Today", week: "This week", month: "This month", year: "This year", all: "All time" }[analyticsPeriod]
+                      : periodWindow.label}
+                  </b>
+                  <small>
+                    <Calendar size={12} aria-hidden="true" /> {periodRangeText}
+                  </small>
+                </span>
+                {analyticsPeriod !== "all" && (
+                  <button
+                    type="button"
+                    className="an-tf-arrow"
+                    onClick={() => setPeriodOffset((o) => Math.min(0, o + 1))}
+                    disabled={!periodWindow.canNext}
+                    aria-label={`Next ${analyticsPeriod}`}
+                  >
+                    <ChevronRight size={17} />
+                  </button>
+                )}
+                {periodOffset !== 0 && (
+                  <button type="button" className="an-tf-now" onClick={() => setPeriodOffset(0)}>
+                    Back to now
+                  </button>
+                )}
+              </div>
+            </section>
 
             {/* ===== Confirmation needed: top 3, tap for the full queue ===== */}
             {(cqSorted.length > 0 || cqStaged.length > 0) && (
@@ -17204,6 +17389,7 @@ export default function ManageOrdersPage() {
             )}
 
             <AnViewCtx.Provider value={anView}>
+            <AnRangeCtx.Provider value={periodRangeText}>
 
             {/* ===== Today: live totals and predictions ===== */}
             {(() => {
@@ -17224,6 +17410,12 @@ export default function ManageOrdersPage() {
               return (
                 <An2Group
                   step="0"
+                  range={(() => {
+                    const end = new Date();
+                    const start = new Date(end);
+                    start.setDate(end.getDate() - (t.N - 1));
+                    return `${fmtSpan(start, end)}${t.N === 1 ? " · live" : ""} · own range`;
+                  })()}
                   title={t.N === 1 ? "Today" : `Last ${t.N} days`}
                   sub={
                     t.N === 1
@@ -17372,6 +17564,7 @@ export default function ManageOrdersPage() {
                           </>
                         );
                       })()}
+                      <VisitorsByHour days={t.N} />
                     </div>
                     <div className="td-card td-fc">
                       <div className="td-card-h">
@@ -17504,6 +17697,7 @@ export default function ManageOrdersPage() {
               {/* Monthly run rate — one line per month, plotted by day-of-month */}
               <An2Section
                 wide
+                range={`Jan – Dec ${monthlyRunRate.year} · by month`}
                 title={`Live month · run rate ${monthlyRunRate.year}`}
                 sub={`Cumulative ${
                   runRateMetric === "revenue" ? "revenue" : "orders"
@@ -18984,6 +19178,7 @@ export default function ManageOrdersPage() {
               <An2Section
                 wide
                 title="Books likely to sell next"
+                range={`${fmtSpan(new Date(Date.now() - 29 * 86400000), new Date())} → next 7 days`}
                 sub="Forecast for the next 7 days from the last 7 and 30 days of sales · ₹1 books left out"
               >
                 {bookForecast.length ? (
@@ -19051,6 +19246,7 @@ export default function ManageOrdersPage() {
   {/* Top customers — lifetime value & repeat revenue */}
               <An2Section
                 title="Top customers"
+                range="All time"
                 sub="Lifetime spend across all time — your win-back & loyalty list"
                 right={
                   <span className="an2-card-total">
@@ -19118,6 +19314,7 @@ export default function ManageOrdersPage() {
 
               <An2Section
                 title="Lead sources & conversion"
+                range="All time"
                 sub="Numbers captured on first visit → who placed an order"
               >
                 {leadsLoading ? (
@@ -19231,6 +19428,7 @@ export default function ManageOrdersPage() {
               </An2Section>
               </div>
             </An2Group>
+            </AnRangeCtx.Provider>
             </AnViewCtx.Provider>
           </div>
         )}

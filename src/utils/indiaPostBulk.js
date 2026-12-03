@@ -10,8 +10,8 @@
 //   • contractual  → 2+ books, or any set / collection / combo
 //
 // COD rule (per business):
-//   • COD orders  → collect NET = order total − 1.5% commission (₹99 online
-//                   advance, if any, is deducted first).
+//   • COD orders  → collect the order-page amount (COD Collectible, else
+//                   total − online advance). No 1.5% taken off.
 //   • Prepaid     → nothing to collect; VALUE FOR CODR/COD defaults to 10 as a
 //                   placeholder, but CODR/COD code is left blank so India Post
 //                   does NOT collect anything. Editable in the preview.
@@ -310,14 +310,18 @@ export function estimateWeight(order) {
   return Math.round(w) || 250;
 }
 
-// COD math — NET = (total − ₹99 advance if paid) minus 1.5% commission.
+// COD amount India Post collects — the same figure as the order card, the
+// customer's order page and the address label: the "COD Collectible" column,
+// else the total minus any advance paid online. No 1.5% taken off.
 export function codNetFor(order) {
   const isCOD = /cash|cod/i.test(order?.["Payment Type"] || "");
-  const gross =
-    Number(String(order?.["Total Amount"] || order?.revenue || "").replace(/[^\d.]/g, "")) || 0;
+  const num = (v) => parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
+  const gross = num(order?.["Total Amount"]) || num(order?.revenue);
   const advancePaid = /^\s*yes/i.test(String(order?.["Advance Paid"] || ""));
-  const base = isCOD && advancePaid ? Math.max(0, gross - 99) : gross;
-  const net = Math.max(0, base - Math.round(base * 0.015));
+  const advanceAmt = advancePaid ? num(order?.["Advance Amount"]) || 99 : 0;
+  const net = isCOD
+    ? Math.round(num(order?.["COD Collectible"]) || Math.max(0, gross - advanceAmt))
+    : gross;
   return { isCOD, gross, net };
 }
 

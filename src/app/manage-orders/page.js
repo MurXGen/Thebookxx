@@ -66,6 +66,7 @@ import {
   ShieldCheck,
   ArrowLeft,
   Bell,
+  BellRing,
   Trash2,
   ExternalLink,
   ShoppingBag,
@@ -180,7 +181,19 @@ import {
   validateRow,
   IP_LIMITS,
   estimateWeight,
+  codNetFor,
 } from "@/utils/indiaPostBulk";
+import {
+  isNotifyOn,
+  enableNotify,
+  setNotifyOff,
+  notifyPermission,
+  showAdminNotification,
+  newOrderIds,
+  newNoteIds,
+  notesReminderDue,
+  markNotesReminded,
+} from "./adminNotify";
 
 // ---- Book cover lookup (order stores names; resolve to cover image) ----
 const BOOK_IMAGE_BY_NAME = (() => {
@@ -2298,11 +2311,8 @@ function buildIpAutofillJson(order, books = [], isCOD = false) {
   const bkCount = (books && books.length) || 1;
   const amtRaw = order["Total Amount"] || order.revenue || "";
   const gross = Number(String(amtRaw).replace(/[^\d.]/g, "")) || 0;
-  // A ₹99 advance paid online is already collected — the courier collects only
-  // the balance. Deduct it before the 1.5% COD commission so the declared COD is net.
-  const advancePaid = /^\s*yes/i.test(String(order["Advance Paid"] || ""));
-  const codBase = isCOD && advancePaid ? Math.max(0, gross - 99) : gross;
-  const codNet = Math.max(0, codBase - Math.round(codBase * 0.015));
+  // COD to collect = same figure as the order card and label (no 1.5% cut).
+  const codNet = codNetFor({ ...order, "Payment Type": isCOD ? "COD" : "" }).net;
   const ch = ipChunks(order["Address"]);
   return JSON.stringify({
     v: "tbx-ip-1",
@@ -2467,14 +2477,11 @@ function IndiaPostSheet({
         const books = (o.parsedBooks || []).length || 1;
         const isCOD = /cash|cod/i.test(o["Payment Type"] || "");
         const amount = o["Total Amount"] || o.revenue || "";
-        // India Post collects the NET amount = COD balance − 1.5%. A ₹99 advance
-        // paid online is already collected, so it's deducted before the fee.
+        // India Post collects the same amount as the order card and label:
+        // COD Collectible, else total − any advance paid. No 1.5% cut.
         const grossCod = Number(String(amount).replace(/[^\d.]/g, "")) || 0;
         const advancePaid = /^\s*yes/i.test(String(o["Advance Paid"] || ""));
-        const codBase =
-          isCOD && advancePaid ? Math.max(0, grossCod - 99) : grossCod;
-        const codFee = Math.round(codBase * 0.015);
-        const codNet = Math.max(0, codBase - codFee);
+        const codNet = codNetFor(o).net;
         const chunks = ipChunks(o["Address"]);
         const name = ipSanitize(o["Customer Name"]).slice(0, 30);
         const line1 = chunks[0] || "";
@@ -2635,20 +2642,20 @@ function IndiaPostSheet({
                     label="Order value (₹)"
                     hint={
                       advancePaid
-                        ? `₹${grossCod.toLocaleString()} − ₹99 advance = ₹${codBase.toLocaleString()} COD`
+                        ? `₹${grossCod.toLocaleString()} − ₹${grossCod - codNet} advance = ₹${codNet.toLocaleString()} COD`
                         : `₹${grossCod.toLocaleString()}`
                     }
                   />
                   {advancePaid && (
                     <IpField
                       label="Advance paid (online)"
-                      hint={`−₹99 · COD balance ₹${codBase.toLocaleString()}`}
+                      hint={`−₹${grossCod - codNet} · COD balance ₹${codNet.toLocaleString()}`}
                     />
                   )}
                   <IpField
-                    label="COD Retail amount (₹) · net"
+                    label="COD Retail amount (₹)"
                     value={String(codNet)}
-                    hint={`₹${codBase.toLocaleString()} − ₹${codFee.toLocaleString()} (1.5%)`}
+                    hint="Same as order card & label"
                     id={key("cod")}
                     copiedId={copiedId}
                     onCopy={copyToClipboard}
@@ -4908,7 +4915,7 @@ export default function ManageOrdersPage() {
             String(o["Total Amount"] || o.revenue || "").replace(/[^\d.]/g, ""),
           ) || 0;
         const isCOD = /cash|cod/i.test(o["Payment Type"] || "");
-        const codNet = isCOD ? Math.max(0, gross - Math.round(gross * 0.015)) : 0;
+        const codNet = isCOD ? codNetFor(o).net : 0;
         return [
           i + 1,
           o["Order ID"] || "",
@@ -8484,6 +8491,170 @@ export default function ManageOrdersPage() {
       newOrderAudioRef.current?.play?.().catch(() => {});
     }
   }, [newOrderCount]);
+
+  // ── Admin notifications (Settings → Preferences) ──
+  // While the console is open — also in a background tab — re-check the sheet
+  // every minute and alert on each new order (to confirm) and on new / open
+  // team notes. Tapping an alert opens that order or the notes page.
+  const [notifyOn, setNotifyOn] = useState(false);
+  const [notifyPerm, setNotifyPerm] = useState("default");
+  useEffect(() => {
+    setNotifyOn(isNotifyOn());
+    setNotifyPerm(notifyPermission());
+  }, []);
+  const toggleNotify = async () => {
+    if (notifyOn) {
+      setNotifyOff();
+      setNotifyOn(false);
+      showToast("Notifications off on this device", "success");
+      return;
+    }
+    const r = await enableNotify();
+    setNotifyPerm(notifyPermission());
+    if (r === "granted") {
+      setNotifyOn(true);
+      showToast("Notifications on — you'll be alerted for new orders and notes", "success");
+    } else if (r === "denied") {
+      showToast("Notifications are blocked — allow them for this site in the browser settings", "error");
+    } else if (r === "unsupported") {
+      showToast("This browser can't show notifications", "error");
+    }
+  };
+  const openFromAlert = useCallback(
+    (url) => {
+      try {
+        const q = new URL(url, window.location.origin).searchParams;
+        const id = q.get("order");
+        if (id) {
+          const o = ordersRef.current.find((x) => String(x["Order ID"]) === id);
+          if (o) {
+            setActiveTab("orders");
+            setDetailOrder(o);
+            return;
+          }
+        }
+        if (q.get("view") === "notes") {
+          goToTab("notes");
+          return;
+        }
+      } catch {}
+      window.location.href = url;
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const ordersRef = useRef([]);
+  ordersRef.current = orders;
+  const alertUrl = (params) => {
+    const u = new URL(window.location.href);
+    u.search = "";
+    Object.entries(params).forEach(([k, v]) => u.searchParams.set(k, v));
+    return u.pathname + u.search;
+  };
+  // Re-fetch orders every minute (skipped while unpushed status edits wait).
+  const pendingStatusRef = useRef({});
+  pendingStatusRef.current = pendingStatus;
+  useEffect(() => {
+    if (!notifyOn) return;
+    const id = setInterval(() => {
+      if (Object.keys(pendingStatusRef.current).length) return;
+      fetchOrders({ silent: true, force: true });
+    }, 60000);
+    return () => clearInterval(id);
+  }, [notifyOn, fetchOrders]);
+  // Alert on orders not seen before on this device.
+  useEffect(() => {
+    if (!notifyOn || !orders.length) return;
+    const fresh = new Set(newOrderIds(orders.map((o) => o["Order ID"]).filter(Boolean)));
+    if (!fresh.size) return;
+    const list = orders.filter((o) => fresh.has(String(o["Order ID"])));
+    const inr = (v) => `₹${Math.round(Number(v) || 0).toLocaleString("en-IN")}`;
+    if (list.length > 3) {
+      showAdminNotification(
+        {
+          title: `${list.length} new orders`,
+          body: list.slice(0, 4).map((o) => `${o["Customer Name"] || "Customer"} · ${inr(o.revenue)}`).join("\n"),
+          url: alertUrl({ view: "confirm" }),
+          tag: "mo-new-orders",
+        },
+        (u) => {
+          const q = new URL(u, window.location.origin).searchParams;
+          if (q.get("view")) goToTab(q.get("view"));
+        },
+      );
+      return;
+    }
+    list.forEach((o) => {
+      const oid = String(o["Order ID"]);
+      const toConfirm = /unconfirmed|pending\s*payment/i.test(o["Order Status"] || "");
+      const cod = /cash|cod/i.test(o["Payment Type"] || "");
+      showAdminNotification(
+        {
+          title: toConfirm ? "New order to confirm" : "New order",
+          body: [
+            `${o["Customer Name"] || "Customer"} · ${inr(o.revenue)} ${cod ? "COD" : "Prepaid"}`,
+            [o["City"], o["State"]].filter(Boolean).join(", "),
+            oid,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+          url: alertUrl({ order: oid }),
+          tag: `mo-order-${oid}`,
+        },
+        openFromAlert,
+      );
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, notifyOn]);
+  // Team notes: alert on new notes, and remind about open ones every 4 hours.
+  useEffect(() => {
+    if (!notifyOn) return;
+    let stop = false;
+    const check = async () => {
+      try {
+        const res = await fetch("/api/notes", { cache: "no-store" });
+        const json = await res.json();
+        if (stop || !Array.isArray(json.notes)) return;
+        const open = json.notes.filter((n) => !/done/i.test(n.status || ""));
+        const fresh = new Set(newNoteIds(json.notes.map((n) => n.id).filter(Boolean)));
+        const newOpen = open.filter((n) => fresh.has(String(n.id)));
+        const notesUrl = alertUrl({ view: "notes" });
+        if (newOpen.length) {
+          const n = newOpen[0];
+          showAdminNotification(
+            {
+              title: newOpen.length > 1 ? `${newOpen.length} new team notes` : "New team note",
+              body: newOpen.length > 1
+                ? newOpen.slice(0, 4).map((x) => x.title || x.note).join("\n")
+                : [n.title, n.note].filter(Boolean).join(" — ").slice(0, 180),
+              url: newOpen.length === 1 && n.orderId ? alertUrl({ order: n.orderId }) : notesUrl,
+              tag: "mo-notes-new",
+            },
+            openFromAlert,
+          );
+          markNotesReminded();
+        } else if (open.length && notesReminderDue()) {
+          markNotesReminded();
+          showAdminNotification(
+            {
+              title: `${open.length} open note${open.length > 1 ? "s" : ""} to review`,
+              body: open.slice(0, 4).map((x) => `• ${x.title || x.note}`).join("\n"),
+              url: notesUrl,
+              tag: "mo-notes-remind",
+            },
+            openFromAlert,
+          );
+        }
+      } catch {}
+    };
+    check();
+    const id = setInterval(check, 3 * 60000);
+    return () => {
+      stop = true;
+      clearInterval(id);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notifyOn]);
 
   // Print a 2-per-row, full-size cover sheet (save as PDF) from a list of
   // { src, name } cells. Shared by the per-order and all-orders exports.
@@ -16067,7 +16238,7 @@ export default function ManageOrdersPage() {
           </section>
         ))}
 
-        {(!q || "dark mode lock console preferences".includes(q)) && (
+        {(!q || "dark mode lock console preferences notifications alerts".includes(q)) && (
         <section className="st-group">
           <h2 className="st-h">Preferences</h2>
           <div className="st-list">
@@ -16080,6 +16251,22 @@ export default function ManageOrdersPage() {
                 <small>{darkMode ? "On" : "Off"}</small>
               </span>
               <span className={`st-switch${darkMode ? " on" : ""}`} aria-hidden="true"><i /></span>
+            </button>
+            <button type="button" className="st-row" role="switch" aria-checked={notifyOn} onClick={toggleNotify}>
+              <span className="st-ic tone-or" aria-hidden="true">
+                {notifyOn ? <BellRing size={18} /> : <Bell size={18} />}
+              </span>
+              <span className="st-txt">
+                <b>Notifications</b>
+                <small>
+                  {notifyOn
+                    ? "On · new orders to confirm and team notes"
+                    : notifyPerm === "denied"
+                      ? "Blocked in this browser — allow it in site settings"
+                      : "Alert me for new orders and team notes"}
+                </small>
+              </span>
+              <span className={`st-switch${notifyOn ? " on" : ""}`} aria-hidden="true"><i /></span>
             </button>
             <button
               type="button"
@@ -16101,7 +16288,7 @@ export default function ManageOrdersPage() {
         </section>
         )}
         </div>
-        {q && !shown.length && !"dark mode lock console preferences".includes(q) && (
+        {q && !shown.length && !"dark mode lock console preferences notifications alerts".includes(q) && (
           <p className="st-empty">Nothing matches “{stQuery}”.</p>
         )}
       </div>
@@ -26145,10 +26332,7 @@ export default function ManageOrdersPage() {
                     String(o["Advance Paid"] || ""),
                   );
                   const rev = Number(o.revenue) || 0;
-                  const codBase = isCOD && advPaid ? Math.max(0, rev - 99) : rev;
-                  const codNet = isCOD
-                    ? Math.max(0, codBase - Math.round(codBase * 0.015))
-                    : rev;
+                  const codNet = isCOD ? codNetFor(o).net : rev;
                   const phone = o["Phone Number"];
                   const digits = String(phone || "")
                     .replace(/\D/g, "")

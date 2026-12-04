@@ -6739,3 +6739,38 @@ html:has(.my-orders-page.mo-glass) {
   .mo-sms-status li .to.ofd { color: #fbbf24; }
   .mo-sms-status-a button.ghost { border-color: rgba(255, 255, 255, 0.2); }
 }
+
+/* Track: SMS date range */
+.mo-sms-box { margin-bottom: 10px; }
+.mo-sms-box .mo-sms-fetch { margin-bottom: 0; }
+.mo-sms-box .mo-sms-fetch:disabled { opacity: 0.55; }
+.mo-sms-range { display: flex; gap: 6px; margin-bottom: 8px; overflow-x: auto; scrollbar-width: none; }
+.mo-sms-range::-webkit-scrollbar { display: none; }
+.mo-sms-range button {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.mo-sms-range button.on { background: #ea580c; border-color: #ea580c; color: #fff; }
+.mo-sms-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+.mo-sms-dates label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; opacity: 0.85; }
+.mo-sms-dates input {
+  min-width: 0;
+  height: 40px;
+  padding: 0 8px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+@media (prefers-color-scheme: dark) {
+  .mo-sms-range button:not(.on), .mo-sms-dates input { border-color: rgba(255, 255, 255, 0.18); }
+}

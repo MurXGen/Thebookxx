@@ -6362,8 +6362,31 @@ export default function ManageOrdersPage() {
     } catch {}
   }, []);
   // Hand off to the app's native screens (Android intent links).
+  // SMS date range for "Fetch India Post SMS": today | yesterday | 3 | 7 | custom.
+  const [smsRange, setSmsRange] = useState("today");
+  const [smsFrom, setSmsFrom] = useState("");
+  const [smsTo, setSmsTo] = useState("");
+  const smsRangeMs = () => {
+    const day = (d) => {
+      const x = new Date(d);
+      x.setHours(0, 0, 0, 0);
+      return x.getTime();
+    };
+    const today = day(Date.now());
+    const D = 86400000;
+    if (smsRange === "yesterday") return { from: today - D, to: today };
+    if (smsRange === "3") return { from: today - 2 * D, to: today + D };
+    if (smsRange === "7") return { from: today - 6 * D, to: today + D };
+    if (smsRange === "custom" && smsFrom) {
+      const from = day(`${smsFrom}T00:00`);
+      const to = smsTo ? day(`${smsTo}T00:00`) + D : today + D;
+      return { from, to: Math.max(to, from + D) };
+    }
+    return { from: today, to: today + D };
+  };
   const nativeFetchSms = () => {
-    window.location.href = "intent://sms#Intent;scheme=tbxadmin;package=in.thebookx.admin;end";
+    const { from, to } = smsRangeMs();
+    window.location.href = `intent://sms?from=${from}&to=${to}#Intent;scheme=tbxadmin;package=in.thebookx.admin;end`;
   };
   const nativeWaSendAll = (list) => {
     const q = list
@@ -24224,13 +24247,62 @@ export default function ManageOrdersPage() {
             })()}
             <div className={`mo-track-paste${trackList.length ? " compact" : ""}`}>
               {inApp && (
-                <button type="button" className="mo-sms-fetch" onClick={nativeFetchSms}>
-                  <MessageCircle size={18} />
-                  <span>
-                    <b>Fetch today&apos;s India Post SMS</b>
-                    <small>Reads your SMS on this phone and adds today&apos;s tracking IDs, no duplicates</small>
-                  </span>
-                </button>
+                <div className="mo-sms-box">
+                  <div className="mo-sms-range" role="group" aria-label="SMS dates">
+                    {[
+                      ["today", "Today"],
+                      ["yesterday", "Yesterday"],
+                      ["3", "3 days"],
+                      ["7", "7 days"],
+                      ["custom", "Dates…"],
+                    ].map(([k, l]) => (
+                      <button
+                        key={k}
+                        type="button"
+                        aria-pressed={smsRange === k}
+                        className={smsRange === k ? "on" : ""}
+                        onClick={() => setSmsRange(k)}
+                      >
+                        {l}
+                      </button>
+                    ))}
+                  </div>
+                  {smsRange === "custom" && (
+                    <div className="mo-sms-dates">
+                      <label>
+                        From
+                        <input type="date" value={smsFrom} max={smsTo || undefined} onChange={(e) => setSmsFrom(e.target.value)} />
+                      </label>
+                      <label>
+                        To
+                        <input type="date" value={smsTo} min={smsFrom || undefined} onChange={(e) => setSmsTo(e.target.value)} />
+                      </label>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    className="mo-sms-fetch"
+                    disabled={smsRange === "custom" && !smsFrom}
+                    onClick={nativeFetchSms}
+                  >
+                    <MessageCircle size={18} />
+                    <span>
+                      <b>
+                        Fetch India Post SMS ·{" "}
+                        {smsRange === "today"
+                          ? "today"
+                          : smsRange === "yesterday"
+                            ? "yesterday"
+                            : smsRange === "custom"
+                              ? smsFrom
+                                ? `${smsFrom.split("-").reverse().join("/")}${smsTo ? ` – ${smsTo.split("-").reverse().join("/")}` : " – today"}`
+                                : "pick dates"
+                              : `last ${smsRange} days`}
+                      </b>
+                      <small>Adds the tracking IDs (no duplicates) and offers to mark Delivered / Out for delivery</small>
+                    </span>
+                  </button>
+                </div>
               )}
               <button
                 type="button"

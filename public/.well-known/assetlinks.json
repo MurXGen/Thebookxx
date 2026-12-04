@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "in.thebookx.admin",
+      "sha256_cert_fingerprints": [
+        "EF:67:A0:93:DD:EA:8B:F6:88:F0:2B:14:65:DD:FD:F8:28:C5:DE:82:84:2D:3A:2D:26:E9:6A:B4:35:DA:8A:E1"
+      ]
+    }
+  }
+]

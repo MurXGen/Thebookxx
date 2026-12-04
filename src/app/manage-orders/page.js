@@ -25475,6 +25475,39 @@ export default function ManageOrdersPage() {
                                           <b>{emailScope.length}</b>
                                         </button>
                                       </div>
+                                      {selectedIds.length > 0 && (
+                                        <div className="mo-sheet-wa">
+                                          <span className="mo-sheet-wa-h">
+                                            <FaWhatsapp size={16} /> WhatsApp message to all{" "}
+                                            {selectedIds.length}
+                                          </span>
+                                          <div className="mo-sheet-wa-row">
+                                            <select
+                                              value={waPick}
+                                              onChange={(e) => setWaPick(e.target.value)}
+                                              aria-label="WhatsApp message"
+                                            >
+                                              <option value="">Choose a message…</option>
+                                              {waMessages({}).map((m) => (
+                                                <option key={m.key} value={m.key}>
+                                                  {m.label}
+                                                </option>
+                                              ))}
+                                            </select>
+                                            <button
+                                              type="button"
+                                              disabled={!waPick}
+                                              onClick={() => {
+                                                setBulkStage(waPick);
+                                                setBulkSent([]);
+                                                close();
+                                              }}
+                                            >
+                                              Next
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
                                     </section>
                                   </div>
                                 </motion.aside>

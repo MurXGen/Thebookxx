@@ -6624,3 +6624,48 @@ html:has(.my-orders-page.mo-glass) {
 .mo-sms-fetch b { font-size: 14.5px; }
 .mo-sms-fetch small { font-size: 12px; opacity: 0.9; }
 .bulk-wa-native { margin: 4px 0 10px; background: #16a34a !important; }
+
+/* Actions sheet: WhatsApp message to all selected */
+.mo-sheet-wa {
+  margin-top: 10px;
+  padding: 12px;
+  border: 1px solid rgba(22, 163, 74, 0.35);
+  border-radius: 14px;
+  background: rgba(22, 163, 74, 0.06);
+}
+.mo-sheet-wa-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  color: #15803d;
+}
+.mo-sheet-wa-row { display: flex; gap: 8px; }
+.mo-sheet-wa-row select {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  padding: 0 10px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+.mo-sheet-wa-row button {
+  height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: #16a34a;
+  color: #fff;
+  font-weight: 700;
+}
+.mo-sheet-wa-row button:disabled { opacity: 0.45; }
+@media (prefers-color-scheme: dark) {
+  .mo-sheet-wa-row select { background: #1c1c1f; border-color: rgba(255, 255, 255, 0.15); }
+  .mo-sheet-wa-h { color: #4ade80; }
+}

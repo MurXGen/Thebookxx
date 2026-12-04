@@ -5755,7 +5755,7 @@ html:has(.my-orders-page.mo-glass) {
   font-size: 12.5px; font-weight: 800; color: var(--adm-ink-2);
 }
 .my-orders-page.mo-glass .td-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.my-orders-page.mo-glass .td-row {
+.my-orders-page.mo-glass .td-list .td-row {
   width: 100%;
   display: flex; align-items: center; gap: 12px;
   min-height: 56px; padding: 8px 10px;
@@ -5766,9 +5766,9 @@ html:has(.my-orders-page.mo-glass) {
   font: inherit; text-align: left; cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
 }
-.my-orders-page.mo-glass .td-row:hover { border-color: var(--adm-accent, #f97316); }
-.my-orders-page.mo-glass .td-row.next { border-color: #fdba74; background: #fff7ed; }
-.my-orders-page.mo-glass .td-row.done { opacity: 0.62; }
+.my-orders-page.mo-glass .td-list .td-row:hover { border-color: var(--adm-accent, #f97316); }
+.my-orders-page.mo-glass .td-list .td-row.next { border-color: #fdba74; background: #fff7ed; }
+.my-orders-page.mo-glass .td-list .td-row.done { opacity: 0.62; }
 .my-orders-page.mo-glass .td-step {
   flex: none; width: 28px; height: 28px; display: grid; place-items: center;
   border-radius: 50%; background: var(--adm-surface-2);
@@ -6243,3 +6243,346 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .vh .vh-carts { margin-top: 18px; }
 .my-orders-page.mo-glass .vh-col { cursor: pointer; }
 .my-orders-page.mo-glass .vh-col:active .vh-stack { filter: brightness(0.88); }
+
+/* ============================================================================
+   Order cards — frosted glass (translucent panel over the page gradient,
+   soft white rim, inner highlight, layered shadow). Payment type is a faint
+   tint inside the glass instead of a solid fill.
+   ========================================================================== */
+.my-orders-page.mo-glass .admin-order-card.mo-card.mo-card {
+  --oc-tint: rgba(255, 255, 255, 0);
+  border-radius: 22px !important;
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  background:
+    linear-gradient(160deg, var(--oc-tint) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.5)) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  backdrop-filter: blur(22px) saturate(170%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.25),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    0 14px 34px -18px rgba(15, 23, 42, 0.28) !important;
+  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease !important;
+}
+.my-orders-page.mo-glass .admin-order-card.mo-card.mo-card.mo-card-online { --oc-tint: rgba(34, 197, 94, 0.14); }
+.my-orders-page.mo-glass .admin-order-card.mo-card.mo-card.mo-card-prepaid { --oc-tint: rgba(59, 130, 246, 0.14); }
+.my-orders-page.mo-glass .admin-order-card.mo-card.mo-card.mo-card-cod { --oc-tint: rgba(251, 146, 60, 0.1); }
+@media (hover: hover) {
+  .my-orders-page.mo-glass .admin-order-card.mo-card.mo-card:hover {
+    border-color: rgba(255, 255, 255, 0.95) !important;
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 2px 4px rgba(15, 23, 42, 0.05),
+      0 22px 44px -20px rgba(15, 23, 42, 0.34) !important;
+  }
+}
+.my-orders-page.mo-glass .admin-order-card.mo-card.mo-card.is-open {
+  border-color: rgba(251, 146, 60, 0.6) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 3px rgba(251, 146, 60, 0.14),
+    0 24px 48px -22px rgba(249, 115, 22, 0.45) !important;
+}
+.my-orders-page.mo-glass .admin-order-card.mo-card.mo-card.selected {
+  border-color: rgba(234, 88, 12, 0.7) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 0 0 3px rgba(234, 88, 12, 0.18) !important;
+}
+
+/* Inner panels: lighter frosted wells instead of solid boxes */
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-money,
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-parcel,
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-note,
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-return,
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-pf-box {
+  background: rgba(255, 255, 255, 0.46) !important;
+  border: 1px solid rgba(255, 255, 255, 0.7) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8) !important;
+  border-radius: 14px !important;
+}
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-div {
+  border-color: rgba(15, 23, 42, 0.06) !important;
+}
+/* Chips & round action buttons: glass pills */
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-status,
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-badge,
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-kind {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55);
+}
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo-frame-ic {
+  /* keep each button's colour tint, laid over a frosted base */
+  background:
+    linear-gradient(var(--tint, rgba(15, 23, 42, 0.04)), var(--tint, rgba(15, 23, 42, 0.04))),
+    rgba(255, 255, 255, 0.55) !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 12px -8px rgba(15, 23, 42, 0.35) !important;
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+}
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo2-cover {
+  border-radius: 10px;
+  box-shadow: 0 6px 14px -8px rgba(15, 23, 42, 0.45);
+}
+
+/* Dark mode: smoky glass like the reference */
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card.mo-card {
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  background:
+    linear-gradient(160deg, var(--oc-tint) 0%, rgba(255, 255, 255, 0) 45%),
+    linear-gradient(180deg, rgba(38, 41, 50, 0.62), rgba(20, 22, 28, 0.5)) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 18px 40px -20px rgba(0, 0, 0, 0.75) !important;
+}
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card.mo-card:hover {
+  border-color: rgba(255, 255, 255, 0.18) !important;
+}
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card .mo2-money,
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card .mo2-parcel,
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card .mo2-note,
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card .mo2-return,
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card .mo2-pf-box {
+  background: rgba(255, 255, 255, 0.05) !important;
+  border-color: rgba(255, 255, 255, 0.08) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+}
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card .mo2-div { border-color: rgba(255, 255, 255, 0.07) !important; }
+.my-orders-page.mo-glass .admin-order-card.mo-card .mo-frame-ic:hover {
+  background:
+    linear-gradient(var(--tint-h, rgba(15, 23, 42, 0.08)), var(--tint-h, rgba(15, 23, 42, 0.08))),
+    rgba(255, 255, 255, 0.7) !important;
+}
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card .mo-frame-ic {
+  background:
+    linear-gradient(var(--tint, rgba(255, 255, 255, 0.05)), var(--tint, rgba(255, 255, 255, 0.05))),
+    rgba(255, 255, 255, 0.04) !important;
+  border-color: rgba(255, 255, 255, 0.1) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+@media (prefers-reduced-transparency: reduce) {
+  .my-orders-page.mo-glass .admin-order-card.mo-card.mo-card {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--adm-surface) !important;
+  }
+}
+
+/* ============================================================================
+   Orders page top: one slim summary line + Insights toggle; icon-only
+   collapse / expand. Keeps the cards close to the top.
+   ========================================================================== */
+.my-orders-page.mo-glass .mo-sumbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0 12px;
+  padding: 6px 6px 6px 14px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.6);
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 6px 18px -14px rgba(15, 23, 42, 0.3);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+.my-orders-page.mo-glass.mo-dark .mo-sumbar {
+  background: rgba(30, 33, 41, 0.55);
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.my-orders-page.mo-glass .mo-sumbar-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
+}
+.my-orders-page.mo-glass .mo-sumbar-stats::-webkit-scrollbar { display: none; }
+.my-orders-page.mo-glass .mo-sum { font-size: 13px; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .mo-sum b { color: var(--adm-ink-1); font-weight: 800; }
+.my-orders-page.mo-glass .mo-sum-dot { width: 3px; height: 3px; border-radius: 50%; background: var(--adm-ink-3); opacity: 0.6; flex: none; }
+.my-orders-page.mo-glass .mo-sum-att {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  margin-left: 2px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--adm-accent-soft);
+  color: var(--adm-accent-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  flex: none;
+}
+.my-orders-page.mo-glass .mo-sum-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  flex: none;
+  border-radius: 10px;
+  border: 1px solid var(--adm-hairline);
+  background: var(--adm-surface);
+  color: var(--adm-ink-1);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .mo-sum-toggle.open { color: var(--adm-accent-ink); border-color: rgba(234, 88, 12, 0.3); }
+.my-orders-page.mo-glass .mo-sum-chev { transition: transform 0.2s ease; }
+.my-orders-page.mo-glass .mo-sum-toggle.open .mo-sum-chev { transform: rotate(180deg); }
+.my-orders-page.mo-glass .mo-insights {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+  animation: moInsIn 0.22s ease;
+}
+@keyframes moInsIn { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+.my-orders-page.mo-glass .mo-insights > * { margin: 0 !important; }
+
+/* Icon-only card size switch */
+.my-orders-page.mo-glass .mo-viewbar-seg.mo-viewbar-ic {
+  display: inline-flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.05);
+  border: 1px solid var(--adm-hairline);
+}
+.my-orders-page.mo-glass.mo-dark .mo-viewbar-seg.mo-viewbar-ic { background: rgba(255, 255, 255, 0.05); }
+.my-orders-page.mo-glass .mo-viewbar-seg.mo-viewbar-ic button {
+  width: 30px !important;
+  height: 26px !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  display: grid !important;
+  place-items: center;
+  border: 0 !important;
+  border-radius: 7px !important;
+  background: transparent !important;
+  color: var(--adm-ink-3) !important;
+  box-shadow: none !important;
+}
+.my-orders-page.mo-glass .mo-viewbar-seg.mo-viewbar-ic button.on {
+  background: var(--adm-surface) !important;
+  color: var(--adm-accent-ink) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12) !important;
+}
+@media (max-width: 720px) {
+  .my-orders-page.mo-glass .mo-sumbar { padding-left: 12px; margin: 8px 0 10px; }
+  .my-orders-page.mo-glass .mo-sum { font-size: 12.5px; }
+  .my-orders-page.mo-glass .mo-sum-toggle span { display: none; }
+  .my-orders-page.mo-glass .mo-sum-toggle { padding: 0 8px; }
+}
+.my-orders-page.mo-glass .mo-sumbar + * { margin-top: 0; }
+.my-orders-page.mo-glass .mo-viewbar {
+  border-top: 0 !important;
+  padding-top: 0 !important;
+  margin-top: 4px !important;
+}
+.my-orders-page.mo-glass .mo-sumbar-stats {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent);
+  padding-right: 18px;
+}
+
+/* Orders top — tighter spacing, no overflow */
+.my-orders-page.mo-glass .mo-tools-card { gap: 8px !important; }
+.my-orders-page.mo-glass .mo-tools-card > .mo-sumbar { margin: 4px 0 2px !important; }
+.my-orders-page.mo-glass .mo-tools-card > .mo-insights { margin: 0 0 2px !important; }
+.my-orders-page.mo-glass .mo-insights {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+}
+.my-orders-page.mo-glass .mo-insights > * {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+}
+.my-orders-page.mo-glass .mo-insights .mo-ovcard-head {
+  min-width: 0;
+  flex-wrap: nowrap;
+}
+.my-orders-page.mo-glass .mo-insights .mo-ovcard-sub {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.my-orders-page.mo-glass .mo-insights .mo-ovcard-toggle { flex: none; margin-left: auto; }
+.my-orders-page.mo-glass .mo-pickbar.is-folded { padding: 0 !important; border: 0 !important; margin: 0 !important; }
+.my-orders-page.mo-glass .mo-viewbar { margin: 6px 0 8px !important; }
+@media (max-width: 720px) {
+  .my-orders-page.mo-glass .mo-phasebar { margin-bottom: 6px !important; }
+  .my-orders-page.mo-glass .mo-sumbar { gap: 6px; padding: 5px 5px 5px 11px; }
+  .my-orders-page.mo-glass .mo-sumbar-stats { gap: 6px; padding-right: 8px; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 10px), transparent); }
+  .my-orders-page.mo-glass .mo-sum { font-size: 12px; }
+  .my-orders-page.mo-glass .mo-sum-dot { display: none; }
+  .my-orders-page.mo-glass .mo-sum-att { height: 22px; padding: 0 7px; font-size: 11.5px; margin-left: 0; }
+  .my-orders-page.mo-glass .mo-sum-toggle { height: 30px; }
+}
+@media (max-width: 420px) {
+  .my-orders-page.mo-glass .mo-sum-att-t { display: none; }
+}
+.my-orders-page.mo-glass .mo-tools-card {
+  border-bottom: 0 !important;
+  padding-bottom: 0 !important;
+  margin-bottom: 0 !important;
+}
+.my-orders-page.mo-glass .mo-tools-card + .flex .mo-viewbar,
+.my-orders-page.mo-glass .mo-viewbar { margin-top: 0 !important; }
+
+/* Tapped bar: highlight just that bar, dim the rest of its chart */
+.my-orders-page.mo-glass .td-hours:has(.tapped) .td-hr:not(.tapped),
+.my-orders-page.mo-glass .vh-bars:has(.tapped) .vh-col:not(.tapped) { opacity: 0.4; }
+.my-orders-page.mo-glass .td-hr.tapped,
+.my-orders-page.mo-glass .vh-col.tapped { opacity: 1 !important; }
+.my-orders-page.mo-glass .td-hr.tapped i { filter: brightness(1.08) saturate(1.2); box-shadow: 0 0 0 2px rgba(234, 88, 12, 0.35); }
+.my-orders-page.mo-glass .vh-col.tapped { background: rgba(234, 88, 12, 0.1); box-shadow: inset 0 0 0 1.5px rgba(234, 88, 12, 0.55); }
+.my-orders-page.mo-glass .td-hours .td-hr,
+.my-orders-page.mo-glass .vh-bars .vh-col { transition: opacity 0.15s ease; -webkit-tap-highlight-color: transparent; }
+.my-orders-page.mo-glass .td-panel,
+.my-orders-page.mo-glass .td-panel * { -webkit-tap-highlight-color: transparent; }
+
+/* Bulk WhatsApp: Auto next switch + notices */
+.bulk-wa-auto {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 10px 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(37, 211, 102, 0.08);
+  border: 1px solid rgba(37, 211, 102, 0.25);
+  cursor: pointer;
+}
+.bulk-wa-auto input { width: 18px; height: 18px; margin-top: 2px; accent-color: #16a34a; flex: none; }
+.bulk-wa-auto span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.bulk-wa-auto small { font-size: 11.5px; opacity: 0.75; }
+.bulk-wa-blocked {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.12);
+  color: #92400e;
+  font-size: 12.5px;
+}
+.bulk-wa-done {
+  margin: 0 0 8px;
+  padding: 10px;
+  border-radius: 10px;
+  background: rgba(22, 163, 74, 0.1);
+  color: #15803d;
+  font-weight: 700;
+  font-size: 13px;
+  text-align: center;
+}

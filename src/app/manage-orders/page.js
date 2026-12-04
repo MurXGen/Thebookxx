@@ -4491,6 +4491,21 @@ export default function ManageOrdersPage() {
     };
   }, []);
   // Orders-tab Overview accordion (closed by default, remembered).
+  // Orders page: analytics + order map tucked behind one "Insights" toggle so
+  // the cards sit near the top. Remembered per device.
+  const [insightsOpen, setInsightsOpen] = useState(false);
+  useEffect(() => {
+    try {
+      setInsightsOpen(localStorage.getItem("mo_insights_open") === "1");
+    } catch {}
+  }, []);
+  const toggleInsights = () =>
+    setInsightsOpen((v) => {
+      try {
+        localStorage.setItem("mo_insights_open", v ? "0" : "1");
+      } catch {}
+      return !v;
+    });
   const [ovOpen, setOvOpen] = useState(false);
   useEffect(() => {
     try {
@@ -5319,7 +5334,23 @@ export default function ManageOrdersPage() {
   // Tap / click — show the tooltip right where the finger or cursor landed and
   // hold it there briefly. Touch devices never fire a usable mousemove, which
   // is why tapping a bar used to do nothing at all.
+  // The tapped hour bar gets a highlight (the rest of its chart dims) — on
+  // phones a tap is the only way to point at one bar.
+  const tappedBarRef = useRef(null);
+  const tappedBarTimer = useRef(null);
+  const markTappedBar = (bar) => {
+    if (tappedBarRef.current && tappedBarRef.current !== bar) tappedBarRef.current.classList.remove("tapped");
+    clearTimeout(tappedBarTimer.current);
+    tappedBarRef.current = bar || null;
+    if (!bar) return;
+    bar.classList.add("tapped");
+    tappedBarTimer.current = setTimeout(() => {
+      bar.classList.remove("tapped");
+      if (tappedBarRef.current === bar) tappedBarRef.current = null;
+    }, 2800);
+  };
   const onChartTap = (e) => {
+    markTappedBar(e.target?.closest ? e.target.closest(".td-hr, .vh-col") : null);
     if (!placeChartTip(e, true)) return;
     clearChartTipTimer();
     chartTipTimer.current = setTimeout(() => {
@@ -6296,6 +6327,67 @@ export default function ManageOrdersPage() {
   }, [orders, pendingTracking]);
   const [bulkStage, setBulkStage] = useState(null); // WhatsApp stage key for bulk send
   const [bulkSent, setBulkSent] = useState([]); // order IDs already messaged
+  // "Auto next": after each chat, coming back to this page opens the next
+  // person's chat by itself (and ticks them as sent). Remembered per device.
+  const [bulkAuto, setBulkAuto] = useState(false);
+  useEffect(() => {
+    try {
+      setBulkAuto(localStorage.getItem("mo_bulk_wa_auto") !== "0");
+    } catch {
+      setBulkAuto(true);
+    }
+  }, []);
+  const toggleBulkAuto = () =>
+    setBulkAuto((v) => {
+      try {
+        localStorage.setItem("mo_bulk_wa_auto", v ? "0" : "1");
+      } catch {}
+      return !v;
+    });
+  const bulkAwayRef = useRef(false); // a chat was opened and we left the page
+  const [bulkBlocked, setBulkBlocked] = useState(false); // browser stopped the auto-open
+  // Open one person's chat; returns false when the browser blocked the tab.
+  const bulkOpenChat = (o) => {
+    const msg = waMessages(o).find((m) => m.key === bulkStage);
+    if (!msg) return false;
+    const digits = String(o["Phone Number"] || "").replace(/\D/g, "");
+    if (!digits) return false;
+    const num = digits.length === 10 ? `91${digits}` : digits;
+    const w = window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg.text)}`, "_blank");
+    if (!w) return false;
+    try {
+      w.opener = null;
+    } catch {}
+    bulkAwayRef.current = true;
+    setBulkSent((prev) => (prev.includes(o["Order ID"]) ? prev : [...prev, o["Order ID"]]));
+    return true;
+  };
+  useEffect(() => {
+    if (!bulkStage) {
+      bulkAwayRef.current = false;
+      setBulkBlocked(false);
+      return;
+    }
+    const onBack = () => {
+      if (document.visibilityState !== "visible" || !bulkAwayRef.current || !bulkAuto) return;
+      bulkAwayRef.current = false;
+      const next = orders.find(
+        (o) => selectedIds.includes(o["Order ID"]) && !bulkSent.includes(o["Order ID"]),
+      );
+      if (!next) return;
+      setTimeout(() => {
+        if (!bulkOpenChat(next)) setBulkBlocked(true);
+        else setBulkBlocked(false);
+      }, 600);
+    };
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("focus", onBack);
+    return () => {
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("focus", onBack);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bulkStage, bulkAuto, bulkSent, selectedIds, orders]);
   const [mergeGroup, setMergeGroup] = useState(null); // customer group under merge preview
   const [merging, setMerging] = useState(false); // merge write in progress
   const [mergeStatusDrafts, setMergeStatusDrafts] = useState({}); // per-order status edits in merge modal
@@ -7516,6 +7608,66 @@ export default function ManageOrdersPage() {
     setTrackInput(combined);
     addTrackingBatch(combined);
   };
+  // Shared from another app (installed admin PWA → Android share sheet →
+  // "TheBookX Admin"): the SMS arrives as ?text=… (plus title / url). Once
+  // orders are loaded, open Track and match the IDs, then tidy the URL.
+  const sharedHandledRef = useRef(false);
+  useEffect(() => {
+    if (sharedHandledRef.current || !orders.length) return;
+    const q = new URLSearchParams(window.location.search);
+    const shared = ["title", "text", "url"].map((k) => q.get(k) || "").filter(Boolean).join("\n");
+    if (!shared) return;
+    sharedHandledRef.current = true;
+    const url = new URL(window.location.href);
+    ["title", "text", "url"].forEach((k) => url.searchParams.delete(k));
+    url.searchParams.set("view", "track");
+    window.history.replaceState(window.history.state, "", url);
+    setActiveTab("track");
+    // Only today's messages: split into messages (blank lines) and drop any
+    // that carry a date other than today. Messages without a date are kept.
+    const now = new Date();
+    const MON = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+    const isOtherDay = (chunk) => {
+      const dates = [];
+      for (const m of chunk.matchAll(/\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{2,4})\b/g)) {
+        const y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+        dates.push([+m[1], +m[2], y]);
+      }
+      for (const m of chunk.matchAll(/\b(\d{1,2})[-\s/]?([A-Za-z]{3})[A-Za-z]*[-\s/,]*(\d{2,4})\b/g)) {
+        const mo = MON.indexOf(m[2].toLowerCase());
+        if (mo >= 0) dates.push([+m[1], mo + 1, +m[3] < 100 ? 2000 + +m[3] : +m[3]]);
+      }
+      if (!dates.length) return false;
+      return !dates.some(([d, mo, y]) => d === now.getDate() && mo === now.getMonth() + 1 && y === now.getFullYear());
+    };
+    const chunks = shared.split(/\n\s*\n+/).filter((c) => c.trim());
+    const todays = chunks.filter((c) => !isOtherDay(c));
+    // Distinct IDs only, and none already on the Track list.
+    const listed = new Set(trackList.map((r) => sidUp(r["Shipping ID"])));
+    const all = extractArticleNumbers(todays.join("\n"));
+    const ids = all.filter((id) => !listed.has(id));
+    const skippedOld = chunks.length - todays.length;
+    if (!all.length) {
+      setTrackError(
+        skippedOld
+          ? "Those messages aren't from today — only today's India Post SMS are imported."
+          : "No tracking IDs in the shared message — share the India Post SMS that has the article number.",
+      );
+      return;
+    }
+    if (!ids.length) {
+      showToast(`Already on the list — ${all.length} tracking ID${all.length === 1 ? "" : "s"}, no duplicates added`, "success");
+      return;
+    }
+    addTrackingBatch(ids.join("\n"));
+    showToast(
+      `${ids.length} tracking ID${ids.length === 1 ? "" : "s"} from today's SMS` +
+        (all.length > ids.length ? ` · ${all.length - ids.length} already listed` : "") +
+        (skippedOld ? ` · ${skippedOld} older message${skippedOld === 1 ? "" : "s"} skipped` : ""),
+      "success",
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
   const removeTracking = (sid) => {
     setTrackList((prev) => {
       const next = prev.filter((r) => sidUp(r["Shipping ID"]) !== sidUp(sid));
@@ -19823,35 +19975,51 @@ export default function ManageOrdersPage() {
                       line is the short version. */}
                   {/* Stats for this view as one compact label row, apart
                       from the tabs above and the analytics card below. */}
-                  <section className="mo-sec mo-sec-stats" aria-label="Totals">
-                  <div className="mo-statstrip" role="list" aria-label="This view">
-                    <span className="mo-stat" role="listitem">
-                      <ShoppingBag size={13} />
-                      <b>{realOrders.length.toLocaleString()}</b> orders
-                    </span>
-                    <span className="mo-stat" role="listitem">
-                      <IndianRupee size={13} />
-                      <b>{fRevenue.toLocaleString("en-IN")}</b>
-                    </span>
-                    <span className="mo-stat" role="listitem">
-                      <BookOpen size={13} />
-                      <b>{fBooks.toLocaleString()}</b> books
-                    </span>
+                  {/* One slim summary line: totals for this view + the
+                      Insights toggle (analytics and the order map). */}
+                  <section className="mo-sumbar" aria-label="Totals">
+                    <div className="mo-sumbar-stats" role="list" aria-label="This view">
+                      <span className="mo-sum" role="listitem">
+                        <b>{realOrders.length.toLocaleString()}</b> orders
+                      </span>
+                      <span className="mo-sum-dot" aria-hidden="true" />
+                      <span className="mo-sum" role="listitem">
+                        <b>₹{fRevenue.toLocaleString("en-IN")}</b>
+                      </span>
+                      <span className="mo-sum-dot" aria-hidden="true" />
+                      <span className="mo-sum" role="listitem">
+                        <b>{fBooks.toLocaleString()}</b> books
+                      </span>
+                      {unconfirmedOrders.length > 0 && (
+                        <button
+                          type="button"
+                          role="listitem"
+                          className="mo-sum-att"
+                          onClick={() => goToTab("confirm")}
+                          title="Open the confirm queue"
+                          aria-label={`${unconfirmedOrders.length} to confirm`}
+                        >
+                          <AlertCircle size={12} />
+                          {unconfirmedOrders.length}
+                          <span className="mo-sum-att-t"> to confirm</span>
+                        </button>
+                      )}
+                    </div>
                     <button
                       type="button"
-                      role="listitem"
-                      className={`mo-stat mo-stat-btn${unconfirmedOrders.length > 0 ? " att" : ""}`}
-                      onClick={() => unconfirmedOrders.length > 0 && goToTab("confirm")}
-                      disabled={!unconfirmedOrders.length}
-                      title={unconfirmedOrders.length ? "Open the confirm queue" : "Nothing to confirm"}
+                      className={`mo-sum-toggle${insightsOpen ? " open" : ""}`}
+                      aria-expanded={insightsOpen}
+                      onClick={toggleInsights}
+                      title={insightsOpen ? "Hide analytics and map" : "Show analytics and map"}
                     >
-                      <AlertCircle size={13} />
-                      <b>{unconfirmedOrders.length.toLocaleString()}</b> to confirm
-                      {unconfirmedOrders.length > 0 && <ChevronRight size={12} />}
+                      <BarChart3 size={14} aria-hidden="true" />
+                      <span>Insights</span>
+                      <ChevronDown size={14} className="mo-sum-chev" aria-hidden="true" />
                     </button>
-                  </div>
                   </section>
 
+                  {insightsOpen && (
+                  <div className="mo-insights">
                   <section className={`mo-ovcard${ovOpen ? " open" : ""}`} aria-label="Overview">
                   <button
                     type="button"
@@ -20355,6 +20523,8 @@ export default function ManageOrdersPage() {
                   <section className="mo-sec mo-sec-map" aria-label="Order map">
                     <OrdersMap orders={filteredOrders} dateOf={getOrderDate} onOpenOrder={setBillOrderId} />
                   </section>
+                  </div>
+                  )}
 
                   {/* Filters & view — slide-over sheet: from the right on
                       desktop, up from the bottom on phones. Changes apply
@@ -25575,27 +25745,29 @@ export default function ManageOrdersPage() {
                             ) : null;
                           })()}
                         </span>
-                        <div className="mo-viewbar-seg" role="tablist" aria-label="Card size">
+                        <div className="mo-viewbar-seg mo-viewbar-ic" role="group" aria-label="Card size">
                           <button
                             type="button"
-                            role="tab"
-                            aria-selected={compactCards}
+                            aria-pressed={compactCards}
                             className={compactCards ? "on" : ""}
                             onClick={() => {
                               setCompactCards(true);
                               setOpenCardId(null);
                             }}
+                            aria-label="Collapse all cards"
+                            title="Collapse all"
                           >
-                            <List size={14} /> Collapse all
+                            <List size={15} />
                           </button>
                           <button
                             type="button"
-                            role="tab"
-                            aria-selected={!compactCards}
+                            aria-pressed={!compactCards}
                             className={!compactCards ? "on" : ""}
                             onClick={() => setCompactCards(false)}
+                            aria-label="Expand all cards"
+                            title="Expand all"
                           >
-                            <LayoutGrid size={14} /> Expand all
+                            <LayoutGrid size={15} />
                           </button>
                         </div>
                       </div>
@@ -30130,14 +30302,17 @@ export default function ManageOrdersPage() {
                   (o) => !bulkSent.includes(o["Order ID"]),
                 );
                 const sendOne = (o) => {
-                  const msg = waMessages(o).find((m) => m.key === bulkStage);
-                  if (!msg) return;
-                  openWhatsApp(o["Phone Number"], msg.text);
-                  setBulkSent((prev) =>
-                    prev.includes(o["Order ID"])
-                      ? prev
-                      : [...prev, o["Order ID"]],
-                  );
+                  setBulkBlocked(false);
+                  if (!bulkOpenChat(o)) {
+                    // Fallback: the plain opener (pop-up blockers allow it on a tap).
+                    const msg = waMessages(o).find((m) => m.key === bulkStage);
+                    if (!msg) return;
+                    openWhatsApp(o["Phone Number"], msg.text);
+                    bulkAwayRef.current = true;
+                    setBulkSent((prev) =>
+                      prev.includes(o["Order ID"]) ? prev : [...prev, o["Order ID"]],
+                    );
+                  }
                 };
                 return (
                   <>
@@ -30159,6 +30334,24 @@ export default function ManageOrdersPage() {
                       </span>
                     </div>
 
+                    <label className="bulk-wa-auto">
+                      <input type="checkbox" checked={bulkAuto} onChange={toggleBulkAuto} />
+                      <span>
+                        <b>Auto next</b>
+                        <small>
+                          Come back from WhatsApp and the next chat opens by itself, ticked as sent
+                        </small>
+                      </span>
+                    </label>
+                    {bulkBlocked && nextUnsent && (
+                      <div className="bulk-wa-blocked">
+                        Your browser stopped the next chat from opening automatically — tap below to
+                        continue.
+                      </div>
+                    )}
+                    {!nextUnsent && selectedOrders.length > 0 && (
+                      <div className="bulk-wa-done">All {selectedOrders.length} sent ✓</div>
+                    )}
                     {nextUnsent && (
                       <button
                         type="button"

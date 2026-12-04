@@ -132,7 +132,10 @@ export default function RootLayout({ children }) {
               "try{if(localStorage.getItem('tbx_splash_seen')==='1'){var s=document.createElement('style');s.id='tbx-splash-off';s.textContent='.splash{display:none!important}';document.head.appendChild(s)}}catch(e){}",
           }}
         />
-        <link rel="manifest" href="/manifest.json" />
+        <link
+          rel="manifest"
+          href={process.env.SITE_ROLE === "admin" ? "/admin-manifest.json" : "/manifest.json"}
+        />
         <meta name="application-name" content="TheBookX" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />

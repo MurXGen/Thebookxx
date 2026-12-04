@@ -122,6 +122,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
+import { smsStatuses } from "@/utils/smsStatus";
 import {
   motion,
   AnimatePresence,
@@ -7718,6 +7719,87 @@ export default function ManageOrdersPage() {
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders]);
+  // SMS from the app (?sms=…, or a shared SMS): delivered / out-for-delivery
+  // messages → a one-tap prompt to update those orders' status. Never moves an
+  // order backwards, and skips cancelled / returned ones.
+  const [smsStatus, setSmsStatus] = useState(null); // { items:[{oid,sid,name,cur,target}] }
+  const [smsStatusBusy, setSmsStatusBusy] = useState(false);
+  const smsStatusRef = useRef(false);
+  useEffect(() => {
+    if (smsStatusRef.current || !orders.length) return;
+    const q = new URLSearchParams(window.location.search);
+    const raw = [q.get("sms"), q.get("text")].filter(Boolean).join("\n\n");
+    if (!q.has("sms") && !q.has("text")) return;
+    smsStatusRef.current = true;
+    if (q.has("sms")) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("sms");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    const found = smsStatuses(raw);
+    if (!found.size) return;
+    const items = [];
+    found.forEach((st, sid) => {
+      const o =
+        orders.find((x) => sidUp(x.shippingId || x["Shipping ID"]) === sid) ||
+        (() => {
+          const r = trackList.find((x) => sidUp(x["Shipping ID"]) === sid);
+          return r && orders.find((x) => x["Order ID"] === r["Order ID"]);
+        })();
+      if (!o) return;
+      const cur = String(o["Order Status"] || o.status || "");
+      if (/cancel|return|refund/i.test(cur)) return;
+      if (/delivered|money\s*received/i.test(cur)) return;
+      if (st === "ofd" && /out\s*for\s*delivery/i.test(cur)) return;
+      if (items.some((i) => i.oid === o["Order ID"])) return;
+      items.push({
+        oid: o["Order ID"],
+        sid,
+        name: String(o["Customer Name"] || "").trim() || "—",
+        cur: cur || "—",
+        target: st === "delivered" ? "Delivered" : "Out for Delivery",
+      });
+    });
+    if (items.length) setSmsStatus({ items });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders]);
+  const applySmsStatus = async () => {
+    const items = smsStatus?.items || [];
+    if (!items.length) return;
+    setSmsStatusBusy(true);
+    const byOid = Object.fromEntries(items.map((i) => [i.oid, i.target]));
+    setOrders((prev) =>
+      prev.map((o) =>
+        byOid[o["Order ID"]] ? { ...o, "Order Status": byOid[o["Order ID"]], status: byOid[o["Order ID"]] } : o,
+      ),
+    );
+    setTrackList((prev) => {
+      const next = prev.map((r) => (byOid[r["Order ID"]] ? { ...r, status: byOid[r["Order ID"]] } : r));
+      persistTrackList(next);
+      return next;
+    });
+    let failed = 0;
+    try {
+      await Promise.all(
+        items.map((i) =>
+          updateOrderRow(i.oid, { "Order Status": i.target }).catch((e) => {
+            failed += 1;
+            console.error("SMS status save failed:", i.oid, e);
+          }),
+        ),
+      );
+    } finally {
+      setSmsStatusBusy(false);
+      setSmsStatus(null);
+      showToast(
+        failed
+          ? `${items.length - failed} updated · ${failed} failed, try again`
+          : `${items.length} order${items.length === 1 ? "" : "s"} updated from SMS ✓`,
+        failed ? "error" : "success",
+      );
+      setTimeout(fetchOrders, 1300);
+    }
+  };
   const removeTracking = (sid) => {
     setTrackList((prev) => {
       const next = prev.filter((r) => sidUp(r["Shipping ID"]) !== sidUp(sid));
@@ -24105,6 +24187,41 @@ export default function ManageOrdersPage() {
 
             {trackSubTab === "paste" && (
               <>
+            {smsStatus?.items?.length > 0 && (() => {
+              const del = smsStatus.items.filter((i) => i.target === "Delivered");
+              const ofd = smsStatus.items.filter((i) => i.target !== "Delivered");
+              return (
+                <div className="mo-sms-status">
+                  <div className="mo-sms-status-h">
+                    <b>From today&apos;s SMS</b>
+                    <span>
+                      {del.length > 0 && `${del.length} delivered`}
+                      {del.length > 0 && ofd.length > 0 && " · "}
+                      {ofd.length > 0 && `${ofd.length} out for delivery`}
+                    </span>
+                  </div>
+                  <ul>
+                    {[...del, ...ofd].map((i) => (
+                      <li key={i.oid}>
+                        <span className="nm">{i.name}</span>
+                        <span className="id">{i.sid}</span>
+                        <span className={`to ${i.target === "Delivered" ? "dlv" : "ofd"}`}>
+                          {i.cur} → {i.target}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="mo-sms-status-a">
+                    <button type="button" className="ghost" disabled={smsStatusBusy} onClick={() => setSmsStatus(null)}>
+                      Not now
+                    </button>
+                    <button type="button" disabled={smsStatusBusy} onClick={applySmsStatus}>
+                      {smsStatusBusy ? "Updating…" : `Update ${smsStatus.items.length} order${smsStatus.items.length === 1 ? "" : "s"}`}
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
             <div className={`mo-track-paste${trackList.length ? " compact" : ""}`}>
               {inApp && (
                 <button type="button" className="mo-sms-fetch" onClick={nativeFetchSms}>

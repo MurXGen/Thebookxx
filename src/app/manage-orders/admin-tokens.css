@@ -6695,3 +6695,47 @@ html:has(.my-orders-page.mo-glass) {
   font: inherit;
   font-weight: 600;
 }
+
+/* Track: status updates found in today's SMS */
+.mo-sms-status {
+  margin-bottom: 12px;
+  padding: 14px;
+  border: 1px solid rgba(22, 163, 74, 0.35);
+  border-radius: 16px;
+  background: rgba(22, 163, 74, 0.06);
+}
+.mo-sms-status-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.mo-sms-status-h b { font-size: 15px; }
+.mo-sms-status-h span { font-size: 13px; opacity: 0.75; }
+.mo-sms-status ul { list-style: none; margin: 0 0 10px; padding: 0; max-height: 240px; overflow: auto; }
+.mo-sms-status li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  padding: 7px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+  font-size: 13px;
+}
+.mo-sms-status li .nm { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-sms-status li .id { font-family: ui-monospace, monospace; font-size: 12px; opacity: 0.7; }
+.mo-sms-status li .to { grid-column: 1 / -1; font-size: 12px; }
+.mo-sms-status li .to.dlv { color: #15803d; }
+.mo-sms-status li .to.ofd { color: #b45309; }
+.mo-sms-status-a { display: flex; gap: 8px; justify-content: flex-end; }
+.mo-sms-status-a button {
+  height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 10px;
+  background: #16a34a;
+  color: #fff;
+  font-weight: 700;
+}
+.mo-sms-status-a button.ghost { background: transparent; color: inherit; border: 1px solid rgba(0, 0, 0, 0.15); }
+.mo-sms-status-a button:disabled { opacity: 0.5; }
+@media (prefers-color-scheme: dark) {
+  .mo-sms-status li { border-top-color: rgba(255, 255, 255, 0.08); }
+  .mo-sms-status li .to.dlv { color: #4ade80; }
+  .mo-sms-status li .to.ofd { color: #fbbf24; }
+  .mo-sms-status-a button.ghost { border-color: rgba(255, 255, 255, 0.2); }
+}

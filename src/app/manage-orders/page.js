@@ -6345,6 +6345,52 @@ export default function ManageOrdersPage() {
       return !v;
     });
   const bulkAwayRef = useRef(false); // a chat was opened and we left the page
+  // Inside the TBX Admin Android app (v2+): the app adds ?app=2 to its URLs.
+  // Remembered so in-page navigation that drops the param keeps the buttons.
+  const [inApp, setInApp] = useState(false);
+  useEffect(() => {
+    try {
+      const v = Number(new URLSearchParams(window.location.search).get("app") || 0);
+      if (v >= 2) localStorage.setItem("mo_app", String(v));
+      setInApp(Number(localStorage.getItem("mo_app") || 0) >= 2);
+    } catch {}
+  }, []);
+  // Hand off to the app's native screens (Android intent links).
+  const nativeFetchSms = () => {
+    window.location.href = "intent://sms#Intent;scheme=tbxadmin;package=in.thebookx.admin;end";
+  };
+  const nativeWaSendAll = (list) => {
+    const q = list
+      .map((o) => {
+        const msg = waMessages(o).find((m) => m.key === bulkStage);
+        const p = String(o["Phone Number"] || "").replace(/\D/g, "");
+        return msg && p
+          ? { i: String(o["Order ID"]), p, t: msg.text, n: String(o["Customer Name"] || "").trim() }
+          : null;
+      })
+      .filter(Boolean);
+    if (!q.length) return;
+    window.location.href =
+      "intent://wa#Intent;scheme=tbxadmin;package=in.thebookx.admin;S.q=" +
+      encodeURIComponent(JSON.stringify(q)) +
+      ";end";
+  };
+  // Back from the app's WhatsApp auto-send: ?wa_sent=ID,ID&wa_fail=ID
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("wa_sent") && !q.has("wa_fail")) return;
+    const split = (k) => String(q.get(k) || "").split(",").filter(Boolean);
+    const sent = split("wa_sent");
+    const fail = split("wa_fail");
+    const url = new URL(window.location.href);
+    ["wa_sent", "wa_fail"].forEach((k) => url.searchParams.delete(k));
+    window.history.replaceState(window.history.state, "", url);
+    showToast(
+      `WhatsApp: ${sent.length} sent` + (fail.length ? ` · ${fail.length} not sent (${fail.join(", ")})` : ""),
+      fail.length ? "error" : "success",
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [bulkBlocked, setBulkBlocked] = useState(false); // browser stopped the auto-open
   // Open one person's chat; returns false when the browser blocked the tab.
   const bulkOpenChat = (o) => {
@@ -24056,6 +24102,15 @@ export default function ManageOrdersPage() {
             {trackSubTab === "paste" && (
               <>
             <div className={`mo-track-paste${trackList.length ? " compact" : ""}`}>
+              {inApp && (
+                <button type="button" className="mo-sms-fetch" onClick={nativeFetchSms}>
+                  <MessageCircle size={18} />
+                  <span>
+                    <b>Fetch today&apos;s India Post SMS</b>
+                    <small>Reads your SMS on this phone and adds today&apos;s tracking IDs, no duplicates</small>
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 className="mo-paste-dash"
@@ -29858,6 +29913,18 @@ export default function ManageOrdersPage() {
                                       updateIpRow(idx, "codValue", e.target.value)
                                     }
                                   />
+                                  {r.codCode &&
+                                    r.codByTotal != null &&
+                                    Number(r.codValue) !== r.codByTotal && (
+                                      <button
+                                        type="button"
+                                        className="ip-cod-check"
+                                        title="The order total (minus any advance) differs from the saved COD amount. Tap to use the total."
+                                        onClick={() => updateIpRow(idx, "codValue", String(r.codByTotal))}
+                                      >
+                                        Total says ₹{r.codByTotal} · use
+                                      </button>
+                                    )}
                                 </td>
                                 <td className="ip-tbl-delc">
                                   <button
@@ -30334,6 +30401,18 @@ export default function ManageOrdersPage() {
                       </span>
                     </div>
 
+                    {inApp && nextUnsent && (
+                      <button
+                        type="button"
+                        className="pri-big-btn width100 bulk-wa-native"
+                        onClick={() =>
+                          nativeWaSendAll(selectedOrders.filter((o) => !bulkSent.includes(o["Order ID"])))
+                        }
+                      >
+                        <FaWhatsapp size={15} /> Auto-send all{" "}
+                        {selectedOrders.filter((o) => !bulkSent.includes(o["Order ID"])).length} in the app
+                      </button>
+                    )}
                     <label className="bulk-wa-auto">
                       <input type="checkbox" checked={bulkAuto} onChange={toggleBulkAuto} />
                       <span>

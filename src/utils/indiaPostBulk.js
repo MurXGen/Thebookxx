@@ -319,10 +319,15 @@ export function codNetFor(order) {
   const gross = num(order?.["Total Amount"]) || num(order?.revenue);
   const advancePaid = /^\s*yes/i.test(String(order?.["Advance Paid"] || ""));
   const advanceAmt = advancePaid ? num(order?.["Advance Amount"]) || 99 : 0;
+  const byTotal = Math.round(Math.max(0, gross - advanceAmt));
   const net = isCOD
-    ? Math.round(num(order?.["COD Collectible"]) || Math.max(0, gross - advanceAmt))
+    ? Math.round(num(order?.["COD Collectible"]) || byTotal)
     : gross;
-  return { isCOD, gross, net };
+  // The saved COD Collectible can go stale when an order is edited. Flag it
+  // (the preview shows "total says ₹X") instead of silently changing it —
+  // a prepaid order with an added book legitimately collects only the balance.
+  const mismatch = isCOD && net !== byTotal ? byTotal : null;
+  return { isCOD, gross, net, byTotal, mismatch };
 }
 
 const cap = (s, n) => String(s ?? "").slice(0, n);
@@ -389,7 +394,7 @@ export function stateFromPincode(pincode) {
 
 // Build the lightweight, editable preview row for one order.
 export function buildPreviewRow(order, serial) {
-  const { isCOD, net } = codNetFor(order);
+  const { isCOD, net, mismatch } = codNetFor(order);
   const { qty } = orderBookMeta(order);
   // Reference-only: per-title cover + qty (resolved from the catalogue) so the
   // admin can eyeball what's in each parcel while filling weights. QuickReads
@@ -466,6 +471,8 @@ export function buildPreviewRow(order, serial) {
     // so the select shows None with a blank amount. Editable in preview.
     codCode: isCOD ? "COD" : "",
     codValue: isCOD ? net : "",
+    // Total − advance, when it differs from the saved COD amount (else null).
+    codByTotal: mismatch,
   };
 }
 

@@ -6586,3 +6586,41 @@ html:has(.my-orders-page.mo-glass) {
   font-size: 13px;
   text-align: center;
 }
+
+/* India Post preview: saved COD amount differs from order total − advance */
+.ip-cod-check {
+  display: block;
+  margin-top: 4px;
+  padding: 2px 6px;
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+@media (prefers-color-scheme: dark) {
+  .ip-cod-check { background: rgba(245, 158, 11, 0.14); color: #fcd34d; }
+}
+
+/* App-only: fetch today's SMS / WhatsApp auto-send */
+.mo-sms-fetch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 10px;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: #ea580c;
+  color: #fff;
+  text-align: left;
+  cursor: pointer;
+}
+.mo-sms-fetch span { display: flex; flex-direction: column; gap: 2px; }
+.mo-sms-fetch b { font-size: 14.5px; }
+.mo-sms-fetch small { font-size: 12px; opacity: 0.9; }
+.bulk-wa-native { margin: 4px 0 10px; background: #16a34a !important; }

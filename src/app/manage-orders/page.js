@@ -6327,6 +6327,11 @@ export default function ManageOrdersPage() {
   }, [orders, pendingTracking]);
   const [bulkStage, setBulkStage] = useState(null); // WhatsApp stage key for bulk send
   const [bulkSent, setBulkSent] = useState([]); // order IDs already messaged
+  // Orders for the bulk WhatsApp sheet when opened from Track (selected
+  // tracking IDs); null = the Orders tab selection.
+  const [bulkPool, setBulkPool] = useState(null);
+  const bulkOrders = () =>
+    bulkPool || orders.filter((o) => selectedIds.includes(o["Order ID"]));
   // "Auto next": after each chat, coming back to this page opens the next
   // person's chat by itself (and ticks them as sent). Remembered per device.
   const [bulkAuto, setBulkAuto] = useState(false);
@@ -6412,14 +6417,13 @@ export default function ManageOrdersPage() {
     if (!bulkStage) {
       bulkAwayRef.current = false;
       setBulkBlocked(false);
+      setBulkPool(null);
       return;
     }
     const onBack = () => {
       if (document.visibilityState !== "visible" || !bulkAwayRef.current || !bulkAuto) return;
       bulkAwayRef.current = false;
-      const next = orders.find(
-        (o) => selectedIds.includes(o["Order ID"]) && !bulkSent.includes(o["Order ID"]),
-      );
+      const next = bulkOrders().find((o) => !bulkSent.includes(o["Order ID"]));
       if (!next) return;
       setTimeout(() => {
         if (!bulkOpenChat(next)) setBulkBlocked(true);
@@ -6433,7 +6437,7 @@ export default function ManageOrdersPage() {
       window.removeEventListener("focus", onBack);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bulkStage, bulkAuto, bulkSent, selectedIds, orders]);
+  }, [bulkStage, bulkAuto, bulkSent, selectedIds, orders, bulkPool]);
   const [mergeGroup, setMergeGroup] = useState(null); // customer group under merge preview
   const [merging, setMerging] = useState(false); // merge write in progress
   const [mergeStatusDrafts, setMergeStatusDrafts] = useState({}); // per-order status edits in merge modal
@@ -24342,6 +24346,42 @@ export default function ManageOrdersPage() {
                           <span className="mo-selbar-count">
                             <b>{trackSel.length}</b> selected
                           </span>
+                          <button
+                            type="button"
+                            className="mo-selbar-wa"
+                            title="WhatsApp message to all selected"
+                            aria-label="WhatsApp message to all selected"
+                            onClick={() => {
+                              // Selected tracking IDs → their orders (with this
+                              // tracking ID), one per order.
+                              const seen = new Set();
+                              const pool = trackList
+                                .filter((r) => trackSel.includes(String(r["Shipping ID"])))
+                                .map((r) => {
+                                  const full = orders.find((o) => o["Order ID"] === r["Order ID"]);
+                                  return {
+                                    ...(full || r),
+                                    "Shipping ID": r["Shipping ID"],
+                                    shippingId: r["Shipping ID"],
+                                  };
+                                })
+                                .filter((o) => {
+                                  const id = String(o["Order ID"] || "");
+                                  if (!id || seen.has(id)) return false;
+                                  seen.add(id);
+                                  return true;
+                                });
+                              if (!pool.length) {
+                                showToast("No orders linked to these tracking IDs", "error");
+                                return;
+                              }
+                              setBulkPool(pool);
+                              setBulkSent([]);
+                              setBulkStage("ofd");
+                            }}
+                          >
+                            <FaWhatsapp size={18} />
+                          </button>
                           <select
                             className="mo-selbar-select"
                             value={trackBulkStat}
@@ -30392,9 +30432,7 @@ export default function ManageOrdersPage() {
               onClick={(e) => e.stopPropagation()}
             >
               {(() => {
-                const selectedOrders = orders.filter((o) =>
-                  selectedIds.includes(o["Order ID"]),
-                );
+                const selectedOrders = bulkOrders();
                 const stageLabel =
                   waMessages({}).find((m) => m.key === bulkStage)?.label ||
                   "Message";
@@ -30419,7 +30457,22 @@ export default function ManageOrdersPage() {
                     <div className="bill-header">
                       <span className="weight-600 font-16 flex flex-col">
                         <span className="flex flex-row gap-8 items-center">
-                          <MessageCircle size={18} /> {stageLabel}
+                          <MessageCircle size={18} />
+                          <select
+                            className="bulk-wa-stage"
+                            value={bulkStage}
+                            aria-label={`Message: ${stageLabel}`}
+                            onChange={(e) => {
+                              setBulkStage(e.target.value);
+                              setBulkSent([]);
+                            }}
+                          >
+                            {waMessages({}).map((m) => (
+                              <option key={m.key} value={m.key}>
+                                {m.label}
+                              </option>
+                            ))}
+                          </select>
                         </span>
                         <span className="font-12 dark-50">
                           {bulkSent.length}/{selectedOrders.length} sent · tap

@@ -6669,3 +6669,29 @@ html:has(.my-orders-page.mo-glass) {
   .mo-sheet-wa-row select { background: #1c1c1f; border-color: rgba(255, 255, 255, 0.15); }
   .mo-sheet-wa-h { color: #4ade80; }
 }
+
+/* Track selection bar: WhatsApp to all selected */
+.mo-selbar .mo-selbar-wa {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: #16a34a;
+  color: #fff;
+  cursor: pointer;
+}
+/* Bulk WhatsApp sheet: message picker in the title */
+.bulk-wa-stage {
+  max-width: 220px;
+  padding: 4px 6px;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}

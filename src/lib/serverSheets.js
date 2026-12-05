@@ -153,8 +153,10 @@ export const parseGviz = (t) =>
 // Run a gviz query (optionally a `tq` SQL string) against the orders sheet on
 // the server and return the raw table. `tq` runs on Google's side so we can
 // scope by phone without ever pulling the whole sheet.
-export async function gvizQuery({ tq = "", sheet = "" } = {}) {
-  const url = `${gvizBase(sheet)}${tq ? `&tq=${encodeURIComponent(tq)}` : ""}`;
+// headers: force how many top rows are column labels. Google guesses this, and
+// guesses 0 for a tab whose rows are all text (e.g. only the header row yet).
+export async function gvizQuery({ tq = "", sheet = "", headers } = {}) {
+  const url = `${gvizBase(sheet)}${headers != null ? `&headers=${headers}` : ""}${tq ? `&tq=${encodeURIComponent(tq)}` : ""}`;
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(`gviz HTTP ${res.status}`);
   const data = parseGviz(await res.text());

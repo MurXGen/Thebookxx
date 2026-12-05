@@ -42,7 +42,7 @@ const ART = /^[A-Z]{2}\d{9}[A-Z]{2}$/;
 // gviz falls back to the FIRST tab when the named one doesn't exist, so a
 // table without our "Article Number" column means the tab is missing.
 async function readRows() {
-  const table = await gvizQuery({ sheet: POST_BOOKINGS_SHEET_NAME });
+  const table = await gvizQuery({ sheet: POST_BOOKINGS_SHEET_NAME, headers: 1 });
   const labels = (table.cols || []).map((c) => String(c?.label || "").trim());
   if (!labels.includes("Article Number")) return { missing: true, rows: [] };
   const rows = tableToObjects(table)

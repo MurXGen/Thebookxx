@@ -19,7 +19,7 @@ const authed = (req) => isValidAdminCode(req.headers.get("x-admin-code"));
 
 // gviz returns the FIRST tab when the named one is missing.
 async function readRows() {
-  const table = await gvizQuery({ sheet: CHEQUES_SHEET_NAME });
+  const table = await gvizQuery({ sheet: CHEQUES_SHEET_NAME, headers: 1 });
   const labels = (table.cols || []).map((c) => String(c?.label || "").trim());
   if (!labels.includes("Cheque ID")) return { missing: true, rows: [] };
   const rows = tableToObjects(table)

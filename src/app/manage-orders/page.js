@@ -10,6 +10,10 @@ const VisitorsPanel = dynamic(
   () => import("@/components/manage-orders/VisitorsPanel"),
   { ssr: false, loading: () => <p className="vz-empty">Loading abandoned carts…</p> },
 );
+const PostBookingsPanel = dynamic(
+  () => import("@/components/manage-orders/PostBookingsPanel"),
+  { ssr: false, loading: () => <p className="vz-empty">Loading post bookings…</p> },
+);
 import {
   useState,
   useEffect,
@@ -1722,6 +1726,7 @@ const SECTION_TABS = [
   { key: "deliv", view: "mark-delivered", label: "Mark delivered", short: "Delivered", Icon: CheckCircle },
   { key: "carts", view: "abandoned-carts", label: "Abandoned carts", short: "Carts", Icon: ShoppingBag },
   { key: "notes", view: "notes", label: "Team notes", short: "Notes", Icon: StickyNote },
+  { key: "postbook", view: "post-bookings", label: "Post bookings", short: "Bookings", Icon: Truck },
 ];
 // Track page shows only "Paste & match"; its other sections are their own
 // pages (opened from Settings). Page key → the section it renders.
@@ -16720,6 +16725,7 @@ export default function ManageOrdersPage() {
         items: [
           { k: "dispatch", Icon: Package, tone: "or", title: "Dispatch", sub: "Queue, scan, paste and labels", count: dispatchIds.length, go: () => goToTab("book", "queue") },
           { k: "ip", Icon: Truck, tone: "bl", title: "India Post booking", sub: "Bulk book shipments", count: gettingShippedCount, go: () => setShowIndiaPost(true) },
+          { k: "postbook", Icon: Truck, tone: "or", title: "Post bookings", sub: "India Post charges, cities and weights", go: () => goToTab("postbook") },
           { k: "batch", Icon: Printer, tone: "sl", title: "Batch labels", sub: "Labels for a pasted list of order IDs", go: () => goToTab("batch") },
           { k: "new", Icon: Bell, tone: "or", title: "New orders", sub: "Since you last checked", count: newOrderCount, go: () => setShowNewModal(true) },
         ],
@@ -17435,6 +17441,8 @@ export default function ManageOrdersPage() {
                                         ? "Notes saved to the sheet"
                               : activeTab === "batch"
                                 ? "Labels for a list of order IDs"
+                                : activeTab === "postbook"
+                                ? "What India Post charged, by day, city and weight"
                                 : `${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"} in view`}
               </span>
             </div>
@@ -22929,6 +22937,9 @@ export default function ManageOrdersPage() {
 
         {/* ===== Visitors: devices joined across tabs + offer timers ===== */}
         {activeTab === "timers" && <VisitorsPanel />}
+
+        {/* ===== Post bookings: India Post charges per parcel ===== */}
+        {activeTab === "postbook" && <PostBookingsPanel orders={orders} showToast={showToast} />}
 
         {/* ===== Track orders ===== */}
         {TRACK_PAGES[activeTab] && (

@@ -99,6 +99,13 @@ export const ABANDONED_CART_SHEET_NAME =
 export const PINCODES_SHEET_NAME =
   process.env.PINCODES_SHEET_NAME || "Pincodes";
 export const TIMERS_SHEET_NAME = process.env.TIMERS_SHEET_NAME || "Timers";
+// ── Post bookings (India Post charges per parcel) ─────────────────────────
+// Tab "Post Bookings" in the orders spreadsheet, header row:
+//   Article Number | Booked At | Service | Order ID | Customer | PIN |
+//   Post Office | City | State | Weight (g) | Tariff | Base | COD Value |
+//   TD/NTD | Source | Added At
+export const POST_BOOKINGS_SHEET_NAME =
+  process.env.POST_BOOKINGS_SHEET_NAME || "Post Bookings";
 
 // Our return pickup destination (printed as the "to" address on the request).
 export const RETURN_TO_ADDRESS =
@@ -827,4 +834,12 @@ export async function appDeviceRow(deviceId) {
   } catch {
     return null;
   }
+}
+
+export function postBookingAppend(data) {
+  return appscriptPost(APPSCRIPT_ORDER_URL, {
+    action: "append",
+    sheet: POST_BOOKINGS_SHEET_NAME,
+    data,
+  });
 }

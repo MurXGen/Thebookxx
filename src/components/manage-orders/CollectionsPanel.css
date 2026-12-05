@@ -1,0 +1,144 @@
+/* Manage-orders → Collections. Builds on PostBookingsPanel.css (pb-* base:
+   white cards, grey borders, brand-edged hero). */
+.co-page {
+  --co-in: #15803d;
+  --co-due: #c2410c;
+  --co-due-bg: #fff4ec;
+}
+.mo-dark .co-page { --co-in: #4ade80; --co-due: #fdba74; --co-due-bg: rgba(251, 146, 60, 0.12); }
+
+.co-range { margin-bottom: 12px; }
+.co-range .pb-filters { margin-bottom: 8px; }
+.co-dates { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; max-width: 420px; }
+.co-dates label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--pb-ink-2); }
+.co-dates input {
+  min-height: 42px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--pb-line);
+  background: var(--pb-surface); color: var(--pb-ink-1); font: 14px inherit;
+}
+.co-range-txt { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; color: var(--pb-ink-3); }
+
+/* Hero */
+.co-hero-top { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.co-hero-top .pb-hero-main b { color: var(--co-in); }
+.co-hero-due { text-align: right; }
+.co-hero-due span { font-size: 13px; color: var(--pb-ink-2); font-weight: 500; }
+.co-hero-due b { display: block; font-size: 22px; line-height: 1.2; color: var(--co-due); margin: 2px 0; }
+.co-hero-due small { font-size: 12px; color: var(--pb-ink-3); }
+.co-split {
+  display: flex; height: 10px; border-radius: 999px; overflow: hidden; margin-top: 14px;
+  background: var(--pb-surface-2); border: 1px solid var(--pb-line); gap: 2px;
+}
+.co-split span.in { background: var(--co-in); }
+.co-split span.due { background: #fb923c; }
+.co-split-l { display: flex; gap: 14px; margin-top: 6px; font-size: 12px; color: var(--pb-ink-2); }
+.co-split-l i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; vertical-align: 0; }
+.co-split-l i.in { background: var(--co-in); }
+.co-split-l i.due { background: #fb923c; }
+@media (max-width: 420px) {
+  .co-hero-due { text-align: left; }
+}
+
+.co-grid .co-wide { grid-column: 1 / -1; }
+
+/* COD pipeline */
+.co-pipe { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--pb-line); border-radius: 14px; overflow: hidden; }
+.co-pipe-i { padding: 12px; border-left: 1px solid var(--pb-line); min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.co-pipe-i:first-child { border-left: 0; }
+.co-pipe-h { display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--pb-ink-2); font-weight: 600; }
+.co-pipe-i b { font-size: 18px; }
+.co-pipe-i small { font-size: 12px; color: var(--pb-ink-3); }
+.co-pipe-i.new svg { color: #64748b; }
+.co-pipe-i.post svg { color: #2563eb; }
+.co-pipe-i.delivered svg { color: var(--co-due); }
+.co-pipe-i.delivered b { color: var(--co-due); }
+.co-pipe-i.money svg, .co-pipe-i.money b { color: var(--co-in); }
+.co-pipe-bar { display: flex; gap: 2px; height: 8px; margin-top: 10px; border-radius: 999px; overflow: hidden; background: var(--pb-surface-2); }
+.co-pipe-bar .new { background: #94a3b8; }
+.co-pipe-bar .post { background: #3b82f6; }
+.co-pipe-bar .delivered { background: #fb923c; }
+.co-pipe-bar .money { background: #22c55e; }
+@media (max-width: 640px) {
+  .co-pipe { grid-template-columns: 1fr 1fr; }
+  .co-pipe-i:nth-child(3) { border-left: 0; }
+  .co-pipe-i:nth-child(n + 3) { border-top: 1px solid var(--pb-line); }
+}
+
+/* Payment types */
+.co-pays { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 640px) { .co-pays { grid-template-columns: 1fr; } }
+.co-pay { border: 1px solid var(--pb-line); border-radius: 14px; padding: 12px; min-width: 0; }
+.co-pay-h { font-size: 12.5px; font-weight: 600; color: var(--pb-ink-2); }
+.co-pay > b { display: block; font-size: 20px; margin-top: 2px; }
+.co-pay > small { font-size: 12px; color: var(--pb-ink-3); }
+.co-pay dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; margin: 10px 0 0; padding-top: 8px; border-top: 1px solid var(--pb-line); font-size: 13px; }
+.co-pay dt { color: var(--pb-ink-3); }
+.co-pay dd { margin: 0; font-weight: 600; text-align: right; }
+.co-pay dd.in { color: var(--co-in); }
+.co-pay dd.due { color: var(--co-due); }
+
+/* Status list */
+.co-sts { list-style: none; margin: 0; padding: 0; border: 1px solid var(--pb-line); border-radius: 14px; overflow: hidden; }
+.co-st + .co-st { border-top: 1px solid var(--pb-line); }
+.co-st-btn {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px;
+  border: 0; background: var(--pb-surface); color: inherit; font: inherit; text-align: left; cursor: pointer;
+}
+.co-st-btn:hover { background: var(--pb-surface-2); }
+.co-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.co-dot.sl { background: #94a3b8; }
+.co-dot.bl { background: #3b82f6; }
+.co-dot.vi { background: #8b5cf6; }
+.co-dot.or { background: #fb923c; }
+.co-dot.gr { background: #22c55e; }
+.co-dot.rd { background: #ef4444; }
+.co-st-name { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.co-st-name b { font-size: 14.5px; }
+.co-st-name small, .co-st-num small { font-size: 12px; color: var(--pb-ink-3); }
+.co-st-num { text-align: right; display: flex; flex-direction: column; gap: 2px; }
+.co-st-num b { font-size: 15px; }
+.co-st-num em, .co-orders .due { font-style: normal; color: var(--co-due); font-weight: 600; }
+.co-chev { flex: none; color: var(--pb-ink-3); transition: transform 0.16s ease-out; }
+.co-st.open .co-chev { transform: rotate(180deg); }
+.co-st-more { padding: 0 14px 12px; background: var(--pb-surface); }
+.co-st-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); border: 1px solid var(--pb-line); border-radius: 12px; overflow: hidden; }
+.co-st-grid span { padding: 8px 10px; font-size: 11.5px; color: var(--pb-ink-3); border-left: 1px solid var(--pb-line); }
+.co-st-grid span:first-child { border-left: 0; }
+.co-st-grid b { display: block; font-size: 14px; color: var(--pb-ink-1); }
+@media (max-width: 520px) {
+  .co-st-grid { grid-template-columns: repeat(2, 1fr); }
+  .co-st-grid span { border-left: 0; border-top: 1px solid var(--pb-line); }
+  .co-st-grid span:nth-child(-n + 2) { border-top: 0; }
+  .co-st-grid span:nth-child(even) { border-left: 1px solid var(--pb-line); }
+}
+.co-orders { list-style: none; margin: 10px 0 0; padding: 0; max-height: 360px; overflow: auto; }
+.co-orders li { display: flex; justify-content: space-between; gap: 10px; padding: 8px 0; border-top: 1px solid var(--pb-line); font-size: 13px; }
+.co-orders li:first-child { border-top: 0; }
+.co-orders small { display: block; font-size: 11.5px; color: var(--pb-ink-3); }
+.co-o-amt { text-align: right; flex: none; }
+.co-more { color: var(--pb-ink-3); justify-content: center !important; }
+
+/* Cheques */
+.co-chq-act { display: flex; gap: 8px; align-items: center; }
+.co-chq-act .pb-btn { min-height: 38px; }
+.co-chq-act .pb-icon-btn { width: 38px; height: 38px; }
+.co-chq-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--pb-line); border-radius: 14px; overflow: hidden; margin-bottom: 12px; }
+.co-chq-sum div { padding: 10px 12px; border-left: 1px solid var(--pb-line); min-width: 0; }
+.co-chq-sum div:first-child { border-left: 0; }
+.co-chq-sum span { font-size: 12px; color: var(--pb-ink-3); }
+.co-chq-sum b { display: block; font-size: 17px; margin: 2px 0; }
+.co-chq-sum small { font-size: 11.5px; color: var(--pb-ink-3); }
+.co-chq-sum div.due b { color: var(--co-due); }
+@media (max-width: 560px) {
+  .co-chq-sum { grid-template-columns: 1fr; }
+  .co-chq-sum div { border-left: 0; border-top: 1px solid var(--pb-line); }
+  .co-chq-sum div:first-child { border-top: 0; }
+}
+.co-chqs { list-style: none; margin: 0; padding: 0; }
+.co-chqs li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--pb-line); }
+.co-chqs li:first-child { border-top: 0; }
+.co-chq-ico { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: #ecfdf3; color: var(--co-in); }
+.mo-dark .co-chq-ico { background: rgba(34, 197, 94, 0.14); }
+.co-chq-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.co-chq-main b { font-size: 14.5px; }
+.co-chq-main small { font-size: 12px; color: var(--pb-ink-3); }
+.co-chq-amt { font-size: 16px; color: var(--co-in); }

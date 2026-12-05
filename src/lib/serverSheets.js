@@ -104,6 +104,10 @@ export const TIMERS_SHEET_NAME = process.env.TIMERS_SHEET_NAME || "Timers";
 //   Article Number | Booked At | Service | Order ID | Customer | PIN |
 //   Post Office | City | State | Weight (g) | Tariff | Base | COD Value |
 //   TD/NTD | Source | Added At
+// ── Cheques (COD remittances from India Post) ─────────────────────────────
+// Tab "Cheques", header row:
+//   Cheque ID | Received On | Amount | Cheque No | Bank | From | Note | Added At
+export const CHEQUES_SHEET_NAME = process.env.CHEQUES_SHEET_NAME || "Cheques";
 export const POST_BOOKINGS_SHEET_NAME =
   process.env.POST_BOOKINGS_SHEET_NAME || "Post Bookings";
 
@@ -840,6 +844,14 @@ export function postBookingAppend(data) {
   return appscriptPost(APPSCRIPT_ORDER_URL, {
     action: "append",
     sheet: POST_BOOKINGS_SHEET_NAME,
+    data,
+  });
+}
+
+export function chequeAppend(data) {
+  return appscriptPost(APPSCRIPT_ORDER_URL, {
+    action: "append",
+    sheet: CHEQUES_SHEET_NAME,
     data,
   });
 }

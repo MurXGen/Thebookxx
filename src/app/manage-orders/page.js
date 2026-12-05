@@ -14,6 +14,10 @@ const PostBookingsPanel = dynamic(
   () => import("@/components/manage-orders/PostBookingsPanel"),
   { ssr: false, loading: () => <p className="vz-empty">Loading post bookings…</p> },
 );
+const CollectionsPanel = dynamic(
+  () => import("@/components/manage-orders/CollectionsPanel"),
+  { ssr: false, loading: () => <p className="vz-empty">Loading collections…</p> },
+);
 import {
   useState,
   useEffect,
@@ -1727,6 +1731,7 @@ const SECTION_TABS = [
   { key: "carts", view: "abandoned-carts", label: "Abandoned carts", short: "Carts", Icon: ShoppingBag },
   { key: "notes", view: "notes", label: "Team notes", short: "Notes", Icon: StickyNote },
   { key: "postbook", view: "post-bookings", label: "Post bookings", short: "Bookings", Icon: Truck },
+  { key: "collect", view: "collections", label: "Collections", short: "Money", Icon: Wallet },
 ];
 // Track page shows only "Paste & match"; its other sections are their own
 // pages (opened from Settings). Page key → the section it renders.
@@ -16754,6 +16759,7 @@ export default function ManageOrdersPage() {
         items: [
           { k: "product", Icon: ShoppingBag, tone: "or", title: "Create product", sub: "Add a book to the store", go: () => goToTab("book", "product") },
           { k: "utm", Icon: ExternalLink, tone: "bl", title: "UTM links", sub: "Campaign links for ads and posts", go: () => goToTab("book", "utm") },
+          { k: "collect", Icon: IndianRupee, tone: "gr", title: "Collections", sub: "Received, COD cash due, cheques", go: () => goToTab("collect") },
           { k: "tx", Icon: Wallet, tone: "gr", title: "Transactions", sub: "Payments ledger", href: "/manage-orders/transactions" },
         ],
       },
@@ -17443,6 +17449,8 @@ export default function ManageOrdersPage() {
                                 ? "Labels for a list of order IDs"
                                 : activeTab === "postbook"
                                 ? "What India Post charged, by day, city and weight"
+                                : activeTab === "collect"
+                                ? "Money received, COD due and cheques"
                                 : `${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"} in view`}
               </span>
             </div>
@@ -22940,6 +22948,9 @@ export default function ManageOrdersPage() {
 
         {/* ===== Post bookings: India Post charges per parcel ===== */}
         {activeTab === "postbook" && <PostBookingsPanel orders={orders} showToast={showToast} />}
+
+        {/* ===== Collections: money by status, COD due, cheques ===== */}
+        {activeTab === "collect" && <CollectionsPanel orders={orders} showToast={showToast} />}
 
         {/* ===== Track orders ===== */}
         {TRACK_PAGES[activeTab] && (

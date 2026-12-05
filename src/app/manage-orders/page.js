@@ -7748,19 +7748,9 @@ export default function ManageOrdersPage() {
   const [smsStatus, setSmsStatus] = useState(null); // { items:[{oid,sid,name,cur,target}] }
   const [smsStatusBusy, setSmsStatusBusy] = useState(false);
   const smsStatusRef = useRef(false);
-  useEffect(() => {
-    if (smsStatusRef.current || !orders.length) return;
-    const q = new URLSearchParams(window.location.search);
-    const raw = [q.get("sms"), q.get("text")].filter(Boolean).join("\n\n");
-    if (!q.has("sms") && !q.has("text")) return;
-    smsStatusRef.current = true;
-    if (q.has("sms")) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("sms");
-      window.history.replaceState(window.history.state, "", url);
-    }
+  // Delivered / out-for-delivery SMS → orders that still need that status.
+  const smsItemsFrom = (raw) => {
     const found = smsStatuses(raw);
-    if (!found.size) return;
     const items = [];
     found.forEach((st, sid) => {
       const o =
@@ -7783,13 +7773,106 @@ export default function ManageOrdersPage() {
         target: st === "delivered" ? "Delivered" : "Out for Delivery",
       });
     });
+    return items;
+  };
+  // App launch (v3+): the app reads today's SMS and passes ?smsauto=… →
+  // a small banner above the bottom bar. ?smsperm=0 → SMS not allowed yet.
+  const [smsAuto, setSmsAuto] = useState(null); // { items } | { perm:false }
+  const [smsAutoBusy, setSmsAutoBusy] = useState("");
+  const [smsAutoOpen, setSmsAutoOpen] = useState(false);
+  useEffect(() => {
+    if (smsStatusRef.current || !orders.length) return;
+    const q = new URLSearchParams(window.location.search);
+    if (!q.has("sms") && !q.has("text") && !q.has("smsauto") && !q.has("smsperm")) return;
+    smsStatusRef.current = true;
+    const url = new URL(window.location.href);
+    ["sms", "smsauto", "smsperm"].forEach((k) => url.searchParams.delete(k));
+    window.history.replaceState(window.history.state, "", url);
+    if (q.get("smsperm") === "0") {
+      setSmsAuto({ perm: false, items: [] });
+      return;
+    }
+    if (q.has("smsauto")) {
+      const items = smsItemsFrom(q.get("smsauto") || "");
+      if (items.length) setSmsAuto({ items });
+      return;
+    }
+    const items = smsItemsFrom([q.get("sms"), q.get("text")].filter(Boolean).join("\n\n"));
     if (items.length) setSmsStatus({ items });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orders]);
-  const applySmsStatus = async () => {
-    const items = smsStatus?.items || [];
-    if (!items.length) return;
-    setSmsStatusBusy(true);
+  // One tap: status → emails → WhatsApp Business auto-send (in the app).
+  const applySmsAuto = async () => {
+    const items = smsAuto?.items || [];
+    if (!items.length || smsAutoBusy) return;
+    const byOid = new Map(orders.map((o) => [o["Order ID"], o]));
+    const list = items.map((i) => ({ ...i, o: byOid.get(i.oid) })).filter((i) => i.o);
+    setSmsAutoBusy("Updating status…");
+    const failed = await saveSmsStatuses(list);
+    const ok = list.filter((i) => !failed.includes(i.oid));
+    // Emails: the matching template, never twice to the same order.
+    setSmsAutoBusy("Sending emails…");
+    let mailed = 0;
+    const mailList = ok.filter((i) => String(i.o["Email"] || "").trim());
+    const sentKeys = {};
+    for (let k = 0; k < mailList.length; k += 5) {
+      // eslint-disable-next-line no-await-in-loop
+      await Promise.all(
+        mailList.slice(k, k + 5).map(async (i) => {
+          const key = i.target === "Delivered" ? "delivered" : "ofd";
+          if (emailSentAt(i.o, key)) return;
+          const tpl = emailStatusTemplates(i.o).find((t) => t.key === key);
+          if (!tpl) return;
+          const books = (i.o.parsedBooks || []).map((b) => ({
+            name: b.name,
+            qty: Number(b.quantity) || 1,
+            price: Number(b.total) || (Number(b.price) || 0) * (Number(b.quantity) || 1),
+          }));
+          const sent = await sendOrderStatusEmail({
+            to: String(i.o["Email"]).trim(),
+            order: orderEmailFromRow(i.o, books),
+            status: tpl.status,
+            tracking: String(i.o.shippingId || i.o["Shipping ID"] || i.sid || "").trim(),
+            heading: tpl.heading,
+            subheading: tpl.subheading,
+            reviewBooks: tpl.review ? reviewBooksFor(books) : undefined,
+          }).catch(() => false);
+          if (sent) {
+            mailed += 1;
+            (sentKeys[key] = sentKeys[key] || []).push(String(i.oid));
+          }
+        }),
+      );
+    }
+    Object.entries(sentKeys).forEach(([key, oids]) => markEmailSent(oids, key));
+    setSmsAutoBusy("");
+    setSmsAuto(null);
+    setSmsAutoOpen(false);
+    showToast(
+      `${ok.length} updated · ${mailed} email${mailed === 1 ? "" : "s"} sent` +
+        (failed.length ? ` · ${failed.length} failed` : ""),
+      failed.length ? "error" : "success",
+    );
+    setTimeout(fetchOrders, 1300);
+    // WhatsApp: each customer gets the message for their new status.
+    const q = ok
+      .map((i) => {
+        const msg = waMessages(i.o).find((m) => m.key === (i.target === "Delivered" ? "delivered" : "ofd"));
+        const p = String(i.o["Phone Number"] || "").replace(/\D/g, "");
+        return msg && p ? { i: String(i.oid), p, t: msg.text, n: String(i.o["Customer Name"] || "").trim() } : null;
+      })
+      .filter(Boolean);
+    if (q.length && inApp) {
+      setTimeout(() => {
+        window.location.href =
+          "intent://wa#Intent;scheme=tbxadmin;package=in.thebookx.admin;S.pkg=com.whatsapp.w4b;S.go=1;S.q=" +
+          encodeURIComponent(JSON.stringify(q)) +
+          ";end";
+      }, 400);
+    }
+  };
+  // Writes each item's status (optimistic); returns the Order IDs that failed.
+  const saveSmsStatuses = async (items) => {
     const byOid = Object.fromEntries(items.map((i) => [i.oid, i.target]));
     setOrders((prev) =>
       prev.map((o) =>
@@ -7801,27 +7884,31 @@ export default function ManageOrdersPage() {
       persistTrackList(next);
       return next;
     });
-    let failed = 0;
-    try {
-      await Promise.all(
-        items.map((i) =>
-          updateOrderRow(i.oid, { "Order Status": i.target }).catch((e) => {
-            failed += 1;
-            console.error("SMS status save failed:", i.oid, e);
-          }),
-        ),
-      );
-    } finally {
-      setSmsStatusBusy(false);
-      setSmsStatus(null);
-      showToast(
-        failed
-          ? `${items.length - failed} updated · ${failed} failed, try again`
-          : `${items.length} order${items.length === 1 ? "" : "s"} updated from SMS ✓`,
-        failed ? "error" : "success",
-      );
-      setTimeout(fetchOrders, 1300);
-    }
+    const failed = [];
+    await Promise.all(
+      items.map((i) =>
+        updateOrderRow(i.oid, { "Order Status": i.target }).catch((e) => {
+          failed.push(i.oid);
+          console.error("SMS status save failed:", i.oid, e);
+        }),
+      ),
+    );
+    return failed;
+  };
+  const applySmsStatus = async () => {
+    const items = smsStatus?.items || [];
+    if (!items.length) return;
+    setSmsStatusBusy(true);
+    const failed = (await saveSmsStatuses(items)).length;
+    setSmsStatusBusy(false);
+    setSmsStatus(null);
+    showToast(
+      failed
+        ? `${items.length - failed} updated · ${failed} failed, try again`
+        : `${items.length} order${items.length === 1 ? "" : "s"} updated from SMS ✓`,
+      failed ? "error" : "success",
+    );
+    setTimeout(fetchOrders, 1300);
   };
   const removeTracking = (sid) => {
     setTrackList((prev) => {
@@ -28386,6 +28473,49 @@ export default function ManageOrdersPage() {
               </>
             ) : null}
             {bottomSearch.actions}
+          </div>
+        )}
+
+        {/* ===== SMS on app open: statuses waiting for an update ===== */}
+        {smsAuto && (smsAuto.perm === false || smsAuto.items.length > 0) && (
+          <div className="mo-sms-auto" role="status">
+            {smsAuto.perm === false ? (
+              <>
+                <span className="mo-sms-auto-txt">📩 Allow SMS so the app can spot deliveries when it opens</span>
+                <button type="button" className="mo-sms-auto-go" onClick={() => { setSmsAuto(null); nativeFetchSms(); }}>
+                  Allow
+                </button>
+                <button type="button" className="mo-sms-auto-x" aria-label="Dismiss" onClick={() => setSmsAuto(null)}>×</button>
+              </>
+            ) : (
+              (() => {
+                const del = smsAuto.items.filter((i) => i.target === "Delivered").length;
+                const ofd = smsAuto.items.length - del;
+                return (
+                  <>
+                    {smsAutoOpen && (
+                      <ul className="mo-sms-auto-list">
+                        {smsAuto.items.map((i) => (
+                          <li key={i.oid}>
+                            <b>{i.name}</b> <span>{i.sid}</span> → {i.target === "Delivered" ? "✅ Delivered" : "🛵 Out for delivery"}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <button type="button" className="mo-sms-auto-txt" onClick={() => setSmsAutoOpen((v) => !v)}>
+                      📩 <b>{smsAuto.items.length}</b> from today&apos;s SMS
+                      {del ? ` · ✅ ${del} delivered` : ""}
+                      {ofd ? ` · 🛵 ${ofd} out for delivery` : ""}
+                      <small>{smsAutoBusy || (smsAutoOpen ? "Hide list" : "Status + email + WhatsApp Business · see list")}</small>
+                    </button>
+                    <button type="button" className="mo-sms-auto-go" disabled={!!smsAutoBusy} onClick={applySmsAuto}>
+                      {smsAutoBusy ? "…" : "Update all"}
+                    </button>
+                    <button type="button" className="mo-sms-auto-x" aria-label="Dismiss" disabled={!!smsAutoBusy} onClick={() => setSmsAuto(null)}>×</button>
+                  </>
+                );
+              })()
+            )}
           </div>
         )}
 

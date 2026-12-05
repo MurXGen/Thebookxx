@@ -18,6 +18,10 @@ const CollectionsPanel = dynamic(
   () => import("@/components/manage-orders/CollectionsPanel"),
   { ssr: false, loading: () => <p className="vz-empty">Loading collections…</p> },
 );
+const DispatchSwipe = dynamic(
+  () => import("@/components/manage-orders/DispatchSwipe"),
+  { ssr: false, loading: () => <p className="vz-empty">Loading…</p> },
+);
 import {
   useState,
   useEffect,
@@ -1732,6 +1736,8 @@ const SECTION_TABS = [
   { key: "notes", view: "notes", label: "Team notes", short: "Notes", Icon: StickyNote },
   { key: "postbook", view: "post-bookings", label: "Post bookings", short: "Bookings", Icon: Truck },
   { key: "collect", view: "collections", label: "Collections", short: "Money", Icon: Wallet },
+  { key: "product", view: "create-product", label: "Create product", short: "Product", Icon: ShoppingBag },
+  { key: "utm", view: "utm-links", label: "UTM links", short: "UTM", Icon: ExternalLink },
 ];
 // Track page shows only "Paste & match"; its other sections are their own
 // pages (opened from Settings). Page key → the section it renders.
@@ -1747,6 +1753,8 @@ const routeFromUrl = () => {
   const sub = q.get("sub") || "";
   // Old links (?view=track&sub=notes) open the section's own page.
   if (t?.key === "track" && sub && TRACK_PAGES[sub] && sub !== "paste") return { tab: sub, sub: "" };
+  // Create product / UTM links used to be Dispatch sub-tabs.
+  if (t?.key === "book" && (sub === "product" || sub === "utm")) return { tab: sub, sub: "" };
   return { tab: t ? t.key : "analytics", sub: t?.key === "track" ? "" : sub };
 };
 
@@ -4747,6 +4755,27 @@ export default function ManageOrdersPage() {
   const [dispShareOpen, setDispShareOpen] = useState(false);
   const [dispSheetOpen, setDispSheetOpen] = useState(false);
   const [dispatchQuery, setDispatchQuery] = useState("");
+  // Dispatch queue on phones: "swipe" (one card at a time) or "list".
+  const [dqView, setDqViewState] = useState("swipe");
+  const [isPhone, setIsPhone] = useState(false);
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("mo_dq_view");
+      if (v === "list" || v === "swipe") setDqViewState(v);
+    } catch {}
+    const mq = window.matchMedia("(max-width: 767px)");
+    const on = () => setIsPhone(mq.matches);
+    on();
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  const setDqView = (v) => {
+    setDqViewState(v);
+    try {
+      localStorage.setItem("mo_dq_view", v);
+    } catch {}
+  };
+  const [dqSaving, setDqSaving] = useState(() => new Set()); // order IDs saving now
   // Dispatch queue "Smart order": group + sort cards into the order to pack
   // and post them (ready → needs tracking → to weigh; Speed & oldest first).
   // Grouping: "off" (as queued) | "stage" (ready → tracking → weigh) |
@@ -10491,14 +10520,39 @@ export default function ManageOrdersPage() {
   // ── Today: live totals + predictions (independent of the period filter) ──
   // Window for the first analytics section: 1 / 7 / 14 / 30 days ending now.
   const [tdRange, setTdRange] = useState(1);
+  // The section follows the period picked above (Day / Week / Month / Year and
+  // the ‹ › arrows). Only "All time" uses its own Today / 7D / 14D / 30D chips.
+  const tdWindow = useMemo(() => {
+    if (analyticsPeriod === "all" || !periodWindow.start) return null;
+    const now = new Date();
+    const { start, end: endFull } = periodWindow;
+    const current = now >= start && now < endFull;
+    return {
+      kind: analyticsPeriod,
+      start,
+      endFull,
+      end: current ? new Date(now.getTime() + 1) : endFull,
+      current,
+      label: periodWindow.label,
+    };
+  }, [analyticsPeriod, periodWindow]);
   const todayInsights = useMemo(() => {
-    const N = [1, 7, 14, 30].includes(tdRange) ? tdRange : 1;
+    const W = tdWindow;
     const real = orders.filter(
       (o) => String(o["Order ID"] || "").trim() && isCountedStatus(o["Order Status"]),
     );
     const now = new Date();
-    const dayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const isToday = N === 1;
+    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    // Days in the window (a running period counts the days so far).
+    const N = W
+      ? Math.max(1, Math.ceil((Math.min(W.end.getTime(), W.endFull.getTime()) - W.start.getTime()) / 864e5))
+      : [1, 7, 14, 30].includes(tdRange)
+        ? tdRange
+        : 1;
+    const isToday = W ? W.kind === "day" && W.current : N === 1;
+    // Averages / usual-hour marks are taken from the 14 days before this
+    // anchor: today when live, else the start of the chosen window.
+    const dayStart = W && !W.current ? new Date(W.start) : todayStart;
     const sum = (list) => {
       const revenue = list.reduce((s, o) => s + (Number(o.revenue) || 0), 0);
       const cost = list.reduce((s, o) => s + (Number(o.totalCost) || 0), 0);
@@ -10527,15 +10581,32 @@ export default function ManageOrdersPage() {
         const d = getOrderDate(o);
         return d && d >= a && d < b;
       });
-    const winList = N === 1 ? onDay(dayStart) : inRange(winStart, new Date(now.getTime() + 1));
+    const winList = W
+      ? inRange(W.start, W.end)
+      : N === 1
+        ? onDay(dayStart)
+        : inRange(winStart, new Date(now.getTime() + 1));
     const today = sum(winList);
+    // Comparison window: the same span one period earlier (a running period
+    // is compared up to the same point, e.g. 1–6 Nov vs 1–6 Dec).
+    let cmpStart = null;
+    let cmpEnd = null;
+    if (W && !isToday) {
+      cmpStart = new Date(W.start);
+      if (W.kind === "day") cmpStart.setDate(cmpStart.getDate() - 1);
+      else if (W.kind === "week") cmpStart.setDate(cmpStart.getDate() - 7);
+      else if (W.kind === "month") cmpStart.setMonth(cmpStart.getMonth() - 1);
+      else cmpStart.setFullYear(cmpStart.getFullYear() - 1);
+      cmpEnd = new Date(Math.min(W.start.getTime(), cmpStart.getTime() + (W.end.getTime() - W.start.getTime())));
+    }
     // Yesterday up to the same time of day, so the comparison is fair.
     const yStart = new Date(dayStart);
     yStart.setDate(yStart.getDate() - 1);
     const ySame = new Date(now);
     ySame.setDate(ySame.getDate() - 1);
-    const yesterday =
-      N === 1
+    const yesterday = cmpStart
+      ? sum(inRange(cmpStart, cmpEnd))
+      : N === 1
         ? sum(
             onDay(yStart).filter((o) => {
               const d = getOrderDate(o);
@@ -10594,13 +10665,27 @@ export default function ManageOrdersPage() {
     });
     const tomorrow = { n: wSum ? Math.round(wN / wSum) : 0, revenue: wSum ? Math.round(wRev / wSum) : 0 };
     // Best day in the last 30 days, for context.
-    let best = { n: 0, revenue: 0, date: null };
-    for (let i = 0; i <= 30; i++) {
-      const d0 = new Date(dayStart);
-      d0.setDate(d0.getDate() - i);
-      const t = sum(onDay(d0));
-      if (t.revenue > best.revenue) best = { n: t.n, revenue: t.revenue, date: d0 };
+    let best = { n: 0, revenue: 0, date: null, inWindow: false };
+    if (W && !isToday && N > 1) {
+      // Best day inside the chosen window.
+      for (let d0 = new Date(W.start); d0 < W.end; d0.setDate(d0.getDate() + 1)) {
+        const t = sum(onDay(new Date(d0)));
+        if (t.revenue > best.revenue) best = { n: t.n, revenue: t.revenue, date: new Date(d0), inWindow: true };
+      }
+    } else {
+      for (let i = 0; i <= 30; i++) {
+        const d0 = new Date(todayStart);
+        d0.setDate(d0.getDate() - i);
+        const t = sum(onDay(d0));
+        if (t.revenue > best.revenue) best = { n: t.n, revenue: t.revenue, date: d0, inWindow: false };
+      }
     }
+    // A running week / month / year: where it should land at this pace.
+    const daysTotal = W ? Math.round((W.endFull.getTime() - W.start.getTime()) / 864e5) : N;
+    const landing =
+      W && W.current && !isToday && N > 0
+        ? { n: Math.round((today.n / N) * daysTotal), revenue: Math.round((today.revenue / N) * daysTotal) }
+        : null;
     // Hourly orders today (24 buckets) for the mini chart.
     const hours = Array.from({ length: 24 }, () => 0);
     const hoursRev = Array.from({ length: 24 }, () => 0);
@@ -10632,6 +10717,11 @@ export default function ManageOrdersPage() {
       isToday,
       dayStart,
       N,
+      W,
+      cmpStart,
+      cmpEnd,
+      landing,
+      daysTotal,
       perDay: {
         n: today.n / N,
         revenue: today.revenue / N,
@@ -10639,7 +10729,7 @@ export default function ManageOrdersPage() {
         books: today.books / N,
       },
     };
-  }, [orders, tdRange]);
+  }, [orders, tdRange, tdWindow]);
 
   // ── Books likely to sell next: velocity from the last 7 / 30 days ──
   const bookForecast = useMemo(() => {
@@ -12245,6 +12335,61 @@ export default function ManageOrdersPage() {
     const sizes = [d.l, d.b, d.h].every(Boolean) ? `${d.l}x${d.b}x${d.h}` : "";
     const dirty = d.w !== w || sizes !== savedS || t.trim() !== trk;
     return { oid, w, trk, d, t, sizes, dirty, saveable: dirty && !!d.w };
+  };
+  // Save one parcel to the sheet right now (weight, size, tracking) — used by
+  // the Dispatch queue when a tracking ID is scanned / typed, so nothing waits
+  // for Push. A new tracking ID also marks the order booked and (if "email on
+  // push" is on) sends the "on its way" email once.
+  const saveParcelNow = async (order, trackingOverride) => {
+    const oid = String(order?.["Order ID"] || "");
+    if (!oid) return false;
+    const st = parcelStateOf(order);
+    const tid = String(trackingOverride ?? st.t ?? "").trim().toUpperCase();
+    const fields = {};
+    if (st.d.w) fields["Weight(gm)"] = st.d.w;
+    if (st.sizes) fields["Sizes(Lxbxh)"] = st.sizes;
+    if (tid) fields["Shipping ID"] = tid;
+    if (!Object.keys(fields).length) return false;
+    const newTrk = tid && tid !== String(st.trk || "").toUpperCase();
+    setDqSaving((p) => new Set(p).add(oid));
+    patchLocalOrder(oid, { ...fields, ...(tid ? { shippingId: tid } : {}) });
+    const drop = (p) => {
+      if (!(oid in p)) return p;
+      const n = { ...p };
+      delete n[oid];
+      return n;
+    };
+    setPendingShip(drop);
+    setPendingTracking(drop);
+    setParcelDrafts(drop);
+    setTrackDrafts(drop);
+    if (tid) markOrderBooked(oid, tid);
+    try {
+      await updateOrderRow(oid, fields);
+      let mailed = false;
+      const to = String(order["Email"] || "").trim();
+      if (newTrk && emailOnPush && to && !transitEmailedSet().has(tid)) {
+        mailed = (await sendTransitEmails([{ order: { ...order, "Shipping ID": tid, shippingId: tid }, to, trk: tid }])) > 0;
+      }
+      showToast(
+        `${String(order["Customer Name"] || oid).trim()} saved${tid ? ` · ${tid}` : ""}${mailed ? " · emailed" : ""} ✓`,
+        "success",
+      );
+      return true;
+    } catch (e) {
+      console.error("Parcel save failed:", oid, e);
+      // Keep it queued so Push can retry.
+      if (st.d.w || st.sizes) setPendingShip((p) => ({ ...p, [oid]: { "Weight(gm)": st.d.w, "Sizes(Lxbxh)": st.sizes } }));
+      if (tid) setPendingTracking((p) => ({ ...p, [oid]: tid }));
+      showToast("Couldn't save to the sheet — kept for Push", "error");
+      return false;
+    } finally {
+      setDqSaving((p) => {
+        const n = new Set(p);
+        n.delete(oid);
+        return n;
+      });
+    }
   };
   const commitParcel = (order, st = parcelStateOf(order)) => {
     queueShipSize(order, st.d.w || "", st.sizes);
@@ -16757,8 +16902,8 @@ export default function ManageOrdersPage() {
       {
         title: "Store & money",
         items: [
-          { k: "product", Icon: ShoppingBag, tone: "or", title: "Create product", sub: "Add a book to the store", go: () => goToTab("book", "product") },
-          { k: "utm", Icon: ExternalLink, tone: "bl", title: "UTM links", sub: "Campaign links for ads and posts", go: () => goToTab("book", "utm") },
+          { k: "product", Icon: ShoppingBag, tone: "or", title: "Create product", sub: "Add a book to the store", go: () => goToTab("product") },
+          { k: "utm", Icon: ExternalLink, tone: "bl", title: "UTM links", sub: "Campaign links for ads and posts", go: () => goToTab("utm") },
           { k: "collect", Icon: IndianRupee, tone: "gr", title: "Collections", sub: "Received, COD cash due, cheques", go: () => goToTab("collect") },
           { k: "tx", Icon: Wallet, tone: "gr", title: "Transactions", sub: "Payments ledger", href: "/manage-orders/transactions" },
         ],
@@ -17279,6 +17424,16 @@ export default function ManageOrdersPage() {
     );
   };
 
+  // Create product and UTM links are their own pages now (from Settings); the
+  // Dispatch page shows the queue (and scan / paste when opened by link).
+  const bookSub =
+    activeTab === "product"
+      ? "product"
+      : activeTab === "utm"
+        ? "utm"
+        : bookSubTab === "product" || bookSubTab === "utm"
+          ? "queue"
+          : bookSubTab;
   return (
     <div className={`my-orders-page mo-glass${anSwitching ? " an-loading" : ""}${darkMode ? " mo-dark" : ""}${bottomSearch ? " has-bsearch" : ""}${pendingShipIds.length ? " has-shipbar" : ""}${activeTab === "book" && bookSubTab === "queue" ? " mo-in-dispatch" : ""}${topHidden ? " mo-top-hidden" : ""}`}>
       {/* New-order chime (drop the audio file at /public/sounds/new-order.mp3) */}
@@ -17451,6 +17606,10 @@ export default function ManageOrdersPage() {
                                 ? "What India Post charged, by day, city and weight"
                                 : activeTab === "collect"
                                 ? "Money received, COD due and cheques"
+                                : activeTab === "product"
+                                ? "Add a book to the store"
+                                : activeTab === "utm"
+                                ? "Campaign links for ads and posts"
                                 : `${filteredOrders.length} ${filteredOrders.length === 1 ? "order" : "orders"} in view`}
               </span>
             </div>
@@ -17817,22 +17976,63 @@ export default function ManageOrdersPage() {
                 { k: "Books", Ic: BookOpen, v: t.today.books, f: (x) => Math.round(x).toLocaleString("en-IN"), p: t.projected.books, pd: t.perDay.books, a: t.avgDay.books, y: t.yesterday.books },
               ];
               const maxH = Math.max(1, ...t.hours);
+              const W = t.W;
+              const kindWord = W ? { day: "day", week: "week", month: "month", year: "year" }[W.kind] : "";
+              const dayName = (d) => d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" });
+              // Heading + comparison wording for whatever window is showing.
+              const head = !W
+                ? t.N === 1
+                  ? "Today"
+                  : `Last ${t.N} days`
+                : t.isToday
+                  ? "Today"
+                  : W.kind === "day"
+                    ? dayName(W.start)
+                    : W.current
+                      ? `This ${kindWord} so far`
+                      : W.label;
+              const cmpLong = !W
+                ? t.N === 1
+                  ? "vs this time yesterday"
+                  : `vs previous ${t.N} days`
+                : t.isToday
+                  ? "vs this time yesterday"
+                  : W.kind === "day"
+                    ? "vs the day before"
+                    : W.current
+                      ? `vs same point last ${kindWord}`
+                      : `vs previous ${kindWord}`;
+              const cmpShort = t.isToday ? "vs yday" : W ? `vs prev ${kindWord}` : "vs prev";
+              const cmpName = t.cmpStart
+                ? W.kind === "day"
+                  ? t.cmpStart.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+                  : fmtSpan(t.cmpStart, new Date(t.cmpEnd.getTime() - 1))
+                : `Previous ${t.N} days`;
               return (
                 <An2Group
                   step="0"
                   range={(() => {
+                    if (W) {
+                      const endShown = new Date(Math.min(W.end.getTime(), W.endFull.getTime()) - 1);
+                      return `${fmtSpan(W.start, endShown)}${t.isToday ? " · live" : W.current ? " · so far" : ""} · follows the period above`;
+                    }
                     const end = new Date();
                     const start = new Date(end);
                     start.setDate(end.getDate() - (t.N - 1));
                     return `${fmtSpan(start, end)}${t.N === 1 ? " · live" : ""} · own range`;
                   })()}
-                  title={t.N === 1 ? "Today" : `Last ${t.N} days`}
+                  title={head}
                   sub={
-                    t.N === 1
-                      ? `Live totals for ${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" })} and where the day should land`
-                      : `Totals for the last ${t.N} days, compared with the ${t.N} days before`
+                    t.isToday
+                      ? `Live totals for ${dayName(new Date())} and where the day should land`
+                      : W
+                        ? W.kind === "day"
+                          ? `Totals for ${dayName(W.start)}, compared with the day before`
+                          : `Totals for ${W.current ? `this ${kindWord} so far` : W.label}, ${cmpLong.replace(/^vs /, "compared with ")}`
+                        : `Totals for the last ${t.N} days, compared with the ${t.N} days before`
                   }
                   right={
+                    W ? null : (
                     <div className="td-range" role="radiogroup" aria-label="Days">
                       {[1, 7, 14, 30].map((d) => (
                         <button
@@ -17847,13 +18047,14 @@ export default function ManageOrdersPage() {
                         </button>
                       ))}
                     </div>
+                    )
                   }
                 >
                   <div className="td-tiles">
                     {tiles.map((x) => {
                       const dy = delta(x.v, x.y);
                       const pctOfAvg =
-                        t.N === 1
+                        t.isToday
                           ? x.a
                             ? Math.min(100, Math.round((x.v / Math.max(x.p, 1)) * 100))
                             : 0
@@ -17863,9 +18064,9 @@ export default function ManageOrdersPage() {
                           className="td-tile"
                           key={x.k}
                           data-info={
-                            t.N === 1
+                            t.isToday
                               ? `14-day average ${x.f(x.a)} · yesterday by now ${x.f(x.y)}`
-                              : `Previous ${t.N} days ${x.f(x.y)}`
+                              : `${cmpName}: ${x.f(x.y)}`
                           }
                         >
                           <div className="td-top">
@@ -17874,7 +18075,7 @@ export default function ManageOrdersPage() {
                             </span>
                             <div className="td-k">
                               {x.k}
-                              {t.N === 1 && <span className="td-k-suffix"> today</span>}
+                              {t.isToday && <span className="td-k-suffix"> today</span>}
                             </div>
                           </div>
                           <div className="td-v">{x.f(x.v)}</div>
@@ -17882,8 +18083,8 @@ export default function ManageOrdersPage() {
                             {dy != null && (
                               <span className={`td-chip ${dy >= 0 ? "up" : "down"}`}>
                                 {dy >= 0 ? "▲" : "▼"} {Math.abs(dy)}%{" "}
-                                <span className="td-chip-long">{t.N === 1 ? "vs this time yesterday" : `vs previous ${t.N} days`}</span>
-                                <span className="td-chip-short">vs yday</span>
+                                <span className="td-chip-long">{cmpLong}</span>
+                                <span className="td-chip-short">{cmpShort}</span>
                               </span>
                             )}
                           </div>
@@ -17891,8 +18092,8 @@ export default function ManageOrdersPage() {
                             <i style={{ width: `${pctOfAvg}%` }} />
                           </div>
                           <div className="td-pred">
-                            <span>{t.N === 1 ? "Predicted close" : "Per day"}</span>
-                            <b>{t.N === 1 ? x.f(x.p) : x.f(x.pd)}</b>
+                            <span>{t.isToday ? "Predicted close" : t.N === 1 ? "Usual day" : "Per day"}</span>
+                            <b>{t.isToday ? x.f(x.p) : t.N === 1 ? x.f(x.a) : x.f(x.pd)}</b>
                           </div>
                         </div>
                       );
@@ -17914,7 +18115,10 @@ export default function ManageOrdersPage() {
                         return (
                           <>
                             <div className="td-card-h td-hh">
-                              <span>Orders by hour{t.N === 1 ? " today" : ` · last ${t.N} days`}</span>
+                              <span>
+                                Orders by hour
+                                {t.isToday ? " today" : W ? (W.kind === "day" ? ` · ${W.start.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ` · ${t.N} days`) : ` · last ${t.N} days`}
+                              </span>
                               <span className="td-hh-stats">
                                 <b>{total}</b> orders
                                 {total > 0 && (
@@ -17924,7 +18128,7 @@ export default function ManageOrdersPage() {
                                 )}
                               </span>
                             </div>
-                            <div className="td-hours" aria-label="Orders by hour today">
+                            <div className="td-hours" aria-label={`Orders by hour · ${head}`}>
                               {t.isToday && (
                                 <span className={`td-now${nowPct > 70 ? " flip" : ""}`} style={{ left: `${nowPct}%` }} aria-hidden="true">
                                   <em>Now · {nowLabel}</em>
@@ -17974,11 +18178,13 @@ export default function ManageOrdersPage() {
                           </>
                         );
                       })()}
-                      <VisitorsByHour days={t.N} />
+                      {/* Visitor data only exists as "the last N days", so show it
+                          for today / the running period, not past dates. */}
+                      {(!W || W.current) && <VisitorsByHour days={t.N} />}
                     </div>
                     <div className="td-card td-fc">
                       <div className="td-card-h">
-                        {t.N === 1 ? "Forecast" : "Compared"}
+                        {t.isToday ? "Forecast" : "Compared"}
                         <span className="an-info" tabIndex={0} data-info="Predicted from today&apos;s pace blended with the last 14 days" aria-label="How the forecast works">
                           i
                         </span>
@@ -17991,14 +18197,21 @@ export default function ManageOrdersPage() {
                         </>
                       ) : (
                         <>
-                          <div className="td-fc-row"><span>Last {t.N} days</span><b>{t.today.n} orders · {rs(t.today.revenue)}</b></div>
-                          <div className="td-fc-row"><span>Previous {t.N} days</span><b>{t.yesterday.n} orders · {rs(t.yesterday.revenue)}</b></div>
-                          <div className="td-fc-row"><span>Per day</span><b>{t.perDay.n.toFixed(1)} orders · {rs(t.perDay.revenue)}</b></div>
-                          <div className="td-fc-row"><span>Tomorrow (forecast)</span><b>{t.tomorrow.n} orders · {rs(t.tomorrow.revenue)}</b></div>
+                          <div className="td-fc-row"><span>{W ? (W.kind === "day" ? head : W.current ? `This ${kindWord} so far` : W.label) : `Last ${t.N} days`}</span><b>{t.today.n} orders · {rs(t.today.revenue)}</b></div>
+                          <div className="td-fc-row"><span>{cmpName}</span><b>{t.yesterday.n} orders · {rs(t.yesterday.revenue)}</b></div>
+                          {t.N > 1 && (
+                            <div className="td-fc-row"><span>Per day</span><b>{t.perDay.n.toFixed(1)} orders · {rs(t.perDay.revenue)}</b></div>
+                          )}
+                          {t.landing && (
+                            <div className="td-fc-row"><span>By end of {kindWord} (at this pace)</span><b>{t.landing.n} orders · {rs(t.landing.revenue)}</b></div>
+                          )}
+                          {(!W || W.current) && (
+                            <div className="td-fc-row"><span>Tomorrow (forecast)</span><b>{t.tomorrow.n} orders · {rs(t.tomorrow.revenue)}</b></div>
+                          )}
                         </>
                       )}
                       {t.best.date && (
-                        <div className="td-fc-row"><span>Best day (30 days)</span><b>{rs(t.best.revenue)} · {t.best.n} orders · {t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</b></div>
+                        <div className="td-fc-row"><span>{t.best.inWindow ? (W.current ? `Best day this ${kindWord}` : `Best day in ${W.label}`) : "Best day (30 days)"}</span><b>{rs(t.best.revenue)} · {t.best.n} orders · {t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</b></div>
                       )}
                     </div>
                   </div>
@@ -21072,25 +21285,12 @@ export default function ManageOrdersPage() {
         )}
 
         {/* ===== Book (paste order IDs → inline India Post booking) ===== */}
-        {activeTab === "book" && (
+        {(activeTab === "book" || activeTab === "product" || activeTab === "utm") && (
           <div className="mo-book-tab">
-            <div className="mo-book-subtabs" role="tablist">
-              {[
-                { k: "queue", label: "Dispatch queue" },
-                { k: "product", label: "Create product" },
-                { k: "utm", label: "UTM links" },
-              ].map((t) => (
-                <button key={t.k} type="button"
-                  className={`mo-book-subtab${bookSubTab === t.k ? " on" : ""}`}
-                  onClick={() => setBookSubTab(t.k)}>
-                  {t.label}
-                </button>
-              ))}
-            </div>
             {/* Dispatch queue — orders moved here from the Orders cards (any
                 status). Select rows, then download decorated address labels
                 (colour or B&W, 4 per A4 landscape page, 2×2). */}
-            {bookSubTab === "queue" && (() => {
+            {bookSub === "queue" && (() => {
               const dQueue = orders.filter((o) =>
                 dispatchIds.includes(o["Order ID"]),
               );
@@ -21276,7 +21476,7 @@ export default function ManageOrdersPage() {
               }, 0);
               const dqOldestDays = dqOldest ? Math.floor((Date.now() - dqOldest) / 86400000) : null;
               return (
-                <div className="mo-dispatch">
+                <div className={`mo-dispatch${isPhone && dqView === "swipe" ? " dq-swipe-on" : ""}`}>
                   <div className="mo-dispatch-head">
                     <div className="mo-dispatch-head-top">
                       <span className="mo-dispatch-title">
@@ -21288,6 +21488,19 @@ export default function ManageOrdersPage() {
                         </b>
                       </span>
                       <div className="mo-dispatch-head-r">
+                        <div className="dq-view" role="tablist" aria-label="Dispatch view">
+                          {[
+                            ["swipe", "Swipe"],
+                            ["list", "List"],
+                          ].map(([k, l]) => (
+                            <button key={k} type="button" role="tab" aria-selected={dqView === k} className={dqView === k ? "on" : ""} onClick={() => setDqView(k)}>
+                              {dqView === k && (
+                                <motion.span layoutId="dq-view-pill" className="dq-view-pill" transition={{ type: "spring", stiffness: 520, damping: 38 }} />
+                              )}
+                              {l}
+                            </button>
+                          ))}
+                        </div>
                         <button
                           type="button"
                           className="mo-dispatch-mini"
@@ -21405,7 +21618,42 @@ export default function ManageOrdersPage() {
                     </div>
                   )}
 
-                  {dOrders.length === 0 && dQueue.length > 0 ? (
+                  {isPhone && dqView === "swipe" ? (
+                    <DispatchSwipe
+                      orders={[...dOrders].sort(smartSort).map((o) => ({
+                        ...o,
+                        __speed: isSpeedShip(o),
+                        __thunder: isThunderOrder(o),
+                        __gift: isGiftOrder(o),
+                        __cod: /cash|cod/i.test(String(o["Payment Type"] || "")) ? codNetFor(o).net : 0,
+                        __covers: (o.parsedBooks || []).map((b) => getBookImage(b.name)).filter(Boolean),
+                      }))}
+                      parcelStateOf={parcelStateOf}
+                      setDraft={(oid, patch) =>
+                        setParcelDrafts((p) => {
+                          const o = orders.find((x) => x["Order ID"] === oid);
+                          const base = o ? parcelStateOf(o).d : {};
+                          return { ...p, [oid]: { ...base, ...(p[oid] || {}), ...patch } };
+                        })
+                      }
+                      setTrack={(oid, v) => setTrackDrafts((p) => ({ ...p, [oid]: v }))}
+                      bookedInfo={bookedInfo}
+                      onBooked={(o, silent) => {
+                        const st = parcelStateOf(o);
+                        markOrderBooked(o["Order ID"], st.t || st.trk);
+                        // Booking also saves anything typed on the card.
+                        if (!silent && st.dirty && st.d.w) saveParcelNow(o);
+                      }}
+                      onNotBooked={(o) => unmarkOrderBooked(o["Order ID"])}
+                      onScan={(oid) => setTrackScanFor(oid)}
+                      onSaveNow={saveParcelNow}
+                      savingIds={dqSaving}
+                      onListView={() => setDqView("list")}
+                      query={dispatchQuery}
+                      setQuery={setDispatchQuery}
+                      dark={darkMode}
+                    />
+                  ) : dOrders.length === 0 && dQueue.length > 0 ? (
                     <p className="mo-dispatch-empty">
                       No queued order matches “{dispatchQuery.trim()}”.{" "}
                       <button
@@ -21930,7 +22178,7 @@ export default function ManageOrdersPage() {
 
             {/* Scan physical-copy tracking IDs from a label photo → OCR →
                 editable preview → push to the tracking_ids sheet. */}
-            {bookSubTab === "scan" && (
+            {bookSub === "scan" && (
             <div className="mo-scan">
               <div
                 className="mo-cp-head mo-acc-head"
@@ -22055,7 +22303,7 @@ export default function ManageOrdersPage() {
             />
 
             {/* Create a custom product to share with a customer. */}
-            {bookSubTab === "product" && (
+            {bookSub === "product" && (
             <div className="mo-cp">
               <div
                 className="mo-cp-head mo-acc-head"
@@ -22169,7 +22417,7 @@ export default function ManageOrdersPage() {
             )}
 
             {/* UTM link generator — build trackable campaign/influencer links. */}
-            {bookSubTab === "utm" && (
+            {bookSub === "utm" && (
             <div className="mo-cp mo-utm">
               <div
                 className="mo-cp-head mo-acc-head"
@@ -22326,7 +22574,7 @@ export default function ManageOrdersPage() {
             </div>
             )}
 
-            {bookSubTab === "paste" && (
+            {bookSub === "paste" && (
               <>
             <div className="mo-book-head">
               <label className="mo-book-label" htmlFor="mo-book-ids">
@@ -29904,8 +30152,14 @@ export default function ManageOrdersPage() {
         title="Scan tracking ID"
         onClose={() => setTrackScanFor(null)}
         onDetect={(code) => {
-          if (trackScanFor)
-            setTrackDrafts((p) => ({ ...p, [trackScanFor]: code }));
+          if (!trackScanFor) return;
+          const tid = String(code || "").trim().toUpperCase();
+          setTrackDrafts((p) => ({ ...p, [trackScanFor]: tid }));
+          // Dispatch queue: a scan saves the order straight away.
+          if (dispatchIds.includes(trackScanFor)) {
+            const o = orders.find((x) => x["Order ID"] === trackScanFor);
+            if (o) setTimeout(() => saveParcelNow(o, tid), 0);
+          }
         }}
       />
 

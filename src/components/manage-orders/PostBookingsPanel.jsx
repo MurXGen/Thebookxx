@@ -21,11 +21,17 @@ import {
   BookOpen,
   IndianRupee,
   Scale,
+  Percent,
+  CalendarDays,
+  TrendingUp,
+  Lightbulb,
 } from "lucide-react";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 import { lookupPincode } from "@/lib/pincodeLookup";
 import "./PostBookingsPanel.css";
 import AdminSheet from "./AdminSheet";
+import { AnimatePresence, motion } from "framer-motion";
+import { Spin, CountUp, Reveal, Seg, Skel, useStickyParams } from "./adminMotion";
 
 const DAY = 864e5;
 const RANGES = [
@@ -252,6 +258,119 @@ const groupHistory = (list) => {
   return months;
 };
 
+const matchOf = (b, svc, needle) => {
+  if (svc !== "all" && (svc === "sp" ? !isSpeed(b.service) : isSpeed(b.service))) return false;
+  return !needle || `${b.id} ${b.orderId} ${b.customer} ${b.city} ${b.state} ${b.pin} ${b.office}`.toLowerCase().includes(needle);
+};
+
+// Period totals; "linked" = parcels whose Order ID matches a loaded order.
+const calcTotals = (list, ordersById) => {
+  const n = list.length;
+  const total = sum(list, (b) => b.tariff);
+  const weight = sum(list, (b) => b.weight);
+  const gst = sum(list, (b) => Math.max(0, b.tariff - b.base));
+  const days = new Set(list.map((b) => dayKey(b.ms))).size;
+  const linked = list.map((b) => ({ b, o: ordersById.get(b.orderId) })).filter((x) => x.o);
+  const lCharges = sum(linked, (x) => x.b.tariff);
+  const sales = sum(linked, (x) => num(x.o["Total Amount"]));
+  const fees = sum(linked, (x) => num(x.o["Delivery Charge"]));
+  const books = sum(linked, (x) => {
+    const bk = x.o.parsedBooks || [];
+    return bk.length ? sum(bk, (k) => Number(k.quantity) || 1) : 0;
+  });
+  const bookCharges = sum(linked.filter((x) => (x.o.parsedBooks || []).length), (x) => x.b.tariff);
+  return {
+    n,
+    total,
+    weight,
+    gst,
+    days,
+    avg: n ? total / n : 0,
+    avgW: n ? weight / n : 0,
+    perKg: weight ? (total / weight) * 1000 : 0,
+    perDay: days ? n / days : 0,
+    linkedN: linked.length,
+    lCharges,
+    sales,
+    fees,
+    books,
+    perBook: books ? bookCharges / books : 0,
+    shipPct: sales ? (lCharges / sales) * 100 : 0,
+    codN: list.filter((b) => b.cod > 0).length,
+    linked,
+  };
+};
+
+// "▲ 12%" vs the previous period. For costs, up is bad (red) and down is good.
+function Delta({ cur, prev, label, good = "down" }) {
+  if (prev == null || !(prev > 0) || !Number.isFinite(cur)) return null;
+  const d = ((cur - prev) / prev) * 100;
+  if (Math.abs(d) < 0.5) return <em className="pb-delta flat">Same{label ? ` as ${label.replace(/^vs /, "")}` : " as before"}</em>;
+  const up = d > 0;
+  const bad = good === "down" ? up : !up;
+  return (
+    <em className={`pb-delta ${bad ? "bad" : "good"}`}>
+      {up ? "▲" : "▼"} {Math.abs(d).toFixed(d < 10 && d > -10 ? 1 : 0)}%{label ? ` ${label}` : ""}
+    </em>
+  );
+}
+
+// Charges per month (last 12 months that have bookings), tap for details.
+function MonthColumns({ list }) {
+  const [hover, setHover] = useState(null);
+  const months = useMemo(() => {
+    const by = new Map();
+    list.forEach((b) => {
+      const k = monthKey(b.ms);
+      const x = by.get(k) || { key: k, ms: b.ms, total: 0, n: 0 };
+      x.total += b.tariff;
+      x.n += 1;
+      by.set(k, x);
+    });
+    return [...by.values()].sort((a, b) => (a.key < b.key ? -1 : 1)).slice(-12);
+  }, [list]);
+  if (!months.length) return null;
+  const max = Math.max(1, ...months.map((m) => m.total));
+  const h = hover != null ? months[hover] : months[months.length - 1];
+  const lbl = (ms) => new Date(ms).toLocaleDateString("en-IN", { month: "short" });
+  return (
+    <div className="pb-cols-wrap">
+      <div className="pb-cols-tip" aria-live="polite">
+        <b>{inr2(Math.round(h.total * 100) / 100)}</b> · {h.n} parcels · avg {inr2(Math.round((h.total / h.n) * 100) / 100)} ·{" "}
+        {monthLabel(h.ms)}
+      </div>
+      <div className="pb-cols pb-mcols" role="img" aria-label="Booking charges per month">
+        {months.map((m, i) => (
+          <button
+            key={m.key}
+            type="button"
+            className={`pb-col${(hover ?? months.length - 1) === i ? " on" : ""}`}
+            onMouseEnter={() => setHover(i)}
+            onFocus={() => setHover(i)}
+            onClick={() => setHover(i)}
+            aria-label={`${monthLabel(m.ms)}: ${inr2(m.total)}, ${m.n} parcels`}
+          >
+            <motion.span initial={{ height: 0 }} animate={{ height: `${Math.max(4, (m.total / max) * 100)}%` }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: Math.min(i, 30) * 0.012 }} />
+          </button>
+        ))}
+      </div>
+      <div className="pb-mcols-x">
+        {months.map((m) => (
+          <span key={m.key}>{lbl(m.ms)}</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// India Post charges by weight slab (Speed Post: 50 / 200 / 500 g, then every
+// 500 g). A parcel ≤ 50 g over a slab line paid the next slab up.
+const slabLine = (w, speed) => {
+  const lines = speed ? [200] : [];
+  for (let x = 500; x <= 10000; x += 500) lines.push(x);
+  return lines.find((l) => w > l && w <= l + 50) || 0;
+};
+
 function ParcelRow({ b, order, open, onToggle }) {
   const books = order?.parsedBooks || [];
   const speed = isSpeed(b.service);
@@ -326,8 +445,8 @@ function History({ list, ordersById, emptyText }) {
   if (!list.length) return <div className="pb-empty">{emptyText}</div>;
   return (
     <div className="pb-history">
-      {months.map((m) => (
-        <section key={m.key} className="pb-month">
+      {months.map((m, mi) => (
+        <Reveal key={m.key} i={mi} className="pb-month">
           <header className="pb-month-h">
             <span className="pb-month-name">{monthLabel(m.ms)}</span>
             <span className="pb-month-tot">
@@ -358,7 +477,7 @@ function History({ list, ordersById, emptyText }) {
               </ul>
             </div>
           ))}
-        </section>
+        </Reveal>
       ))}
     </div>
   );
@@ -369,11 +488,16 @@ function Bars({ rows, value, fmt, sub }) {
   const max = Math.max(1, ...rows.map(value));
   return (
     <ul className="pb-bars">
-      {rows.map((r) => (
+      {rows.map((r, ri) => (
         <li key={r.key} title={`${r.key}: ${fmt(value(r))}${sub ? ` · ${sub(r)}` : ""}`}>
           <span className="pb-bars-l">{r.key}</span>
           <span className="pb-bars-track">
-            <span className="pb-bars-fill" style={{ width: `${Math.max(3, (value(r) / max) * 100)}%` }} />
+            <motion.span
+              className="pb-bars-fill"
+              initial={{ width: 0 }}
+              animate={{ width: `${Math.max(3, (value(r) / max) * 100)}%` }}
+              transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1], delay: Math.min(ri, 10) * 0.03 }}
+            />
           </span>
           <span className="pb-bars-v">
             <b>{fmt(value(r))}</b>
@@ -435,7 +559,7 @@ function DailyColumns({ list }) {
             onClick={() => setHover(i)}
             aria-label={`${d.key}: ${inr2(d.total)}, ${d.n} parcels`}
           >
-            <span style={{ height: `${d.total ? Math.max(4, (d.total / max) * 100) : 0}%` }} />
+            <motion.span initial={{ height: 0 }} animate={{ height: `${d.total ? Math.max(4, (d.total / max) * 100) : 0}%` }} transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1], delay: Math.min(i, 30) * 0.012 }} />
           </button>
         ))}
       </div>
@@ -449,8 +573,9 @@ function DailyColumns({ list }) {
   );
 }
 
-function Insights({ list }) {
+function Insights({ list, totals, allList }) {
   const [cityBy, setCityBy] = useState("n");
+  const linked = totals?.linked;
   const stats = useMemo(() => {
     const group = (keyOf) => {
       const m = new Map();
@@ -472,19 +597,154 @@ function Insights({ list }) {
     }).filter((b) => b.n);
     const services = group((b) => b.service).sort((a, b) => b.n - a.n);
     const priciest = [...list].sort((a, b) => b.tariff - a.tariff).slice(0, 5);
-    return { cities, states, bands, services, priciest };
-  }, [list]);
+    // Shipping as % of the order, by order size.
+    const sizeBands = [
+      [0, 299, "Under ₹300"],
+      [300, 599, "₹300–599"],
+      [600, 999, "₹600–999"],
+      [1000, Infinity, "₹1,000+"],
+    ]
+      .map(([lo, hi, key]) => {
+        const xs = (linked || []).filter((x) => {
+          const v = num(x.o["Total Amount"]);
+          return v >= lo && v <= hi;
+        });
+        const sales = sum(xs, (x) => num(x.o["Total Amount"]));
+        const ch = sum(xs, (x) => x.b.tariff);
+        return { key, n: xs.length, pct: sales ? (ch / sales) * 100 : 0, avg: xs.length ? ch / xs.length : 0 };
+      })
+      .filter((x) => x.n);
+    // Just over a slab line → paid the next slab.
+    const over = list
+      .map((b) => ({ b, line: slabLine(b.weight, isSpeed(b.service)) }))
+      .filter((x) => x.line)
+      .map((x) => {
+        const lower = list.filter(
+          (y) => y.service === x.b.service && y.weight > x.line - 250 && y.weight <= x.line && y.tariff > 0,
+        );
+        const lowAvg = lower.length ? sum(lower, (y) => y.tariff) / lower.length : 0;
+        return { ...x, extra: lowAvg ? Math.max(0, x.b.tariff - lowAvg) : 0 };
+      })
+      .sort((a, b) => b.extra - a.extra);
+    // Weekday pattern (parcels and charges).
+    const wd = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((key, i) => {
+      const xs = list.filter((b) => new Date(b.ms).getDay() === i);
+      return { key, n: xs.length, total: sum(xs, (b) => b.tariff) };
+    });
+    return { cities, states, bands, services, priciest, sizeBands, over, wd };
+  }, [list, linked]);
   if (!list.length) return null;
   const cities = [...stats.cities]
     .sort((a, b) => (cityBy === "n" ? b.n - a.n : b.avg - a.avg))
     .slice(0, 10);
   return (
     <div className="pb-insights">
-      <section className="pb-card">
+      {totals && totals.linkedN > 0 && (
+        <Reveal i={1} className="pb-card pb-wide">
+          <h3>
+            <Percent size={15} aria-hidden="true" /> Shipping vs order value
+          </h3>
+          <div className="pb-grid6">
+            <div>
+              <span>Order value</span>
+              <b>{inr(totals.sales)}</b>
+              <small>{totals.linkedN} orders</small>
+            </div>
+            <div>
+              <span>Post charges</span>
+              <b>{inr(totals.lCharges)}</b>
+              <small>{totals.shipPct.toFixed(1)}% of order value</small>
+            </div>
+            <div>
+              <span>Delivery fees collected</span>
+              <b>{inr(totals.fees)}</b>
+              <small>{totals.lCharges ? Math.round((totals.fees / totals.lCharges) * 100) : 0}% of post charges</small>
+            </div>
+            <div className={totals.lCharges - totals.fees > 0 ? "bad" : "good"}>
+              <span>{totals.lCharges - totals.fees > 0 ? "Shipping you paid" : "Shipping surplus"}</span>
+              <b>{inr(Math.abs(totals.lCharges - totals.fees))}</b>
+              <small>Post charges − fees</small>
+            </div>
+            <div>
+              <span>Per book</span>
+              <b>{totals.perBook ? inr2(Math.round(totals.perBook * 100) / 100) : "—"}</b>
+              <small>{totals.books} books shipped</small>
+            </div>
+            <div>
+              <span>COD parcels</span>
+              <b>{list.length ? Math.round((totals.codN / list.length) * 100) : 0}%</b>
+              <small>{totals.codN} of {list.length}</small>
+            </div>
+          </div>
+          {stats.sizeBands.length > 0 && (
+            <>
+              <h4 className="pb-sub">Shipping % by order size</h4>
+              <Bars
+                rows={stats.sizeBands}
+                value={(r) => r.pct}
+                fmt={(v) => `${v.toFixed(1)}%`}
+                sub={(r) => `${r.n} orders · avg ${inr(r.avg)}`}
+              />
+            </>
+          )}
+          {totals.linkedN < list.length && (
+            <p className="pb-note">
+              {list.length - totals.linkedN} parcel{list.length - totals.linkedN === 1 ? "" : "s"} not linked to an order (no matching
+              Order ID), so not counted here.
+            </p>
+          )}
+        </Reveal>
+      )}
+      <Reveal i={2} className="pb-card pb-wide">
+        <h3>
+          <TrendingUp size={15} aria-hidden="true" /> Month by month
+        </h3>
+        <MonthColumns list={allList || list} />
+        <p className="pb-note">All saved bookings (not just this period).</p>
+      </Reveal>
+      <Reveal i={3} className="pb-card">
+        <h3>
+          <Lightbulb size={15} aria-hidden="true" /> Just over a weight slab
+        </h3>
+        {stats.over.length ? (
+          <>
+            <p className="pb-slab-sum">
+              <b>{stats.over.length}</b> parcel{stats.over.length === 1 ? " was" : "s were"} ≤ 50 g over a slab line
+              {sum(stats.over, (x) => x.extra) > 0 ? (
+                <>
+                  {" "}
+                  — about <b>{inr(sum(stats.over, (x) => x.extra))}</b> extra
+                </>
+              ) : null}
+              . Lighter packing could drop them a slab.
+            </p>
+            <ul className="pb-top">
+              {stats.over.slice(0, 5).map((x) => (
+                <li key={x.b.id}>
+                  <span>
+                    <b>{x.b.customer || x.b.id}</b>
+                    <small>
+                      {kg(x.b.weight)} · {Math.round(x.b.weight - x.line)} g over {kg(x.line)} · {x.b.service}
+                    </small>
+                  </span>
+                  <b>{x.extra ? `+${inr(x.extra)}` : inr2(x.b.tariff)}</b>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <p className="pb-note">No parcels just over a slab line. 👍</p>
+        )}
+      </Reveal>
+      <Reveal i={4} className="pb-card">
+        <h3>Busiest weekdays</h3>
+        <Bars rows={stats.wd} value={(r) => r.n} fmt={(v) => String(v)} sub={(r) => inr(r.total)} />
+      </Reveal>
+      <Reveal i={5} className="pb-card">
         <h3>Charges per day</h3>
         <DailyColumns list={list} />
-      </section>
-      <section className="pb-card">
+      </Reveal>
+      <Reveal i={6} className="pb-card">
         <div className="pb-card-h">
           <h3>
             <MapPin size={15} aria-hidden="true" /> Top cities
@@ -506,15 +766,15 @@ function Insights({ list }) {
           fmt={(v) => (cityBy === "n" ? String(v) : inr2(Math.round(v * 100) / 100))}
           sub={(r) => (cityBy === "n" ? `avg ${inr(r.avg)}` : `${r.n} parcel${r.n === 1 ? "" : "s"}`)}
         />
-      </section>
-      <section className="pb-card">
+      </Reveal>
+      <Reveal i={7} className="pb-card">
         <h3>
           <Scale size={15} aria-hidden="true" /> Weight vs charge
         </h3>
         <Bars rows={stats.bands} value={(r) => r.avg} fmt={(v) => inr2(Math.round(v * 100) / 100)} sub={(r) => `${r.n} parcels`} />
         <p className="pb-note">Average charge per parcel in each weight band.</p>
-      </section>
-      <section className="pb-card">
+      </Reveal>
+      <Reveal i={8} className="pb-card">
         <h3>Speed Post vs Business Parcel</h3>
         <div className="pb-svc">
           {stats.services.map((s) => (
@@ -529,12 +789,12 @@ function Insights({ list }) {
             </div>
           ))}
         </div>
-      </section>
-      <section className="pb-card">
+      </Reveal>
+      <Reveal i={9} className="pb-card">
         <h3>States</h3>
         <Bars rows={stats.states.slice(0, 8)} value={(r) => r.n} fmt={(v) => String(v)} sub={(r) => inr(r.total)} />
-      </section>
-      <section className="pb-card">
+      </Reveal>
+      <Reveal i={10} className="pb-card">
         <h3>Costliest parcels</h3>
         <ul className="pb-top">
           {stats.priciest.map((b) => (
@@ -549,7 +809,7 @@ function Insights({ list }) {
             </li>
           ))}
         </ul>
-      </section>
+      </Reveal>
     </div>
   );
 }
@@ -567,7 +827,7 @@ const enrich = async (list, ordersById) => {
       x.pin = x.pin || String(o["Pincode"] || "").replace(/\D/g, "");
     }
     if ((!x.city || !x.state) && /^\d{6}$/.test(x.pin)) {
-      // eslint-disable-next-line no-await-in-loop
+       
       const p = await lookupPincode(x.pin);
       if (p?.ok) {
         x.city = x.city || title(p.city);
@@ -607,10 +867,15 @@ export default function PostBookingsPanel({ orders = [], showToast = () => {} })
   const [missing, setMissing] = useState(false);
   const [tabName, setTabName] = useState("Post Bookings");
   const [err, setErr] = useState("");
-  const [range, setRange] = useState("30");
-  const [view, setView] = useState("history");
-  const [svc, setSvc] = useState("all");
   const [q, setQ] = useState("");
+  // Tab, period and service stay chosen (URL ?tab=&range=&svc= + this device).
+  const [pq, setPq] = useStickyParams("mo_postbook_filters", { tab: "history", range: "30", svc: "all" });
+  const view = pq.tab;
+  const range = pq.range;
+  const svc = pq.svc;
+  const setView = (v) => setPq("tab", v);
+  const setRange = (v) => setPq("range", v);
+  const setSvc = (v) => setPq("svc", v);
   const [preview, setPreview] = useState(null); // { file, list, dupes }
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -638,43 +903,42 @@ export default function PostBookingsPanel({ orders = [], showToast = () => {} })
 
   const saved = useMemo(() => new Set(rows.map((b) => b.id)), [rows]);
 
-  const inRange = useMemo(() => {
-    const now = Date.now();
+  // Period start (and the same-length period before it, for comparisons).
+  const period = useMemo(() => {
     const r = RANGES.find((x) => x[0] === range);
-    let from = 0;
     if (r?.[2]) {
-      const d = new Date(now - (r[2] - 1) * DAY);
+      const d = new Date(Date.now() - (r[2] - 1) * DAY);
       d.setHours(0, 0, 0, 0);
-      from = d.getTime();
-    } else if (range === "year") {
-      from = new Date(new Date().getFullYear(), 0, 1).getTime();
+      const from = d.getTime();
+      return { from, prevFrom: from - r[2] * DAY, label: `previous ${r[2]} days` };
     }
-    const needle = q.trim().toLowerCase();
-    return rows
-      .filter((b) => b.ms >= from)
-      .filter((b) => svc === "all" || (svc === "sp" ? isSpeed(b.service) : !isSpeed(b.service)))
-      .filter(
-        (b) =>
-          !needle ||
-          `${b.id} ${b.orderId} ${b.customer} ${b.city} ${b.state} ${b.pin} ${b.office}`.toLowerCase().includes(needle),
-      )
-      .sort((a, b) => b.ms - a.ms);
-  }, [rows, range, svc, q]);
+    if (range === "year") return { from: new Date(new Date().getFullYear(), 0, 1).getTime(), prevFrom: null };
+    return { from: 0, prevFrom: null };
+  }, [range]);
+  const needle = q.trim().toLowerCase();
+  const inRange = useMemo(
+    () => rows.filter((b) => b.ms >= period.from && matchOf(b, svc, needle)).sort((a, b) => b.ms - a.ms),
+    [rows, period, svc, needle],
+  );
+  const prevList = useMemo(
+    () =>
+      period.prevFrom == null
+        ? null
+        : rows.filter((b) => b.ms >= period.prevFrom && b.ms < period.from && matchOf(b, svc, needle)),
+    [rows, period, svc, needle],
+  );
+  const filteredAll = useMemo(() => rows.filter((b) => matchOf(b, svc, needle)), [rows, svc, needle]);
 
-  const totals = useMemo(() => {
-    const n = inRange.length;
-    const total = sum(inRange, (b) => b.tariff);
-    const weight = sum(inRange, (b) => b.weight);
-    const gst = sum(inRange, (b) => Math.max(0, b.tariff - b.base));
-    const days = new Set(inRange.map((b) => dayKey(b.ms))).size;
-    return { n, total, weight, gst, days, avg: n ? total / n : 0, avgW: n ? weight / n : 0, perKg: weight ? (total / weight) * 1000 : 0 };
-  }, [inRange]);
+  const totals = useMemo(() => calcTotals(inRange, ordersById), [inRange, ordersById]);
+  const prev = useMemo(() => (prevList && prevList.length ? calcTotals(prevList, ordersById) : null), [prevList, ordersById]);
 
   const onFile = async (e) => {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
     setParsing(true);
+    // Let "Reading…" paint before the (blocking) xlsx parse starts.
+    await new Promise((r) => setTimeout(r, 80));
     try {
       const parsed = await parseFile(file);
       if (!parsed.length) {
@@ -692,26 +956,50 @@ export default function PostBookingsPanel({ orders = [], showToast = () => {} })
     }
   };
 
+  // Saves in batches of 10 (one sheet write per row, so a big file in one
+  // request would time out), with progress on the button.
+  const [saveProg, setSaveProg] = useState(null); // { done, total }
   const saveRows = async (list, source) => {
     setSaving(true);
+    const CH = 10;
+    let added = 0;
+    let skipped = 0;
+    let failed = 0;
+    let stopped = "";
+    setSaveProg({ done: 0, total: list.length });
     try {
-      const j = await api("POST", { rows: list.map((b) => toRow(b, source)) });
-      if (j?.missing) {
-        setMissing(true);
-        showToast(j.error, "error");
-        return false;
+      for (let i = 0; i < list.length; i += CH) {
+        const chunk = list.slice(i, i + CH);
+         
+        const j = await api("POST", { rows: chunk.map((b) => toRow(b, source)) });
+        if (j?.missing) {
+          setMissing(true);
+          stopped = j.error;
+          break;
+        }
+        if (j?.error === "unauthorized" || (!j?.success && !j?.added && !j?.failed?.length && !j?.skipped)) {
+          stopped = j?.error === "unauthorized" ? "Unlock the console again, then save." : j?.error || "Couldn't reach the sheet";
+          break;
+        }
+        const ids = new Set(j.addedIds || []);
+        if (ids.size) setRows((prev) => [...prev, ...chunk.filter((b) => ids.has(b.id))]);
+        added += j.added || 0;
+        skipped += j.skipped || 0;
+        failed += j.failed?.length || 0;
+        setSaveProg({ done: Math.min(list.length, i + CH), total: list.length });
       }
-      if (j?.added) {
-        const added = list.filter((b) => !saved.has(b.id) && !(j.failed || []).includes(b.id));
-        setRows((prev) => [...prev, ...added]);
-      }
+      const left = list.length - added - skipped - failed;
       showToast(
-        `${j?.added || 0} saved` + (j?.skipped ? ` · ${j.skipped} already there` : "") + (j?.failed?.length ? ` · ${j.failed.length} failed` : ""),
-        j?.success ? "success" : "error",
+        `${added} saved` +
+          (skipped ? ` · ${skipped} already there` : "") +
+          (failed ? ` · ${failed} failed` : "") +
+          (stopped ? ` · stopped: ${stopped}${left > 0 ? ` (${left} not saved, upload again to finish)` : ""}` : ""),
+        failed || stopped ? "error" : "success",
       );
-      return !!j?.success;
+      return !failed && !stopped;
     } finally {
       setSaving(false);
+      setSaveProg(null);
     }
   };
 
@@ -769,19 +1057,45 @@ export default function PostBookingsPanel({ orders = [], showToast = () => {} })
     <div className="pb-page">
       <input ref={fileRef} type="file" accept=".xlsx,.xls,.csv" hidden onChange={onFile} />
 
-      {/* Actions */}
-      <div className="pb-actions">
-        <button type="button" className="pb-btn primary" onClick={() => fileRef.current?.click()} disabled={parsing}>
-          {parsing ? <Loader2 size={16} className="pb-spin" /> : <Upload size={16} />}
-          {parsing ? "Reading…" : "Upload xlsx / CSV"}
-        </button>
-        <button type="button" className="pb-btn" onClick={() => setManual({ ...EMPTY_FORM, date: stamp(Date.now()).slice(0, 10) })}>
-          <Plus size={16} /> Add one
-        </button>
-        <button type="button" className="pb-icon-btn" aria-label="Refresh" onClick={load} disabled={loading}>
-          <RefreshCw size={16} className={loading ? "pb-spin" : ""} />
-        </button>
-      </div>
+      {/* Top: page tabs + actions */}
+      <Reveal as="div" className="pb-topbar">
+        <Seg
+          id="pb-view"
+          className="pb-viewtabs"
+          label="View"
+          value={view}
+          onChange={setView}
+          items={[
+            ["history", "History"],
+            ["insights", "Insights"],
+          ]}
+        />
+        <div className="pb-actions">
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            className="pb-btn primary"
+            onClick={() => fileRef.current?.click()}
+            disabled={parsing}
+          >
+            {parsing ? <Spin /> : <Upload size={16} />}
+            {parsing ? "Reading…" : "Upload xlsx / CSV"}
+          </motion.button>
+          <motion.button
+            whileTap={{ scale: 0.97 }}
+            type="button"
+            className="pb-btn"
+            onClick={() => setManual({ ...EMPTY_FORM, date: stamp(Date.now()).slice(0, 10) })}
+          >
+            <Plus size={16} /> Add one
+          </motion.button>
+          <motion.button whileTap={{ scale: 0.92 }} type="button" className="pb-icon-btn" aria-label="Refresh" onClick={load} disabled={loading}>
+            <span className={loading ? "am-spin" : "am-ic"}>
+              <RefreshCw size={16} />
+            </span>
+          </motion.button>
+        </div>
+      </Reveal>
 
       {missing && (
         <div className="pb-alert">
@@ -810,96 +1124,125 @@ export default function PostBookingsPanel({ orders = [], showToast = () => {} })
       {err && <div className="pb-alert err">{err}</div>}
 
       {/* Filters */}
-      <div className="pb-filters">
-        <div className="pb-seg" role="tablist" aria-label="Period">
-          {RANGES.map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={range === k} className={range === k ? "on" : ""} onClick={() => setRange(k)}>
-              {l}
-            </button>
-          ))}
-        </div>
-        <div className="pb-seg" role="tablist" aria-label="Service">
-          {[
+      <Reveal as="div" i={1} className="pb-filters">
+        <Seg id="pb-range" label="Period" value={range} onChange={setRange} items={RANGES.map(([k, l]) => [k, l])} />
+        <Seg
+          id="pb-svc"
+          label="Service"
+          value={svc}
+          onChange={setSvc}
+          items={[
             ["all", "All"],
             ["sp", "Speed"],
             ["bp", "Business"],
-          ].map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={svc === k} className={svc === k ? "on" : ""} onClick={() => setSvc(k)}>
-              {l}
-            </button>
-          ))}
-        </div>
-      </div>
+          ]}
+        />
+      </Reveal>
 
       {/* Hero */}
-      <section className="pb-hero" aria-label="Summary">
+      <Reveal i={2} className="pb-hero" aria-label="Summary" aria-busy={loading && !rows.length}>
         <div className="pb-hero-main">
           <span>Booking charges</span>
-          <b>{inr2(Math.round(totals.total * 100) / 100)}</b>
+          {loading && !rows.length ? (
+            <Skel w={200} h={34} r={10} style={{ margin: "6px 0" }} />
+          ) : (
+            <b>
+              <CountUp value={Math.round(totals.total * 100) / 100} format={(v) => inr2(Math.round(v * 100) / 100)} />
+            </b>
+          )}
           <small>
             {totals.n} parcel{totals.n === 1 ? "" : "s"} · {totals.days} booking day{totals.days === 1 ? "" : "s"} · GST{" "}
             {inr(totals.gst)}
           </small>
+          {prev && (
+            <small className="pb-hero-prev">
+              <Delta cur={totals.total} prev={prev.total} label={`vs ${period.label}`} good="none" /> ({inr(prev.total)},{" "}
+              {prev.n} parcels)
+            </small>
+          )}
         </div>
-        <div className="pb-tiles">
+        <div className={`pb-tiles pb-tiles6${loading && !rows.length ? " pb-tiles-skel" : ""}`}>
           <div className="pb-tile">
             <IndianRupee size={15} aria-hidden="true" />
-            <b>{inr2(Math.round(totals.avg * 100) / 100)}</b>
+            <b><CountUp value={totals.avg} format={(v) => inr2(Math.round(v * 100) / 100)} /></b>
             <span>Avg per parcel</span>
+            <Delta cur={totals.avg} prev={prev?.avg} />
           </div>
           <div className="pb-tile">
             <Scale size={15} aria-hidden="true" />
-            <b>{kg(totals.avgW)}</b>
+            <b><CountUp value={totals.avgW} format={(v) => kg(v)} /></b>
             <span>Avg weight</span>
+            <Delta cur={totals.avgW} prev={prev?.avgW} good="none" />
           </div>
           <div className="pb-tile">
             <Package size={15} aria-hidden="true" />
-            <b>{inr(totals.perKg)}</b>
+            <b><CountUp value={totals.perKg} format={(v) => inr(v)} /></b>
             <span>Per kg</span>
+            <Delta cur={totals.perKg} prev={prev?.perKg} />
           </div>
           <div className="pb-tile">
             <BookOpen size={15} aria-hidden="true" />
-            <b>{totals.days ? (totals.n / totals.days).toFixed(1) : "0"}</b>
+            <b>{totals.perBook ? <CountUp value={totals.perBook} format={(v) => inr2(Math.round(v * 100) / 100)} /> : "—"}</b>
+            <span>Per book</span>
+            <Delta cur={totals.perBook} prev={prev?.perBook} />
+          </div>
+          <div className="pb-tile">
+            <Percent size={15} aria-hidden="true" />
+            <b>{totals.sales ? <CountUp value={totals.shipPct} format={(v) => `${v.toFixed(1)}%`} /> : "—"}</b>
+            <span>Of order value</span>
+            <Delta cur={totals.shipPct} prev={prev?.shipPct} />
+          </div>
+          <div className="pb-tile">
+            <CalendarDays size={15} aria-hidden="true" />
+            <b><CountUp value={totals.perDay} format={(v) => v.toFixed(1)} /></b>
             <span>Parcels / day</span>
+            <Delta cur={totals.perDay} prev={prev?.perDay} good="up" />
           </div>
         </div>
-      </section>
+      </Reveal>
 
-      {/* View switch + search */}
-      <div className="pb-viewbar">
-        <div className="pb-seg" role="tablist" aria-label="View">
-          {[
-            ["history", "History"],
-            ["insights", "Insights"],
-          ].map(([k, l]) => (
-            <button key={k} type="button" role="tab" aria-selected={view === k} className={view === k ? "on" : ""} onClick={() => setView(k)}>
-              {l}
-            </button>
-          ))}
-        </div>
+      {/* Search */}
+      <Reveal as="div" i={3} className="pb-viewbar">
         <label className="pb-search">
           <Search size={15} aria-hidden="true" />
           <input type="search" placeholder="Name, city, PIN, tracking ID" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search bookings" />
         </label>
-      </div>
+      </Reveal>
 
-      {loading && !rows.length ? (
-        <div className="pb-skel" aria-busy="true">
-          {[0, 1, 2, 3].map((i) => (
-            <span key={i} />
-          ))}
-        </div>
-      ) : view === "history" ? (
-        <History
-          list={inRange}
-          ordersById={ordersById}
-          emptyText={rows.length ? "No bookings match these filters." : "No bookings yet. Upload today's India Post export to start."}
-        />
-      ) : inRange.length ? (
-        <Insights list={inRange} />
-      ) : (
-        <div className="pb-empty">No bookings in this period.</div>
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={loading && !rows.length ? "skel" : view}
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+        >
+          {loading && !rows.length ? (
+            <div className="pb-skel-list" aria-busy="true" aria-label="Loading bookings">
+              {[0, 1, 2, 3, 4].map((i) => (
+                <div key={i} className="pb-skel-row">
+                  <Skel w={44} h={44} r={22} />
+                  <div>
+                    <Skel w="55%" h={14} />
+                    <Skel w="35%" h={11} style={{ marginTop: 8 }} />
+                  </div>
+                  <Skel w={56} h={16} />
+                </div>
+              ))}
+            </div>
+          ) : view === "history" ? (
+            <History
+              list={inRange}
+              ordersById={ordersById}
+              emptyText={rows.length ? "No bookings match these filters." : "No bookings yet. Upload today's India Post export to start."}
+            />
+          ) : inRange.length ? (
+            <Insights list={inRange} totals={totals} allList={filteredAll} />
+          ) : (
+            <div className="pb-empty">No bookings in this period.</div>
+          )}
+        </motion.div>
+      </AnimatePresence>
 
       {/* Upload preview */}
       {preview && (
@@ -919,8 +1262,12 @@ export default function PostBookingsPanel({ orders = [], showToast = () => {} })
                   if (await saveRows(previewNew, preview.file)) setPreview(null);
                 }}
               >
-                {saving ? <Loader2 size={16} className="pb-spin" /> : null}
-                {previewNew.length ? `Save ${previewNew.length} booking${previewNew.length === 1 ? "" : "s"}` : "All already saved"}
+                {saving ? <Spin /> : null}
+                {saving && saveProg
+                  ? `Saving ${saveProg.done} / ${saveProg.total}…`
+                  : previewNew.length
+                    ? `Save ${previewNew.length} booking${previewNew.length === 1 ? "" : "s"}`
+                    : "All already saved"}
               </button>
             </>
           }
@@ -961,7 +1308,7 @@ export default function PostBookingsPanel({ orders = [], showToast = () => {} })
                 Cancel
               </button>
               <button type="button" className="pb-btn primary" onClick={submitManual} disabled={saving}>
-                {saving ? <Loader2 size={16} className="pb-spin" /> : null} Save booking
+                {saving ? <Spin /> : null} Save booking
               </button>
             </>
           }

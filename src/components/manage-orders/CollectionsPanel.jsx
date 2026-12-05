@@ -12,7 +12,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   Plus,
   RefreshCw,
-  Loader2,
+  Trash2,
+  ClipboardPaste,
   AlertTriangle,
   Wallet,
   Truck,
@@ -25,6 +26,8 @@ import {
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 import { parseSheetTime } from "@/lib/sheetTime";
 import AdminSheet from "./AdminSheet";
+import { motion } from "framer-motion";
+import { Spin, CountUp, Reveal, Seg, Skel, useStickyParams } from "./adminMotion";
 import "./PostBookingsPanel.css";
 import "./CollectionsPanel.css";
 
@@ -130,8 +133,67 @@ const adminCode = () => {
     return "";
   }
 };
-const CHEQUE_HEADERS = ["Cheque ID", "Received On", "Amount", "Cheque No", "Bank", "From", "Note", "Added At"];
-const EMPTY_CHEQUE = { date: "", amount: "", number: "", bank: "", from: "India Post", note: "" };
+// "05/12/2026", "5-12-26", "2026-12-05" → "2026-12-05" ("" when unreadable).
+const toYmd = (t) => {
+  const v = String(t || "").trim();
+  let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return `${m[1]}-${pad(+m[2])}-${pad(+m[3])}`;
+  m = v.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/);
+  if (m) {
+    const y = m[3].length === 2 ? `20${m[3]}` : m[3];
+    return `${y}-${pad(+m[2])}-${pad(+m[1])}`;
+  }
+  return "";
+};
+// Pasted lines (tab or comma separated): date, amount, cheque no, bank, note.
+const parsePasted = (text) =>
+  String(text || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.split(/\t|,(?=(?:[^"]*"[^"]*")*[^"]*$)/).map((x) => x.replace(/^"|"$/g, "").trim()))
+    .filter((c) => toYmd(c[0]) && num(c[1]) > 0)
+    .map((c) => {
+      const withCover = toYmd(c[4]) && toYmd(c[5]);
+      return {
+        date: toYmd(c[0]),
+        amount: String(num(c[1])),
+        number: c[2] || "",
+        bank: c[3] || "",
+        coversFrom: withCover ? toYmd(c[4]) : "",
+        coversTo: withCover ? toYmd(c[5]) : "",
+        note: (withCover ? c[6] : c[4]) || "",
+        from: "India Post",
+      };
+    });
+const blankRow = (date) => ({ date, amount: "", number: "", bank: "", note: "", from: "India Post", coversFrom: "", coversTo: "" });
+
+const CHEQUE_HEADERS = [
+  "Cheque ID",
+  "Received On",
+  "Amount",
+  "Cheque No",
+  "Bank",
+  "From",
+  "Note",
+  "Added At",
+  "Covers From",
+  "Covers To",
+];
+const EMPTY_CHEQUE = { date: "", amount: "", number: "", bank: "", from: "India Post", note: "", coversFrom: "", coversTo: "" };
+// Sheet row → cheque. cf / ct: the order dates it pays for (0 = not given).
+const toCheque = (c) => ({
+  id: c["Cheque ID"],
+  ms: fromYmd(c["Received On"]),
+  amount: num(c["Amount"]),
+  number: c["Cheque No"],
+  bank: c["Bank"],
+  from: c["From"],
+  note: c["Note"],
+  cf: c["Covers From"] ? fromYmd(c["Covers From"]) : 0,
+  ct: c["Covers To"] ? fromYmd(c["Covers To"]) : 0,
+});
+const fmtShort = (ms) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 function StatusRow({ s, open, onToggle }) {
   return (
@@ -196,15 +258,23 @@ function StatusRow({ s, open, onToggle }) {
 }
 
 export default function CollectionsPanel({ orders = [], showToast = () => {} }) {
-  const [preset, setPreset] = useState("month");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
+  // Range stays chosen: ?range=custom&from=…&to=… in the URL + this device.
+  const [rq, setRq, setRqAll] = useStickyParams("mo_collections_range", { range: "month", from: "", to: "" });
+  const preset = rq.range;
+  const from = rq.from;
+  const to = rq.to;
+  const setPreset = (v) => setRq("range", v);
+  const setFrom = (v) => setRq("from", v);
+  const setTo = (v) => setRq("to", v);
   const [openStage, setOpenStage] = useState("");
   const [cheques, setCheques] = useState([]);
   const [chqLoading, setChqLoading] = useState(true);
   const [chqMissing, setChqMissing] = useState(false);
   const [chqErr, setChqErr] = useState("");
   const [form, setForm] = useState(null);
+  const [mode, setMode] = useState("one"); // one | many
+  const [bulk, setBulk] = useState([]);
+  const [paste, setPaste] = useState("");
   const [saving, setSaving] = useState(false);
 
   const loadCheques = useCallback(async () => {
@@ -216,15 +286,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
       if (j?.success) {
         setChqMissing(!!j.missing);
         setCheques(
-          (j.rows || []).map((c) => ({
-            id: c["Cheque ID"],
-            ms: fromYmd(c["Received On"]),
-            amount: num(c["Amount"]),
-            number: c["Cheque No"],
-            bank: c["Bank"],
-            from: c["From"],
-            note: c["Note"],
-          })),
+          (j.rows || []).map(toCheque),
         );
       } else {
         setChqErr(j?.error === "unauthorized" ? "Unlock the console again to load cheques." : j?.error || "Couldn't load cheques.");
@@ -316,9 +378,25 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
     };
   }, [list]);
 
+  // A cheque belongs to the period its order dates overlap ("Covers"), or the
+  // day it arrived when no dates were given. Expected = COD of delivered orders
+  // placed in those dates.
   const chqInRange = useMemo(
-    () => cheques.filter((c) => c.ms >= range.from && c.ms < range.to).sort((a, b) => b.ms - a.ms),
-    [cheques, range],
+    () =>
+      cheques
+        .filter((c) =>
+          c.cf && c.ct ? c.cf < range.to && c.ct + DAY > range.from : c.ms >= range.from && c.ms < range.to,
+        )
+        .map((c) => {
+          if (!(c.cf && c.ct)) return c;
+          const xs = all.filter(
+            (m) => !m.dead && (m.stage === "delivered" || m.stage === "money") && m.cod > 0 && m.ms >= c.cf && m.ms < c.ct + DAY,
+          );
+          const expected = xs.reduce((a, m) => a + m.cod, 0);
+          return { ...c, expected, expN: xs.length };
+        })
+        .sort((a, b) => (b.ct || b.ms) - (a.ct || a.ms)),
+    [cheques, range, all],
   );
   const chqTotal = chqInRange.reduce((a, c) => a + c.amount, 0);
   // This period: COD on delivered orders (incl. marked received) vs cheques.
@@ -328,35 +406,60 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
     return { n: done.length, amt, gap: amt - chqTotal };
   }, [list, chqTotal]);
 
+  const postCheques = async (list) => {
+    const r = await fetch("/api/admin/cheques", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-admin-code": adminCode() },
+      body: JSON.stringify({ cheques: list }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j?.missing) setChqMissing(true);
+    const got = (j?.cheques || []).map(toCheque);
+    if (got.length) setCheques((prev) => [...prev, ...got]);
+    return { j, got };
+  };
   const saveCheque = async () => {
-    if (!(num(form.amount) > 0)) {
-      showToast("Enter the cheque amount", "error");
+    const list = mode === "one" ? [form] : bulk.filter((c) => num(c.amount) > 0);
+    if (list.some((c) => (c.coversFrom && !c.coversTo) || (!c.coversFrom && c.coversTo))) {
+      showToast("Fill both order dates (from and to), or leave both empty", "error");
+      return;
+    }
+    if (!list.length || list.some((c) => !(num(c.amount) > 0) || !c.date)) {
+      showToast(mode === "one" ? "Enter the date and amount" : "Every row needs a date and amount", "error");
       return;
     }
     setSaving(true);
     try {
-      const r = await fetch("/api/admin/cheques", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "x-admin-code": adminCode() },
-        body: JSON.stringify({ cheque: form }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (j?.missing) setChqMissing(true);
-      if (!j?.success) {
-        showToast(j?.error || "Couldn't save the cheque", "error");
-        return;
+      const { j, got } = await postCheques(list);
+      const total = got.reduce((a, c) => a + c.amount, 0);
+      if (got.length) {
+        showToast(
+          `${got.length} cheque${got.length === 1 ? "" : "s"} saved · ${inr(total)}` +
+            (j.skipped ? ` · ${j.skipped} already there` : "") +
+            (j.problems?.length ? ` · ${j.problems.length} not saved` : ""),
+          j.problems?.length ? "error" : "success",
+        );
+      } else {
+        showToast(j?.error || (j?.skipped ? "Already saved" : "Couldn't save"), "error");
       }
-      const c = j.cheque;
-      setCheques((prev) => [
-        ...prev,
-        { id: c["Cheque ID"], ms: fromYmd(c["Received On"]), amount: num(c.Amount), number: c["Cheque No"], bank: c.Bank, from: c.From, note: c.Note },
-      ]);
-      showToast(`Cheque of ${inr(num(c.Amount))} saved ✓`, "success");
-      setForm(null);
+      if (got.length && !j.problems?.length) {
+        setForm(null);
+        setBulk([]);
+        setPaste("");
+      }
     } finally {
       setSaving(false);
     }
   };
+  const openAdd = () => {
+    const today = ymd(new Date());
+    setMode("one");
+    setForm({ ...EMPTY_CHEQUE, date: today });
+    setBulk([blankRow(today), blankRow(today), blankRow(today)]);
+    setPaste("");
+  };
+  const bulkSet = (i, k, v) => setBulk((rows) => rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  const bulkValid = bulk.filter((c) => num(c.amount) > 0 && c.date);
 
   const p = stats.pipeline;
   const pipeTotal = p.new.amt + p.post.amt + p.delivered.amt + p.money.amt;
@@ -364,32 +467,23 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
   return (
     <div className="pb-page co-page">
       {/* Date range */}
-      <div className="co-range">
+      <Reveal as="div" className="co-range">
         <div className="pb-filters">
-          <div className="pb-seg" role="tablist" aria-label="Date range">
-            {PRESETS.map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={preset === k}
-                className={preset === k ? "on" : ""}
-                onClick={() => {
-                  setPreset(k);
-                  if (k === "custom" && !from) {
-                    const d = new Date();
-                    setFrom(ymd(new Date(d.getFullYear(), d.getMonth(), 1)));
-                    setTo(ymd(d));
-                  }
-                }}
-              >
-                {l}
-              </button>
-            ))}
-          </div>
+          <Seg
+            id="co-range"
+            label="Date range"
+            value={preset}
+            items={PRESETS}
+            onChange={(k) => {
+              if (k === "custom" && !from) {
+                const d = new Date();
+                setRqAll({ range: k, from: ymd(new Date(d.getFullYear(), d.getMonth(), 1)), to: ymd(d) });
+              } else setPreset(k);
+            }}
+          />
         </div>
         {preset === "custom" && (
-          <div className="co-dates">
+          <motion.div className="co-dates" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} transition={{ duration: 0.22 }}>
             <label>
               <span>From</span>
               <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
@@ -398,32 +492,32 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
               <span>To</span>
               <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
             </label>
-          </div>
+          </motion.div>
         )}
         <p className="co-range-txt">
           <Clock size={13} aria-hidden="true" /> Orders placed {rangeText} · {stats.n} order{stats.n === 1 ? "" : "s"}
         </p>
-      </div>
+      </Reveal>
 
       {/* Hero */}
-      <section className="pb-hero" aria-label="Money summary">
+      <Reveal i={1} className="pb-hero" aria-label="Money summary">
         <div className="co-hero-top">
           <div className="pb-hero-main">
             <span>Received</span>
-            <b>{inr(stats.received)}</b>
+            <b><CountUp value={stats.received} format={inr} /></b>
             <small>
               of {inr(stats.sales)} sales · {stats.live} live order{stats.live === 1 ? "" : "s"} · avg {inr(stats.aov)}
             </small>
           </div>
           <div className="co-hero-due">
             <span>Cash still due</span>
-            <b>{inr(stats.pending)}</b>
+            <b><CountUp value={stats.pending} format={inr} /></b>
             <small>COD not yet received</small>
           </div>
         </div>
         <div className="co-split" role="img" aria-label={`${pct(stats.received, stats.sales)}% received`}>
-          <span className="in" style={{ width: `${pct(stats.received, stats.sales)}%` }} />
-          <span className="due" style={{ width: `${pct(stats.pending, stats.sales)}%` }} />
+          <motion.span className="in" initial={{ width: 0 }} animate={{ width: `${pct(stats.received, stats.sales)}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
+          <motion.span className="due" initial={{ width: 0 }} animate={{ width: `${pct(stats.pending, stats.sales)}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.1 }} />
         </div>
         <div className="co-split-l">
           <span>
@@ -436,30 +530,30 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
         <div className="pb-tiles">
           <div className="pb-tile">
             <Wallet size={15} aria-hidden="true" />
-            <b>{inr(stats.prepaid)}</b>
+            <b><CountUp value={stats.prepaid} format={inr} /></b>
             <span>Prepaid (UPI)</span>
           </div>
           <div className="pb-tile">
             <Banknote size={15} aria-hidden="true" />
-            <b>{inr(stats.adv)}</b>
+            <b><CountUp value={stats.adv} format={inr} /></b>
             <span>₹99 advances</span>
           </div>
           <div className="pb-tile">
             <CheckCircle2 size={15} aria-hidden="true" />
-            <b>{inr(stats.codIn)}</b>
+            <b><CountUp value={stats.codIn} format={inr} /></b>
             <span>COD money received</span>
           </div>
           <div className="pb-tile">
             <Banknote size={15} aria-hidden="true" />
-            <b>{inr(chqTotal)}</b>
+            <b><CountUp value={chqTotal} format={inr} /></b>
             <span>Cheques in period</span>
           </div>
         </div>
-      </section>
+      </Reveal>
 
       <div className="pb-insights co-grid">
         {/* COD pipeline */}
-        <section className="pb-card co-wide">
+        <Reveal i={2} className="pb-card co-wide">
           <h3>Where the COD cash is</h3>
           <div className="co-pipe">
             {[
@@ -472,7 +566,9 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
                 <span className="co-pipe-h">
                   <Icon size={15} aria-hidden="true" /> {label}
                 </span>
-                <b>{inr(v.amt)}</b>
+                <b>
+                  <CountUp value={v.amt} format={inr} />
+                </b>
                 <small>
                   {v.n} order{v.n === 1 ? "" : "s"} · {pct(v.amt, pipeTotal)}%
                 </small>
@@ -481,13 +577,13 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
           </div>
           <div className="co-pipe-bar" aria-hidden="true">
             {["new", "post", "delivered", "money"].map((k) => (
-              <span key={k} className={k} style={{ width: `${pct(p[k].amt, pipeTotal)}%` }} />
+              <motion.span key={k} className={k} initial={{ width: 0 }} animate={{ width: `${pct(p[k].amt, pipeTotal)}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
             ))}
           </div>
-        </section>
+        </Reveal>
 
         {/* Payment types */}
-        <section className="pb-card co-wide">
+        <Reveal i={3} className="pb-card co-wide">
           <h3>By payment type</h3>
           <div className="co-pays">
             {stats.pays.map((x) => (
@@ -512,10 +608,10 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
               </div>
             ))}
           </div>
-        </section>
+        </Reveal>
 
         {/* Statuses */}
-        <section className="pb-card co-wide">
+        <Reveal i={4} className="pb-card co-wide">
           <h3>By order status</h3>
           {stats.statuses.length ? (
             <ul className="co-sts">
@@ -532,21 +628,23 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
               {stats.refunds > 0 ? ` · refunds ${inr(stats.refunds)}` : ""}.
             </p>
           )}
-        </section>
+        </Reveal>
 
         {/* Cheques */}
-        <section className="pb-card co-wide">
+        <Reveal i={5} className="pb-card co-wide">
           <div className="pb-card-h">
             <h3>
               <Banknote size={15} aria-hidden="true" /> Cheques received
             </h3>
             <div className="co-chq-act">
               <button type="button" className="pb-icon-btn" aria-label="Refresh cheques" onClick={loadCheques} disabled={chqLoading}>
-                <RefreshCw size={15} className={chqLoading ? "pb-spin" : ""} />
+                <span className={chqLoading ? "am-spin" : "am-ic"}>
+                  <RefreshCw size={15} />
+                </span>
               </button>
-              <button type="button" className="pb-btn primary" onClick={() => setForm({ ...EMPTY_CHEQUE, date: ymd(new Date()) })}>
-                <Plus size={16} /> Add cheque
-              </button>
+              <motion.button whileTap={{ scale: 0.97 }} type="button" className="pb-btn primary" onClick={openAdd}>
+                <Plus size={16} /> Add cheques
+              </motion.button>
             </div>
           </div>
           {chqMissing && (
@@ -595,9 +693,9 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
             </div>
           </div>
           {chqLoading && !cheques.length ? (
-            <div className="pb-skel">
-              <span />
-              <span />
+            <div className="co-chq-skel" aria-busy="true">
+              <Skel h={44} r={12} />
+              <Skel h={44} r={12} />
             </div>
           ) : chqInRange.length ? (
             <ul className="co-chqs">
@@ -613,6 +711,22 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
                       {c.number ? ` · No. ${c.number}` : ""}
                       {c.bank ? ` · ${c.bank}` : ""}
                     </small>
+                    {c.cf && c.ct ? (
+                      <small className="co-chq-cover">
+                        For orders {fmtShort(c.cf)} – {fmtDay(c.ct)}
+                        {c.expected != null && (
+                          <>
+                            {" "}
+                            · expected {inr(c.expected)} ({c.expN})
+                            {Math.abs(c.amount - c.expected) >= 1 && (
+                              <em className={c.amount < c.expected ? "short" : "over"}>
+                                {c.amount < c.expected ? ` · short ${inr(c.expected - c.amount)}` : ` · ${inr(c.amount - c.expected)} more`}
+                              </em>
+                            )}
+                          </>
+                        )}
+                      </small>
+                    ) : null}
                     {c.note && <small>{c.note}</small>}
                   </span>
                   <b className="co-chq-amt">{inr(c.amount)}</b>
@@ -622,54 +736,159 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
           ) : (
             !chqMissing && <div className="pb-empty">No cheques in this period. Tap Add cheque when one arrives.</div>
           )}
-        </section>
+        </Reveal>
       </div>
 
       {form && (
         <AdminSheet
-          title="Add a cheque"
+          title={mode === "one" ? "Add a cheque" : "Add several cheques"}
           onClose={() => !saving && setForm(null)}
           footer={
             <>
               <button type="button" className="pb-btn" onClick={() => setForm(null)} disabled={saving}>
                 Cancel
               </button>
-              <button type="button" className="pb-btn primary" onClick={saveCheque} disabled={saving}>
-                {saving ? <Loader2 size={16} className="pb-spin" /> : null} Save cheque
-              </button>
+              <motion.button whileTap={{ scale: 0.98 }} type="button" className="pb-btn primary" onClick={saveCheque} disabled={saving}>
+                {saving ? <Spin /> : null}
+                {mode === "one"
+                  ? "Save cheque"
+                  : `Save ${bulkValid.length} cheque${bulkValid.length === 1 ? "" : "s"} · ${inr(bulkValid.reduce((a, c) => a + num(c.amount), 0))}`}
+              </motion.button>
             </>
           }
         >
-          <div className="pb-form">
-            <div className="pb-form-2">
+          <Seg
+            id="co-chq-mode"
+            className="co-mode"
+            label="How many"
+            value={mode}
+            onChange={setMode}
+            items={[
+              ["one", "One cheque"],
+              ["many", "Several at once"],
+            ]}
+          />
+          {mode === "one" ? (
+            <div className="pb-form">
+              <div className="pb-form-2">
+                <label>
+                  <span>Received on *</span>
+                  <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+                </label>
+                <label>
+                  <span>Amount ₹ *</span>
+                  <input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0" />
+                </label>
+              </div>
+              <div className="pb-form-2">
+                <label>
+                  <span>Cheque no.</span>
+                  <input inputMode="numeric" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value })} />
+                </label>
+                <label>
+                  <span>Bank</span>
+                  <input value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} placeholder="e.g. SBI" />
+                </label>
+              </div>
               <label>
-                <span>Received on *</span>
-                <input type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+                <span>From</span>
+                <input value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} />
               </label>
+              <div className="pb-form-2">
+                <label>
+                  <span>For orders from</span>
+                  <input type="date" value={form.coversFrom} max={form.coversTo || undefined} onChange={(e) => setForm({ ...form, coversFrom: e.target.value })} />
+                </label>
+                <label>
+                  <span>to</span>
+                  <input type="date" value={form.coversTo} min={form.coversFrom || undefined} onChange={(e) => setForm({ ...form, coversTo: e.target.value })} />
+                </label>
+              </div>
               <label>
-                <span>Amount ₹ *</span>
-                <input inputMode="decimal" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} placeholder="0" />
+                <span>Note</span>
+                <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="Optional" />
               </label>
             </div>
-            <div className="pb-form-2">
-              <label>
+          ) : (
+            <div className="co-bulk">
+              <div className="co-paste">
+                <label>
+                  <span>
+                    <ClipboardPaste size={14} aria-hidden="true" /> Paste from a sheet (optional)
+                  </span>
+                  <textarea
+                    rows={3}
+                    value={paste}
+                    onChange={(e) => setPaste(e.target.value)}
+                    placeholder={"One per line: received date, amount, cheque no, bank, orders from, orders to, note\n02/12/2026\t18450\t004512\tSBI\t16/11/2026\t30/11/2026"}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="pb-btn"
+                  disabled={!paste.trim()}
+                  onClick={() => {
+                    const got = parsePasted(paste);
+                    if (!got.length) {
+                      showToast("No rows with a date and amount found", "error");
+                      return;
+                    }
+                    setBulk((rows) => [...rows.filter((r) => num(r.amount) > 0), ...got]);
+                    setPaste("");
+                    showToast(`${got.length} row${got.length === 1 ? "" : "s"} added below`, "success");
+                  }}
+                >
+                  Add pasted rows
+                </button>
+              </div>
+              <div className="co-bulk-head" aria-hidden="true">
+                <span>Received on</span>
+                <span>Amount ₹</span>
                 <span>Cheque no.</span>
-                <input inputMode="numeric" value={form.number} onChange={(e) => setForm({ ...form, number: e.target.value })} />
-              </label>
-              <label>
                 <span>Bank</span>
-                <input value={form.bank} onChange={(e) => setForm({ ...form, bank: e.target.value })} placeholder="e.g. SBI" />
-              </label>
+                <span>Orders from</span>
+                <span>Orders to</span>
+                <span>Note</span>
+                <span />
+              </div>
+              <ul className="co-bulk-rows">
+                {bulk.map((r, i) => (
+                  <motion.li
+                    key={i}
+                    layout
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2 }}
+                    className="co-bulk-row"
+                  >
+                    <input type="date" aria-label={`Row ${i + 1} date`} value={r.date} onChange={(e) => bulkSet(i, "date", e.target.value)} />
+                    <input inputMode="decimal" aria-label={`Row ${i + 1} amount`} placeholder="Amount" value={r.amount} onChange={(e) => bulkSet(i, "amount", e.target.value)} />
+                    <input inputMode="numeric" aria-label={`Row ${i + 1} cheque number`} placeholder="Cheque no." value={r.number} onChange={(e) => bulkSet(i, "number", e.target.value)} />
+                    <input aria-label={`Row ${i + 1} bank`} placeholder="Bank" value={r.bank} onChange={(e) => bulkSet(i, "bank", e.target.value)} />
+                    <input type="date" aria-label={`Row ${i + 1} orders from`} value={r.coversFrom} onChange={(e) => bulkSet(i, "coversFrom", e.target.value)} />
+                    <input type="date" aria-label={`Row ${i + 1} orders to`} value={r.coversTo} onChange={(e) => bulkSet(i, "coversTo", e.target.value)} />
+                    <input aria-label={`Row ${i + 1} note`} placeholder="Note" value={r.note} onChange={(e) => bulkSet(i, "note", e.target.value)} />
+                    <button
+                      type="button"
+                      className="pb-icon-btn co-bulk-x"
+                      aria-label={`Remove row ${i + 1}`}
+                      onClick={() => setBulk((rows) => rows.filter((_, j) => j !== i))}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </motion.li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                className="pb-btn co-bulk-add"
+                onClick={() => setBulk((rows) => [...rows, blankRow(rows[rows.length - 1]?.date || ymd(new Date()))])}
+              >
+                <Plus size={15} /> Add row
+              </button>
+              <p className="pb-note">Empty rows are skipped. A cheque number that&apos;s already saved is skipped too.</p>
             </div>
-            <label>
-              <span>From</span>
-              <input value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value })} />
-            </label>
-            <label>
-              <span>Note</span>
-              <input value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} placeholder="e.g. COD for 1–15 Nov" />
-            </label>
-          </div>
+          )}
         </AdminSheet>
       )}
     </div>

@@ -15,6 +15,8 @@ import {
 } from "@/lib/serverSheets";
 
 export const runtime = "nodejs";
+// The page sends ~10 rows per request; each row is one sheet write.
+export const maxDuration = 60;
 
 const HEADERS = [
   "Article Number",
@@ -120,6 +122,7 @@ export async function POST(request) {
   return Response.json({
     success: failed.length === 0,
     added: toAdd.length - failed.length,
+    addedIds: toAdd.map((r) => r["Article Number"]).filter((id) => !failed.includes(id)),
     skipped,
     failed,
     error: failed.length ? `${failed.length} could not be saved` : "",

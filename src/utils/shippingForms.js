@@ -3543,9 +3543,9 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
   }
 
   // ── Books in this parcel (small, one line, each title capped) — helps the
-  // packer cross-check. Not on gift labels, so the surprise stays a surprise.
+  // packer cross-check. Gift labels too.
   const books = Array.isArray(data.books) ? data.books : [];
-  if (books.length && variant !== "gift") {
+  if (books.length) {
     const cap = books.length > 4 ? 16 : books.length > 2 ? 22 : 32;
     const short = (t) => {
       const v = String(t || "").replace(/\s+/g, " ").trim();
@@ -3569,7 +3569,8 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
       ctx.restore();
     }
     bwEmoji(ctx, "📚", L, nY + nH + 20, 15);
-    bwFitText(ctx, `${books.length} book${books.length === 1 ? "" : "s"}: ${txt}`, L + 26, nY + nH + 21, payW - 26 - bmW, {
+    const line = `${books.length} book${books.length === 1 ? "" : "s"}: ${txt}`;
+    bwFitText(ctx, line, L + 26, nY + nH + 21, payW - 26 - bmW, {
       size: 15,
       min: 10,
       weight: "600",

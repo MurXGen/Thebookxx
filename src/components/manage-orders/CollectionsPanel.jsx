@@ -110,7 +110,8 @@ const money = (o) => {
   const advance = pay === "adv" ? num(o["Advance Amount"]) || 99 : 0;
   const cod = pay === "pre" ? 0 : num(o["COD Collectible"]) || Math.max(0, total - advance);
   const dead = stage === "cancel" || stage === "refund";
-  const codIn = stage === "money";
+  // Delivered = the agent collected the cash (same as "Money received").
+  const codIn = stage === "money" || stage === "delivered";
   const received = dead ? 0 : pay === "pre" ? total : advance + (codIn ? cod : 0);
   const pending = dead || codIn ? 0 : cod;
   return {
@@ -338,7 +339,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
     const pending = sum(live, (m) => m.pending);
     const prepaid = sum(live.filter((m) => m.pay === "pre"), (m) => m.total);
     const adv = sum(live, (m) => m.advance);
-    const codIn = sum(live.filter((m) => m.stage === "money"), (m) => m.cod);
+    const codIn = sum(live.filter((m) => m.stage === "money" || m.stage === "delivered"), (m) => m.cod);
     const stageSum = (k) => {
       const xs = live.filter((m) => m.stage === k && m.pending > 0);
       return { n: xs.length, amt: sum(xs, (m) => m.pending) };
@@ -349,8 +350,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
         const xs = live.filter((m) => (m.stage === "transit" || m.stage === "ofd") && m.pending > 0);
         return { n: xs.length, amt: sum(xs, (m) => m.pending) };
       })(),
-      delivered: stageSum("delivered"),
-      money: { n: live.filter((m) => m.stage === "money" && m.cod > 0).length, amt: codIn },
+      money: { n: live.filter((m) => (m.stage === "money" || m.stage === "delivered") && m.cod > 0).length, amt: codIn },
     };
     const statuses = STAGES.map((st) => {
       const items = list.filter((m) => m.stage === st.key).sort((a, b) => b.ms - a.ms);
@@ -410,22 +410,13 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
         )
         .map((c) => {
           if (!(c.cf && c.ct)) return c;
-          const xs = all.filter(
-            (m) => !m.dead && (m.stage === "delivered" || m.stage === "money") && m.cod > 0 && m.ms >= c.cf && m.ms < c.ct + DAY,
-          );
-          const expected = xs.reduce((a, m) => a + m.cod, 0);
-          return { ...c, expected, expN: xs.length };
+          return c;
         })
         .sort((a, b) => (b.ct || b.ms) - (a.ct || a.ms)),
-    [cheques, range, all],
+    [cheques, range],
   );
   const chqTotal = chqInRange.reduce((a, c) => a + c.amount, 0);
-  // This period: COD on delivered orders (incl. marked received) vs cheques.
-  const owed = useMemo(() => {
-    const done = list.filter((m) => !m.dead && (m.stage === "delivered" || m.stage === "money") && m.cod > 0);
-    const amt = done.reduce((a, m) => a + m.cod, 0);
-    return { n: done.length, amt, gap: amt - chqTotal };
-  }, [list, chqTotal]);
+  // Cheques are only recorded for now — not set against the COD collected.
 
   const postCheques = async (list) => {
     const r = await fetch("/api/admin/cheques", {
@@ -483,7 +474,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
   const bulkValid = bulk.filter((c) => num(c.amount) > 0 && c.date);
 
   const p = stats.pipeline;
-  const pipeTotal = p.new.amt + p.post.amt + p.delivered.amt + p.money.amt;
+  const pipeTotal = p.new.amt + p.post.amt + p.money.amt;
 
   return (
     <div className="pb-page co-page">
@@ -563,7 +554,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
           <div className="pb-tile">
             <CheckCircle2 size={15} aria-hidden="true" />
             <b><CountUp value={stats.codIn} format={inr} /></b>
-            <span>COD money received</span>
+            <span>COD collected (delivered)</span>
           </div>
           <div className="pb-tile">
             <Banknote size={15} aria-hidden="true" />
@@ -581,8 +572,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
             {[
               ["new", "Not shipped", Package, p.new],
               ["post", "With India Post", Truck, p.post],
-              ["delivered", "Delivered, cash due", Clock, p.delivered],
-              ["money", "Money received", CheckCircle2, p.money],
+              ["money", "Delivered · cash collected", CheckCircle2, p.money],
             ].map(([k, label, Icon, v]) => (
               <div key={k} className={`co-pipe-i ${k}`}>
                 <span className="co-pipe-h">
@@ -598,7 +588,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
             ))}
           </div>
           <div className="co-pipe-bar" aria-hidden="true">
-            {["new", "post", "delivered", "money"].map((k) => (
+            {["new", "post", "money"].map((k) => (
               <motion.span key={k} className={k} initial={{ width: 0 }} animate={{ width: `${pct(p[k].amt, pipeTotal)}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
             ))}
           </div>
@@ -701,18 +691,6 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
                 {chqInRange.length} cheque{chqInRange.length === 1 ? "" : "s"}
               </small>
             </div>
-            <div>
-              <span>COD delivered</span>
-              <b>{inr(owed.amt)}</b>
-              <small>
-                {owed.n} order{owed.n === 1 ? "" : "s"} placed in this period
-              </small>
-            </div>
-            <div className={owed.gap > 0 ? "due" : ""}>
-              <span>{owed.gap >= 0 ? "Still to come by cheque" : "Cheques above COD"}</span>
-              <b>{inr(Math.abs(owed.gap))}</b>
-              <small>COD delivered − cheques</small>
-            </div>
           </div>
           {chqLoading && !cheques.length ? (
             <div className="co-chq-skel" aria-busy="true">
@@ -736,17 +714,6 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
                     {c.cf && c.ct ? (
                       <small className="co-chq-cover">
                         For orders {fmtShort(c.cf)} – {fmtDay(c.ct)}
-                        {c.expected != null && (
-                          <>
-                            {" "}
-                            · expected {inr(c.expected)} ({c.expN})
-                            {Math.abs(c.amount - c.expected) >= 1 && (
-                              <em className={c.amount < c.expected ? "short" : "over"}>
-                                {c.amount < c.expected ? ` · short ${inr(c.expected - c.amount)}` : ` · ${inr(c.amount - c.expected)} more`}
-                              </em>
-                            )}
-                          </>
-                        )}
                       </small>
                     ) : null}
                     {c.note && <small>{c.note}</small>}

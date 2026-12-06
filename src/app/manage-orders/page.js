@@ -21783,11 +21783,23 @@ export default function ManageOrdersPage() {
                       bookedInfo={bookedInfo}
                       onBooked={(o, silent) => {
                         const st = parcelStateOf(o);
-                        markOrderBooked(o["Order ID"], st.t || st.trk);
+                        const oid = o["Order ID"];
+                        markOrderBooked(oid, st.t || st.trk);
+                        // Swipe right = selected in List view too.
+                        if (!silent) setDispatchSel((p) => (p.includes(oid) ? p : [...p, oid]));
                         // Booking also saves anything typed on the card.
                         if (!silent && st.dirty && st.d.w) saveParcelNow(o);
                       }}
-                      onNotBooked={(o) => unmarkOrderBooked(o["Order ID"])}
+                      onNotBooked={(o, silent) => {
+                        const oid = o["Order ID"];
+                        unmarkOrderBooked(oid);
+                        // Swipe left = not selected in List view.
+                        if (!silent) setDispatchSel((p) => p.filter((x) => x !== oid));
+                      }}
+                      isSelected={(oid) => dispatchSel.includes(oid)}
+                      onSelect={(oid, on) =>
+                        setDispatchSel((p) => (on ? (p.includes(oid) ? p : [...p, oid]) : p.filter((x) => x !== oid)))
+                      }
                       onScan={(oid) => setTrackScanFor(oid)}
                       onSaveNow={saveParcelNow}
                       savingIds={dqSaving}

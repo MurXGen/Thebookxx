@@ -144,3 +144,17 @@
   .dq-view-pill { position: absolute; inset: 0; z-index: -1; border-radius: 9px; background: #fff; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(234, 88, 12, 0.18); }
   .mo-dark .dq-view-pill { background: #23262e; }
 }
+
+/* All covers: 4+ books wrap into rows so every cover fits the hero. */
+.dq-cov-grid {
+  display: flex; flex-wrap: wrap; justify-content: center; align-content: center; gap: 6px;
+  width: 100%; height: 100%; padding: 34px 14px 10px; box-sizing: border-box;
+}
+.dq-cov-grid img {
+  height: calc((100% - (var(--rows) - 1) * 6px) / var(--rows)); aspect-ratio: 2 / 3; object-fit: cover;
+  border-radius: 5px; box-shadow: 0 6px 14px -8px rgba(15, 23, 42, 0.5), 0 0 0 1px rgba(15, 23, 42, 0.06);
+  pointer-events: none;
+}
+/* Smoother: let the GPU own the moving card. */
+.dq-card { backface-visibility: hidden; contain: layout paint; }
+.dq-card img { -webkit-user-drag: none; }

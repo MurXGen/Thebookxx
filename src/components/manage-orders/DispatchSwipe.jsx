@@ -10,7 +10,7 @@
 // A scanned / typed India Post tracking ID saves the order to the sheet
 // straight away (onSaveNow). "Booked" is the console's per-device flag.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { startTransition, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AnimatePresence,
@@ -35,8 +35,10 @@ const readDecided = () => {
   }
 };
 
+// Every book's cover. 1–3 sit side by side (fanned when there are 2–3);
+// more wrap into smaller rows so they all fit the hero.
 function Covers({ covers, title }) {
-  const list = covers.slice(0, 3);
+  const list = covers;
   if (!list.length) {
     return (
       <div className="dq-cov-empty" aria-hidden="true">
@@ -44,11 +46,22 @@ function Covers({ covers, title }) {
       </div>
     );
   }
+  if (list.length <= 3) {
+    return (
+      <div className={`dq-cov n${list.length}`}>
+        {list.map((src, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={i} src={src} alt={i === 0 ? title : ""} draggable={false} decoding="async" />
+        ))}
+      </div>
+    );
+  }
+  const rows = list.length <= 8 ? 2 : 3;
   return (
-    <div className={`dq-cov n${list.length}`}>
+    <div className="dq-cov-grid" style={{ "--rows": rows }}>
       {list.map((src, i) => (
         // eslint-disable-next-line @next/next/no-img-element
-        <img key={i} src={src} alt={i === 0 ? title : ""} draggable={false} loading="eager" />
+        <img key={i} src={src} alt={i === 0 ? title : ""} draggable={false} decoding="async" />
       ))}
     </div>
   );
@@ -69,8 +82,9 @@ function Card({ order, info, depth, pos, total, onDecide, onScan, onSaveNow, sav
 
   const fly = async (dir) => {
     const w = typeof window !== "undefined" ? window.innerWidth : 400;
-    if (!reduce) await animate(x, dir === "right" ? w * 1.25 : -w * 1.25, { duration: 0.26, ease: [0.4, 0, 1, 1] });
+    // Tell the stack first (cheap, local), then let the card glide out.
     onDecide(order, dir);
+    if (!reduce) await animate(x, dir === "right" ? w * 1.3 : -w * 1.3, { type: "tween", duration: 0.24, ease: [0.25, 0.8, 0.4, 1] });
   };
   useEffect(() => {
     if (top && flyRef) flyRef.current = fly;
@@ -83,13 +97,16 @@ function Card({ order, info, depth, pos, total, onDecide, onScan, onSaveNow, sav
       style={top ? { x, rotate, zIndex: 10 } : { zIndex: 10 - depth }}
       initial={reduce ? false : { scale: 0.9, y: 26, opacity: 0 }}
       animate={{ scale: 1 - depth * 0.05, y: depth * 12, opacity: depth > 2 ? 0 : 1 }}
-      exit={{ opacity: 0, transition: { duration: 0.1 } }}
-      transition={{ type: "spring", stiffness: 430, damping: 34 }}
+      exit={{ opacity: 0, transition: { duration: 0.18, delay: 0.12 } }}
+      transition={{ type: "spring", stiffness: 380, damping: 32, mass: 0.9 }}
       drag={top ? "x" : false}
       dragControls={drag}
       dragListener={false}
       dragSnapToOrigin
-      dragElastic={0.85}
+      dragElastic={0.9}
+      dragMomentum={false}
+      dragTransition={{ bounceStiffness: 520, bounceDamping: 32 }}
+      whileDrag={{ scale: 1.015, cursor: "grabbing" }}
       onPointerDown={
         top
           ? (e) => {
@@ -100,8 +117,10 @@ function Card({ order, info, depth, pos, total, onDecide, onScan, onSaveNow, sav
           : undefined
       }
       onDragEnd={(_, i) => {
-        if (i.offset.x > 110 || i.velocity.x > 650) fly("right");
-        else if (i.offset.x < -110 || i.velocity.x < -650) fly("left");
+        // Easy to commit: a short fling or a drag past a quarter of the card.
+        const far = (typeof window !== "undefined" ? window.innerWidth : 400) * 0.25;
+        if (i.offset.x > far || (i.velocity.x > 420 && i.offset.x > 30)) fly("right");
+        else if (i.offset.x < -far || (i.velocity.x < -420 && i.offset.x < -30)) fly("left");
       }}
       aria-hidden={!top}
     >
@@ -245,6 +264,8 @@ export default function DispatchSwipe({
   onSaveNow,
   savingIds,
   onListView,
+  isSelected,
+  onSelect,
   query,
   setQuery,
   dark,
@@ -272,14 +293,22 @@ export default function DispatchSwipe({
   const doneN = ids.filter((id) => decided[id]).length;
   const yesN = ids.filter((id) => decided[id] === "right").length;
 
+  // The stack updates at once; the console's heavier updates (booked flag,
+  // selection, saves) run after the card has flown off, so the swipe and the
+  // next card's rise stay smooth.
   const decide = (order, dir) => {
     const oid = String(order["Order ID"]);
     const wasBooked = !!bookedInfo(oid);
-    if (dir === "right") onBooked(order);
-    else onNotBooked(order);
-    setHistory((h) => [...h.slice(-30), { oid, wasBooked, order }]);
+    const wasSelected = !!isSelected?.(oid);
+    setHistory((h) => [...h.slice(-30), { oid, wasBooked, wasSelected, order }]);
     setDecided((d) => ({ ...d, [oid]: dir }));
     if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(dir === "right" ? 18 : 10);
+    setTimeout(() => {
+      startTransition(() => {
+        if (dir === "right") onBooked(order);
+        else onNotBooked(order);
+      });
+    }, 320);
   };
   const undo = () => {
     const last = history[history.length - 1];
@@ -290,8 +319,11 @@ export default function DispatchSwipe({
       delete n[last.oid];
       return n;
     });
-    if (last.wasBooked) onBooked(last.order, true);
-    else onNotBooked(last.order, true);
+    startTransition(() => {
+      if (last.wasBooked) onBooked(last.order, true);
+      else onNotBooked(last.order, true);
+      onSelect?.(last.oid, last.wasSelected);
+    });
   };
   const tap = (dir) => {
     if (flyRef.current) flyRef.current(dir);

@@ -113,7 +113,9 @@ function Card({ order, info, depth, pos, total, onDecide, onScan, onSaveNow, sav
         top
           ? (e) => {
               // Typing / tapping controls never starts a swipe.
-              if (e.target.closest("input, button, select, textarea, a, label")) return;
+              // Only the controls themselves are excluded (not their labels),
+              // so the swipe starts from anywhere else on the card.
+              if (e.target.closest("input, button, select, textarea, a")) return;
               drag.start(e);
             }
           : undefined

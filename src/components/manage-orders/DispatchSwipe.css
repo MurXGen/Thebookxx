@@ -193,3 +193,24 @@ body.dq-open .bill-modal-overlay { z-index: 100020 !important; }
 }
 .dq-finish-push:disabled { opacity: 0.55; }
 .dq-finish .ip-sheet-list { margin-top: 6px; text-align: left; }
+
+/* Cover sizing in fixed lengths (no %-of-height or aspect-ratio tricks, which
+   some Android WebViews resolve against the card width → giant covers). */
+.dq-hero {
+  --hero-h: clamp(140px, 28dvh, 240px);
+  height: var(--hero-h); display: flex; align-items: center; justify-content: center; overflow: hidden;
+}
+.dq-cov {
+  height: calc(var(--hero-h) * 0.8); width: calc(var(--hero-h) * 0.8 * 2 / 3); aspect-ratio: auto; flex: none;
+}
+.dq-cov img { max-width: none; }
+.dq-cov-grid { height: var(--hero-h); padding: 30px 14px 8px; }
+.dq-cov-grid img {
+  --cov-h: calc((var(--hero-h) - 38px - (var(--rows) - 1) * 6px) / var(--rows));
+  height: var(--cov-h); width: calc(var(--cov-h) * 2 / 3); aspect-ratio: auto; max-width: none; flex: none;
+}
+
+/* Swipe from anywhere on the card: the details area scrolls vertically only,
+   so sideways drags reach the swipe instead of being taken as a scroll. */
+.dq-card, .dq-hero, .dq-body, .dq-who, .dq-place, .dq-books { touch-action: pan-y; }
+.dq-body { overflow-x: hidden; overscroll-behavior: contain; }

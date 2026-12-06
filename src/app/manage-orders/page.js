@@ -160,6 +160,7 @@ import {
 import Link from "next/link";
 import BookCoverImg from "@/components/BookCoverImg";
 import BarcodeScanner from "@/components/UI/BarcodeScanner";
+import IpSheetButtons from "@/components/manage-orders/IpSheetButtons";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { bookImages } from "@/utils/bookImages";
 import { encodeProduct } from "@/utils/customBooks";
@@ -12464,6 +12465,26 @@ export default function ManageOrdersPage() {
   // the Dispatch queue when a tracking ID is scanned / typed, so nothing waits
   // for Push. A new tracking ID also marks the order booked and (if "email on
   // push" is on) sends the "on its way" email once.
+  // Dispatch mode: keep weight / size / tracking on this phone only (the same
+  // local queue the Push bar uses). Nothing reaches the sheet until Push.
+  const queueParcelLocal = (order, trackingOverride) => {
+    const oid = String(order?.["Order ID"] || "");
+    if (!oid) return false;
+    const st = parcelStateOf(order);
+    const tid = String(trackingOverride ?? st.t ?? "").trim().toUpperCase();
+    if (!st.d.w && !tid) return false;
+    if (st.d.w) queueShipSize(order, st.d.w, st.sizes);
+    if (tid && tid !== String(st.trk || "").toUpperCase()) queueTracking(order, tid);
+    setParcelDrafts((p) => {
+      if (!(oid in p)) return p;
+      const n = { ...p };
+      delete n[oid];
+      return n;
+    });
+    if (tid) markOrderBooked(oid, tid);
+    showToast(`${String(order["Customer Name"] || oid).trim()}${tid ? ` · ${tid}` : ""} saved on this phone`, "success");
+    return true;
+  };
   const saveParcelNow = async (order, trackingOverride) => {
     const oid = String(order?.["Order ID"] || "");
     if (!oid) return false;
@@ -21787,8 +21808,8 @@ export default function ManageOrdersPage() {
                         markOrderBooked(oid, st.t || st.trk);
                         // Swipe right = selected in List view too.
                         if (!silent) setDispatchSel((p) => (p.includes(oid) ? p : [...p, oid]));
-                        // Booking also saves anything typed on the card.
-                        if (!silent && st.dirty && st.d.w) saveParcelNow(o);
+                        // Booking also keeps anything typed on the card (on this phone).
+                        if (!silent && st.dirty && st.d.w) queueParcelLocal(o);
                       }}
                       onNotBooked={(o, silent) => {
                         const oid = o["Order ID"];
@@ -21801,8 +21822,27 @@ export default function ManageOrdersPage() {
                         setDispatchSel((p) => (on ? (p.includes(oid) ? p : [...p, oid]) : p.filter((x) => x !== oid)))
                       }
                       onScan={(oid) => setTrackScanFor(oid)}
-                      onSaveNow={saveParcelNow}
+                      onSaveNow={queueParcelLocal}
                       savingIds={dqSaving}
+                      pendingIds={pendingShipIds}
+                      finish={(() => {
+                        const pend = orders.filter((o) => pendingShipIds.includes(String(o["Order ID"])));
+                        const ready = pend.filter(ipHasWeightSizes);
+                        const speedN = ready.filter((o) => ipProduct(o) === "speed").length;
+                        return {
+                          n: pendingShipIds.length,
+                          tracked: pendingShipIds.filter((id) => pendingTracking[id]).length,
+                          speedN,
+                          contractN: ready.length - speedN,
+                          onSpeed: () => openIpBulkForOrders("speed", pend),
+                          onContract: () => openIpBulkForOrders("contractual", pend),
+                          emailN: pushEmailTargets().length,
+                          emailOn: emailOnPush,
+                          setEmailOn: toggleEmailOnPush,
+                          pushing: pushingTracking,
+                          onPush: pushPendingShipments,
+                        };
+                      })()}
                       onListView={() => setDqView("list")}
                       query={dispatchQuery}
                       setQuery={setDispatchQuery}
@@ -22152,38 +22192,26 @@ export default function ManageOrdersPage() {
                                         {ipMissing > 0 &&
                                           ` ${ipMissing} without weight & size will be skipped.`}
                                       </p>
-                                      <div className="mo-sheet-list">
-                                        <button
-                                          type="button"
-                                          disabled={!speedN}
-                                          onClick={() => {
+                                      <IpSheetButtons
+                                        speed={{
+                                          n: speedN,
+                                          label: "Speed Post",
+                                          hint: `E… tracking IDs, else under ${SPEED_MAX_GRAMS} g or customer chose Speed`,
+                                          onClick: () => {
                                             openIpBulkForOrders("speed", scope);
                                             close();
-                                          }}
-                                        >
-                                          <Truck size={17} />
-                                          <span>
-                                            Speed Post
-                                            <em>E… tracking IDs, else under {SPEED_MAX_GRAMS} g or customer chose Speed</em>
-                                          </span>
-                                          <b>{speedN}</b>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={!contractN}
-                                          onClick={() => {
+                                          },
+                                        }}
+                                        contract={{
+                                          n: contractN,
+                                          label: "Contractual · normal parcel",
+                                          hint: `C… tracking IDs, else ${SPEED_MAX_GRAMS} g and over`,
+                                          onClick: () => {
                                             openIpBulkForOrders("contractual", scope);
                                             close();
-                                          }}
-                                        >
-                                          <Package size={17} />
-                                          <span>
-                                            Contractual · normal parcel
-                                            <em>C… tracking IDs, else {SPEED_MAX_GRAMS} g and over</em>
-                                          </span>
-                                          <b>{contractN}</b>
-                                        </button>
-                                      </div>
+                                          },
+                                        }}
+                                      />
                                     </section>
 
                                     <section className="mo-sheet-sec">
@@ -26053,45 +26081,28 @@ export default function ManageOrdersPage() {
                                             ` ${ipMissing} order${ipMissing === 1 ? "" : "s"} still need weight & size.`}
                                         </p>
                                       )}
-                                      <div className="mo-sheet-list">
-                                        <button
-                                          type="button"
-                                          disabled={!(n ? selSpeedN : autoSpeed.length)}
-                                          onClick={() => {
+                                      <IpSheetButtons
+                                        speed={{
+                                          n: n ? selSpeedN : autoSpeed.length,
+                                          label: n ? "Export as Speed Post" : "Speed Post",
+                                          hint: n
+                                            ? "E… tracking IDs + orders without an ID"
+                                            : `Under ${SPEED_MAX_GRAMS} g${autoOpted ? ` · incl. ${autoOpted} customer-opted` : ""}`,
+                                          onClick: () => {
                                             openIpBulkPreview("speed");
                                             close();
-                                          }}
-                                        >
-                                          <Truck size={17} />
-                                          <span>
-                                            {n ? "Export as Speed Post" : "Speed Post"}
-                                            <em>
-                                              {n
-                                                ? "E… tracking IDs + orders without an ID"
-                                                : `Under ${SPEED_MAX_GRAMS} g${autoOpted ? ` · incl. ${autoOpted} customer-opted` : ""}`}
-                                            </em>
-                                          </span>
-                                          <b>{n ? selSpeedN : autoSpeed.length}</b>
-                                        </button>
-                                        <button
-                                          type="button"
-                                          disabled={!(n ? selContractN : autoContract)}
-                                          onClick={() => {
+                                          },
+                                        }}
+                                        contract={{
+                                          n: n ? selContractN : autoContract,
+                                          label: n ? "Export as Contractual" : "Contractual · normal parcel",
+                                          hint: n ? "C… tracking IDs + orders without an ID" : `${SPEED_MAX_GRAMS} g and over, Speed not chosen`,
+                                          onClick: () => {
                                             openIpBulkPreview("contractual");
                                             close();
-                                          }}
-                                        >
-                                          <Package size={17} />
-                                          <span>
-                                            {n ? "Export as Contractual" : "Contractual · normal parcel"}
-                                            <em>
-                                              {n
-                                                ? "C… tracking IDs + orders without an ID"
-                                                : `${SPEED_MAX_GRAMS} g and over, Speed not chosen`}
-                                            </em>
-                                          </span>
-                                          <b>{n ? selContractN : autoContract}</b>
-                                        </button>
+                                          },
+                                        }}
+                                      >
                                         <button
                                           type="button"
                                           onClick={() => {
@@ -26105,7 +26116,7 @@ export default function ManageOrdersPage() {
                                             <em>Read back India Post tracking IDs</em>
                                           </span>
                                         </button>
-                                      </div>
+                                      </IpSheetButtons>
                                     </section>
 
                                     <section className="mo-sheet-sec">
@@ -30314,10 +30325,10 @@ export default function ManageOrdersPage() {
           if (!trackScanFor) return;
           const tid = String(code || "").trim().toUpperCase();
           setTrackDrafts((p) => ({ ...p, [trackScanFor]: tid }));
-          // Dispatch queue: a scan saves the order straight away.
+          // Dispatch queue: a scan is kept on this phone (pushed at the end).
           if (dispatchIds.includes(trackScanFor)) {
             const o = orders.find((x) => x["Order ID"] === trackScanFor);
-            if (o) setTimeout(() => saveParcelNow(o, tid), 0);
+            if (o) setTimeout(() => queueParcelLocal(o, tid), 0);
           }
         }}
       />

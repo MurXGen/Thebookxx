@@ -21,7 +21,9 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { Check, X, RotateCcw, ScanLine, Zap, Package, Gift, Loader2, BookOpen, MapPin, Search, LogOut } from "lucide-react";
+import { Check, X, RotateCcw, ScanLine, Zap, Package, Gift, Loader2, BookOpen, MapPin, Search, LogOut, Mail, UploadCloud, ChevronLeft } from "lucide-react";
+import IpSheetButtons from "./IpSheetButtons";
+import { SPEED_MAX_GRAMS } from "@/utils/indiaPostBulk";
 import "./DispatchSwipe.css";
 
 const TRACK_RE = /^[A-Z]{2}\d{9}[A-Z]{2}$/;
@@ -67,7 +69,7 @@ function Covers({ covers, title }) {
   );
 }
 
-function Card({ order, info, depth, pos, total, onDecide, onScan, onSaveNow, saving, parcel, setDraft, setTrack, reduce, flyRef }) {
+function Card({ order, info, depth, pos, total, onDecide, onScan, onSaveNow, saving, pending, parcel, setDraft, setTrack, reduce, flyRef }) {
   const x = useMotionValue(0);
   const rotate = useTransform(x, [-240, 0, 240], [-12, 0, 12]);
   const yes = useTransform(x, [24, 120], [0, 1]);
@@ -237,14 +239,18 @@ function Card({ order, info, depth, pos, total, onDecide, onScan, onSaveNow, sav
               </span>{" "}
               Saving to sheet…
             </span>
+          ) : savedTrk && pending ? (
+            <span className="dq-ok">✓ Saved on this phone · {st.trk} · push at the end</span>
           ) : savedTrk ? (
-            <span className="dq-ok">✓ Saved · {st.trk}</span>
+            <span className="dq-ok">✓ In the sheet · {st.trk}</span>
           ) : st.dirty && st.d.w ? (
             <button type="button" className="dq-save" onClick={() => onSaveNow(order)} tabIndex={top ? 0 : -1}>
-              Save weight &amp; size
+              Keep weight &amp; size
             </button>
+          ) : pending ? (
+            <span className="dq-ok">✓ Weight saved on this phone</span>
           ) : (
-            <span className="dq-hint">Scan the tracking ID — it saves by itself</span>
+            <span className="dq-hint">Scan the tracking ID — it&apos;s kept on this phone until you push</span>
           )}
         </div>
       </div>
@@ -266,6 +272,8 @@ export default function DispatchSwipe({
   onListView,
   isSelected,
   onSelect,
+  pendingIds = [],
+  finish,
   query,
   setQuery,
   dark,
@@ -274,12 +282,16 @@ export default function DispatchSwipe({
   const [decided, setDecided] = useState(readDecided); // oid → "right" | "left" (this tab)
   const [history, setHistory] = useState([]);
   const flyRef = useRef(null);
+  const [showFinish, setShowFinish] = useState(false);
   useEffect(() => {
-    // Lock the page behind dispatch mode.
+    // Lock the page behind dispatch mode; "dq-open" lifts the India Post
+    // file preview above it.
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    document.body.classList.add("dq-open");
     return () => {
       document.body.style.overflow = prev;
+      document.body.classList.remove("dq-open");
     };
   }, []);
   useEffect(() => {
@@ -362,6 +374,11 @@ export default function DispatchSwipe({
             </button>
           ))}
         </div>
+        {finish?.n > 0 && (
+          <button type="button" className="dq-finish-pill" onClick={() => setShowFinish(true)}>
+            <UploadCloud size={14} /> {finish.n} saved on this phone · Finish
+          </button>
+        )}
         <div className="dq-prog" aria-label={`${doneN} of ${ids.length} done`}>
           <motion.span animate={{ width: `${ids.length ? (doneN / ids.length) * 100 : 0}%` }} transition={{ duration: 0.35 }} />
         </div>
@@ -370,7 +387,66 @@ export default function DispatchSwipe({
       {/* Middle: the card stack */}
       <div className="dq-stage">
         <AnimatePresence initial={false}>
-          {shown.length ? (
+          {(showFinish || (!shown.length && finish?.n > 0)) && finish ? (
+            <motion.div
+              key="finish"
+              className="dq-finish"
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 10 }}
+              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+            >
+              {shown.length > 0 && (
+                <button type="button" className="dq-finish-back" onClick={() => setShowFinish(false)}>
+                  <ChevronLeft size={16} /> Back to cards
+                </button>
+              )}
+              <span className="dq-done-ic">{shown.length ? "📦" : "🎉"}</span>
+              <h3>{shown.length ? "Ready to push" : "Packing done"}</h3>
+              <p>
+                <b>{finish.n}</b> parcel{finish.n === 1 ? "" : "s"} saved on this phone · <b>{finish.tracked}</b> with tracking
+              </p>
+              <IpSheetButtons
+                speed={{
+                  n: finish.speedN,
+                  label: "Speed Post",
+                  hint: `E… tracking IDs, else under ${SPEED_MAX_GRAMS} g or customer chose Speed`,
+                  onClick: finish.onSpeed,
+                }}
+                contract={{
+                  n: finish.contractN,
+                  label: "Contractual · normal parcel",
+                  hint: `C… tracking IDs, else ${SPEED_MAX_GRAMS} g and over`,
+                  onClick: finish.onContract,
+                }}
+              />
+              {finish.emailN > 0 && (
+                <label className="dq-finish-mail">
+                  <input type="checkbox" checked={finish.emailOn} onChange={(e) => finish.setEmailOn(e.target.checked)} />
+                  <Mail size={15} /> Email {finish.emailN} customer{finish.emailN === 1 ? "" : "s"} “on its way”
+                </label>
+              )}
+              <motion.button
+                whileTap={{ scale: 0.97 }}
+                type="button"
+                className="dq-finish-push"
+                disabled={finish.pushing || !finish.n}
+                onClick={async () => {
+                  await finish.onPush();
+                  setShowFinish(false);
+                }}
+              >
+                {finish.pushing ? (
+                  <span className="dq-spin">
+                    <Loader2 size={18} />
+                  </span>
+                ) : (
+                  <UploadCloud size={18} />
+                )}
+                {finish.pushing ? "Pushing…" : `Push ${finish.n} to the sheet`}
+              </motion.button>
+            </motion.div>
+          ) : shown.length ? (
             shown
               .map((o, i) => {
                 const oid = String(o["Order ID"]);
@@ -390,6 +466,7 @@ export default function DispatchSwipe({
                     onScan={onScan}
                     onSaveNow={onSaveNow}
                     saving={savingIds.has(oid)}
+                    pending={pendingIds.includes(oid)}
                     flyRef={i === 0 ? flyRef : null}
                   />
                 );

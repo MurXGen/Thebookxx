@@ -1,0 +1,25 @@
+/* Same look as .mo-glass .mo-sheet-list, also outside the console shell
+   (dispatch mode renders into <body>). */
+.ip-sheet-list {
+  --ips-line: var(--g-hairline, #e5e7eb);
+  --ips-surface: var(--g-surface-solid, #ffffff);
+  --ips-sunken: var(--g-sunken, #f4f6f9);
+  --ips-ink: var(--g-ink, #0f172a);
+  --ips-ink-2: var(--g-ink-2, #475569);
+  --ips-ink-3: var(--g-ink-3, #64748b);
+  display: flex; flex-direction: column; width: 100%; box-sizing: border-box;
+  border: 1px solid var(--ips-line); border-radius: 12px; overflow: hidden;
+}
+.dq-mode.dark .ip-sheet-list { --ips-line: rgba(255, 255, 255, 0.1); --ips-surface: #16181d; --ips-sunken: #1d2027; --ips-ink: #f1f5f9; --ips-ink-2: #cbd5e1; --ips-ink-3: #94a3b8; }
+.ip-sheet-list button {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px;
+  border: 0; border-bottom: 1px solid var(--ips-line); background: var(--ips-surface); color: var(--ips-ink);
+  text-align: left; cursor: pointer; font: inherit;
+}
+.ip-sheet-list button:last-child { border-bottom: 0; }
+.ip-sheet-list button:hover:not(:disabled) { background: var(--ips-sunken); }
+.ip-sheet-list button:disabled { opacity: 0.45; cursor: default; }
+.ip-sheet-list button > svg { flex: 0 0 auto; color: var(--ips-ink-2); }
+.ip-sheet-list button > span { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; font-size: 14px; font-weight: 600; }
+.ip-sheet-list em { font-style: normal; font-size: 12px; font-weight: 500; color: var(--ips-ink-3); }
+.ip-sheet-list b { flex: 0 0 auto; min-width: 26px; height: 22px; padding: 0 7px; border-radius: 99px; background: var(--ips-sunken); color: var(--ips-ink); display: inline-grid; place-items: center; font-size: 12px; }

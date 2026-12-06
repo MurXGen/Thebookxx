@@ -7182,3 +7182,6 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass.mo-dark .mo-dq-stage b { color: #f1f5f9; }
 .my-orders-page.mo-glass.mo-dark .mo-dq-chips span { background: rgba(255, 255, 255, 0.06); color: #cbd5e1; }
 .my-orders-page.mo-glass.mo-dark .mo-dq-pick .mo-dq-select { background: rgba(255, 255, 255, 0.04); }
+.my-orders-page.mo-glass .mo-bm-badge { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 999px; background: rgba(225, 29, 72, 0.1); color: #be123c; font-size: 13px; }
+.my-orders-page.mo-glass .mo-bm-badge b { font-weight: 800; }
+.my-orders-page.mo-glass.mo-dark .mo-bm-badge { background: rgba(251, 113, 133, 0.14); color: #fda4af; }

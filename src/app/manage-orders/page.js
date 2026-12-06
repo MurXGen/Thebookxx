@@ -148,6 +148,7 @@ import {
   ClipboardCheck,
   LogOut,
   Layers,
+  Bookmark,
   ScanLine,
   Scale,
 } from "lucide-react";
@@ -9740,6 +9741,8 @@ export default function ManageOrdersPage() {
       totalValueRs: rev,
       isCOD,
       codAmount,
+      // ₹99 advance already paid online (COD orders) — printed on the label.
+      advanceAmt: isCOD ? advanceAmt : 0,
       note: gift ? "" : cleanNote(note),
       isGift: gift,
       // Faster / express orders get the "Priority Express" label variant.
@@ -22173,6 +22176,7 @@ export default function ManageOrdersPage() {
                         __speed: isSpeedShip(o),
                         __thunder: isThunderOrder(o),
                         __gift: isGiftOrder(o),
+                        __bm: Number(parseAddonsField(String(o["Gift Wrap"] || "")).bookmarkQty) || 0,
                         __cod: /cash|cod/i.test(String(o["Payment Type"] || "")) ? codNetFor(o).net : 0,
                         __covers: (o.parsedBooks || []).map((b) => getBookImage(b.name)).filter(Boolean),
                       }))}
@@ -26975,6 +26979,19 @@ export default function ManageOrdersPage() {
                           })()}
                         </span>
                         <div className="mo-viewbar-r">
+                        {(() => {
+                          // Bookmarks to pack in this list (Gift Wrap add-on field).
+                          const bm = visibleOrders.reduce(
+                            (t, o) => t + (Number(parseAddonsField(String(o["Gift Wrap"] || "")).bookmarkQty) || 0),
+                            0,
+                          );
+                          return bm > 0 ? (
+                            <span className="mo-bm-badge" title={`${bm} bookmark${bm === 1 ? "" : "s"} to pack`} aria-label={`${bm} bookmarks to pack`}>
+                              <Bookmark size={14} />
+                              <b>{bm}</b>
+                            </span>
+                          ) : null;
+                        })()}
                         {(placeFilter.state || placeFilter.city) && (
                           <button
                             type="button"

@@ -546,7 +546,7 @@ export function drawAddressLabel(c, startY, data, opts = {}) {
   const titleH = big ? 42 : 35;
   const codH = big ? 68 : 50;
   const headerH = big ? 40 : 28;
-  const footerH = big ? 46 : 30;
+  const footerH = big ? 62 : 48;
 
   // ── Local canvas helpers for the revamped "big" label ──
   const ctx = c.ctx;
@@ -905,6 +905,28 @@ export function drawAddressLabel(c, startY, data, opts = {}) {
     y + footerH - 10,
     { font: F.footerDate, align: "right" },
   );
+  // Last 4 of the order ID, big and highlighted, centred in the footer.
+  {
+    const l4 = `#${orderLast4(orderId)}`;
+    const fs = big ? 36 : 28;
+    ctx.save();
+    ctx.font = `800 ${fs}px Poppins, sans-serif`;
+    const bw = ctx.measureText(l4).width + 24;
+    const bh = footerH - 12;
+    const bx = X + W / 2 - bw / 2;
+    const by = y + 6;
+    roundRectPath(bx, by, bw, bh, 8);
+    ctx.fillStyle = "#fde047";
+    ctx.fill();
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#000";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(l4, bx + bw / 2, by + bh / 2 + 1);
+    ctx.restore();
+  }
   y += footerH;
 
   // Bold outer frame around the whole label for a crisp, finished look.
@@ -2572,6 +2594,12 @@ export function downloadGiftLabelsStackPDF(dataArray, filename) {
    prints clean. Long names / addresses shrink or clamp, never grow the label.
    ═══════════════════════════════════════════════════════════════════════════ */
 
+// Last 4 digits of an order ID (falls back to its last 4 characters).
+const orderLast4 = (id) => {
+  const str = String(id || "").trim();
+  const digits = str.replace(/\D/g, "");
+  return (digits.length >= 4 ? digits.slice(-4) : str.slice(-4)) || "—";
+};
 const BW_W = 1100; // label size in design px
 const BW_H = 770;
 const BW_INK = "#111111";
@@ -3399,12 +3427,28 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
     ctx.textAlign = "left";
     ctx.font = `800 40px ${BW_FONT}`;
     ctx.fillText(`₹ ${Number(data.codAmount || 0).toLocaleString("en-IN")} /-`, L + 26, payY + 74);
+    // Payment kind, right side: "₹99 PAID" (advance taken online, collect the
+    // rest) or "FULL COD" (nothing paid yet), as a filled pill.
+    const adv = Math.round(Number(data.advanceAmt) || 0);
+    const kind = adv > 0 ? `₹${adv} PAID ONLINE` : "FULL COD";
+    ctx.font = `800 19px ${BW_FONT}`;
+    const kW = ctx.measureText(kind).width + 28;
+    const kH = 34;
+    bwRoundRect(ctx, R - 22 - kW, payY + 14, kW, kH, kH / 2);
+    ctx.fillStyle = adv > 0 ? (ctx.__mono ? "#fff" : "#dcfce7") : pay.text;
+    ctx.fill();
+    if (adv > 0) {
+      ctx.strokeStyle = ctx.__mono ? BW_INK : "#16a34a";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.fillStyle = adv > 0 ? (ctx.__mono ? BW_INK : "#15803d") : "#fff";
+    ctx.textAlign = "center";
+    ctx.fillText(kind, R - 22 - kW / 2, payY + 38);
     ctx.textAlign = "right";
-    ctx.font = `700 19px ${BW_FONT}`;
-    ctx.fillText("Cash or UPI", R - 26, payY + 40);
     ctx.font = `500 17px ${BW_FONT}`;
     ctx.fillStyle = BW_SOFT;
-    ctx.fillText("to the delivery agent", R - 26, payY + 64);
+    ctx.fillText(adv > 0 ? "Collect the rest · cash or UPI" : "Cash or UPI to the delivery agent", R - 26, payY + 72);
     ctx.restore();
   } else {
     bwLead(ctx, "✅", "PAYMENT", L + 26, payY + 30, { font: `800 17px ${BW_FONT}`, size: 19, color: BW_SOFT });
@@ -3412,7 +3456,7 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
     ctx.fillStyle = pay.text;
     ctx.textAlign = "left";
     ctx.font = `800 36px ${BW_FONT}`;
-    ctx.fillText("PREPAID", L + 26, payY + 72);
+    ctx.fillText("FULLY PREPAID", L + 26, payY + 72);
     ctx.textAlign = "right";
     ctx.font = `800 22px ${BW_FONT}`;
     ctx.fillText("DO NOT COLLECT", R - 26, payY + 40);
@@ -3544,18 +3588,39 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
   ctx.lineTo(R, fy - 24);
   ctx.stroke();
   ctx.restore();
+  // Order ID: the last 4 digits big in a highlighted box (easy to match a
+  // label to its parcel while sticking), the full ID small beside it.
   const oid = String(data.orderId || "—");
+  const last4 = orderLast4(data.orderId);
   ctx.save();
-  ctx.font = `800 17px ${BW_FONT}`;
-  const oidW = ctx.measureText(oid).width;
+  ctx.font = `800 46px ${BW_FONT}`;
+  const l4W = ctx.measureText(`#${last4}`).width;
+  const boxW = l4W + 32;
+  const boxH = 64;
+  const boxX = R - boxW;
+  const boxY = fy - 18;
+  ctx.fillStyle = mono ? BW_INK : "#fde047";
+  ctx.strokeStyle = BW_INK;
+  ctx.lineWidth = 3;
+  bwRoundRect(ctx, boxX, boxY, boxW, boxH, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = mono ? "#fff" : BW_INK;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(`#${last4}`, boxX + boxW / 2, boxY + boxH / 2 + 2);
+  ctx.textBaseline = "alphabetic";
   ctx.textAlign = "right";
+  ctx.font = `600 14px ${BW_FONT}`;
+  const fullW = ctx.measureText(oid).width;
   ctx.fillStyle = BW_SOFT;
-  ctx.font = `700 13px ${BW_FONT}`;
-  ctx.fillText("ORDER ID", R, fy);
-  ctx.fillStyle = BW_INK;
-  ctx.font = `800 17px ${BW_FONT}`;
-  ctx.fillText(oid, R, fy + 26);
+  ctx.font = `700 12px ${BW_FONT}`;
+  ctx.fillText("ORDER ID", boxX - 14, fy);
+  ctx.fillStyle = "#333";
+  ctx.font = `600 14px ${BW_FONT}`;
+  ctx.fillText(oid, boxX - 14, fy + 24);
   ctx.restore();
+  const oidW = boxW + 14 + Math.max(fullW, 60);
   const fromW = R - L - oidW - 40;
   ctx.save();
   ctx.textAlign = "left";

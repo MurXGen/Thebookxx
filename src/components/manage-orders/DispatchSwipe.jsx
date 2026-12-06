@@ -21,7 +21,7 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { Check, X, RotateCcw, ScanLine, Zap, Package, Gift, Loader2, BookOpen, MapPin, Search, LogOut, Mail, UploadCloud, ChevronLeft, ChevronUp, ChevronDown, Truck } from "lucide-react";
+import { Check, X, RotateCcw, ScanLine, Zap, Package, Gift, Loader2, BookOpen, MapPin, Search, LogOut, Mail, UploadCloud, ChevronLeft, ChevronUp, ChevronDown, Truck, Bookmark } from "lucide-react";
 import IpSheetButtons from "./IpSheetButtons";
 import { SPEED_MAX_GRAMS } from "@/utils/indiaPostBulk";
 import "./DispatchSwipe.css";
@@ -159,6 +159,11 @@ function Card({ order, info, depth, pos, total, onDecide, onScan, onSaveNow, sav
           {order.__gift && (
             <span className="dq-chip gift">
               <Gift size={12} /> Gift
+            </span>
+          )}
+          {order.__bm > 0 && (
+            <span className="dq-chip bm" title={`${order.__bm} bookmark${order.__bm === 1 ? "" : "s"} to pack`}>
+              <Bookmark size={12} /> {order.__bm}
             </span>
           )}
           {info && <span className="dq-chip booked">✓ Booked</span>}

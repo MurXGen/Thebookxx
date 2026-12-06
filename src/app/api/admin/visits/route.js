@@ -49,7 +49,8 @@ export async function GET(request) {
   let carts = null;
   if (cartRows) {
     const num = (v) => parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
-    carts = { total: 0, converted: 0, openValue: 0, hours: Array.from({ length: 24 }, () => ({ carts: 0, converted: 0 })) };
+    const only10 = (v) => String(v ?? "").replace(/\D/g, "").slice(-10);
+    carts = { total: 0, converted: 0, openValue: 0, hours: Array.from({ length: 24 }, () => ({ carts: 0, converted: 0 })), list: [] };
     cartRows.forEach((r) => {
       if (!String(r["Cart Key"] ?? "").trim()) return;
       const t = parseSheetTime(r["First Added"]);
@@ -63,7 +64,24 @@ export async function GET(request) {
         carts.hours[h].converted += 1;
         carts.converted += 1;
       } else carts.openValue += num(r["Cart Value"]);
+      // Per-cart detail for the tapped hour bar.
+      const phone = only10(r["Phone"]);
+      carts.list.push({
+        h,
+        at: t,
+        name: String(r["Name"] ?? "").trim(),
+        phone: phone.length === 10 ? phone : "",
+        device: String(r["Device ID"] ?? "").trim().slice(-4),
+        books: String(r["Books"] ?? "").trim(),
+        items: num(r["Item Count"]),
+        value: Math.round(num(r["Cart Value"])),
+        offers: String(r["Offer Claimed"] ?? "").trim(),
+        ordered: conv,
+        orderId: String(r["Order ID"] ?? "").trim(),
+        source: String(r["Source"] ?? "").trim(),
+      });
     });
+    carts.list.sort((a, b) => b.at - a.at);
     carts.openValue = Math.round(carts.openValue);
   }
 

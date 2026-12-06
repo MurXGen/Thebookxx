@@ -147,6 +147,9 @@ import {
   Settings,
   ClipboardCheck,
   LogOut,
+  Layers,
+  ScanLine,
+  Scale,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import { smsStatuses } from "@/utils/smsStatus";
@@ -160,6 +163,7 @@ import {
 import Link from "next/link";
 import BookCoverImg from "@/components/BookCoverImg";
 import BarcodeScanner from "@/components/UI/BarcodeScanner";
+import AdminSheet from "@/components/manage-orders/AdminSheet";
 import IpSheetButtons from "@/components/manage-orders/IpSheetButtons";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { bookImages } from "@/utils/bookImages";
@@ -1564,8 +1568,198 @@ function VisitorsByHour({ days = 1 }) {
   );
 }
 
+// Order's state / city, tidied (trimmed, title-cased) so "karnataka " and
+// "Karnataka" group together.
+const tidyPlace = (v) =>
+  String(v || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+const placeOf = (o) => ({ state: tidyPlace(o["State"]), city: tidyPlace(o["City"]) });
+
+// Orders list → filter by state, then (optionally) a city inside it. Counts
+// come from the list as currently filtered (status, payment, search, dates).
+function PlaceFilterSheet({ orders, value, onChange, onClose }) {
+  const [st, setSt] = useState(value.state || "");
+  const [q, setQ] = useState("");
+  const states = useMemo(() => {
+    const m = new Map();
+    (orders || []).forEach((o) => {
+      const { state, city } = placeOf(o);
+      const k = state || "Unknown";
+      if (!m.has(k)) m.set(k, { name: k, n: 0, cities: new Map() });
+      const e = m.get(k);
+      e.n += 1;
+      const c = city || "Unknown";
+      e.cities.set(c, (e.cities.get(c) || 0) + 1);
+    });
+    return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  }, [orders]);
+  const total = (orders || []).length;
+  const ql = q.trim().toLowerCase();
+  const cur = st ? states.find((x) => x.name === st) : null;
+  const rows = cur
+    ? [...cur.cities.entries()].map(([name, n]) => ({ name, n })).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name))
+    : states;
+  const shown = ql ? rows.filter((r) => r.name.toLowerCase().includes(ql)) : rows;
+  const top = Math.max(1, ...rows.map((r) => r.n));
+  const pick = (v) => {
+    onChange(v);
+    onClose();
+  };
+  return (
+    <AdminSheet title={cur ? `${cur.name} · cities` : "Filter by state & city"} onClose={onClose}>
+      <div className="pf">
+        {cur ? (
+          <button type="button" className="pf-back" onClick={() => { setSt(""); setQ(""); }}>
+            <ChevronLeft size={15} /> All states
+          </button>
+        ) : null}
+        <input
+          className="pf-search"
+          type="search"
+          placeholder={cur ? "Search city" : "Search state"}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+        />
+        <ul className="pf-list">
+          <li>
+            <button
+              type="button"
+              className={`pf-row pf-all${cur ? (value.state === cur.name && !value.city ? " on" : "") : !value.state && !value.city ? " on" : ""}`}
+              onClick={() => pick(cur ? { state: cur.name, city: "" } : { state: "", city: "" })}
+            >
+              <span className="pf-name">{cur ? `All of ${cur.name}` : "All states"}</span>
+              <b>{cur ? cur.n : total}</b>
+            </button>
+          </li>
+          {shown.map((r) => {
+            const on = cur ? value.state === cur.name && value.city === r.name : value.state === r.name && !value.city;
+            return (
+              <li key={r.name}>
+                <div className={`pf-row${on ? " on" : ""}`}>
+                  <button
+                    type="button"
+                    className="pf-main"
+                    onClick={() => pick(cur ? { state: cur.name, city: r.name } : { state: r.name, city: "" })}
+                  >
+                    <span className="pf-name">{r.name}</span>
+                    <i className="pf-bar"><i style={{ width: `${(r.n / top) * 100}%` }} /></i>
+                    <b>{r.n}</b>
+                  </button>
+                  {!cur && (
+                    <button
+                      type="button"
+                      className="pf-drill"
+                      onClick={() => { setSt(r.name); setQ(""); }}
+                      aria-label={`Cities in ${r.name}`}
+                    >
+                      {r.cities.size} {r.cities.size === 1 ? "city" : "cities"} <ChevronRight size={14} />
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+          {!shown.length && <li className="pf-empty">Nothing matches “{q}”.</li>}
+        </ul>
+      </div>
+    </AdminSheet>
+  );
+}
+
+// Gross profit tile → every book sold in the window: copies, what it sold
+// for, what it cost us and the profit on it. The footer adds the order-level
+// bits (shipping / add-ons / discounts, India Post postage) so it lands on
+// the same gross profit the tile shows.
+function GrossProfitSheet({ orders, title, total, onClose }) {
+  const [sortBy, setSortBy] = useState("profit");
+  const data = useMemo(() => {
+    const map = {};
+    let lineSales = 0;
+    let revenue = 0;
+    let postage = 0;
+    (orders || []).forEach((o) => {
+      revenue += Number(o.revenue) || 0;
+      postage += Number(o.deliveryCost) || 0;
+      (o.parsedBooks || []).forEach((line) => {
+        const name = String(line.name || "").trim();
+        if (!name) return;
+        const b = BOOK_BY_NAME[name.toLowerCase()];
+        const qty = Number(line.quantity) || 1;
+        const sold = Number(line.total) || (Number(line.price) || 0) * qty;
+        lineSales += sold;
+        if (!map[name]) map[name] = { name, img: getBookImage(name) || "", qty: 0, sold: 0, unitCost: b ? Number(getBookCost(b.id)) || 0 : 0, matched: !!b, orders: 0 };
+        map[name].qty += qty;
+        map[name].sold += sold;
+        map[name].orders += 1;
+      });
+    });
+    const rows = Object.values(map).map((r) => {
+      const cost = r.unitCost * r.qty;
+      return { ...r, cost, profit: r.sold - cost, margin: r.sold ? ((r.sold - cost) / r.sold) * 100 : 0 };
+    });
+    const bk = rows.reduce((a, r) => ({ qty: a.qty + r.qty, sold: a.sold + r.sold, cost: a.cost + r.cost, profit: a.profit + r.profit }), { qty: 0, sold: 0, cost: 0, profit: 0 });
+    return { rows, bk, other: revenue - lineSales, postage, revenue };
+  }, [orders]);
+  const rows = [...data.rows].sort((a, b) =>
+    sortBy === "qty" ? b.qty - a.qty || b.profit - a.profit : sortBy === "margin" ? b.margin - a.margin : b.profit - a.profit,
+  );
+  const rs = (n) => `${n < 0 ? "−" : ""}₹${Math.abs(Math.round(n || 0)).toLocaleString("en-IN")}`;
+  const bestProfit = Math.max(1, ...rows.map((r) => r.profit));
+  return (
+    <AdminSheet title={title} onClose={onClose}>
+      <div className="gp">
+        <div className="gp-sum">
+          <div><span>Books sold for</span><b>{rs(data.bk.sold)}</b></div>
+          <div><span>Books cost</span><b>{rs(data.bk.cost)}</b></div>
+          <div className="gp-sum-p"><span>Profit on books</span><b>{rs(data.bk.profit)}</b></div>
+        </div>
+        <div className="gp-sort" role="radiogroup" aria-label="Sort books">
+          {[["profit", "Profit"], ["qty", "Copies"], ["margin", "Margin"]].map(([k, l]) => (
+            <button key={k} type="button" role="radio" aria-checked={sortBy === k} className={sortBy === k ? "on" : ""} onClick={() => setSortBy(k)}>
+              {l}
+            </button>
+          ))}
+          <span className="gp-count">{rows.length} titles · {data.bk.qty} copies</span>
+        </div>
+        {!rows.length ? (
+          <div className="gp-empty">No books sold in this period.</div>
+        ) : (
+          <ul className="gp-list">
+            {rows.map((r) => (
+              <li key={r.name} className="gp-row">
+                {r.img ? <img src={r.img} alt="" loading="lazy" /> : <span className="gp-noimg" />}
+                <div className="gp-mid">
+                  <b>{r.name}</b>
+                  <span>
+                    {r.qty} cop{r.qty === 1 ? "y" : "ies"} · sold {rs(r.sold)} · cost {r.matched ? `${rs(r.cost)} (${rs(r.unitCost)} each)` : "not set"}
+                  </span>
+                  <i className="gp-bar"><i style={{ width: `${Math.max(0, (r.profit / bestProfit) * 100)}%` }} /></i>
+                </div>
+                <div className={`gp-p${r.profit < 0 ? " neg" : ""}`}>
+                  <b>{rs(r.profit)}</b>
+                  <span>{Math.round(r.margin)}%</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="gp-foot">
+          <div><span>Profit on books</span><b>{rs(data.bk.profit)}</b></div>
+          <div><span>Shipping, add-ons &amp; discounts</span><b>{data.other >= 0 ? "+" : ""}{rs(data.other)}</b></div>
+          <div><span>India Post postage (by weight)</span><b>−{rs(data.postage).replace("−", "")}</b></div>
+          <div className="gp-foot-t"><span>Gross profit</span><b>{rs(total)}</b></div>
+        </div>
+      </div>
+    </AdminSheet>
+  );
+}
+
 // Bags started per hour ("Abandoned Cart" tab), ordered vs still in the bag.
 function CartsByHour({ carts, days, hl, nowH }) {
+  const [selH, setSelH] = useState(null); // hour whose carts are listed below
   const hours = carts.hours || [];
   const top = Math.max(1, ...hours.map((x) => x.carts));
   const peak = hours.reduce((bi, x, i, arr) => (x.carts > (arr[bi]?.carts || 0) ? i : bi), 0);
@@ -1594,8 +1788,12 @@ function CartsByHour({ carts, days, hl, nowH }) {
           return (
             <span
               key={i}
-              className={`vh-col${later ? " later" : ""}`}
+              className={`vh-col${later ? " later" : ""}${selH === i ? " sel" : ""}`}
               data-tip={`${hl(i)} – ${hl((i + 1) % 24)}: ${x.carts} carts · ${x.converted} ordered · ${ab} abandoned`}
+              onMouseEnter={(e) => {
+                if (x.carts && e.nativeEvent?.pointerType !== "touch") setSelH(i);
+              }}
+              onClick={() => x.carts && setSelH((cur) => (cur === i ? null : i))}
             >
               <span className="vh-stack" style={{ height: `${x.carts ? Math.max(6, (x.carts / top) * 100) : 0}%` }}>
                 {ab > 0 && <i className="ab" style={{ flexGrow: ab }} />}
@@ -1612,6 +1810,103 @@ function CartsByHour({ carts, days, hl, nowH }) {
           </span>
         ))}
       </div>
+      {selH !== null ? (
+        <CartHourList carts={carts} h={selH} days={days} hl={hl} onClose={() => setSelH(null)} />
+      ) : carts.total > 0 && carts.list ? (
+        <div className="vc-hint">Tap a bar to see its carts, books and offers</div>
+      ) : null}
+    </div>
+  );
+}
+
+// The carts started in one hour: who (name / phone), the books in the bag,
+// offers claimed, bag value, and whether it turned into an order.
+function CartHourList({ carts, h, days, hl, onClose }) {
+  const list = (carts.list || []).filter((c) => c.h === h);
+  // Abandoned first (they need a nudge), newest first inside each group.
+  const rows = [...list].sort((a, b) => Number(a.ordered) - Number(b.ordered) || b.at - a.at);
+  const open = list.filter((c) => !c.ordered);
+  const openVal = open.reduce((s, c) => s + (c.value || 0), 0);
+  const ordVal = list.filter((c) => c.ordered).reduce((s, c) => s + (c.value || 0), 0);
+  const rs = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
+  const when = (t) => {
+    const d = new Date(t);
+    const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
+    return days === 1 ? time : `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · ${time}`;
+  };
+  return (
+    <div className="vc-panel">
+      <div className="vc-head">
+        <div>
+          <b>{hl(h)} – {hl((h + 1) % 24)}</b>
+          <span>
+            {list.length} cart{list.length === 1 ? "" : "s"} · {list.length - open.length} ordered · {open.length} abandoned
+          </span>
+        </div>
+        <button type="button" className="vc-x" onClick={onClose} aria-label="Close cart list">
+          <X size={15} />
+        </button>
+      </div>
+      <div className="vc-sum">
+        <span className="vc-sum-ab">Abandoned <b>{rs(openVal)}</b></span>
+        <span className="vc-sum-ok">Ordered <b>{rs(ordVal)}</b></span>
+      </div>
+      {!rows.length ? (
+        <div className="vc-empty">No cart details for this hour.</div>
+      ) : (
+        <ul className="vc-list">
+          {rows.map((c, i) => {
+            const books = c.books ? c.books.split(/,\s+/).filter(Boolean) : [];
+            const offers = c.offers ? c.offers.split(/,\s*/).filter(Boolean) : [];
+            return (
+              <li key={`${c.at}-${i}`} className={`vc-row ${c.ordered ? "ok" : "ab"}`}>
+                <div className="vc-top">
+                  <div className="vc-who">
+                    <b>{c.name || (c.phone ? "Shopper" : "Unknown shopper")}</b>
+                    {c.phone ? (
+                      <span className="vc-phone">
+                        <a href={`tel:+91${c.phone}`}><Phone size={11} /> {c.phone}</a>
+                        <a
+                          className="vc-wa"
+                          href={`https://wa.me/91${c.phone}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          <MessageCircle size={11} /> WhatsApp
+                        </a>
+                      </span>
+                    ) : (
+                      <span className="vc-nophone">No number{c.device ? ` · device …${c.device}` : ""}</span>
+                    )}
+                  </div>
+                  <div className="vc-val">
+                    <b>{rs(c.value)}</b>
+                    <span className={`vc-badge ${c.ordered ? "ok" : "ab"}`}>
+                      {c.ordered ? (c.orderId ? `Ordered · ${c.orderId}` : "Ordered") : "Abandoned"}
+                    </span>
+                  </div>
+                </div>
+                {books.length > 0 && (
+                  <div className="vc-books">
+                    <span className="vc-lbl">{c.items || books.length} book{(c.items || books.length) === 1 ? "" : "s"}</span>
+                    {books.join(" · ")}
+                  </div>
+                )}
+                <div className="vc-meta">
+                  <span>{when(c.at)}</span>
+                  {offers.length ? (
+                    offers.map((o) => (
+                      <span key={o} className="vc-offer"><Gift size={11} /> {o}</span>
+                    ))
+                  ) : (
+                    <span className="vc-nooffer">No offer claimed</span>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }
@@ -4499,6 +4794,10 @@ function DebouncedInput({ value, onChange, delay = 220, ...rest }) {
 export default function ManageOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [filteredOrders, setFilteredOrders] = useState([]);
+  // State / city filter (Orders list). placeBase = the list before it, for counts.
+  const [placeFilter, setPlaceFilter] = useState({ state: "", city: "" });
+  const [placeBase, setPlaceBase] = useState([]);
+  const [placeOpen, setPlaceOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshBusy, setRefreshBusy] = useState(false);
   // Email sheet: which template is expanded (null = the first suggestion).
@@ -9573,6 +9872,23 @@ export default function ManageOrdersPage() {
     });
   };
 
+  // One order's label straight from its card menu (no picker). Same decorated
+  // template as Dispatch — Thunder / Express / gift variants come from the order.
+  const downloadSingleLabel = (o, mono = false) => {
+    const id = String(o["Order ID"] || "").trim();
+    try {
+      downloadDecoratedAddressLabelsPDF(
+        [orderFormData(o)],
+        `label_${id || "order"}_${mono ? "bw" : "color"}.pdf`,
+        { mono },
+      );
+      if (id) markLabelDl("addr", [id]);
+      showToast("Label downloaded.", "success");
+    } catch {
+      showToast("Couldn’t make the label.", "error");
+    }
+  };
+
   // Gift note to print & tuck in the parcel: the note saved with the Gift Wrap
   // add-on, else the order comment (reseller lines stripped). Gift orders only.
   const giftNoteOf = (o) => {
@@ -10138,6 +10454,17 @@ export default function ManageOrdersPage() {
       });
     }
 
+    // State / city filter (case-insensitive).
+    setPlaceBase(filtered);
+    if (placeFilter.state || placeFilter.city) {
+      const st = placeFilter.state.toLowerCase();
+      const ct = placeFilter.city.toLowerCase();
+      filtered = filtered.filter((o) => {
+        const { state, city } = placeOf(o);
+        return (!st || state.toLowerCase() === st) && (!ct || city.toLowerCase() === ct);
+      });
+    }
+
     setFilteredOrders(sortByDate(filtered, sortOrder));
     // Any filter/search/sort change resets the card view to the first page.
     setVisibleCount(ORDERS_PAGE);
@@ -10154,6 +10481,7 @@ export default function ManageOrdersPage() {
     dateTo,
     selectedDate,
     returnsByOrder,
+    placeFilter,
   ]);
 
   // Distinct Order Status / Payment Type values actually present in the sheet,
@@ -10606,6 +10934,7 @@ export default function ManageOrdersPage() {
   // ── Today: live totals + predictions (independent of the period filter) ──
   // Window for the first analytics section: 1 / 7 / 14 / 30 days ending now.
   const [tdRange, setTdRange] = useState(1);
+  const [profitOpen, setProfitOpen] = useState(false); // Gross profit → per-book sheet
   // The section follows the period picked above (Day / Week / Month / Year and
   // the ‹ › arrows). Only "All time" uses its own Today / 7D / 14D / 30D chips.
   const tdWindow = useMemo(() => {
@@ -10788,6 +11117,7 @@ export default function ManageOrdersPage() {
       if (d) usual[d.getHours()] += N / 14;
     });
     return {
+      winList,
       today,
       yesterday,
       avgDay,
@@ -16026,6 +16356,22 @@ export default function ManageOrdersPage() {
                                           )}
                                         </button>
                                       )}
+                                      <div className="mo-kebab-group">Shipping label</div>
+                                      {[false, true].map((mono) => (
+                                        <button
+                                          key={mono ? "bw" : "col"}
+                                          type="button"
+                                          role="menuitem"
+                                          className="mo-kebab-item"
+                                          onClick={() => {
+                                            downloadSingleLabel(order, mono);
+                                            setCardMenuId(null);
+                                          }}
+                                        >
+                                          {mono ? <Printer size={14} /> : <Download size={14} />}{" "}
+                                          {mono ? "Label · black & white" : "Download label"}
+                                        </button>
+                                      ))}
                                       <div className="mo-kebab-group">Advanced</div>
                                       <button
                                         type="button"
@@ -18231,7 +18577,18 @@ export default function ManageOrdersPage() {
                               <x.Ic size={15} />
                             </span>
                             <div className="td-k">
-                              {x.k}
+                              {x.k === "Gross profit" ? (
+                                <button
+                                  type="button"
+                                  className="td-k-link"
+                                  onClick={() => setProfitOpen(true)}
+                                  aria-label="See profit by book"
+                                >
+                                  {x.k}
+                                </button>
+                              ) : (
+                                x.k
+                              )}
                               {t.isToday && <span className="td-k-suffix"> today</span>}
                             </div>
                           </div>
@@ -18256,6 +18613,14 @@ export default function ManageOrdersPage() {
                       );
                     })}
                   </div>
+                  {profitOpen && (
+                    <GrossProfitSheet
+                      orders={t.winList}
+                      title={`Profit by book · ${head}`}
+                      total={t.today.profit}
+                      onClose={() => setProfitOpen(false)}
+                    />
+                  )}
                   <div className="td-row td-panel">
                     <div className="td-card">
                       {(() => {
@@ -21651,20 +22016,22 @@ export default function ManageOrdersPage() {
                             : dQueue.length}
                         </b>
                       </span>
+                      <div className="dq-view" role="tablist" aria-label="Dispatch view">
+                        {[
+                          ["swipe", "Swipe", Layers],
+                          ["list", "List", List],
+                        ].map(([k, l, Ic]) => (
+                          <button key={k} type="button" role="tab" aria-selected={dqView === k} className={dqView === k ? "on" : ""} onClick={() => setDqView(k)}>
+                            {dqView === k && (
+                              <motion.span layoutId="dq-view-pill" className="dq-view-pill" transition={{ type: "spring", stiffness: 520, damping: 38 }} />
+                            )}
+                            <Ic size={14} /> {l}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="mo-dispatch-head-acts">
                       <div className="mo-dispatch-head-r">
-                        <div className="dq-view" role="tablist" aria-label="Dispatch view">
-                          {[
-                            ["swipe", "Swipe"],
-                            ["list", "List"],
-                          ].map(([k, l]) => (
-                            <button key={k} type="button" role="tab" aria-selected={dqView === k} className={dqView === k ? "on" : ""} onClick={() => setDqView(k)}>
-                              {dqView === k && (
-                                <motion.span layoutId="dq-view-pill" className="dq-view-pill" transition={{ type: "spring", stiffness: 520, damping: 38 }} />
-                              )}
-                              {l}
-                            </button>
-                          ))}
-                        </div>
                         <button
                           type="button"
                           className="mo-dispatch-mini"
@@ -21728,19 +22095,36 @@ export default function ManageOrdersPage() {
 
                   {dOrders.length > 0 && (
                     <div className="mo-dq-bar">
-                      <div className="mo-dq-stats" aria-label="Queue summary">
-                        <span><b>{stageRows.ready.length}</b> ready</span>
-                        <span><b>{stageRows.track.length}</b> need tracking</span>
-                        <span><b>{stageRows.weigh.length}</b> to weigh</span>
-                        <i aria-hidden="true" />
-                        <span className="speed"><Zap size={12} /> <b>{dqSpeed}</b> Speed</span>
-                        {dqGift > 0 && <span className="gift">🎁 <b>{dqGift}</b> gift</span>}
-                        <span><b>{dqCod}</b> COD</span>
-                        {dqOldestDays !== null && (
-                          <span className={dqOldestDays >= 3 ? "late" : ""}>
-                            oldest <b>{dqOldestDays === 0 ? "today" : `${dqOldestDays}d`}</b>
-                          </span>
+                      <div className="mo-dq-card" aria-label="Queue summary">
+                        <div className="mo-dq-stages">
+                          {[
+                            ["ready", "Ready", stageRows.ready.length, CheckCircle],
+                            ["track", "Need tracking", stageRows.track.length, ScanLine],
+                            ["weigh", "To weigh", stageRows.weigh.length, Scale],
+                          ].map(([k, l, n, Ic]) => (
+                            <div key={k} className={`mo-dq-stage ${k}${n ? "" : " zero"}`}>
+                              <span className="mo-dq-stage-ic"><Ic size={15} /></span>
+                              <b>{n}</b>
+                              <em>{l}</em>
+                            </div>
+                          ))}
+                        </div>
+                        {dOrders.length > 0 && (
+                          <div className="mo-dq-prog" aria-hidden="true">
+                            <i className="ready" style={{ width: `${(stageRows.ready.length / dOrders.length) * 100}%` }} />
+                            <i className="track" style={{ width: `${(stageRows.track.length / dOrders.length) * 100}%` }} />
+                          </div>
                         )}
+                        <div className="mo-dq-chips">
+                          <span className="speed"><Zap size={12} /> <b>{dqSpeed}</b> Speed</span>
+                          {dqGift > 0 && <span className="gift"><Gift size={12} /> <b>{dqGift}</b> gift</span>}
+                          <span className="cod"><IndianRupee size={12} /> <b>{dqCod}</b> COD</span>
+                          {dqOldestDays !== null && (
+                            <span className={dqOldestDays >= 3 ? "late" : ""}>
+                              <Clock size={12} /> oldest <b>{dqOldestDays === 0 ? "today" : `${dqOldestDays}d`}</b>
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="mo-dq-pick">
                         <label className="mo-dq-select">
@@ -21841,6 +22225,7 @@ export default function ManageOrdersPage() {
                           setEmailOn: toggleEmailOnPush,
                           pushing: pushingTracking,
                           onPush: pushPendingShipments,
+                          onDiscard: discardPendingShipments,
                         };
                       })()}
                       onListView={() => setDqView("list")}
@@ -26589,6 +26974,28 @@ export default function ManageOrdersPage() {
                             ) : null;
                           })()}
                         </span>
+                        <div className="mo-viewbar-r">
+                        {(placeFilter.state || placeFilter.city) && (
+                          <button
+                            type="button"
+                            className="mo-place-chip"
+                            onClick={() => setPlaceFilter({ state: "", city: "" })}
+                            aria-label="Clear state and city filter"
+                          >
+                            {placeFilter.city || placeFilter.state}
+                            <X size={12} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className={`mo-place-btn${placeFilter.state || placeFilter.city ? " on" : ""}`}
+                          onClick={() => setPlaceOpen(true)}
+                          aria-label="Filter by state and city"
+                          title="State & city"
+                        >
+                          <MapPin size={15} />
+                          <span>Place</span>
+                        </button>
                         <div className="mo-viewbar-seg mo-viewbar-ic" role="group" aria-label="Card size">
                           <button
                             type="button"
@@ -26614,7 +27021,19 @@ export default function ManageOrdersPage() {
                             <LayoutGrid size={15} />
                           </button>
                         </div>
+                        </div>
                       </div>
+                      {placeOpen && (
+                        <PlaceFilterSheet
+                          orders={placeBase}
+                          value={placeFilter}
+                          onChange={(v) => {
+                            setPlaceFilter(v);
+                            setOrdersPage(0);
+                          }}
+                          onClose={() => setPlaceOpen(false)}
+                        />
+                      )}
                       <div
                         className={`admin-orders-grid${compactCards ? " mo-compact-grid" : ""}`}
                       >

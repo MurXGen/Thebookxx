@@ -21,7 +21,7 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { Check, X, RotateCcw, ScanLine, Zap, Package, Gift, Loader2, BookOpen, MapPin, Search, LogOut, Mail, UploadCloud, ChevronLeft } from "lucide-react";
+import { Check, X, RotateCcw, ScanLine, Zap, Package, Gift, Loader2, BookOpen, MapPin, Search, LogOut, Mail, UploadCloud, ChevronLeft, ChevronUp, ChevronDown, Truck } from "lucide-react";
 import IpSheetButtons from "./IpSheetButtons";
 import { SPEED_MAX_GRAMS } from "@/utils/indiaPostBulk";
 import "./DispatchSwipe.css";
@@ -285,6 +285,8 @@ export default function DispatchSwipe({
   const [history, setHistory] = useState([]);
   const flyRef = useRef(null);
   const [showFinish, setShowFinish] = useState(false);
+  const [trayOpen, setTrayOpen] = useState(false); // bottom push tray
+  const [sureDiscard, setSureDiscard] = useState(false);
   useEffect(() => {
     // Lock the page behind dispatch mode; "dq-open" lifts the India Post
     // file preview above it.
@@ -376,11 +378,6 @@ export default function DispatchSwipe({
             </button>
           ))}
         </div>
-        {finish?.n > 0 && (
-          <button type="button" className="dq-finish-pill" onClick={() => setShowFinish(true)}>
-            <UploadCloud size={14} /> {finish.n} saved on this phone · Finish
-          </button>
-        )}
         <div className="dq-prog" aria-label={`${doneN} of ${ids.length} done`}>
           <motion.span animate={{ width: `${ids.length ? (doneN / ids.length) * 100 : 0}%` }} transition={{ duration: 0.35 }} />
         </div>
@@ -519,8 +516,108 @@ export default function DispatchSwipe({
         )}
       </div>
 
-      {/* Bottom: search + exit */}
+      {/* Bottom: saved-parcels banner → push tray, then search + exit */}
       <div className="dq-bottom">
+        <AnimatePresence initial={false}>
+          {finish?.n > 0 && !(showFinish || !shown.length) && (
+            <motion.div
+              key="tray"
+              className={`dq-tray${trayOpen ? " open" : ""}`}
+              initial={{ opacity: 0, y: 14 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 14 }}
+              transition={{ type: "spring", stiffness: 420, damping: 34 }}
+            >
+              <button
+                type="button"
+                className="dq-tray-h"
+                onClick={() => {
+                  setTrayOpen((v) => !v);
+                  setSureDiscard(false);
+                }}
+                aria-expanded={trayOpen}
+              >
+                <span className="dq-tray-ic">
+                  <UploadCloud size={18} />
+                  <motion.b key={finish.n} initial={{ scale: 0.6 }} animate={{ scale: 1 }} className="dq-tray-badge">
+                    {finish.n}
+                  </motion.b>
+                </span>
+                <span className="dq-tray-t">
+                  <b>
+                    {finish.n} order{finish.n === 1 ? "" : "s"} with new weight / tracking
+                  </b>
+                  <em>{finish.tracked} with tracking · saved on this phone</em>
+                </span>
+                {trayOpen ? <ChevronDown size={18} /> : <ChevronUp size={18} />}
+              </button>
+              <AnimatePresence initial={false}>
+                {trayOpen && (
+                  <motion.div
+                    key="body"
+                    className="dq-tray-b"
+                    initial={{ height: 0, opacity: 0 }}
+                    animate={{ height: "auto", opacity: 1 }}
+                    exit={{ height: 0, opacity: 0 }}
+                    transition={{ duration: 0.22 }}
+                  >
+                    <div className="dq-tray-row">
+                      <button type="button" className="dq-tray-btn" disabled={!finish.speedN} onClick={finish.onSpeed}>
+                        <Truck size={16} /> Speed <i>{finish.speedN}</i>
+                      </button>
+                      <button type="button" className="dq-tray-btn" disabled={!finish.contractN} onClick={finish.onContract}>
+                        <Package size={16} /> Contractual <i>{finish.contractN}</i>
+                      </button>
+                      <motion.button
+                        whileTap={{ scale: 0.96 }}
+                        type="button"
+                        className="dq-tray-push"
+                        disabled={finish.pushing}
+                        onClick={async () => {
+                          await finish.onPush();
+                          setTrayOpen(false);
+                        }}
+                      >
+                        {finish.pushing ? (
+                          <span className="dq-spin">
+                            <Loader2 size={16} />
+                          </span>
+                        ) : (
+                          <UploadCloud size={16} />
+                        )}
+                        {finish.pushing ? "Pushing…" : `Push ${finish.n}`}
+                      </motion.button>
+                    </div>
+                    <div className="dq-tray-foot">
+                      {finish.emailN > 0 ? (
+                        <label className="dq-tray-mail">
+                          <input type="checkbox" checked={finish.emailOn} onChange={(e) => finish.setEmailOn(e.target.checked)} />
+                          Email <b>{finish.emailN}</b>
+                        </label>
+                      ) : (
+                        <span />
+                      )}
+                      {finish.onDiscard && (
+                        <button
+                          type="button"
+                          className={`dq-tray-discard${sureDiscard ? " sure" : ""}`}
+                          onClick={() => {
+                            if (!sureDiscard) return setSureDiscard(true);
+                            setSureDiscard(false);
+                            setTrayOpen(false);
+                            finish.onDiscard();
+                          }}
+                        >
+                          {sureDiscard ? "Tap again to discard" : "Discard"}
+                        </button>
+                      )}
+                    </div>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <label className="dq-search">
           <Search size={17} aria-hidden="true" />
           <input

@@ -214,3 +214,43 @@ body.dq-open .bill-modal-overlay { z-index: 100020 !important; }
    so sideways drags reach the swipe instead of being taken as a scroll. */
 .dq-card, .dq-hero, .dq-body, .dq-who, .dq-place, .dq-books { touch-action: pan-y; }
 .dq-body { overflow-x: hidden; overscroll-behavior: contain; }
+
+/* Bottom push tray: banner (icon + count badge) that opens Speed / Contractual / Push. */
+.dq-tray {
+  width: 100%; box-sizing: border-box; border-radius: 18px; background: var(--dq-surface);
+  border: 1px solid rgba(234, 88, 12, 0.3); box-shadow: 0 10px 28px -16px rgba(234, 88, 12, 0.55); overflow: hidden;
+}
+.dq-tray-h {
+  width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 0; background: none;
+  color: var(--dq-ink-1); font: inherit; text-align: left; cursor: pointer;
+}
+.dq-tray-ic {
+  position: relative; flex: none; width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center;
+  background: rgba(234, 88, 12, 0.12); color: #c2410c;
+}
+.dq-tray-badge {
+  position: absolute; top: -6px; right: -7px; min-width: 20px; height: 20px; padding: 0 5px; box-sizing: border-box;
+  border-radius: 999px; background: #ea580c; color: #fff; font-size: 11px; font-weight: 800; line-height: 20px; text-align: center;
+  box-shadow: 0 0 0 2px var(--dq-surface);
+}
+.dq-tray-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.dq-tray-t b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dq-tray-t em { font-style: normal; font-size: 11.5px; color: var(--dq-ink-3); }
+.dq-tray-b { overflow: hidden; }
+.dq-tray-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; padding: 2px 12px 10px; }
+.dq-tray-btn, .dq-tray-push {
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 5px; border-radius: 12px;
+  font: 700 13px inherit; cursor: pointer; padding: 0 6px; white-space: nowrap;
+}
+.dq-tray-btn { border: 1px solid var(--dq-line); background: var(--dq-surface); color: var(--dq-ink-1); }
+.dq-tray-btn i { font-style: normal; min-width: 20px; height: 20px; border-radius: 999px; background: var(--dq-surface-2); font-size: 11.5px; line-height: 20px; }
+.dq-tray-btn:disabled { opacity: 0.5; }
+.dq-tray-push { border: 0; background: #111827; color: #fff; }
+.dq-tray-push:disabled { opacity: 0.7; }
+.dq-tray-foot { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 10px; }
+.dq-tray-mail { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--dq-ink-1); }
+.dq-tray-mail input { width: 18px; height: 18px; accent-color: #16a34a; }
+.dq-tray-discard { border: 0; background: none; color: var(--dq-ink-3); font: 700 13px inherit; padding: 6px 4px; cursor: pointer; }
+.dq-tray-discard.sure { color: #dc2626; }
+.dq-mode.dark .dq-tray-push { background: #f8fafc; color: #0f172a; }
+.dq-mode.dark .dq-tray-ic { color: #fdba74; background: rgba(251, 146, 60, 0.15); }

@@ -109,7 +109,7 @@ export function TopUpCard({ gap, reason, deliveryFee, on, onToggle }) {
       </div>
       {on && (
         <p className="bg-topup-note">
-          {inr(gap)} goes to your wallet once your order is confirmed (Cash on Delivery: once delivered).{" "}
+          {inr(gap)} is added to your wallet once your order is delivered — we&apos;ll email you when it lands.{" "}
           <button type="button" onClick={onToggle} data-no-busy>
             Remove
           </button>

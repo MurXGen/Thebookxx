@@ -806,4 +806,8 @@ export const bookImages = {
   "red-rising": `${BOOK_IMAGE_BASE_PATH}/red-rising.jpeg`,
   "kings-of-sin-set": `${BOOK_IMAGE_BASE_PATH}/kings-of-sin-set.jpeg`,
   "the-powerless-saga-4-book-set": `${BOOK_IMAGE_BASE_PATH}/the-powerless-saga-4-book-set.jpeg`,
+  "the-golden-road-how-ancient-india-transformed-the-world": `${BOOK_IMAGE_BASE_PATH}/the-golden-road-how-ancient-india-transformed-the-world.jpeg`,
+  "the-satanic-verses": `${BOOK_IMAGE_BASE_PATH}/the-satanic-verses.jpeg`,
+  "the-goal-a-process-of-ongoing-improvement": `${BOOK_IMAGE_BASE_PATH}/the-goal-a-process-of-ongoing-improvement.jpeg`,
+  "why-i-am-an-atheist-and-other-works": `${BOOK_IMAGE_BASE_PATH}/why-i-am-an-atheist-and-other-works.jpeg`,
 };

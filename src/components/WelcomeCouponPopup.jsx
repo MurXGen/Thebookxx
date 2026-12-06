@@ -25,7 +25,7 @@ export default function WelcomeCouponPopup({
   freeBookmarks = 1,
   deliveryFree = false,
   deliveryShort = 0,
-  freeAt = 149,
+  freeAt = 179,
 }) {
   const bm = variant === "bookmark";
   const duration = bm ? GIFT_DURATION : DURATION;

@@ -757,6 +757,13 @@ export const COST_BY_ID = {
   "bk-832": 70, // The Sage with Two Horns (₹1 price drop)
   "bk-833": 90, // Magic of the Lost Temple (₹1 price drop)
   "bk-834": 70, // The Blue Umbrella (₹1 price drop)
+  "bk-835": 220, // The Golden Road: How Ancient India Transformed the World
+  "bk-836": 200, // The Satanic Verses
+  "bk-837": 150, // The Goal: A Process of Ongoing Improvement (Third Edition)
+  "bk-838": 60, // Why I Am an Atheist and Other Works
+  "bk-839": 70, // Diary of a Wimpy Kid (₹1 price drop)
+  "bk-840": 60, // Why I Am an Atheist and Other Works (₹1 price drop)
+  "bk-841": 60, // The Art of War (₹1 price drop)
 };
 
 export const getBookCost = (id) => COST_BY_ID[id] || 0;

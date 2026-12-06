@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { cartWhatsApp } from "@/utils/cartRecovery";
 import { estimatePostage, fmtRs, RATES_EFFECTIVE } from "@/utils/indiaPostRates";
 import OrdersMap from "@/components/manage-orders/OrdersMap";
+import AgeGroupsCard, { personAgeOf } from "@/components/manage-orders/AgeGroupsCard";
 // After a deploy, an open tab asks for page files that no longer exist and the
 // panel would sit on "Loading…" for ever — reload once to pick up the new build.
 const withReload = (load) => () =>
@@ -11966,7 +11967,46 @@ export default function ManageOrdersPage() {
         (o) => String(o["Order ID"]) === String(orderId),
       );
       fireReferralPayout(ord?.["Phone Number"] || ord?.["Phone"] || "", orderId);
+      emailWalletTopUp(orderId);
     }
+  };
+
+  // Delivered + the order carried a wallet top-up → the wallet is credited now
+  // (the store's /api/wallet adds it once the status reads Delivered), so tell
+  // the shopper by email if they gave one. Once per order on this device.
+  const emailWalletTopUp = (orderId) => {
+    const oid = String(orderId);
+    const ord = (ordersRef.current || orders).find((o) => String(o["Order ID"]) === oid);
+    if (!ord) return;
+    const amt = Math.round(parseFloat(ord["Wallet Top-up"] || 0) || 0);
+    const to = String(ord["Email"] || "").trim();
+    if (!(amt > 0) || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) return;
+    if (emailSentAt(ord, "wallet_topup")) return;
+    const flightKey = `${oid}|wallet_topup`;
+    if (emailInFlight.current.has(flightKey)) return;
+    emailInFlight.current.add(flightKey);
+    const items = (ord.parsedBooks || []).map((b) => ({
+      name: b.name,
+      qty: Number(b.quantity) || 1,
+      price: Number(b.total) || (Number(b.price) || 0) * (Number(b.quantity) || 1),
+    }));
+    const phone = String(ord["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+    sendOrderStatusEmail({
+      to,
+      order: orderEmailFromRow(ord, items),
+      status: "Delivered",
+      heading: `₹${amt} added to your TheBookX wallet 💰`,
+      subheading:
+        `Your order ${oid} has been delivered, so the ₹${amt} you added at checkout is now in your TheBookX wallet. ` +
+        `It's applied automatically on your next order — just check out with ${phone ? `+91 ${phone}` : "the same phone number"}. Happy reading!`,
+    })
+      .then((ok) => {
+        if (ok) {
+          markEmailSent([oid], "wallet_topup");
+          showToast(`Wallet ₹${amt} credited · email sent to ${to}`, "success");
+        }
+      })
+      .finally(() => emailInFlight.current.delete(flightKey));
   };
 
   // Open the weight & sizes sheet for an order, prefilling saved values.
@@ -16376,6 +16416,9 @@ export default function ManageOrdersPage() {
                                                 {addrTypeOf(order) && (
                                                   <span className="mo-addr-type">{addrTypeOf(order)}</span>
                                                 )}
+                                                {personAgeOf(order) > 0 && (
+                                                  <span className="mo-addr-type">{personAgeOf(order)} yrs</span>
+                                                )}
                                                 {order["Address"] || "—"}
                                               </div>
                                               <div className="aoc-addr-grid">
@@ -17153,6 +17196,7 @@ export default function ManageOrdersPage() {
             <span className="moq-ic"><MapPin size={14} /></span>
             <span className="moq-main">
               {addrTypeOf(order) && <span className="mo-addr-type">{addrTypeOf(order)}</span>}
+              {personAgeOf(order) > 0 && <span className="mo-addr-type">{personAgeOf(order)} yrs</span>}
               <span className="moq-addr">{addrLine}</span>
               {pinnedMapOf(order) && (
                 <a className="mo-map-link" href={pinnedMapOf(order)} target="_blank" rel="noopener noreferrer">
@@ -17329,6 +17373,7 @@ export default function ManageOrdersPage() {
                         <div className="aoc-rowline aoc-rowline-static">
                           <span className="aoc-rowline-text mo-meta-val">
                             {addrTypeOf(order) && <span className="mo-addr-type">{addrTypeOf(order)}</span>}
+              {personAgeOf(order) > 0 && <span className="mo-addr-type">{personAgeOf(order)} yrs</span>}
                             {dAddrLine}
                             {pinnedMapOf(order) && (
                               <a className="mo-map-link" href={pinnedMapOf(order)} target="_blank" rel="noopener noreferrer">
@@ -19957,6 +20002,13 @@ export default function ManageOrdersPage() {
                   </div>
                 </An2Section>
               </div>
+              {/* Age groups — from the optional birthday at checkout */}
+              <An2Section
+                title="Age groups"
+                sub="Orders by the customer's age (from the optional birthday at checkout)"
+              >
+                <AgeGroupsCard orders={anOrders} />
+              </An2Section>
   {/* Top customers — lifetime value & repeat revenue */}
               <An2Section
                 title="Top customers"

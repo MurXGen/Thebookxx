@@ -20,6 +20,8 @@ const SHEET_HEADERS = {
   email: "Email",
   locationUrl: "Location URL",
   addressType: "Address Type",
+  dob: "Date of Birth",
+  personAge: "Person Age",
   pincode: "Pincode",
   city: "City",
   state: "State",
@@ -512,6 +514,9 @@ export const trackOrderToGoogleForm = async (orderDetails) => {
     ...(addressData.locationUrl ? { locationUrl: String(addressData.locationUrl) } : {}),
     // Optional Home / Office / Other tag → "Address Type".
     ...(addressData.addressType ? { addressType: String(addressData.addressType) } : {}),
+    // Optional birthday (YYYY-MM-DD) + age at order time → birthday offers.
+    ...(addressData.dob ? { dob: String(addressData.dob) } : {}),
+    ...(addressData.personAge ? { personAge: String(addressData.personAge) } : {}),
     pincode: addressData.pincode || "",
     city: addressData.city || "",
     state: addressData.state || "",

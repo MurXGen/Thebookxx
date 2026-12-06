@@ -138,15 +138,13 @@ export async function GET(request) {
         tableToObjects(oTable).forEach((row) => {
           const oid = String(row["Order ID"] ?? row["Order Id"] ?? "").trim();
           if (!oid) return;
-          // Wallet top-up paid with this order → a wallet credit, but only once
-          // the order qualifies: online-paid and confirmed, or delivered (COD).
+          // Wallet top-up paid with this order → a wallet credit once the order
+          // is marked Delivered (Manage Orders emails the shopper then).
           const topUp = Math.round(parseFloat(row["Wallet Top-up"] ?? 0) || 0);
           if (topUp > 0) {
             const st = String(row["Order Status"] ?? "").toLowerCase();
-            const isCod = /cash|cod/i.test(String(row["Payment Type"] ?? ""));
-            const confirmed = st && !/unconfirmed|fail|cancel|rto|return/.test(st);
-            const delivered = /deliver/.test(st) && !/undeliver|not deliver/.test(st);
-            if (delivered || (confirmed && !isCod)) {
+            const delivered = /\bdelivered\b/.test(st) && !/undeliver|not deliver|out for/.test(st);
+            if (delivered) {
               const d = parseSheetDate(row["Timestamp"]) || new Date();
               topUpCredits.push({
                 date: d.getTime(),

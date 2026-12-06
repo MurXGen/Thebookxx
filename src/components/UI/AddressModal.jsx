@@ -46,6 +46,7 @@ import {
   Sparkles,
   Bookmark,
   Gift,
+  Cake,
   Smartphone,
   QrCode,
   Headphones,
@@ -237,6 +238,41 @@ export default function AddressModal({
   const [altModalOpen, setAltModalOpen] = useState(false);
   // Optional email → saved to the order's "Email" column (tracking + comms).
   const [email, setEmail] = useState("");
+  // Optional birthday → "Date of Birth" + "Person Age" columns (birthday
+  // discounts + age-group insights). Day / month / year boxes.
+  const [dob, setDob] = useState({ d: "", m: "", y: "" });
+  const dobDayRef = useRef(null);
+  const dobMonRef = useRef(null);
+  const dobYearRef = useRef(null);
+  const dobInfo = useMemo(() => {
+    const { d, m, y } = dob;
+    if (!d && !m && !y) return { state: "empty" };
+    if (!(d && m && y.length === 4)) return { state: "partial" };
+    const dd = Number(d), mm = Number(m), yy = Number(y);
+    const dt = new Date(yy, mm - 1, dd);
+    if (dt.getFullYear() !== yy || dt.getMonth() !== mm - 1 || dt.getDate() !== dd)
+      return { state: "bad", msg: "That date doesn't exist" };
+    const now = new Date();
+    let age = now.getFullYear() - yy;
+    if (now.getMonth() < mm - 1 || (now.getMonth() === mm - 1 && now.getDate() < dd)) age -= 1;
+    if (age < 5 || age > 100) return { state: "bad", msg: "Please check the year" };
+    const iso = `${yy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+    const label = dt.toLocaleDateString("en-IN", { day: "numeric", month: "long" });
+    return { state: "ok", iso, age, label };
+  }, [dob]);
+  const setDobPart = (k, raw, max, nextRef) => {
+    const v = String(raw || "").replace(/\D/g, "").slice(0, max);
+    setDob((x) => ({ ...x, [k]: v }));
+    if (v.length === max && nextRef?.current) nextRef.current.focus();
+  };
+  useEffect(() => {
+    if (dobInfo.state !== "ok") return;
+    try {
+      localStorage.setItem("checkoutDob", dobInfo.iso);
+    } catch {
+      /* ignore */
+    }
+  }, [dobInfo]);
   // Wallet balance (looked up by the phone entered below)
   const [walletBalance, setWalletBalance] = useState(0);
   const [walletChecked, setWalletChecked] = useState(false);
@@ -1134,8 +1170,8 @@ export default function AddressModal({
 
   // Members ("TheBookX Exclusive") get free delivery on orders above ₹400.
   const proFreeDelivery = proActive && netPayable > 400;
-  // Free delivery from ₹149 is a cart offer: a (non-wallet) coupon replaces
-  // it, so ₹149–₹248 orders pay the ₹69 delivery again with a coupon.
+  // Free delivery from ₹179 is a cart offer: a (non-wallet) coupon replaces
+  // it, so ₹179–₹248 orders pay the ₹69 delivery again with a coupon.
   const freeDelOfferLost = !!appliedCoupon && !isWalletCoupon && couponDeliveryFee > 0;
   const getDeliveryCharge = (isFaster) =>
     proFreeDelivery
@@ -1530,6 +1566,8 @@ export default function AddressModal({
       try {
         const em = localStorage.getItem("checkoutEmail");
         if (em && !email) setEmail(em);
+        const bd = String(localStorage.getItem("checkoutDob") || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+        if (bd && !dob.y) setDob({ d: bd[3], m: bd[2], y: bd[1] });
       } catch {
         /* ignore */
       }
@@ -1895,6 +1933,8 @@ export default function AddressModal({
           email: email.trim(),
           locationUrl: geoUrl,
           addressType: addrType,
+          dob: dobInfo.state === "ok" ? dobInfo.iso : "",
+          personAge: dobInfo.state === "ok" ? String(dobInfo.age) : "",
           pincode,
           city,
           state,
@@ -3467,6 +3507,89 @@ export default function AddressModal({
                             For order updates &amp; tracking only — no spam.
                           </span>
                         )}
+                      </div>
+                    )}
+
+                    {/* Birthday (optional) — a little treat every year. */}
+                    {normalizePhone(phone).length === 10 && (
+                      <div className={`bday${dobInfo.state === "ok" ? " is-set" : ""}`}>
+                        <div className="bday-head">
+                          <span className="bday-ic" aria-hidden="true">
+                            <Cake size={18} />
+                          </span>
+                          <span className="bday-txt">
+                            <b>
+                              Get a birthday treat <span className="bday-opt">optional</span>
+                            </b>
+                            <small>
+                              {dobInfo.state === "ok"
+                                ? `We'll send you a surprise discount every ${dobInfo.label} 🎉`
+                                : "Add your birthday and we'll send a special discount on your day."}
+                            </small>
+                          </span>
+                        </div>
+                        <div className="bday-fields" role="group" aria-label="Date of birth">
+                          <input
+                            ref={dobDayRef}
+                            className="bday-in"
+                            inputMode="numeric"
+                            autoComplete="bday-day"
+                            placeholder="DD"
+                            aria-label="Day"
+                            value={dob.d}
+                            onChange={(e) => setDobPart("d", e.target.value, 2, dobMonRef)}
+                          />
+                          <span className="bday-sep">/</span>
+                          <input
+                            ref={dobMonRef}
+                            className="bday-in"
+                            inputMode="numeric"
+                            autoComplete="bday-month"
+                            placeholder="MM"
+                            aria-label="Month"
+                            value={dob.m}
+                            onChange={(e) => setDobPart("m", e.target.value, 2, dobYearRef)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Backspace" && !dob.m) dobDayRef.current?.focus();
+                            }}
+                          />
+                          <span className="bday-sep">/</span>
+                          <input
+                            ref={dobYearRef}
+                            className="bday-in bday-in-y"
+                            inputMode="numeric"
+                            autoComplete="bday-year"
+                            placeholder="YYYY"
+                            aria-label="Year"
+                            value={dob.y}
+                            onChange={(e) => setDobPart("y", e.target.value, 4, null)}
+                            onKeyDown={(e) => {
+                              if (e.key === "Backspace" && !dob.y) dobMonRef.current?.focus();
+                            }}
+                          />
+                          {dobInfo.state === "ok" ? (
+                            <span className="bday-ok">
+                              <Check size={13} strokeWidth={3} /> Added
+                            </span>
+                          ) : dob.d || dob.m || dob.y ? (
+                            <button
+                              type="button"
+                              className="bday-clear"
+                              onClick={() => {
+                                setDob({ d: "", m: "", y: "" });
+                                try {
+                                  localStorage.removeItem("checkoutDob");
+                                } catch {
+                                  /* ignore */
+                                }
+                              }}
+                              data-no-busy
+                            >
+                              Clear
+                            </button>
+                          ) : null}
+                        </div>
+                        {dobInfo.state === "bad" && <span className="dd-err">{dobInfo.msg}</span>}
                       </div>
                     )}
                   </motion.div>
@@ -5744,7 +5867,7 @@ export default function AddressModal({
                 )}
               </section>
 
-              {/* Free delivery (₹149+). Under ₹249 it's an offer a coupon replaces. */}
+              {/* Free delivery (₹179+). Under ₹249 it's an offer a coupon replaces. */}
               {(couponDeliveryFee > 0 || standardDeliveryCharge === 0) && (
                 <section className="cpx-sec">
                   <h3 className="cpx-lbl">Free delivery</h3>

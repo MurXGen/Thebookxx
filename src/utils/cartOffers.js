@@ -1,11 +1,11 @@
 // utils/cartOffers.js
 
 // Free standard delivery (carts WITHOUT a ₹1 book) is from ₹249 by default.
-// Claiming the bag's "Free delivery + free bookmarks" gift lowers it to ₹149
+// Claiming the bag's "Free delivery + free bookmarks" gift lowers it to ₹179
 // for that browser session (sessionStorage flag set by the bag). ₹1-book carts
 // keep their own ₹399 threshold.
 export const FREE_DELIVERY_BASE_AT = 249;
-export const FREE_DELIVERY_OFFER_AT = 149;
+export const FREE_DELIVERY_OFFER_AT = 179;
 export const FREE_DELIVERY_AT = FREE_DELIVERY_BASE_AT; // default, for static copy
 export const FREE_DELIVERY_AT_ONE_RUPEE = 399;
 // ₹1-book carts: free delivery ₹399–₹408, then the Handling & Care fee starts
@@ -51,11 +51,11 @@ export const claimGiftOffer = () => {
     window.dispatchEvent(new Event(GIFT_CLAIMED_EVENT));
   } catch {}
 };
-// The threshold that applies right now (₹149 once the gift is claimed).
+// The threshold that applies right now (₹179 once the gift is claimed).
 export const freeDeliveryAt = () =>
   freeDeliveryOfferOn() ? FREE_DELIVERY_OFFER_AT : FREE_DELIVERY_BASE_AT;
-// Like the other cart offers, the ₹149 offer doesn't stack with a coupon:
-// with a coupon applied, ₹149–₹248 orders pay the normal ₹69 again.
+// Like the other cart offers, the ₹179 offer doesn't stack with a coupon:
+// with a coupon applied, ₹179–₹248 orders pay the normal ₹69 again.
 export const BELOW_FREE_FEE = 69;
 export const couponDeliveryFee = (orderAmount = 0, hasOneRupeeItem = false) => {
   const amt = Number(orderAmount) || 0;
@@ -107,8 +107,9 @@ export const getCartOffers = (hasOneRupeeItem = false) => {
       },
     ];
   } else {
-    // No ₹1 books → orders below ₹149 carry a small ₹69 delivery fee; reaching
-    // ₹149 unlocks FREE delivery, then the goals push toward flat discounts.
+    // No ₹1 books → orders below the free-delivery threshold (₹249, or ₹179
+    // with the claimed gift) carry a ₹69 fee; then the goals push toward flat
+    // discounts.
     return [
       {
         min: 0,
@@ -197,7 +198,7 @@ export const getDeliveryCharge = (
   //   ₹1-book carts: below ₹399 → ₹100 · ₹399–₹408 → FREE
   //                  ₹409–₹1000 → Handling & Care 5% · above ₹1000 → 10%
   //                  (Handling & Care capped at ₹159)
-  //   Normal carts : below ₹249 (₹149 with the gift) → ₹69 · up to ₹1000 → FREE
+  //   Normal carts : below ₹249 (₹179 with the gift) → ₹69 · up to ₹1000 → FREE
   //                  above ₹1000 → 5% · above ₹2000 → 10%
   let standard;
   if (isCareFeeBand(amt, hasOneRupeeItem)) {

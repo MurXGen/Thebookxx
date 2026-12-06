@@ -811,7 +811,7 @@ function BagContent() {
   // shopper can pay that small gap as wallet credit (used on their next order)
   // instead of a delivery fee. Shown only when the gap is ≤ ₹TOPUP_MAX.
   const TOPUP_MAX = 50;
-  // ₹249 by default; ₹149 once the bag's gift offer has been claimed.
+  // ₹249 by default; ₹179 once the bag's gift offer has been claimed.
   const FREE_DELIVERY_AT = hasOneRupeeItem ? FREE_DELIVERY_AT_ONE_RUPEE : freeDeliveryAt();
   // Gift wrap add-on price by order value: +₹15 up to ₹500, +₹35 above.
   const giftCharge = giftWrap ? (totalDiscounted > 500 ? 35 : 15) : 0;
@@ -831,6 +831,19 @@ function BagContent() {
   const topUpOffer = topUpGap > 0 && topUpGap <= TOPUP_MAX ? topUpGap : 0;
   const walletTopUp = topUpOn && topUpOffer ? topUpOffer : 0;
   const totalSaved = Math.max(0, totalOriginal - totalDiscounted) + offerDiscount;
+  // Wallet top-up card: under "Your books" for 1–2 books, above it for 3+
+  // (a long list would push it out of sight).
+  const bagBookCount = cartBooks.reduce((n, b) => n + (Number(b.qty) || 1), 0);
+  const topUpCardEl =
+    cartBooks.length > 0 ? (
+      <TopUpCard
+        gap={topUpOffer}
+        reason={topUpReason}
+        deliveryFee={baseDeliveryFee}
+        on={topUpOn && topUpOffer > 0}
+        onToggle={toggleTopUp}
+      />
+    ) : null;
   // Gift wrap (+₹25) counts toward the checkout minimum, so a ₹149 cart can
   // reach the ₹199 minimum by opting into gift wrapping.
   const checkoutValue = baseCheckoutValue + walletTopUp;
@@ -846,7 +859,7 @@ function BagContent() {
     false,
     hasOneRupeeItem,
   );
-  // ₹149–₹248 orders get free delivery as an offer; a coupon replaces it.
+  // ₹179–₹248 orders get free delivery as an offer; a coupon replaces it.
   const couponDelFee = couponDeliveryFee(totalDiscounted + walletTopUp, hasOneRupeeItem);
   // Faster delivery is available for every order (no weight cap / contact
   // support). Its price is the express tier of getDeliveryCharge — i.e.
@@ -926,6 +939,9 @@ function BagContent() {
   };
   // Claimed the free delivery + bookmarks gifts → "Your books" gets dressed up.
   const [giftsClaimed, setGiftsClaimed] = useState(false);
+  // Claimed gift + cart at/over the offer threshold → delivery shows FREE.
+  const giftDeliveryFree =
+    giftsClaimed && !hasOneRupeeItem && totalDiscounted + walletTopUp >= FREE_DELIVERY_AT;
   useEffect(() => {
     // Claimed on this device (home / book page pop-up or here).
     const sync = () => setGiftsClaimed(freeDeliveryOfferOn());
@@ -1069,7 +1085,7 @@ function BagContent() {
     setGiftsClaimed(true);
     setBagBookmarks((n) => Math.max(bagFreeBookmarks, n));
     burstConfetti(false);
-    // Claiming switches free delivery to the ₹149 offer.
+    // Claiming switches free delivery to the ₹179 offer.
     const freeNow = !hasOneRupeeItem && totalDiscounted >= FREE_DELIVERY_OFFER_AT;
     showToast(
       freeNow
@@ -1880,6 +1896,7 @@ ${itemsBlock}${qrLines}
         <>
           {/* Savings first, above the books */}
           {cartBooks.length > 0 && <SavingsGlow amount={totalSaved} mrp={totalOriginal} />}
+          {bagBookCount >= 3 && topUpCardEl}
           <div
             className={`cart-items-panel bg-cart${giftWrap ? " gifted" : ""}${
               giftsClaimed && bagBookmarks > 0 ? " freebies" : ""
@@ -2031,6 +2048,8 @@ ${itemsBlock}${qrLines}
             </div>
           </div>
 
+          {bagBookCount < 3 && topUpCardEl}
+
           {/* ₹1 book still locked (order under ₹199) → 3 one-tap bestsellers */}
           {hasOneRupeeItem && totalDiscounted < MIN_CHECKOUT_AMOUNT && (
             <OneRupeeUnlock source="bag" />
@@ -2092,15 +2111,6 @@ ${itemsBlock}${qrLines}
           {/* Animated "how to checkout" walkthrough (hideable) */}
           {cartBooks.length > 0 && <CheckoutGuide />}
 
-          {cartBooks.length > 0 && (
-            <TopUpCard
-              gap={topUpOffer}
-              reason={topUpReason}
-              deliveryFee={baseDeliveryFee}
-              on={topUpOn && topUpOffer > 0}
-              onToggle={toggleTopUp}
-            />
-          )}
 
           {/* Pending checkouts — carts started but not paid for. Tap to resume. */}
           {pending.length > 0 && (
@@ -2258,10 +2268,9 @@ ${itemsBlock}${qrLines}
                     (couponWins ? couponDelFee : 0);
                   const extras = giftCharge + bagBookmarkCharge + walletTopUp + bundledQrTotal;
                   const items = Math.max(0, Math.round(bagToPay - del - extras));
-                  // Gift claimed: delivery is free on every order they can place
-                  // (₹149 minimum), so show FREE instead of the ₹69 below-₹149 fee.
-                  const shownDel =
-                    giftsClaimed && !hasOneRupeeItem ? Math.max(0, del - baseDeliveryFee) : del;
+                  // Gift claimed and the cart has reached the ₹179 offer → FREE.
+                  // Below ₹179 (the minimum order is ₹149) the ₹69 fee still shows.
+                  const shownDel = giftDeliveryFree ? Math.max(0, del - baseDeliveryFee) : del;
                   return (
                     <span className="bg-paybar-split">
                       <b className={couponOff > 0 ? "bg-paybar-new" : undefined}>₹{items}</b>
@@ -2278,8 +2287,8 @@ ${itemsBlock}${qrLines}
                     </span>
                   );
                 })()}
-                {/* How far from free delivery (₹149 with the claimed gift, else ₹249) */}
-                {!(giftsClaimed && !hasOneRupeeItem) &&
+                {/* How far from free delivery (₹179 with the claimed gift, else ₹249) */}
+                {!giftDeliveryFree &&
                   baseDeliveryFee > 0 && totalDiscounted <= 1000 && FREE_DELIVERY_AT > totalDiscounted && (
                   <span className="bg-paybar-free">
                     Add ₹{Math.ceil(FREE_DELIVERY_AT - totalDiscounted - walletTopUp)} more for free delivery

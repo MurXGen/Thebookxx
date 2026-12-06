@@ -2,7 +2,7 @@
 
 // First visit to the home or a book page → the "Free delivery + free
 // bookmarks" gift pop-up (same card as the bag's). Shown once per device; if
-// they claim it, free delivery drops to ₹149 on this device and the bag adds
+// they claim it, free delivery drops to ₹179 on this device and the bag adds
 // the free bookmarks. Not shown again once claimed or dismissed.
 
 import { useEffect, useRef, useState } from "react";

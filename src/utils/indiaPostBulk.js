@@ -909,6 +909,14 @@ export async function parseTrackingStatusFile(file) {
     "reference",
     "order-id",
   );
+  // Dates (optional): the latest event / delivery date, and the booking date.
+  const findH = (test) => header.findIndex(test);
+  const iEventAt = findH(
+    (h) =>
+      /(event|status|deliver|update|scan).*(date|time)|^(date|date-time|event-date)$/.test(h) &&
+      !/book/.test(h),
+  );
+  const iBookedAt = findH((h) => /book.*(date|time)/.test(h));
   if (iArt < 0 || iStat < 0)
     throw new Error(
       "File needs an article number + status column — either the India Post bulk tracking export ('Article Number' / 'Status') or the booking report export ('article-number' / 'event-description').",
@@ -927,9 +935,27 @@ export async function parseTrackingStatusFile(file) {
       status,
       orderId,
       lastEvent: iEvent >= 0 ? String(row[iEvent] ?? "").trim() : "",
+      eventAt: iEventAt >= 0 ? cellDateMs(row[iEventAt]) : 0,
+      bookedAt: iBookedAt >= 0 ? cellDateMs(row[iBookedAt]) : 0,
     });
   }
   return out;
+}
+
+// A spreadsheet cell → epoch ms (0 when unreadable). Handles Excel serial
+// numbers and India Post's "dd/mm/yyyy[, ]hh:mm[:ss]" text.
+function cellDateMs(v) {
+  if (v == null || v === "") return 0;
+  if (typeof v === "number" && v > 20000 && v < 80000) {
+    return Math.round((v - 25569) * 86400000) + new Date().getTimezoneOffset() * 60000;
+  }
+  const t = String(v).trim();
+  let m = t.match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+  m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)).getTime();
+  const d = Date.parse(t);
+  return Number.isFinite(d) ? d : 0;
 }
 
 // Parse the India Post "Customer Self-service → Booking report" export

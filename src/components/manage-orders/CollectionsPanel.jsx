@@ -8,7 +8,7 @@
 //   • cheques received from India Post (saved to the "Cheques" sheet tab)
 // Orders come from the console (already loaded); nothing here edits orders.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Plus,
   RefreshCw,
@@ -24,6 +24,7 @@ import {
   Clock,
 } from "lucide-react";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
+import { idbGet, idbSet } from "@/lib/idbCache";
 import { parseSheetTime } from "@/lib/sheetTime";
 import AdminSheet from "./AdminSheet";
 import { motion } from "framer-motion";
@@ -32,6 +33,9 @@ import "./PostBookingsPanel.css";
 import "./CollectionsPanel.css";
 
 const DAY = 864e5;
+// Older orders were never moved to "Money received" consistently, so this page
+// only counts orders placed on or after 1 Sep 2026.
+const SINCE = new Date(2026, 8, 1).getTime();
 const num = (v) => {
   const n = parseFloat(String(v ?? "").replace(/[^\d.-]/g, ""));
   return Number.isFinite(n) ? n : 0;
@@ -277,17 +281,20 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
   const [paste, setPaste] = useState("");
   const [saving, setSaving] = useState(false);
 
+  // Cheques: cached copy (IndexedDB) first, then the sheet; re-read every
+  // 3 minutes while the page is open and visible.
+  const lastFetch = useRef(0);
   const loadCheques = useCallback(async () => {
     setChqLoading(true);
     setChqErr("");
+    lastFetch.current = Date.now();
     try {
       const r = await fetch("/api/admin/cheques", { headers: { "x-admin-code": adminCode() }, cache: "no-store" });
       const j = await r.json().catch(() => ({}));
       if (j?.success) {
         setChqMissing(!!j.missing);
-        setCheques(
-          (j.rows || []).map(toCheque),
-        );
+        setCheques((j.rows || []).map(toCheque));
+        idbSet("cheques", { rows: j.rows || [], missing: !!j.missing });
       } else {
         setChqErr(j?.error === "unauthorized" ? "Unlock the console again to load cheques." : j?.error || "Couldn't load cheques.");
       }
@@ -296,17 +303,31 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
     }
   }, []);
   useEffect(() => {
+    let live = true;
+    idbGet("cheques").then((hit) => {
+      if (!live || !hit?.data?.rows) return;
+      setCheques((cur) => (cur.length ? cur : hit.data.rows.map(toCheque)));
+    });
     loadCheques();
+    const tick = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastFetch.current > 170000) loadCheques();
+    };
+    const iv = setInterval(tick, 180000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      live = false;
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [loadCheques]);
 
   const range = useMemo(() => rangeFor(preset, from, to), [preset, from, to]);
   const rangeText = useMemo(() => {
-    if (preset === "all") return "All time";
     const end = Math.min(range.to, Date.now()) - 1;
-    return `${fmtDay(range.from)} – ${fmtDay(end)}`;
+    return `${fmtDay(Math.max(range.from, SINCE))} – ${fmtDay(end)}`;
   }, [preset, range]);
 
-  const all = useMemo(() => orders.map(money).filter((m) => m.id), [orders]);
+  const all = useMemo(() => orders.map(money).filter((m) => m.id && m.ms >= SINCE), [orders]);
   const list = useMemo(() => all.filter((m) => m.ms >= range.from && m.ms < range.to), [all, range]);
 
   const sum = (arr, f) => arr.reduce((a, b) => a + (f(b) || 0), 0);
@@ -496,6 +517,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
         )}
         <p className="co-range-txt">
           <Clock size={13} aria-hidden="true" /> Orders placed {rangeText} · {stats.n} order{stats.n === 1 ? "" : "s"}
+          {range.from < SINCE && <em className="co-since"> · counting from 1 Sep 2026</em>}
         </p>
       </Reveal>
 

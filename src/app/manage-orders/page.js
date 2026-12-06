@@ -5,21 +5,35 @@ import dynamic from "next/dynamic";
 import { cartWhatsApp } from "@/utils/cartRecovery";
 import { estimatePostage, fmtRs, RATES_EFFECTIVE } from "@/utils/indiaPostRates";
 import OrdersMap from "@/components/manage-orders/OrdersMap";
+// After a deploy, an open tab asks for page files that no longer exist and the
+// panel would sit on "Loading…" for ever — reload once to pick up the new build.
+const withReload = (load) => () =>
+  load().catch((err) => {
+    try {
+      const last = Number(sessionStorage.getItem("mo_chunk_reload") || 0);
+      if (Date.now() - last > 60000) {
+        sessionStorage.setItem("mo_chunk_reload", String(Date.now()));
+        window.location.reload();
+        return new Promise(() => {});
+      }
+    } catch {}
+    throw err;
+  });
 // Visitors (abandoned-cart analytics) loads only when its tab is opened.
 const VisitorsPanel = dynamic(
-  () => import("@/components/manage-orders/VisitorsPanel"),
+  withReload(() => import("@/components/manage-orders/VisitorsPanel")),
   { ssr: false, loading: () => <p className="vz-empty">Loading abandoned carts…</p> },
 );
 const PostBookingsPanel = dynamic(
-  () => import("@/components/manage-orders/PostBookingsPanel"),
+  withReload(() => import("@/components/manage-orders/PostBookingsPanel")),
   { ssr: false, loading: () => <p className="vz-empty">Loading post bookings…</p> },
 );
 const CollectionsPanel = dynamic(
-  () => import("@/components/manage-orders/CollectionsPanel"),
+  withReload(() => import("@/components/manage-orders/CollectionsPanel")),
   { ssr: false, loading: () => <p className="vz-empty">Loading collections…</p> },
 );
 const DispatchSwipe = dynamic(
-  () => import("@/components/manage-orders/DispatchSwipe"),
+  withReload(() => import("@/components/manage-orders/DispatchSwipe")),
   { ssr: false, loading: () => <p className="vz-empty">Loading…</p> },
 );
 import {
@@ -7417,6 +7431,73 @@ export default function ManageOrdersPage() {
   const [revertSel, setRevertSel] = useState([]);
   // Target status for the "wrongly delivered" revert (default In Transit).
   const [revertStatus, setRevertStatus] = useState("In Transit");
+  // Dates from the uploaded file (article → { eventAt, bookedAt }), used to
+  // show each row's date and group the lists by month → day.
+  const [delivDates, setDelivDates] = useState(() => new Map());
+  // Row date: India Post's latest event (the delivery date for delivered
+  // parcels), else the booking date, else when the order was placed.
+  const delivWhen = (m) => {
+    const d = delivDates.get(sidUp(m.article || m.order?.["Shipping ID"] || ""));
+    if (d?.eventAt) return { ms: d.eventAt, kind: "event" };
+    if (d?.bookedAt) return { ms: d.bookedAt, kind: "booked" };
+    const od = getOrderDate(m.order);
+    return { ms: od ? od.getTime() : 0, kind: "order" };
+  };
+  const delivWhenText = (m) => {
+    const w = delivWhen(m);
+    if (!w.ms) return "No date";
+    const d = new Date(w.ms);
+    const txt = d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+    const time = d.getHours() || d.getMinutes() ? ` · ${d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}` : "";
+    return `${w.kind === "event" ? "Last update" : w.kind === "booked" ? "Booked" : "Ordered"} ${txt}${time}`;
+  };
+  // Month → day groups (newest first) around a list's existing row renderer.
+  const renderDeliv = (list, row) => {
+    const months = [];
+    [...list]
+      .map((m) => ({ m, w: delivWhen(m) }))
+      .sort((a, b) => b.w.ms - a.w.ms)
+      .forEach(({ m, w }) => {
+        const d = w.ms ? new Date(w.ms) : null;
+        const mk = d ? `${d.getFullYear()}-${d.getMonth()}` : "none";
+        const dk = d ? `${mk}-${d.getDate()}` : "none";
+        let mo = months[months.length - 1];
+        if (!mo || mo.k !== mk) {
+          mo = { k: mk, label: d ? d.toLocaleDateString("en-IN", { month: "long", year: "numeric" }) : "No date", days: [], n: 0 };
+          months.push(mo);
+        }
+        let dy = mo.days[mo.days.length - 1];
+        if (!dy || dy.k !== dk) {
+          dy = {
+            k: dk,
+            label: d ? d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) : "",
+            items: [],
+          };
+          mo.days.push(dy);
+        }
+        dy.items.push(m);
+        mo.n += 1;
+      });
+    return months.map((mo) => (
+      <div key={mo.k} className="mo-deliv-month">
+        <div className="mo-deliv-month-h">
+          <span>{mo.label}</span>
+          <b>{mo.n}</b>
+        </div>
+        {mo.days.map((dy) => (
+          <div key={dy.k} className="mo-deliv-day">
+            {dy.label && (
+              <div className="mo-deliv-day-h">
+                <span>{dy.label}</span>
+                <em>{dy.items.length}</em>
+              </div>
+            )}
+            {dy.items.map(row)}
+          </div>
+        ))}
+      </div>
+    ));
+  };
   // Returned to sender (last event "…Returned to Sender") → mark Cancelled.
   const [cancelMatches, setCancelMatches] = useState([]);
   const [cancelSel, setCancelSel] = useState([]);
@@ -8137,6 +8218,9 @@ export default function ManageOrdersPage() {
     setDelivBusy(true);
     try {
       const rows = await parseTrackingStatusFile(file);
+      setDelivDates(
+        new Map(rows.filter((r) => r.article).map((r) => [sidUp(r.article), { eventAt: r.eventAt || 0, bookedAt: r.bookedAt || 0 }])),
+      );
       // "Item Delivered (Returned to Sender)" / "Item Delivered(Sender)" — the
       // parcel came back to us, so the order is returned → CANCELLED even
       // though the file's Status says "Delivered". (Addressee = the customer.)
@@ -14758,7 +14842,7 @@ export default function ManageOrdersPage() {
     const pinned = pinnedIds.includes(String(orderId));
     const d = getOrderDate(order);
     const when = d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "";
-    const place = String(order["City"] || "").trim();
+    const place = [order["City"], order["State"]].map((x) => String(x || "").trim()).filter(Boolean).join(", ");
     const nBooks = books.reduce((n, b) => n + (Number(b.quantity) || 1), 0);
     return (
       <motion.div
@@ -15156,6 +15240,13 @@ export default function ManageOrdersPage() {
                                         minute: "2-digit",
                                         hour12: true,
                                       })}
+                                    </span>
+                                  )}
+                                  {(order["City"] || order["State"]) && (
+                                    <span className="mo2-place" title={[order["City"], order["State"], order["Pincode"]].filter(Boolean).join(", ")}>
+                                      <MapPin size={11} aria-hidden="true" />
+                                      {[order["City"], order["State"]].map((x) => String(x || "").trim()).filter(Boolean).join(", ")}
+                                      {order["Pincode"] ? <b> · {order["Pincode"]}</b> : null}
                                     </span>
                                   )}
                                 </span>
@@ -24184,7 +24275,7 @@ export default function ManageOrdersPage() {
                     </button>
                   </div>
                   <div className="mo-deliv-list">
-                    {cancelMatches.map((m) => {
+                    {renderDeliv(cancelMatches, (m) => {
                       const oid = m.order["Order ID"];
                       const on = cancelSel.includes(oid);
                       return (
@@ -24204,6 +24295,7 @@ export default function ManageOrdersPage() {
                               {m.order["Customer Name"] || "—"}
                               <span className="mo-deliv-row-oid">{oid}</span>
                             </span>
+                            <span className="mo-deliv-row-when">{delivWhenText(m)}</span>
                             <span className="mo-deliv-row-art">
                               {m.article} · {m.fileStatus || m.lastEvent || "Returned to sender"}
                             </span>
@@ -24281,7 +24373,7 @@ export default function ManageOrdersPage() {
                   </div>
 
                   <div className="mo-deliv-list">
-                    {delivMatches.map((m) => {
+                    {renderDeliv(delivMatches, (m) => {
                       const oid = m.order["Order ID"];
                       const on = delivSel.includes(oid);
                       return (
@@ -24301,6 +24393,7 @@ export default function ManageOrdersPage() {
                               {m.order["Customer Name"] || "—"}
                               <span className="mo-deliv-row-oid">{oid}</span>
                             </span>
+                            <span className="mo-deliv-row-when">{delivWhenText(m)}</span>
                             <span className="mo-deliv-row-art">
                               {m.article}
                               {m.article && (
@@ -24384,7 +24477,7 @@ export default function ManageOrdersPage() {
                     </button>
                   </div>
                   <div className="mo-deliv-list">
-                    {holdMatches.map((m) => {
+                    {renderDeliv(holdMatches, (m) => {
                       const oid = m.order["Order ID"];
                       const on = holdSel.includes(oid);
                       return (
@@ -24404,6 +24497,7 @@ export default function ManageOrdersPage() {
                               {m.order["Customer Name"] || "—"}
                               <span className="mo-deliv-row-oid">{oid}</span>
                             </span>
+                            <span className="mo-deliv-row-when">{delivWhenText(m)}</span>
                             <span className="mo-deliv-row-art">
                               {m.article} · file: {m.lastEvent}
                               {m.article && (
@@ -24485,7 +24579,7 @@ export default function ManageOrdersPage() {
                     </div>
                   </div>
                   <div className="mo-deliv-list">
-                    {revertMatches.map((m) => {
+                    {renderDeliv(revertMatches, (m) => {
                       const oid = m.order["Order ID"];
                       const on = revertSel.includes(oid);
                       return (
@@ -24505,6 +24599,7 @@ export default function ManageOrdersPage() {
                               {m.order["Customer Name"] || "—"}
                               <span className="mo-deliv-row-oid">{oid}</span>
                             </span>
+                            <span className="mo-deliv-row-when">{delivWhenText(m)}</span>
                             <span className="mo-deliv-row-art">
                               {m.article} · file: {m.fileStatus}
                               {m.article && (

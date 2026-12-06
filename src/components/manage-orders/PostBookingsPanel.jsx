@@ -27,6 +27,7 @@ import {
   Lightbulb,
 } from "lucide-react";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
+import { idbGet, idbSet } from "@/lib/idbCache";
 import { lookupPincode } from "@/lib/pincodeLookup";
 import "./PostBookingsPanel.css";
 import AdminSheet from "./AdminSheet";
@@ -884,21 +885,42 @@ export default function PostBookingsPanel({ orders = [], showToast = () => {} })
 
   const ordersById = useMemo(() => new Map(orders.map((o) => [String(o["Order ID"] || "").trim(), o])), [orders]);
 
+  // Cached copy (IndexedDB) shows at once; the sheet is re-read in the
+  // background, then every 3 minutes while this page is open and visible.
+  const lastFetch = useRef(0);
   const load = useCallback(async () => {
     setLoading(true);
     setErr("");
+    lastFetch.current = Date.now();
     const j = await api("GET");
     if (j?.success) {
       setRows((j.rows || []).map(fromRow).filter((b) => b.id));
       setMissing(!!j.missing);
       if (j.tab) setTabName(j.tab);
+      idbSet("postbookings", { rows: j.rows || [], missing: !!j.missing, tab: j.tab || "" });
     } else {
       setErr(j?.error === "unauthorized" ? "Unlock the console again to load bookings." : j?.error || "Couldn't load bookings.");
     }
     setLoading(false);
   }, []);
   useEffect(() => {
+    let live = true;
+    idbGet("postbookings").then((hit) => {
+      if (!live || !hit?.data?.rows) return;
+      setRows((cur) => (cur.length ? cur : hit.data.rows.map(fromRow).filter((b) => b.id)));
+      if (hit.data.tab) setTabName(hit.data.tab);
+    });
     load();
+    const tick = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastFetch.current > 170000) load();
+    };
+    const iv = setInterval(tick, 180000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      live = false;
+      clearInterval(iv);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [load]);
 
   const saved = useMemo(() => new Set(rows.map((b) => b.id)), [rows]);

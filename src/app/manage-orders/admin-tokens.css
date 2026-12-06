@@ -6840,3 +6840,54 @@ html:has(.my-orders-page.mo-glass) {
 }
 .mo-sms-auto-list li { padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
 .mo-sms-auto-list li span { opacity: 0.75; font-family: ui-monospace, monospace; }
+
+/* ── Dark mode fixes: Today tiles, Compared panel, Confirmation card ───── */
+.my-orders-page.mo-glass.mo-dark .td-tiles > .td-tile:first-child,
+.my-orders-page.mo-glass.mo-dark .td-tile:first-child {
+  background: linear-gradient(160deg, rgba(234, 88, 12, 0.16) 0%, rgba(234, 88, 12, 0) 65%), var(--adm-surface) !important;
+  border-color: rgba(251, 146, 60, 0.22) !important;
+}
+.my-orders-page.mo-glass.mo-dark .td-tiles > .td-tile:hover { background: rgba(255, 255, 255, 0.03) !important; }
+.my-orders-page.mo-glass.mo-dark .td-panel > .td-card + .td-card {
+  border-left-color: rgba(255, 255, 255, 0.08) !important;
+  background: linear-gradient(180deg, rgba(234, 88, 12, 0.08), rgba(234, 88, 12, 0) 70%) !important;
+}
+.my-orders-page.mo-glass.mo-dark .td-fc-row { border-color: rgba(255, 255, 255, 0.07) !important; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass.mo-dark .td-fc-row b { color: var(--adm-ink-1) !important; }
+.my-orders-page.mo-glass.mo-dark .cq-home {
+  border-color: rgba(251, 146, 60, 0.28) !important;
+  background: linear-gradient(180deg, rgba(234, 88, 12, 0.14) 0%, var(--adm-surface) 75%) !important;
+}
+.my-orders-page.mo-glass.mo-dark .cq-home-title { color: var(--adm-ink-1) !important; }
+.my-orders-page.mo-glass.mo-dark .cq-home-all { color: #fdba74 !important; }
+
+/* Mark delivered: lists grouped by month → day, with each row's date */
+.my-orders-page.mo-glass .mo-deliv-month + .mo-deliv-month { margin-top: 6px; }
+.my-orders-page.mo-glass .mo-deliv-month-h {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 14px; background: var(--adm-surface-2); border-bottom: 1px solid var(--adm-hairline);
+  font-size: 13.5px; font-weight: 800; color: var(--adm-ink-1);
+}
+.my-orders-page.mo-glass .mo-deliv-month-h b {
+  min-width: 24px; height: 22px; padding: 0 8px; display: inline-grid; place-items: center;
+  border-radius: 999px; background: var(--adm-accent-soft); color: var(--adm-accent-ink); font-size: 12px;
+}
+.my-orders-page.mo-glass .mo-deliv-day-h {
+  display: flex; align-items: center; gap: 8px; padding: 8px 14px 4px;
+  font-size: 12px; font-weight: 700; color: var(--adm-ink-2);
+}
+.my-orders-page.mo-glass .mo-deliv-day-h em { font-style: normal; color: var(--adm-ink-3); font-weight: 600; }
+.my-orders-page.mo-glass .mo-deliv-row-when { display: block; font-size: 11.5px; font-weight: 600; color: var(--adm-accent-ink); margin-top: 1px; }
+.my-orders-page.mo-glass.mo-dark .mo-deliv-month-h { background: #1c1f26; border-bottom-color: rgba(255, 255, 255, 0.08); }
+.my-orders-page.mo-glass.mo-dark .mo-deliv-row-when { color: #fdba74; }
+
+/* Order cards: city, state · PIN under the phone / date */
+.my-orders-page.mo-glass .mo2-sub .mo2-place {
+  display: inline-flex; align-items: center; gap: 4px; max-width: 100%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 12px; color: var(--adm-ink-2);
+}
+.my-orders-page.mo-glass .mo2-sub .mo2-place svg { flex: none; color: var(--adm-accent); }
+.my-orders-page.mo-glass .mo2-sub .mo2-place b { font-weight: 700; color: var(--adm-ink-1); }
+.my-orders-page.mo-glass .admin-orders-grid:not(.mo-dispatch-grid) .mo-card .mo2-sub .mo2-place { flex-basis: 100%; }

@@ -185,3 +185,4 @@
 .co-chq-cover em.short { color: var(--co-due); }
 .co-chq-cover em.over { color: var(--co-in); }
 @media (min-width: 641px) { .pb-sheet:has(.co-bulk) { max-width: 980px; } }
+.co-since { font-style: normal; color: var(--pb-ink-3); }

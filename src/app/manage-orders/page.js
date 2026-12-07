@@ -177,7 +177,7 @@ import {
   giftLink,
 } from "@/utils/giftOrder";
 import { getBookCost } from "@/data/bookCosts";
-import { creditWalletReward, appendWalletTx } from "@/utils/googleFormOrder";
+import { creditWalletReward, appendWalletTx, fetchWalletBalance } from "@/utils/googleFormOrder";
 import { showToast } from "@/context/ToastContext";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 import { isThunderPincode, thunderCity, thunderFee, thunderEta, thunderDeliveryType } from "@/lib/thunderDelivery";
@@ -7702,6 +7702,13 @@ export default function ManageOrdersPage() {
   const [abPick, setAbPick] = useState(null); // chosen book to add
   const [abQty, setAbQty] = useState(1); // how many copies
   const [abBusy, setAbBusy] = useState(false);
+  // Add / Replace book: shared bill + settlement state.
+  const [abRecalc, setAbRecalc] = useState(true); // recalculate the bill, or just add the book's price
+  const [bkEdits, setBkEdits] = useState({}); // editable bill: price, delivery, coupon, offer, adjust ("" = auto)
+  const [bkUseWallet, setBkUseWallet] = useState(true);
+  const [bkWallet, setBkWallet] = useState({ phone: "", bal: null }); // live wallet balance
+  const [bkShowAll, setBkShowAll] = useState(false); // long "in this order" list
+  const [bkLimit, setBkLimit] = useState(15); // search results shown
   // "Remove a book" from an existing order — pick a line + checkout-style recompute.
   const [rmOrder, setRmOrder] = useState(null); // order being edited
   const [rmLineIdx, setRmLineIdx] = useState(-1); // which book line to remove
@@ -12921,6 +12928,7 @@ export default function ManageOrdersPage() {
     setRbQuery("");
     setRbPick(null);
     setRbRecompute(false);
+    resetBookSheet(order);
   };
   const closeReplaceBook = () => {
     setRbOrder(null);
@@ -12938,8 +12946,11 @@ export default function ManageOrdersPage() {
       Number(rbOrder["Total Amount"]) || Number(rbOrder.revenue) || 0;
     const qty = Number(oldLine.quantity) || 1;
     const newUnit = rbPick
-      ? Math.round(Number(rbPick.discountedPrice ?? rbPick.price ?? 0))
+      ? bkEdits.price !== undefined && bkEdits.price !== ""
+        ? Math.max(0, Math.round(Number(bkEdits.price) || 0))
+        : Math.round(Number(rbPick.discountedPrice ?? rbPick.price ?? 0))
       : oldLine.price;
+    const adjust = Math.round(Number(bkEdits.adjust) || 0);
     const newLineTotal = newUnit * qty;
     const newLines = lines.map((b, i) =>
       i === rbLineIdx && rbPick
@@ -12948,17 +12959,25 @@ export default function ManageOrdersPage() {
     );
     const newSubtotal = newLines.reduce((s, b) => s + (b.total || 0), 0);
     let newTotal;
+    let rbDelivery = null;
+    let rbGift = 0;
     if (rbRecompute) {
       // Re-tier delivery on the new subtotal; keep gift/COD fees as recorded.
       const giftFee = parseFloat(rbOrder["Gift Wrap Charge"]) || 0;
       const isFaster = /faster|express/i.test(rbOrder["Delivery Type"] || "");
-      const delivery = getDeliveryCharge(newSubtotal, isFaster, false);
+      const autoDel = getDeliveryCharge(newSubtotal, isFaster, false);
+      const delivery =
+        bkEdits.delivery !== undefined && bkEdits.delivery !== ""
+          ? Math.max(0, Math.round(Number(bkEdits.delivery) || 0))
+          : autoDel;
       newTotal = newSubtotal + delivery + giftFee;
+      rbDelivery = delivery;
+      rbGift = giftFee;
     } else {
       // Price-difference only — keep everything else exactly as it was.
       newTotal = oldTotalPaid + (newLineTotal - (oldLine.total || 0));
     }
-    newTotal = Math.max(0, Math.round(newTotal));
+    newTotal = Math.max(0, Math.round(newTotal + adjust));
     const delta = newTotal - oldTotalPaid;
     const isCOD = /cash|cod/i.test(rbOrder["Payment Type"] || "");
     return {
@@ -12972,102 +12991,138 @@ export default function ManageOrdersPage() {
       delta,
       isCOD,
       qty,
+      newUnit,
+      newLineTotal,
+      newSubtotal,
+      adjust,
+      delivery: rbDelivery,
+      giftFee: rbGift,
     };
   };
-  const rbFirstName = () =>
-    String(rbOrder?.["Customer Name"] || "")
-      .replace(/\(unconfirmed\)/i, "")
-      .trim()
-      .split(/\s+/)[0] || "there";
-  const rbOrderLink = () => {
-    const origin =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : "https://thebookx.in";
-    const p10 = String(rbOrder?.["Phone Number"] || "")
-      .replace(/\D/g, "")
-      .slice(-10);
-    const oid = rbOrder?.["Order ID"] || "";
-    return `${origin}/profile/${p10}/orders/${encodeURIComponent(oid)}?pay=online`;
+  // ── Add / Replace a book: shared settlement ─────────────────────────────
+  // Who pays the difference: the wallet first (when ticked), then the rest
+  // online or as cash on delivery. A smaller prepaid total refunds the
+  // difference to the wallet. Every wallet move is a Wallet-tab row.
+  const resetBookSheet = (order) => {
+    setBkEdits({});
+    setBkUseWallet(true);
+    setBkShowAll(false);
+    setBkLimit(15);
+    const ph = String(order?.["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+    const cached = walletMap[ph]?.balance;
+    setBkWallet({ phone: ph, bal: Number.isFinite(cached) ? Math.max(0, Math.round(cached)) : null });
+    if (ph.length === 10)
+      fetchWalletBalance(ph)
+        .then((b) =>
+          setBkWallet((w) => (w.phone === ph ? { phone: ph, bal: Math.max(0, Math.round(Number(b) || 0)) } : w)),
+        )
+        .catch(() => {});
   };
-  // Write the swapped books + total (plus any payment overrides) to the sheet.
-  const rbSaveOrder = async (c, extraFields = {}) => {
-    const oid = rbOrder["Order ID"];
-    const booksStr = serializeBooksList(c.newLines);
-    const fields = {
-      "Books List": booksStr,
-      "Total Amount": String(extraFields["Total Amount"] ?? c.newTotal),
-      ...extraFields,
-    };
-    patchLocalOrder(oid, {
-      ...fields,
-      revenue: Number(fields["Total Amount"]) || c.newTotal,
-      parsedBooks: c.newLines,
-    });
-    await updateOrderRow(oid, fields);
+  const bkNum = (order, k) => {
+    const v = parseFloat(String(order?.[k] ?? "").replace(/[^\d.-]/g, ""));
+    return Number.isFinite(v) ? v : 0;
   };
-  // COD order (or no price change): just update the books + collectible total.
-  const applyReplaceUpdate = async () => {
-    const c = rbCompute();
-    if (!c || !rbPick) return;
-    setRbBusy(true);
-    try {
-      await rbSaveOrder(c);
-      showToast(`Order updated · new total ₹${c.newTotal}`, "success");
-      setTimeout(fetchOrders, 1300);
-      closeReplaceBook();
-    } finally {
-      setRbBusy(false);
-    }
+  const settleOf = (order, newTotal) => {
+    const isCOD = /cash|cod/i.test(order?.["Payment Type"] || "");
+    const advPaid = /^\s*yes/i.test(String(order?.["Advance Paid"] || ""));
+    const oldTotal = bkNum(order, "Total Amount") || Number(order?.revenue) || 0;
+    // Money already received: the whole order if prepaid, else the advance.
+    const paid = isCOD ? (advPaid ? bkNum(order, "Advance Amount") || 99 : 0) : oldTotal;
+    const extra = Math.round(newTotal - paid);
+    const bal = bkWallet.bal;
+    // The wallet only covers what this change adds, not the whole COD amount.
+    const increase = Math.max(0, Math.min(extra, Math.round(newTotal - oldTotal)));
+    const walletUse = bkUseWallet && increase > 0 && bal > 0 ? Math.min(bal, increase) : 0;
+    const remaining = Math.max(0, extra - walletUse);
+    const refund = !isCOD && extra < 0 ? -extra : 0;
+    return { isCOD, paid, oldTotal, extra, increase, bal, walletUse, remaining, refund, payable: Math.max(0, newTotal - walletUse) };
   };
-  // Prepaid order, cheaper replacement → refund the difference to the wallet.
-  const applyReplaceRefund = async () => {
-    const c = rbCompute();
-    if (!c || !rbPick) return;
-    const refund = Math.abs(c.delta);
-    setRbBusy(true);
-    try {
-      await rbSaveOrder(c);
-      if (refund > 0) {
-        await creditWalletReward(
-          rbOrder["Phone Number"],
-          refund,
-          rbOrder["Order ID"],
-          "Book replacement refund",
-        );
-      }
-      const msg = `Hi ${rbFirstName()}, we've updated your order ${rbOrder["Order ID"]} — "${c.oldName}" was replaced with "${c.newName}". Since the new book costs less, we've added ₹${refund} back to your TheBookX wallet 🎁 Use it on your next order. Happy reading! 📚`;
-      openWhatsApp(rbOrder["Phone Number"], msg);
-      showToast(`₹${refund} refunded to wallet ✓`, "success");
-      setTimeout(fetchOrders, 1300);
-      closeReplaceBook();
-    } finally {
-      setRbBusy(false);
-    }
+  const payLinkFor = (order) => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "https://thebookx.in";
+    const p10 = String(order?.["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+    return `${origin}/profile/${p10}/orders/${encodeURIComponent(order?.["Order ID"] || "")}?pay=online`;
   };
-  // Prepaid order, costlier replacement → collect the balance. The order is set
-  // to COD for the REST amount (difference); the customer can pay that online
-  // from their order page or as cash at delivery. `mode` only changes the copy.
-  const applyReplaceBalance = async (mode) => {
-    const c = rbCompute();
-    if (!c || !rbPick) return;
-    const due = Math.abs(c.delta);
-    setRbBusy(true);
-    try {
-      await rbSaveOrder(c, {
-        "Payment Type": "Cash on Delivery",
-        "Advance Paid": "No",
-        "Total Amount": String(due),
+  // mode: "online" | "cod" | "none". what: short reason for the Wallet tab.
+  const applyBookSettle = async ({ order, newTotal, bookFields, localPatch, mode, what, lead }) => {
+    const st = settleOf(order, newTotal);
+    const oid = String(order["Order ID"]);
+    const ph = String(order["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+    const fields = { ...bookFields, "Total Amount": String(Math.round(st.payable)) };
+    if (st.walletUse > 0) fields["Wallet Applied"] = String(Math.round(bkNum(order, "Wallet Applied") + st.walletUse));
+    if (st.isCOD) fields["COD Collectible"] = String(st.remaining);
+    else if (st.remaining > 0)
+      Object.assign(fields, {
+        "Payment Type": `COD · ₹${Math.round(st.paid)} advance`,
+        "Advance Paid": "Yes",
+        "Advance Amount": String(Math.round(st.paid)),
+        "COD Collectible": String(st.remaining),
       });
-      const link = rbOrderLink();
-      const msg =
-        mode === "cod"
-          ? `Hi ${rbFirstName()}, we replaced "${c.oldName}" with "${c.newName}" in order ${rbOrder["Order ID"]}. The new book costs ₹${due} more, which we'll collect as cash on delivery. Prefer to pay online instead? Tap here: ${link} 🙏`
-          : `Hi ${rbFirstName()}, we replaced "${c.oldName}" with "${c.newName}" in order ${rbOrder["Order ID"]}. The new book costs ₹${due} more. Please pay the ₹${due} difference online here: ${link} 🙏 (or it'll be collected as cash on delivery.)`;
-      openWhatsApp(rbOrder["Phone Number"], msg);
-      showToast(`Balance ₹${due} set to collect ✓`, "success");
-      setTimeout(fetchOrders, 1300);
+    patchLocalOrder(oid, { ...fields, ...localPatch, revenue: st.payable });
+    await updateOrderRow(oid, fields);
+    const bump = (d) =>
+      setWalletMap((prev) => {
+        const cur = prev[ph] || { balance: 0, firstCreditT: Infinity };
+        return { ...prev, [ph]: { ...cur, balance: (cur.balance || 0) + d } };
+      });
+    if (st.walletUse > 0) {
+      await appendWalletTx(ph, {
+        amount: -st.walletUse,
+        type: "Debit",
+        reason: `${what} · ₹${st.walletUse} used for the extra on order ${oid}`,
+        orderId: oid,
+      });
+      bump(-st.walletUse);
+    }
+    if (st.refund > 0) {
+      await creditWalletReward(ph, st.refund, oid, `${what} · ₹${st.refund} price difference refunded`);
+      bump(st.refund);
+    }
+    const first =
+      String(order["Customer Name"] || "").replace(/\(unconfirmed\)/i, "").trim().split(/\s+/)[0] || "there";
+    const link = payLinkFor(order);
+    const parts = [`Hi ${first}, ${lead} New total: ₹${Math.round(newTotal)}.`];
+    if (st.walletUse > 0) parts.push(`₹${st.walletUse} was paid from your TheBookX wallet 💰.`);
+    if (st.refund > 0) parts.push(`It's ₹${st.refund} less, so we've added ₹${st.refund} to your TheBookX wallet 🎁 Use it on your next order.`);
+    if (st.remaining > 0 && !st.isCOD)
+      parts.push(
+        mode === "online"
+          ? `Please pay the remaining ₹${st.remaining} online here: ${link} 🙏 (or it'll be collected as cash on delivery.)`
+          : `The remaining ₹${st.remaining} will be collected as cash on delivery. Prefer to pay online? ${link} 🙏`,
+      );
+    if (st.isCOD && st.remaining > 0 && (st.walletUse > 0 || mode !== "none"))
+      parts.push(`₹${st.remaining} to pay at delivery (cash or UPI).`);
+    if (st.walletUse > 0 || st.refund > 0 || (st.remaining > 0 && !st.isCOD)) openWhatsApp(order["Phone Number"], `${parts.join(" ")} Happy reading! 📚`);
+    showToast(
+      `Order updated · ₹${Math.round(newTotal)}` +
+        (st.walletUse ? ` · ₹${st.walletUse} from wallet` : "") +
+        (st.refund ? ` · ₹${st.refund} to wallet` : "") +
+        (st.remaining ? ` · ₹${st.remaining} to collect` : ""),
+      "success",
+    );
+    setTimeout(fetchOrders, 1300);
+    setTimeout(() => fetchWalletSheet({ force: true }), 1800);
+  };
+  const applyReplace = async (mode = "none") => {
+    const c = rbCompute();
+    if (!c || !rbPick) return;
+    setRbBusy(true);
+    try {
+      await applyBookSettle({
+        order: rbOrder,
+        newTotal: c.newTotal,
+        bookFields: {
+          "Books List": serializeBooksList(c.newLines),
+          ...(rbRecompute ? { Subtotal: String(c.newSubtotal), "Delivery Charge": String(c.delivery ?? 0) } : {}),
+        },
+        localPatch: { parsedBooks: c.newLines },
+        mode,
+        what: "Book replaced",
+        lead: `we replaced "${c.oldName}" with "${c.newName}" in your order ${rbOrder["Order ID"]}.`,
+      });
       closeReplaceBook();
+    } catch (e) {
+      console.error("Replace failed:", e);
+      showToast("Couldn't update the order. Try again.", "error");
     } finally {
       setRbBusy(false);
     }
@@ -13079,6 +13134,8 @@ export default function ManageOrdersPage() {
     setAbQuery("");
     setAbPick(null);
     setAbQty(1);
+    setAbRecalc(true);
+    resetBookSheet(order);
   };
   const closeAddBook = () => {
     setAbOrder(null);
@@ -13096,9 +13153,11 @@ export default function ManageOrdersPage() {
     const oldTotalPaid =
       Number(abOrder["Total Amount"]) || Number(abOrder.revenue) || 0;
     const qty = Math.max(1, Number(abQty) || 1);
-    const unit = abPick
+    const ed = (k) => (bkEdits[k] !== undefined && bkEdits[k] !== "" ? Math.round(Number(bkEdits[k]) || 0) : null);
+    const catUnit = abPick
       ? Math.round(Number(abPick.discountedPrice ?? abPick.price ?? 0))
       : 0;
+    const unit = abPick ? Math.max(0, ed("price") ?? catUnit) : 0;
     const addLineTotal = unit * qty;
     // Merge into an existing identical line, else append a new one.
     let newLines = lines;
@@ -13112,8 +13171,8 @@ export default function ManageOrdersPage() {
         newLines = lines.map((b, i) => {
           if (i !== idx) return b;
           const nq = (Number(b.quantity) || 1) + qty;
-          const u = Number(b.price) || unit;
-          return { ...b, quantity: nq, price: u, total: u * nq };
+          const total = (Number(b.total) || 0) + addLineTotal;
+          return { ...b, quantity: nq, price: Math.round(total / nq), total };
         });
       } else {
         newLines = [
@@ -13123,24 +13182,21 @@ export default function ManageOrdersPage() {
       }
     }
     const newSubtotal = newLines.reduce((s, b) => s + (b.total || 0), 0);
-    const num = (k) => {
-      const v = parseFloat(String(abOrder[k] ?? "").replace(/[^\d.-]/g, ""));
-      return Number.isFinite(v) ? v : 0;
-    };
+    const num = (k) => bkNum(abOrder, k);
     const giftFee = num("Gift Wrap Charge");
     const bookmarkFee = num("Bookmark Charge");
     const codFee = num("COD Fee");
     const quickReadsTotal = num("QuickReads Total");
-    const offerDiscount = num("Offer Discount");
-    const couponDiscount = num("Coupon Discount");
+    const offerDiscount = Math.max(0, ed("offer") ?? num("Offer Discount"));
+    const couponDiscount = Math.max(0, ed("coupon") ?? num("Coupon Discount"));
     const walletApplied = num("Wallet Applied");
     const isFaster = /faster|express/i.test(abOrder["Delivery Type"] || "");
-    const delivery = getDeliveryCharge(newSubtotal, isFaster, false);
+    const autoDelivery = getDeliveryCharge(newSubtotal, isFaster, false);
+    const delivery = Math.max(0, ed("delivery") ?? autoDelivery);
     const freeDelivery = delivery === 0;
+    const adjust = ed("adjust") ?? 0;
     const isCOD = /cash|cod/i.test(abOrder["Payment Type"] || "");
     const advancePaid = /^\s*yes/i.test(String(abOrder["Advance Paid"] || ""));
-    // MRP + item discount for the bill breakdown (only when the order already
-    // carries a Total MRP so we can extend it meaningfully).
     const oldMrp = num("Total MRP");
     const addMrpUnit = Math.round(
       Number(abPick?.originalPrice ?? abPick?.price ?? unit) || 0,
@@ -13148,20 +13204,21 @@ export default function ManageOrdersPage() {
     const newMrp = oldMrp > 0 && abPick ? oldMrp + addMrpUnit * qty : oldMrp;
     const itemDiscount = newMrp > 0 ? Math.max(0, newMrp - newSubtotal) : 0;
 
-    let newTotal =
-      newSubtotal +
-      delivery +
-      giftFee +
-      bookmarkFee +
-      codFee +
-      quickReadsTotal -
-      offerDiscount -
-      couponDiscount -
-      walletApplied;
-    newTotal = Math.max(0, Math.round(newTotal));
+    // Recalculate = the full checkout bill on the new cart. Off = keep the
+    // order's bill as it was and only add the book's price.
+    let newTotal = abRecalc
+      ? newSubtotal +
+        delivery +
+        giftFee +
+        bookmarkFee +
+        codFee +
+        quickReadsTotal -
+        offerDiscount -
+        couponDiscount -
+        walletApplied
+      : oldTotalPaid + addLineTotal;
+    newTotal = Math.max(0, Math.round(newTotal + adjust));
     const delta = newTotal - oldTotalPaid;
-    const advanceAmount = advancePaid ? 99 : 0;
-    const codCollectible = Math.max(0, newTotal - advanceAmount);
     return {
       lines,
       newLines,
@@ -13170,6 +13227,7 @@ export default function ManageOrdersPage() {
       newMrp,
       itemDiscount,
       delivery,
+      autoDelivery,
       freeDelivery,
       giftFee,
       bookmarkFee,
@@ -13178,98 +13236,207 @@ export default function ManageOrdersPage() {
       offerDiscount,
       couponDiscount,
       walletApplied,
+      adjust,
       newTotal,
       delta,
       isCOD,
       advancePaid,
-      advanceAmount,
-      codCollectible,
       qty,
       addName: abPick?.name || "",
       addUnit: unit,
+      catUnit,
       addLineTotal,
     };
   };
-  const abFirstName = () =>
-    String(abOrder?.["Customer Name"] || "")
-      .replace(/\(unconfirmed\)/i, "")
-      .trim()
-      .split(/\s+/)[0] || "there";
-  const abOrderLink = () => {
-    const origin =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : "https://thebookx.in";
-    const p10 = String(abOrder?.["Phone Number"] || "")
-      .replace(/\D/g, "")
-      .slice(-10);
-    const oid = abOrder?.["Order ID"] || "";
-    return `${origin}/profile/${p10}/orders/${encodeURIComponent(oid)}?pay=online`;
-  };
-  // Write the added book + the full recomputed billing columns to the sheet.
-  const abSaveOrder = async (c, extraFields = {}) => {
-    const oid = abOrder["Order ID"];
-    const fields = {
-      "Books List": serializeBooksList(c.newLines),
-      "Total Amount": String(extraFields["Total Amount"] ?? c.newTotal),
-      Subtotal: String(c.newSubtotal),
-      "Delivery Charge": String(c.delivery),
-      ...(c.newMrp > 0 ? { "Total MRP": String(c.newMrp) } : {}),
-      ...(c.newMrp > 0 ? { "Item Discount": String(c.itemDiscount) } : {}),
-      "COD Collectible": String(
-        extraFields["Total Amount"] != null
-          ? extraFields["Total Amount"]
-          : c.codCollectible,
-      ),
-      ...extraFields,
-    };
-    patchLocalOrder(oid, {
-      ...fields,
-      revenue: Number(fields["Total Amount"]) || c.newTotal,
-      parsedBooks: c.newLines,
-    });
-    await updateOrderRow(oid, fields);
-  };
-  // COD order (or no extra due): just update the books + new collectible total.
-  const applyAddBookUpdate = async () => {
+  const applyAddBook = async (mode = "none") => {
     const c = abCompute();
     if (!c || !abPick) return;
     setAbBusy(true);
     try {
-      await abSaveOrder(c);
-      showToast(`Added "${c.addName}" · new total ₹${c.newTotal}`, "success");
-      setTimeout(fetchOrders, 1300);
-      closeAddBook();
-    } finally {
-      setAbBusy(false);
-    }
-  };
-  // Prepaid order: the added book increases the bill. The already-paid amount
-  // stays paid; the difference is collected (online link or COD).
-  const applyAddBookBalance = async (mode) => {
-    const c = abCompute();
-    if (!c || !abPick) return;
-    const due = Math.max(0, c.delta);
-    setAbBusy(true);
-    try {
-      // Keep the full recomputed bill on the row, but flip collection of the
-      // difference: set it COD for the balance so it shows as "to collect".
-      await abSaveOrder(c, {
-        "Payment Type": "Cash on Delivery",
-        "Advance Paid": "No",
+      await applyBookSettle({
+        order: abOrder,
+        newTotal: c.newTotal,
+        bookFields: {
+          "Books List": serializeBooksList(c.newLines),
+          Subtotal: String(c.newSubtotal),
+          ...(abRecalc
+            ? {
+                "Delivery Charge": String(c.delivery),
+                "Coupon Discount": String(c.couponDiscount),
+                "Offer Discount": String(c.offerDiscount),
+                ...(c.newMrp > 0 ? { "Total MRP": String(c.newMrp), "Item Discount": String(c.itemDiscount) } : {}),
+              }
+            : {}),
+        },
+        localPatch: { parsedBooks: c.newLines },
+        mode,
+        what: "Book added",
+        lead: `we added "${c.addName}"${c.qty > 1 ? ` ×${c.qty}` : ""} to your order ${abOrder["Order ID"]}.`,
       });
-      const link = abOrderLink();
-      const msg =
-        mode === "cod"
-          ? `Hi ${abFirstName()}, we added "${c.addName}" to your order ${abOrder["Order ID"]}. The extra ₹${due} will be collected as cash on delivery. Prefer to pay online instead? Tap here: ${link} 🙏`
-          : `Hi ${abFirstName()}, we added "${c.addName}" to your order ${abOrder["Order ID"]}. That's ₹${due} more — please pay the difference online here: ${link} 🙏 (or it'll be collected as cash on delivery.)`;
-      openWhatsApp(abOrder["Phone Number"], msg);
-      showToast(`Balance ₹${due} set to collect ✓`, "success");
-      setTimeout(fetchOrders, 1300);
       closeAddBook();
+    } catch (e) {
+      console.error("Add book failed:", e);
+      showToast("Couldn't update the order. Try again.", "error");
     } finally {
       setAbBusy(false);
     }
+  };
+
+
+  // ── Shared pieces of the Add / Replace sheets ───────────────────────────
+  const bkSet = (k, v) => setBkEdits((e) => ({ ...e, [k]: v }));
+  const bkFilter = (q) => {
+    const t = q.trim().toLowerCase();
+    return t ? ALL_BOOKS.filter((b) => String(b.name || "").toLowerCase().includes(t)) : [];
+  };
+  // Load 15 more results when the body is scrolled near its end.
+  const bkOnScroll = (e) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 120) setBkLimit((n) => n + 15);
+  };
+  const bkLines = (lines, { pickIdx, onPick } = {}) => {
+    const LIM = 4;
+    // Keep the picked line visible even when the list is collapsed.
+    const shown = bkShowAll || lines.length <= LIM ? lines.map((b, i) => [b, i]) : lines.map((b, i) => [b, i]).filter(([, i]) => i < LIM || i === pickIdx);
+    return (
+      <div className="mo-rb-lines">
+        {shown.map(([b, i]) => {
+          const inner = (
+            <>
+              <span className="mo-rb-line-name">{b.name}</span>
+              <span className="mo-rb-line-meta">×{b.quantity} · ₹{b.total}</span>
+            </>
+          );
+          return onPick ? (
+            <button key={i} type="button" className={`mo-rb-line${pickIdx === i ? " on" : ""}`} onClick={() => onPick(i)}>
+              {inner}
+            </button>
+          ) : (
+            <div key={i} className="mo-rb-line" aria-disabled>
+              {inner}
+            </div>
+          );
+        })}
+        {lines.length > LIM && (
+          <button type="button" className="mo-rb-more" onClick={() => setBkShowAll((v) => !v)}>
+            {bkShowAll ? "Show less" : `Show all ${lines.length} books`}
+          </button>
+        )}
+      </div>
+    );
+  };
+  const bkResults = (results, onPick) =>
+    results.length > 0 && (
+      <div className="mo-rb-results">
+        <div className="mo-rb-results-count">
+          {results.length} match{results.length === 1 ? "" : "es"}
+        </div>
+        {results.slice(0, bkLimit).map((b) => (
+          <button key={b.id || b.name} type="button" className="mo-rb-result" onClick={() => onPick(b)}>
+            <span className="mo-rb-result-name">{b.name}</span>
+            <span className="mo-rb-result-price">₹{Math.round(b.discountedPrice ?? b.price ?? 0)}</span>
+          </button>
+        ))}
+        {results.length > bkLimit && (
+          <button type="button" className="mo-rb-more" onClick={() => setBkLimit((n) => n + 15)}>
+            Show more ({results.length - bkLimit} left)
+          </button>
+        )}
+      </div>
+    );
+  // One editable bill line: label + ₹ input (blank = the automatic value).
+  const bkField = (k, label, auto, { sign = "", hint } = {}) => (
+    <label className="mo-rb-edit" key={k}>
+      <span>
+        {label}
+        {hint && <em>{hint}</em>}
+      </span>
+      <span className="mo-rb-edit-in">
+        {sign && <i>{sign}</i>}₹
+        <input
+          type="number"
+          inputMode="numeric"
+          value={bkEdits[k] ?? ""}
+          placeholder={String(auto ?? 0)}
+          onChange={(e) => bkSet(k, e.target.value)}
+        />
+      </span>
+    </label>
+  );
+  // Settlement: wallet, already paid, what's left to collect or refund.
+  const bkSettle = (order, newTotal) => {
+    const st = settleOf(order, newTotal);
+    return (
+      <div className="mo-rb-settle">
+        <div className="mo-rb-prow">
+          <span>{st.isCOD ? (st.paid > 0 ? "Advance already paid" : "Paid so far") : "Already paid"}</span>
+          <span>₹{Math.round(st.paid)}</span>
+        </div>
+        {st.increase > 0 && (bkWallet.bal ?? 0) > 0 && (
+          <label className="mo-rb-wallet">
+            <input type="checkbox" checked={bkUseWallet} onChange={(e) => setBkUseWallet(e.target.checked)} />
+            <Wallet size={15} />
+            <span>
+              Use wallet balance
+              <em>₹{bkWallet.bal} available{bkUseWallet && st.walletUse ? ` · ₹${bkWallet.bal - st.walletUse} left after` : ""}</em>
+            </span>
+            {bkUseWallet && st.walletUse > 0 && <b>−₹{st.walletUse}</b>}
+          </label>
+        )}
+        {bkWallet.bal === null && bkWallet.phone.length === 10 && st.increase > 0 && (
+          <div className="mo-rb-note">
+            <Loader2 size={12} className="mo-spin" /> Checking wallet balance…
+          </div>
+        )}
+        <div className={`mo-rb-prow mo-rb-delta ${st.refund > 0 ? "down" : st.remaining > 0 ? "up" : ""}`}>
+          <span>
+            {st.refund > 0
+              ? "Refund to wallet"
+              : st.remaining > 0
+                ? st.isCOD
+                  ? "Collect at delivery"
+                  : "Balance due"
+                : "Nothing to collect"}
+          </span>
+          <span>₹{st.refund > 0 ? st.refund : st.remaining}</span>
+        </div>
+      </div>
+    );
+  };
+  const bkActions = ({ order, newTotal, busy, ready, onApply, onCancel }) => {
+    const spin = <Loader2 size={15} className="mo-spin" />;
+    if (!ready)
+      return (
+        <>
+          <button type="button" className="mo-ws-cancel" onClick={onCancel}>Cancel</button>
+          <button type="button" className="mo-ws-save" disabled>Pick a book</button>
+        </>
+      );
+    const st = settleOf(order, newTotal);
+    return (
+      <>
+        <button type="button" className="mo-ws-cancel" onClick={onCancel} disabled={busy}>Cancel</button>
+        {!st.isCOD && st.remaining > 0 ? (
+          <div className="mo-rb-costlier-btns">
+            <button type="button" className="mo-rb-online-btn" onClick={() => onApply("online")} disabled={busy}>
+              <ExternalLink size={14} /> Pay online
+            </button>
+            <button type="button" className="mo-ws-save" onClick={() => onApply("cod")} disabled={busy}>
+              {busy ? spin : <Truck size={15} />} Add as COD
+            </button>
+          </div>
+        ) : (
+          <button type="button" className="mo-ws-save" onClick={() => onApply("none")} disabled={busy}>
+            {busy ? spin : st.refund > 0 ? <Wallet size={15} /> : <Check size={15} />}
+            {st.refund > 0
+              ? `Update & refund ₹${st.refund}`
+              : st.isCOD && st.remaining > 0
+                ? `Update · collect ₹${st.remaining}`
+                : "Update order"}
+          </button>
+        )}
+      </>
+    );
   };
 
   // ── Remove a book from an existing order ─────────────────────────────────
@@ -28166,15 +28333,7 @@ export default function ManageOrdersPage() {
               {rbOrder &&
                 (() => {
                   const c = rbCompute();
-                  const results = rbQuery.trim()
-                    ? ALL_BOOKS.filter((b) =>
-                        String(b.name || "")
-                          .toLowerCase()
-                          .includes(rbQuery.trim().toLowerCase()),
-                      ).slice(0, 20)
-                    : [];
-                  const cheaper = c && c.delta < 0;
-                  const costlier = c && c.delta > 0;
+                  const results = bkFilter(rbQuery);
                   return (
                     <motion.div
                       className="mo-bd-overlay"
@@ -28197,227 +28356,83 @@ export default function ManageOrdersPage() {
                               <RefreshCw size={16} /> Replace a book
                             </span>
                             <span className="mo-ws-sub">
-                              {rbOrder["Customer Name"]} ·{" "}
-                              {/cash|cod/i.test(rbOrder["Payment Type"] || "")
-                                ? "COD"
-                                : "Prepaid"}
+                              {rbOrder["Customer Name"]} · {c?.isCOD ? "COD" : "Prepaid"} · ₹{c?.oldTotalPaid ?? 0}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            className="mo-ws-close"
-                            onClick={closeReplaceBook}
-                            aria-label="Close"
-                          >
+                          <button type="button" className="mo-ws-close" onClick={closeReplaceBook} aria-label="Close">
                             <X size={18} />
                           </button>
                         </div>
 
-                        <div className="mo-rb-body">
-                          {/* 1) pick which line to replace */}
-                          <div className="mo-rb-section-label">
-                            Which book to replace?
-                          </div>
-                          <div className="mo-rb-lines">
-                            {(c?.lines || []).map((b, i) => (
-                              <button
-                                key={i}
-                                type="button"
-                                className={`mo-rb-line${rbLineIdx === i ? " on" : ""}`}
-                                onClick={() => setRbLineIdx(i)}
-                              >
-                                <span className="mo-rb-line-name">
-                                  {b.name}
-                                </span>
-                                <span className="mo-rb-line-meta">
-                                  ×{b.quantity} · ₹{b.total}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
+                        <div className="mo-rb-body" onScroll={!rbPick && results.length > bkLimit ? bkOnScroll : undefined}>
+                          <div className="mo-rb-section-label">Which book to replace?</div>
+                          {bkLines(c?.lines || [], { pickIdx: rbLineIdx, onPick: setRbLineIdx })}
 
-                          {/* 2) search catalogue for the replacement */}
-                          <div className="mo-rb-section-label">
-                            Replace with
-                          </div>
-                          <div className="mo-rb-search">
-                            <Search size={15} />
-                            <input
-                              className="mo-rb-search-input"
-                              placeholder="Search a book by title…"
-                              value={rbQuery}
-                              onChange={(e) => {
-                                setRbQuery(e.target.value);
-                                setRbPick(null);
-                              }}
-                              autoFocus
-                            />
-                          </div>
+                          <div className="mo-rb-section-label">Replace with</div>
                           {rbPick ? (
                             <div className="mo-rb-picked">
-                              <Check size={14} /> {rbPick.name} · ₹
-                              {Math.round(
-                                rbPick.discountedPrice ?? rbPick.price ?? 0,
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setRbPick(null);
-                                  setRbQuery("");
-                                }}
-                              >
+                              <Check size={14} /> <span>{rbPick.name}</span>
+                              <button type="button" onClick={() => { setRbPick(null); setBkEdits({}); }}>
                                 Change
                               </button>
                             </div>
                           ) : (
-                            results.length > 0 && (
-                              <div className="mo-rb-results">
-                                {results.map((b) => (
-                                  <button
-                                    key={b.id}
-                                    type="button"
-                                    className="mo-rb-result"
-                                    onClick={() => setRbPick(b)}
-                                  >
-                                    <span className="mo-rb-result-name">
-                                      {b.name}
-                                    </span>
-                                    <span className="mo-rb-result-price">
-                                      ₹
-                                      {Math.round(
-                                        b.discountedPrice ?? b.price ?? 0,
-                                      )}
-                                    </span>
-                                  </button>
-                                ))}
+                            <>
+                              <div className="mo-rb-search">
+                                <Search size={15} />
+                                <input
+                                  className="mo-rb-search-input"
+                                  placeholder="Search a book by title…"
+                                  value={rbQuery}
+                                  onChange={(e) => { setRbQuery(e.target.value); setBkLimit(15); }}
+                                />
                               </div>
-                            )
+                              {bkResults(results, (b) => setRbPick(b))}
+                            </>
                           )}
 
-                          {/* 3) billing option */}
-                          <label className="mo-rb-toggle">
-                            <input
-                              type="checkbox"
-                              checked={rbRecompute}
-                              onChange={(e) => setRbRecompute(e.target.checked)}
-                            />
-                            <span>
-                              Recompute delivery &amp; offers on the new cart
-                              <em>
-                                Off = keep all charges, apply only the price
-                                difference.
-                              </em>
-                            </span>
-                          </label>
-
-                          {/* 4) preview */}
                           {rbPick && c && (
-                            <div className="mo-rb-preview">
-                              <div className="mo-rb-prow">
-                                <span>Current total</span>
-                                <span>₹{c.oldTotalPaid}</span>
-                              </div>
-                              <div className="mo-rb-prow">
-                                <span>New total</span>
-                                <span>₹{c.newTotal}</span>
-                              </div>
-                              <div
-                                className={`mo-rb-prow mo-rb-delta${
-                                  cheaper ? " down" : costlier ? " up" : ""
-                                }`}
-                              >
+                            <>
+                              <label className="mo-rb-toggle">
+                                <input type="checkbox" checked={rbRecompute} onChange={(e) => setRbRecompute(e.target.checked)} />
                                 <span>
-                                  {cheaper
-                                    ? c.isCOD
-                                      ? "Collect less"
-                                      : "Refund to wallet"
-                                    : costlier
-                                      ? c.isCOD
-                                        ? "Collect more"
-                                        : "Balance to collect"
-                                      : "No change"}
+                                  Recalculate the bill
+                                  <em>Off = keep every charge, apply only the price difference.</em>
                                 </span>
-                                <span>
-                                  {c.delta === 0
-                                    ? "₹0"
-                                    : `${c.delta < 0 ? "−" : "+"}₹${Math.abs(c.delta)}`}
-                                </span>
+                              </label>
+                              <div className="mo-rb-section-label">Bill · tap a value to edit</div>
+                              <div className="mo-rb-preview">
+                                <div className="mo-rb-prow">
+                                  <span>Removing · {c.oldName}</span>
+                                  <span>−₹{c.oldLine.total || 0}</span>
+                                </div>
+                                {bkField("price", `New book price${c.qty > 1 ? ` (×${c.qty})` : ""}`, Math.round(rbPick.discountedPrice ?? rbPick.price ?? 0), { hint: "per copy" })}
+                                {rbRecompute && (
+                                  <div className="mo-rb-prow">
+                                    <span>Books total</span>
+                                    <span>₹{c.newSubtotal}</span>
+                                  </div>
+                                )}
+                                {rbRecompute && bkField("delivery", "Delivery", getDeliveryCharge(c.newSubtotal, /faster|express/i.test(rbOrder["Delivery Type"] || ""), false))}
+                                {rbRecompute && c.giftFee > 0 && (
+                                  <div className="mo-rb-prow">
+                                    <span>Gift wrap</span>
+                                    <span>+₹{c.giftFee}</span>
+                                  </div>
+                                )}
+                                {bkField("adjust", "Adjustment", 0, { sign: "±", hint: "use − for a discount" })}
+                                <div className="mo-rb-prow mo-rb-ptotal">
+                                  <span>New total</span>
+                                  <span>₹{c.newTotal}</span>
+                                </div>
                               </div>
-                            </div>
+                              {bkSettle(rbOrder, c.newTotal)}
+                            </>
                           )}
                         </div>
 
                         <div className="mo-ws-foot mo-rb-foot">
-                          <button
-                            type="button"
-                            className="mo-ws-cancel"
-                            onClick={closeReplaceBook}
-                            disabled={rbBusy}
-                          >
-                            Cancel
-                          </button>
-                          {/* Action buttons vary by payment type + delta. */}
-                          {!rbPick ? (
-                            <button
-                              type="button"
-                              className="mo-ws-save"
-                              disabled
-                            >
-                              Pick a book
-                            </button>
-                          ) : c.isCOD || c.delta === 0 ? (
-                            <button
-                              type="button"
-                              className="mo-ws-save"
-                              onClick={applyReplaceUpdate}
-                              disabled={rbBusy}
-                            >
-                              {rbBusy ? (
-                                <Loader2 size={15} className="mo-spin" />
-                              ) : (
-                                <Check size={15} />
-                              )}
-                              Update order
-                            </button>
-                          ) : cheaper ? (
-                            <button
-                              type="button"
-                              className="mo-ws-save"
-                              onClick={applyReplaceRefund}
-                              disabled={rbBusy}
-                            >
-                              {rbBusy ? (
-                                <Loader2 size={15} className="mo-spin" />
-                              ) : (
-                                <Wallet size={15} />
-                              )}
-                              Refund ₹{Math.abs(c.delta)} &amp; notify
-                            </button>
-                          ) : (
-                            <div className="mo-rb-costlier-btns">
-                              <button
-                                type="button"
-                                className="mo-rb-online-btn"
-                                onClick={() => applyReplaceBalance("online")}
-                                disabled={rbBusy}
-                              >
-                                <ExternalLink size={14} /> Pay online
-                              </button>
-                              <button
-                                type="button"
-                                className="mo-ws-save"
-                                onClick={() => applyReplaceBalance("cod")}
-                                disabled={rbBusy}
-                              >
-                                {rbBusy ? (
-                                  <Loader2 size={15} className="mo-spin" />
-                                ) : (
-                                  <Truck size={15} />
-                                )}
-                                Collect COD
-                              </button>
-                            </div>
-                          )}
+                          {bkActions({ order: rbOrder, newTotal: c?.newTotal ?? 0, busy: rbBusy, ready: !!(rbPick && c), onApply: applyReplace, onCancel: closeReplaceBook })}
                         </div>
                       </motion.div>
                     </motion.div>
@@ -28434,13 +28449,7 @@ export default function ManageOrdersPage() {
               {abOrder &&
                 (() => {
                   const c = abCompute();
-                  const results = abQuery.trim()
-                    ? ALL_BOOKS.filter((b) =>
-                        String(b.name || "")
-                          .toLowerCase()
-                          .includes(abQuery.trim().toLowerCase()),
-                      ).slice(0, 20)
-                    : [];
+                  const results = bkFilter(abQuery);
                   return (
                     <motion.div
                       className="mo-bd-overlay"
@@ -28463,249 +28472,131 @@ export default function ManageOrdersPage() {
                               <Plus size={16} /> Add a book
                             </span>
                             <span className="mo-ws-sub">
-                              {abOrder["Customer Name"]} ·{" "}
-                              {c?.isCOD ? "COD" : "Prepaid"}
+                              {abOrder["Customer Name"]} · {c?.isCOD ? "COD" : "Prepaid"} · ₹{c?.oldTotalPaid ?? 0}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            className="mo-ws-close"
-                            onClick={closeAddBook}
-                            aria-label="Close"
-                          >
+                          <button type="button" className="mo-ws-close" onClick={closeAddBook} aria-label="Close">
                             <X size={18} />
                           </button>
                         </div>
 
-                        <div className="mo-rb-body">
-                          {/* current cart */}
-                          <div className="mo-rb-section-label">
-                            Currently in this order
-                          </div>
-                          <div className="mo-rb-lines">
-                            {(c?.lines || []).map((b, i) => (
-                              <div key={i} className="mo-rb-line" aria-disabled>
-                                <span className="mo-rb-line-name">{b.name}</span>
-                                <span className="mo-rb-line-meta">
-                                  ×{b.quantity} · ₹{b.total}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
+                        <div className="mo-rb-body" onScroll={!abPick && results.length > bkLimit ? bkOnScroll : undefined}>
+                          <div className="mo-rb-section-label">In this order · {(c?.lines || []).length}</div>
+                          {bkLines(c?.lines || [])}
 
-                          {/* search catalogue */}
                           <div className="mo-rb-section-label">Add a book</div>
-                          <div className="mo-rb-search">
-                            <Search size={15} />
-                            <input
-                              className="mo-rb-search-input"
-                              placeholder="Search a book by title…"
-                              value={abQuery}
-                              onChange={(e) => {
-                                setAbQuery(e.target.value);
-                                setAbPick(null);
-                              }}
-                              autoFocus
-                            />
-                          </div>
                           {abPick ? (
                             <div className="mo-rb-picked">
-                              <Check size={14} /> {abPick.name} · ₹
-                              {Math.round(
-                                abPick.discountedPrice ?? abPick.price ?? 0,
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setAbPick(null);
-                                  setAbQuery("");
-                                }}
-                              >
+                              <Check size={14} /> <span>{abPick.name}</span>
+                              <button type="button" onClick={() => { setAbPick(null); setBkEdits({}); }}>
                                 Change
                               </button>
                             </div>
                           ) : (
-                            results.length > 0 && (
-                              <div className="mo-rb-results">
-                                {results.map((b) => (
-                                  <button
-                                    key={b.id}
-                                    type="button"
-                                    className="mo-rb-result"
-                                    onClick={() => setAbPick(b)}
-                                  >
-                                    <span className="mo-rb-result-name">
-                                      {b.name}
-                                    </span>
-                                    <span className="mo-rb-result-price">
-                                      ₹
-                                      {Math.round(
-                                        b.discountedPrice ?? b.price ?? 0,
-                                      )}
-                                    </span>
-                                  </button>
-                                ))}
+                            <>
+                              <div className="mo-rb-search">
+                                <Search size={15} />
+                                <input
+                                  className="mo-rb-search-input"
+                                  placeholder="Search a book by title…"
+                                  value={abQuery}
+                                  onChange={(e) => { setAbQuery(e.target.value); setBkLimit(15); }}
+                                />
                               </div>
-                            )
+                              {bkResults(results, (b) => setAbPick(b))}
+                            </>
                           )}
 
-                          {/* quantity */}
-                          {abPick && (
-                            <div className="mo-rb-qtyrow">
-                              <span>Quantity</span>
-                              <div className="mo-rb-qtyctrl">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setAbQty((q) => Math.max(1, (q || 1) - 1))
-                                  }
-                                  aria-label="Decrease"
-                                >
-                                  −
-                                </button>
-                                <span>{abQty}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => setAbQty((q) => (q || 1) + 1)}
-                                  aria-label="Increase"
-                                >
-                                  +
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {/* checkout-style bill preview */}
                           {abPick && c && (
-                            <div className="mo-rb-preview">
-                              {c.newMrp > 0 && (
-                                <div className="mo-rb-prow">
-                                  <span>Total MRP</span>
-                                  <span>₹{c.newMrp}</span>
+                            <>
+                              <div className="mo-rb-qtyrow">
+                                <span>Quantity</span>
+                                <div className="mo-rb-qtyctrl">
+                                  <button type="button" onClick={() => setAbQty((q) => Math.max(1, (q || 1) - 1))} aria-label="Decrease">−</button>
+                                  <span>{abQty}</span>
+                                  <button type="button" onClick={() => setAbQty((q) => (q || 1) + 1)} aria-label="Increase">+</button>
                                 </div>
-                              )}
-                              {c.itemDiscount > 0 && (
-                                <div className="mo-rb-prow mo-rb-save">
-                                  <span>Discount on MRP</span>
-                                  <span>−₹{c.itemDiscount}</span>
-                                </div>
-                              )}
-                              <div className="mo-rb-prow">
-                                <span>Total after discount</span>
-                                <span>₹{c.newSubtotal}</span>
                               </div>
-                              {c.offerDiscount > 0 && (
-                                <div className="mo-rb-prow mo-rb-save">
-                                  <span>Offer discount</span>
-                                  <span>−₹{c.offerDiscount}</span>
-                                </div>
-                              )}
-                              {c.couponDiscount > 0 && (
-                                <div className="mo-rb-prow mo-rb-save">
-                                  <span>Coupon</span>
-                                  <span>−₹{c.couponDiscount}</span>
-                                </div>
-                              )}
-                              <div className="mo-rb-prow">
-                                <span>Delivery</span>
+                              <label className="mo-rb-toggle">
+                                <input type="checkbox" checked={abRecalc} onChange={(e) => setAbRecalc(e.target.checked)} />
                                 <span>
-                                  {c.freeDelivery ? "FREE" : `+₹${c.delivery}`}
+                                  Recalculate the bill
+                                  <em>
+                                    {abRecalc
+                                      ? "Delivery, offers and coupon are worked out again on the new cart."
+                                      : "Just add the book's price to the current total."}
+                                  </em>
                                 </span>
+                              </label>
+                              <div className="mo-rb-section-label">Bill · tap a value to edit</div>
+                              <div className="mo-rb-preview">
+                                {!abRecalc && (
+                                  <div className="mo-rb-prow">
+                                    <span>Current total</span>
+                                    <span>₹{c.oldTotalPaid}</span>
+                                  </div>
+                                )}
+                                {bkField("price", `${c.addName}${c.qty > 1 ? ` (×${c.qty})` : ""}`, c.catUnit, { hint: "price per copy" })}
+                                {abRecalc && (
+                                  <>
+                                    {c.newMrp > 0 && (
+                                      <div className="mo-rb-prow">
+                                        <span>Total MRP</span>
+                                        <span>₹{c.newMrp}</span>
+                                      </div>
+                                    )}
+                                    {c.itemDiscount > 0 && (
+                                      <div className="mo-rb-prow mo-rb-save">
+                                        <span>Discount on MRP</span>
+                                        <span>−₹{c.itemDiscount}</span>
+                                      </div>
+                                    )}
+                                    <div className="mo-rb-prow">
+                                      <span>Books total</span>
+                                      <span>₹{c.newSubtotal}</span>
+                                    </div>
+                                    {bkField("offer", "Offer discount", bkNum(abOrder, "Offer Discount"), { sign: "−" })}
+                                    {bkField("coupon", "Coupon", bkNum(abOrder, "Coupon Discount"), { sign: "−" })}
+                                    {bkField("delivery", "Delivery", c.autoDelivery)}
+                                    {c.giftFee > 0 && (
+                                      <div className="mo-rb-prow">
+                                        <span>Gift wrap</span>
+                                        <span>+₹{c.giftFee}</span>
+                                      </div>
+                                    )}
+                                    {c.bookmarkFee > 0 && (
+                                      <div className="mo-rb-prow">
+                                        <span>Bookmarks</span>
+                                        <span>+₹{c.bookmarkFee}</span>
+                                      </div>
+                                    )}
+                                    {c.codFee > 0 && (
+                                      <div className="mo-rb-prow">
+                                        <span>COD handling fee</span>
+                                        <span>+₹{c.codFee}</span>
+                                      </div>
+                                    )}
+                                    {c.walletApplied > 0 && (
+                                      <div className="mo-rb-prow mo-rb-save">
+                                        <span>Wallet used at checkout</span>
+                                        <span>−₹{c.walletApplied}</span>
+                                      </div>
+                                    )}
+                                  </>
+                                )}
+                                {bkField("adjust", "Adjustment", 0, { sign: "±", hint: "use − for a discount" })}
+                                <div className="mo-rb-prow mo-rb-ptotal">
+                                  <span>New total</span>
+                                  <span>₹{c.newTotal}</span>
+                                </div>
                               </div>
-                              {c.giftFee > 0 && (
-                                <div className="mo-rb-prow">
-                                  <span>Gift wrap</span>
-                                  <span>+₹{c.giftFee}</span>
-                                </div>
-                              )}
-                              {c.bookmarkFee > 0 && (
-                                <div className="mo-rb-prow">
-                                  <span>Bookmarks</span>
-                                  <span>+₹{c.bookmarkFee}</span>
-                                </div>
-                              )}
-                              {c.codFee > 0 && (
-                                <div className="mo-rb-prow">
-                                  <span>COD handling fee</span>
-                                  <span>+₹{c.codFee}</span>
-                                </div>
-                              )}
-                              {c.walletApplied > 0 && (
-                                <div className="mo-rb-prow mo-rb-save">
-                                  <span>Wallet applied</span>
-                                  <span>−₹{c.walletApplied}</span>
-                                </div>
-                              )}
-                              <div className="mo-rb-prow mo-rb-ptotal">
-                                <span>New total</span>
-                                <span>₹{c.newTotal}</span>
-                              </div>
-                              <div className="mo-rb-prow mo-rb-delta up">
-                                <span>
-                                  {c.isCOD ? "Collect at door" : "Extra to collect"}
-                                </span>
-                                <span>
-                                  {c.delta === 0
-                                    ? "₹0"
-                                    : `+₹${Math.abs(c.delta)}`}
-                                </span>
-                              </div>
-                            </div>
+                              {bkSettle(abOrder, c.newTotal)}
+                            </>
                           )}
                         </div>
 
                         <div className="mo-ws-foot mo-rb-foot">
-                          <button
-                            type="button"
-                            className="mo-ws-cancel"
-                            onClick={closeAddBook}
-                            disabled={abBusy}
-                          >
-                            Cancel
-                          </button>
-                          {!abPick ? (
-                            <button type="button" className="mo-ws-save" disabled>
-                              Pick a book
-                            </button>
-                          ) : c.isCOD || c.delta <= 0 ? (
-                            <button
-                              type="button"
-                              className="mo-ws-save"
-                              onClick={applyAddBookUpdate}
-                              disabled={abBusy}
-                            >
-                              {abBusy ? (
-                                <Loader2 size={15} className="mo-spin" />
-                              ) : (
-                                <Check size={15} />
-                              )}
-                              Add &amp; update
-                            </button>
-                          ) : (
-                            <div className="mo-rb-costlier-btns">
-                              <button
-                                type="button"
-                                className="mo-rb-online-btn"
-                                onClick={() => applyAddBookBalance("online")}
-                                disabled={abBusy}
-                              >
-                                <ExternalLink size={14} /> Pay online
-                              </button>
-                              <button
-                                type="button"
-                                className="mo-ws-save"
-                                onClick={() => applyAddBookBalance("cod")}
-                                disabled={abBusy}
-                              >
-                                {abBusy ? (
-                                  <Loader2 size={15} className="mo-spin" />
-                                ) : (
-                                  <Truck size={15} />
-                                )}
-                                Collect COD
-                              </button>
-                            </div>
-                          )}
+                          {bkActions({ order: abOrder, newTotal: c?.newTotal ?? 0, busy: abBusy, ready: !!(abPick && c), onApply: applyAddBook, onCancel: closeAddBook })}
                         </div>
                       </motion.div>
                     </motion.div>

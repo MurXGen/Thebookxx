@@ -657,3 +657,29 @@ body:has(.tk-page) {
 .tk-hero.done .tk-bar-meta span:last-child {
   color: #15803d;
 }
+
+/* Journey: reached = solid green tick, solid green line down to the start. */
+.tk-tl-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #16a34a;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-style: normal;
+}
+.tk-timeline li.now .tk-tl-check {
+  background: #ea580c;
+}
+.tk-timeline li.on:not(:last-child)::before {
+  border-left: 2px solid #22c55e;
+  top: 22px;
+}
+.tk-timeline li.now .tk-tl-dot::after {
+  border-color: #ea580c;
+}
+.tk-hero.done ~ .tk-card .tk-timeline li .tk-tl-check {
+  background: #16a34a;
+}

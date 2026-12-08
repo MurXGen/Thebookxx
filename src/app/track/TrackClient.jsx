@@ -259,7 +259,15 @@ function Tracking({ d }) {
                     : `Will pass ${s.name}`;
             return (
               <li key={i} className={`${s.reached ? "on" : ""}${isNow ? " now" : ""}`}>
-                <span className="tk-tl-dot">{s.reached ? <CheckCircle2 size={16} /> : <Circle size={14} />}</span>
+                <span className="tk-tl-dot">
+                  {s.reached ? (
+                    <i className="tk-tl-check">
+                      <Check size={12} strokeWidth={3.5} />
+                    </i>
+                  ) : (
+                    <Circle size={14} />
+                  )}
+                </span>
                 <div>
                   <b>{label}</b>
                   <small>

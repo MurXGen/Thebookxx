@@ -626,8 +626,11 @@ export default function DispatchSwipe({
         <label className="dq-search">
           <Search size={17} aria-hidden="true" />
           <input
-            type="search"
-            inputMode="search"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            enterKeyHint="search"
+            autoComplete="off"
             placeholder="PIN code or last 4 of order ID"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

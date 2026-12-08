@@ -167,12 +167,17 @@ function Tracking({ d }) {
         </p>
         {stage !== "delivered" && !bad && o.eta && (
           <div className="tk-eta">
-            {!o.etaPassed ? (
+            {/* Same window and wording as the customer's order page. */}
+            {o.etaPhase === "late" ? (
+              <>Taking a little longer than usual · <b>arriving soon</b></>
+            ) : o.etaPhase === "range" && o.etaFrom ? (
               <>
-                Expected by <b>{fmtDay(o.eta)}</b>
+                Reaches you <b>{fmtDay(o.etaFrom)}</b> – <b>{fmtDay(o.eta)}</b>
               </>
             ) : (
-              <>Taking a little longer than usual · <b>arriving soon</b></>
+              <>
+                Reaches you by <b>{fmtDay(o.eta)}</b>
+              </>
             )}
           </div>
         )}

@@ -135,3 +135,27 @@ export function fmtCountdown(ms) {
 export function daysFromToday(d, now = Date.now()) {
   return Math.round((d.getTime() - startOfDay(toIst(now)).getTime()) / DAY);
 }
+
+// ── A placed order's window ("Reaches you Fri 27 Nov – Thu 3 Dec") ───────────
+// One rule for the customer order page AND tracking.thebookx.in, so both show
+// the same end date: placed time + the region's min/max days (Faster uses the
+// faster window); a date landing on a Sunday (India time) moves to Monday.
+// Returns epoch ms (from / by), or nulls when the order time is unknown.
+export function orderEtaWindow({ placedMs = 0, addr = {}, express = false } = {}) {
+  const win = deliveryWindows(addr);
+  const [min, max] = express ? win.faster : win.standard;
+  if (!placedMs) return { min, max, from: null, by: null };
+  const at = (n) => {
+    let ms = placedMs + n * DAY;
+    if (toIst(ms).getUTCDay() === 0) ms += DAY;
+    return ms;
+  };
+  return { min, max, from: at(min), by: at(max) };
+}
+
+// Order IDs are "ORD" + the checkout time in ms: the fallback when the sheet's
+// timestamp cell is empty.
+export function placedFromOrderId(id) {
+  const ms = Number((String(id || "").match(/(\d{13})/) || [])[1]);
+  return ms > 1.6e12 && ms < Date.now() + DAY ? ms : 0;
+}

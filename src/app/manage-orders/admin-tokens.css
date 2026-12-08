@@ -5884,6 +5884,7 @@ html:has(.my-orders-page.mo-glass) {
   font: inherit; font-size: 13.5px; font-weight: 700; cursor: pointer;
 }
 .my-orders-page.mo-glass .cq-bulk-rej { border: 1px solid #f87171; background: transparent; color: #fecaca; }
+.my-orders-page.mo-glass .cq-bulk-del { border: 1px solid #ef4444; background: #7f1d1d; color: #fee2e2; }
 .my-orders-page.mo-glass .cq-bulk-hold { border: 1px solid #fbbf24; background: transparent; color: #fde68a; }
 .my-orders-page.mo-glass .cq-bulk-sel { border: 1px solid #475569; background: #1e293b; color: #fff; }
 .my-orders-page.mo-glass .cq-bulk-ok { border: 0; background: #16a34a; color: #fff; }
@@ -7190,4 +7191,182 @@ html:has(.my-orders-page.mo-glass) {
 a.mo-frame-ic.mo-frame-track {
   text-decoration: none;
   color: inherit;
+}
+
+/* ==========================================================================
+   Live month run-rate · restructured
+   Stats: one even row on desktop, 3+2 on tablets, 2-up on phones.
+   Chart: y axis with round values + gridlines, x axis of days that always
+   fits the plot width, a "today / play" marker instead of the 1–31 strip.
+   ========================================================================== */
+.my-orders-page.mo-glass .rr-ins-grid,
+.my-orders-page.mo-glass .an3-main .rr-ins-grid {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
+  gap: 0 !important;
+  border: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
+  border-radius: 14px !important;
+  overflow: hidden;
+  background: var(--adm-surface) !important;
+  margin: 0 0 14px !important;
+}
+.my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile,
+.my-orders-page.mo-glass .an3-main .rr-ins-grid > .rr-ins-tile {
+  display: flex !important;
+  flex-direction: column;
+  min-width: 0;
+  padding: 12px 14px !important;
+  border: 0 !important;
+  border-left: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
+}
+@media (min-width: 1181px) {
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile { grid-column: auto !important; }
+}
+.my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:first-child { border-left: 0 !important; }
+.my-orders-page.mo-glass .rr-ins-k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.my-orders-page.mo-glass .an3-main .rr-ins-v { font-size: 22px !important; line-height: 1.15; margin-top: 4px !important; }
+.my-orders-page.mo-glass .rr-ins-x { display: block !important; line-height: 1.35; }
+
+@media (max-width: 1180px) {
+  .my-orders-page.mo-glass .rr-ins-grid,
+  .my-orders-page.mo-glass .an3-main .rr-ins-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile { grid-column: span 2 !important; }
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(n + 4) {
+    grid-column: span 3 !important;
+    border-top: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
+  }
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(4) { border-left: 0 !important; }
+}
+@media (max-width: 640px) {
+  .my-orders-page.mo-glass .rr-ins-grid,
+  .my-orders-page.mo-glass .an3-main .rr-ins-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile,
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(n + 4) {
+    grid-column: span 1 !important;
+    padding: 10px 12px !important;
+    border-left: 0 !important;
+    border-top: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
+  }
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(even) {
+    border-left: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
+  }
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(-n + 2) { border-top: 0 !important; }
+  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:last-child { grid-column: 1 / -1 !important; }
+  .my-orders-page.mo-glass .an3-main .rr-ins-v { font-size: 19px !important; }
+  .my-orders-page.mo-glass .an3-main .rr-ins-x { font-size: 11px !important; }
+}
+/* Sub-lines stay visible on phones too: they're the context for the number. */
+@media (max-width: 1023px) {
+  .my-orders-page.mo-glass .an3-main .rr-ins-x { display: block !important; }
+}
+
+/* Play row */
+.my-orders-page.mo-glass .mrr-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 2px 0 10px;
+}
+.my-orders-page.mo-glass .mrr-play {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 14px 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.3));
+  background: var(--adm-surface-2, rgba(148, 163, 184, 0.08));
+  color: var(--adm-ink-1, #0f172a);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.my-orders-page.mo-glass .mrr-play:hover { border-color: var(--adm-accent, #f97316); }
+.my-orders-page.mo-glass .mrr-play.on { background: var(--adm-accent, #f97316); border-color: transparent; color: #fff; }
+.my-orders-page.mo-glass .mrr-daynow { font-size: 12.5px; font-weight: 600; color: var(--adm-ink-3, #64748b); }
+.my-orders-page.mo-glass .mrr-daynow b { color: var(--adm-ink-1, #0f172a); font-variant-numeric: tabular-nums; }
+.my-orders-page.mo-glass .mrr-unit {
+  margin-left: auto;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--adm-ink-3, #64748b);
+}
+
+/* Chart frame: [y axis | plot + x axis] */
+.my-orders-page.mo-glass .mrr-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  column-gap: 8px;
+}
+.my-orders-page.mo-glass .mrr-y {
+  position: relative;
+  min-width: 30px;
+  height: 220px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--adm-ink-3, #64748b);
+  font-variant-numeric: tabular-nums;
+}
+.my-orders-page.mo-glass .mrr-y span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  white-space: nowrap;
+  line-height: 1;
+}
+/* Invisible copy of the widest label keeps the column wide enough. */
+.my-orders-page.mo-glass .mrr-y .mrr-y-sizer { position: static; visibility: hidden; display: block; transform: none; height: 0; }
+.my-orders-page.mo-glass .mrr-plotcol { min-width: 0; }
+.my-orders-page.mo-glass .mrr-plotcol .an2-mrr { margin-top: 0 !important; }
+.my-orders-page.mo-glass .mrr-plotcol .an2-mrr-svg { height: 220px !important; overflow: visible; }
+.my-orders-page.mo-glass .mrr-grid { stroke: var(--adm-hairline, rgba(148, 163, 184, 0.22)); stroke-width: 1; stroke-dasharray: 2 4; }
+.my-orders-page.mo-glass .mrr-grid.base { stroke: rgba(148, 163, 184, 0.45); stroke-dasharray: none; }
+.my-orders-page.mo-glass .mrr-now { stroke: rgba(148, 163, 184, 0.45); stroke-width: 1; stroke-dasharray: 3 3; }
+
+/* X axis: labels placed at the exact day position, never wider than the plot */
+.my-orders-page.mo-glass .mrr-x {
+  position: relative;
+  height: 24px;
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--adm-ink-3, #64748b);
+  font-variant-numeric: tabular-nums;
+}
+.my-orders-page.mo-glass .mrr-x span {
+  position: absolute;
+  top: 3px;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.my-orders-page.mo-glass .mrr-x span.first { transform: none; }
+.my-orders-page.mo-glass .mrr-x span.last { transform: translateX(-100%); }
+.my-orders-page.mo-glass .mrr-x .mrr-x-now {
+  top: 0;
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bc, #16a34a);
+  color: #fff;
+  font-weight: 800;
+  text-align: center;
+  box-shadow: 0 3px 8px -3px var(--bc, #16a34a);
+}
+.my-orders-page.mo-glass .mrr-x-title {
+  margin: 0 0 4px;
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--adm-ink-3, #64748b);
+}
+
+@media (max-width: 640px) {
+  .my-orders-page.mo-glass .mrr-y { height: 180px; font-size: 10px; min-width: 24px; }
+  .my-orders-page.mo-glass .mrr-plotcol .an2-mrr-svg { height: 180px !important; }
+  .my-orders-page.mo-glass .mrr-x { font-size: 10px; }
+  .my-orders-page.mo-glass .mrr-unit { margin-left: 0; width: 100%; }
 }

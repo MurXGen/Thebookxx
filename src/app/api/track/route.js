@@ -8,6 +8,7 @@
 import { gvizQuery, tableToObjects, findColumn } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
 import { ORIGIN, buildRoute, curve, findHub, stateFallback } from "@/lib/trackRoute";
+import { orderEtaWindow, addrFromOrder, placedFromOrderId } from "@/lib/deliveryEta";
 
 const geoCache = new Map(); // "pin|city|state" -> {lat,lng} | null
 const CONTACT = process.env.NOMINATIM_CONTACT || "orders@thebookx.in";
@@ -55,10 +56,13 @@ async function destinationOf(o) {
 function parseSheetDate(v) {
   if (!v) return null;
   const s = String(v);
+  // Sheet times are India wall-clock; the server runs in UTC, so build the
+  // instant explicitly (otherwise dates near midnight shift by a day).
+  const ist = (y, mo, d, h = 0, mi = 0) => new Date(Date.UTC(y, mo, d, h, mi) - 330 * 60000);
   const m = s.match(/Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/);
-  if (m) return new Date(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), 0);
+  if (m) return ist(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0));
   const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (dmy) return new Date(+dmy[3], +dmy[2] - 1, +dmy[1], +(dmy[4] || 0), +(dmy[5] || 0));
+  if (dmy) return ist(+dmy[3], +dmy[2] - 1, +dmy[1], +(dmy[4] || 0), +(dmy[5] || 0));
   const d = new Date(s);
   return isNaN(d) ? null : d;
 }
@@ -115,12 +119,9 @@ export async function GET(request) {
     if (/unconfirmed/i.test(status)) return Response.json({ found: false });
     const stage = stageOf(status);
     const express = /^e/i.test(String(o["Shipping ID"] || "").trim()) || /faster|express/i.test(o["Delivery Type"] || "");
-    // Order IDs are "ORD" + the checkout time in ms: a reliable fallback when
-    // the sheet's timestamp cell is empty or unreadable.
-    const idMs = Number((String(o["Order ID"]).match(/(\d{13})/) || [])[1]);
-    const placed =
-      parseSheetDate(o["Timestamp (D)"] || o["Timestamp"] || o["Timestamp(D)"]) ||
-      (idMs > 1.6e12 && idMs < Date.now() + 864e5 ? new Date(idMs) : null);
+    // No sheet timestamp → the checkout time inside the Order ID.
+    const idMs = placedFromOrderId(o["Order ID"]);
+    const placed = parseSheetDate(o["Timestamp (D)"] || o["Timestamp"] || o["Timestamp(D)"]) || (idMs ? new Date(idMs) : null);
 
     const dest = await destinationOf(o);
     const { stops, totalKm } = buildRoute(dest);
@@ -130,21 +131,49 @@ export async function GET(request) {
       stage === "delivered" ? 1 : stage === "out" ? 0.985 : stage === "transit" ? cv.at(days) : 0;
     const start = placed ? placed.getTime() : Date.now();
     const nowMs = Date.now();
-    const etaMs = placed ? start + (express ? 4 : 8) * 86400000 : null;
+    const DAY = 86400000;
+    const HR = 3600000;
+    // Delivery window: the exact rule the customer's order page uses, so the
+    // end date ("Reaches you … – Thu 3 Dec") is the same on both.
+    const win = orderEtaWindow({ placedMs: placed ? start : 0, addr: addrFromOrder(o), express });
+    const etaMs = win.by;
+    const eta = etaMs;
+    const late = !!etaMs && nowMs > etaMs + DAY;
+    // Stops already passed get their (past) time from the speed curve; the
+    // rest are spread evenly from now to the window's end date, the last stop
+    // landing exactly on it.
+    const reachedOf = (s, i) =>
+      stage === "delivered" || (i === 0 ? ["transit", "out"].includes(stage) : progress >= s.t);
     let prevAt = start;
     const route = stops.map((s, i) => {
-      const reached = stage === "delivered" || (i === 0 ? ["transit", "out"].includes(stage) : progress >= s.t);
-      // When the parcel is (or will be) at this stop: origin leaves ~18h after
-      // the order, hubs follow the speed curve, the last stop is the ETA.
-      let when = i === 0 ? start + 18 * 3600000 : Number.isFinite(cv.daysFor(s.t)) ? start + cv.daysFor(s.t) * 86400000 : null;
-      if (s.kind === "dest") when = reached ? Math.min(nowMs, prevAt + 86400000) : etaMs;
-      if (when && when < prevAt) when = prevAt + 3600000;
-      if (when) prevAt = when;
-      const at = reached && when && when <= nowMs ? when : null;
-      const expect = !reached && when && when > nowMs ? when : null;
-      return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at, expect, kind: s.kind || "hub" };
+      const reached = reachedOf(s, i);
+      if (!reached) return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: null, expect: null, kind: s.kind || "hub" };
+      let when =
+        i === 0
+          ? start + 18 * HR
+          : s.kind === "dest"
+            ? prevAt + DAY
+            : Number.isFinite(cv.daysFor(s.t))
+              ? start + cv.daysFor(s.t) * DAY
+              : prevAt + 6 * HR;
+      if (when < prevAt) when = prevAt + HR;
+      when = Math.min(when, nowMs);
+      prevAt = when;
+      return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: when, expect: null, kind: s.kind || "hub" };
     });
-    const eta = placed ? start + (express ? 4 : 8) * 86400000 : null;
+    const pending = route.filter((r) => !r.reached);
+    if (pending.length && etaMs && !late) {
+      let base = Math.max(nowMs, prevAt);
+      if (!route[0].reached) {
+        // Leaves Mumbai ~18h after the order (or soon, if that's past).
+        route[0].expect = Math.min(Math.max(start + 18 * HR, base + 2 * HR), etaMs - DAY / 2);
+        base = route[0].expect;
+      }
+      const rest = pending.filter((r) => r !== route[0]);
+      rest.forEach((r, k) => {
+        r.expect = r.kind === "dest" ? etaMs : base + ((etaMs - base) * (k + 1)) / rest.length;
+      });
+    }
     // Dates for the 5 steps (simulated from the order time, never in the future).
     const now = Date.now();
     const H = 3600000;
@@ -185,7 +214,11 @@ export async function GET(request) {
           express,
           placedAt: placed ? placed.getTime() : null,
           eta,
-          etaPassed: !!eta && eta < Date.now(),
+          etaFrom: win.from,
+          // "range" → "Reaches you A – B"; "by" → "Reaches you by B" (window
+          // started); "late" → a day past the end date. Same as the order page.
+          etaPhase: !eta ? null : late ? "late" : nowMs >= win.from ? "by" : "range",
+          etaPassed: late,
           books: parseBooks(o["Books List"]),
           subtotal: num(o["Subtotal"]),
           delivery: num(o["Delivery Charge"]),

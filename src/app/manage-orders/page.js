@@ -5604,7 +5604,15 @@ export default function ManageOrdersPage() {
     URL.revokeObjectURL(url);
   };
 
-  const [analyticsPeriod, setAnalyticsPeriod] = useState("month"); // day | week | month | year | all
+  // day | week | month | year | all — the last one picked is remembered.
+  const [analyticsPeriod, setAnalyticsPeriod] = useState(() => {
+    try {
+      const v = localStorage.getItem("mo_an_period");
+      return ["day", "week", "month", "year", "all"].includes(v) ? v : "month";
+    } catch {
+      return "month";
+    }
+  });
   const [periodOffset, setPeriodOffset] = useState(0); // 0 = current, -1 = previous …
   // Month selected inside the P&L chart when viewing a full year.
   const [pnlMonth, setPnlMonth] = useState(new Date().getMonth());
@@ -5760,6 +5768,9 @@ export default function ManageOrdersPage() {
   const selectPeriod = (k) => {
     setAnalyticsPeriod(k);
     setPeriodOffset(0);
+    try {
+      localStorage.setItem("mo_an_period", k);
+    } catch {}
   };
   // Brief skeleton shimmer whenever the date range changes, so it's clear
   // every card re-calculated for the new range.
@@ -8284,22 +8295,7 @@ export default function ManageOrdersPage() {
       failed.length ? "error" : "success",
     );
     setTimeout(fetchOrders, 1300);
-    // WhatsApp: each customer gets the message for their new status.
-    const q = ok
-      .map((i) => {
-        const msg = waMessages(i.o).find((m) => m.key === (i.target === "Delivered" ? "delivered" : "ofd"));
-        const p = String(i.o["Phone Number"] || "").replace(/\D/g, "");
-        return msg && p ? { i: String(i.oid), p, t: msg.text, n: String(i.o["Customer Name"] || "").trim() } : null;
-      })
-      .filter(Boolean);
-    if (q.length && inApp) {
-      setTimeout(() => {
-        window.location.href =
-          "intent://wa#Intent;scheme=tbxadmin;package=in.thebookx.admin;S.pkg=com.whatsapp.w4b;S.go=1;S.q=" +
-          encodeURIComponent(JSON.stringify(q)) +
-          ";end";
-      }, 400);
-    }
+    // Status + email only: Update all never opens WhatsApp.
   };
   // Writes each item's status (optimistic); returns the Order IDs that failed.
   const saveSmsStatuses = async (items) => {
@@ -13864,30 +13860,34 @@ export default function ManageOrdersPage() {
       return false;
     }
   };
-  const doCq = async (order, act, status) => {
+  // opts.bulk: already confirmed once for the whole selection; no per-order
+  // confirm or toast, returns true/false so the caller can sum up.
+  const doCq = async (order, act, status, opts = {}) => {
     const oid = String(order?.["Order ID"] || "");
-    if (!oid || cqBusy[oid]) return;
+    if (!oid || cqBusy[oid]) return false;
     const nm = String(order["Customer Name"] || oid).replace(/\s*\(unconfirmed\)\s*/i, "");
     if (act === "delete") {
       if (
+        !opts.bulk &&
         !window.confirm(
           `Delete ${nm}'s order ${oid} permanently from the sheet?\n\nThis can't be undone.`,
         )
       )
-        return;
+        return false;
       setBusy(oid, true);
       try {
         const ok = await deleteOrderRequest(oid);
         if (!ok) throw new Error("delete failed");
         setOrders((prev) => prev.filter((o) => String(o["Order ID"]) !== oid));
-        showToast(`Deleted ${oid} ✓`, "success");
+        if (!opts.bulk) showToast(`Deleted ${oid} ✓`, "success");
+        return true;
       } catch (e) {
         console.error("Delete failed for", oid, e);
-        showToast("Couldn't delete — try again.", "error");
+        if (!opts.bulk) showToast("Couldn't delete — try again.", "error");
+        return false;
       } finally {
         setBusy(oid, false);
       }
-      return;
     }
     const st = act === "accept" ? "Processing" : act === "reject" ? "Cancelled" : status;
     if (!st) return;
@@ -14974,6 +14974,37 @@ export default function ManageOrdersPage() {
   const cqBulk = async (act, status) => {
     const list = cqFlat.filter((o) => cqSelLive.includes(String(o["Order ID"])));
     if (!list.length || cqBulkBusy) return;
+    if (act === "delete") {
+      const names = list
+        .slice(0, 8)
+        .map((o) => `• ${String(o["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "")} · ${o["Order ID"]}`)
+        .join("\n");
+      if (
+        !window.confirm(
+          `Delete ${list.length} order${list.length === 1 ? "" : "s"} permanently from the sheet?\n\n${names}` +
+            (list.length > 8 ? `\n…and ${list.length - 8} more` : "") +
+            "\n\nThis can't be undone.",
+        )
+      )
+        return;
+      setCqBulkBusy(true);
+      let done = 0;
+      try {
+        for (const o of list) {
+          // eslint-disable-next-line no-await-in-loop
+          if (await doCq(o, "delete", null, { bulk: true })) done += 1;
+        }
+        setCqSel([]);
+      } finally {
+        setCqBulkBusy(false);
+      }
+      const failed = list.length - done;
+      showToast(
+        failed ? `Deleted ${done} · ${failed} couldn't be deleted — try again.` : `Deleted ${done} order${done === 1 ? "" : "s"} ✓`,
+        failed ? "error" : "success",
+      );
+      return;
+    }
     const st = act === "accept" ? "Processing" : act === "reject" ? "Cancelled" : status;
     if (
       (act === "reject" || list.length > 3) &&
@@ -19224,12 +19255,25 @@ export default function ManageOrdersPage() {
                   const H = 220;
                   const padL = 6;
                   const padR = 6;
-                  const padT = 12;
-                  const padB = 8;
+                  const padT = 8;
+                  const padB = 2;
                   const iW = W - padL - padR;
                   const iH = H - padT - padB;
+                  // Y axis: 4 steps on a round number (1, 2, 2.5, 5 × 10ⁿ).
+                  const rawStep = Math.max(1, maxV) / 4;
+                  const mag = 10 ** Math.floor(Math.log10(rawStep));
+                  const yStep = ([1, 2, 2.5, 5, 10].find((k) => k * mag >= rawStep) || 10) * mag;
+                  const yTop = yStep * Math.max(1, Math.ceil(maxV / yStep));
+                  const yTicks = [];
+                  for (let v = 0; v <= yTop + 1e-9; v += yStep) yTicks.push(v);
+                  const fmtAxis = (v) => {
+                    if (!isRev) return Math.round(v).toLocaleString("en-IN");
+                    if (v >= 1e5) return `₹${+(v / 1e5).toFixed(1)}L`;
+                    if (v >= 1e3) return `₹${+(v / 1e3).toFixed(v >= 1e4 ? 0 : 1)}k`;
+                    return `₹${Math.round(v)}`;
+                  };
                   const xOf = (day) => padL + iW * ((day - 1) / 30);
-                  const yOf = (v) => padT + iH - (v / maxV) * iH;
+                  const yOf = (v) => padT + iH - (v / yTop) * iH;
                   const linePath = (pts) =>
                     pts
                       .map(
@@ -19313,91 +19357,45 @@ export default function ManageOrdersPage() {
                       <p className="an2-bp-empty">No orders yet this year.</p>
                     );
                   const dayNow = playing ? Math.floor(mrrPlayDay) : null;
-                  // Keep tip labels from overlapping: sort by height and push
-                  // each at least 15px below the one above it.
-                  const boxH = mrrRef.current?.clientHeight || 220;
-                  const labelDy = {};
-                  if (playing) {
-                    const tips = playLines
-                      .filter((l) => l.tip)
-                      .map((l) => ({ k: l.m.month, y: (yOf(l.tip.v) / H) * boxH }))
-                      .sort((a, b) => a.y - b.y);
-                    let lastY = -Infinity;
-                    tips.forEach((t) => {
-                      const y = Math.max(t.y, lastY + 15);
-                      labelDy[t.k] = y - t.y;
-                      lastY = y;
-                    });
-                  }
+                  // The day the chart is "at": the play head, or today.
+                  const refDay = playing ? dayNow : cur?.pts?.[cur.pts.length - 1]?.day || 0;
+                  const tipOf = Object.fromEntries(
+                    playLines.filter((l) => l.tip).map((l) => [l.m.month, l.tip.v]),
+                  );
+                  const xPct = (d) => (xOf(d) / W) * 100;
+                  // Fixed day ticks, minus any that would collide with the marker.
+                  const xTicks = [1, 5, 10, 15, 20, 25, 31].filter(
+                    (d) => !refDay || Math.abs(d - refDay) > 2,
+                  );
                   return (
                     <>
-                      <div
-                        style={{ display: "flex", alignItems: "center", gap: 10, margin: "2px 0 8px" }}
-                      >
+                      <div className="mrr-bar">
                         <button
                           type="button"
+                          className={`mrr-play${playing ? " on" : ""}`}
                           onClick={playing ? stopMrr : playMrr}
                           aria-label={playing ? "Stop the animation" : "Play the month race"}
-                          style={{
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: 6,
-                            height: 32,
-                            padding: "0 14px 0 10px",
-                            borderRadius: 999,
-                            border: 0,
-                            cursor: "pointer",
-                            background: "var(--g-ink, #111)",
-                            color: "#fff",
-                            fontSize: 13,
-                            fontWeight: 800,
-                            flex: "none",
-                          }}
                         >
                           {playing ? <Pause size={14} /> : <Play size={14} />}
                           {playing ? "Stop" : "Play"}
                         </button>
-                        {/* Day strip: the current play day is highlighted. */}
-                        {/* Scrolls sideways on narrow screens; the active day
-                            is kept centred in view. */}
-                        <div aria-hidden="true" className="mrr-daystrip">
-                          {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => {
-                            const ref = playing ? dayNow : cur?.pts?.[cur.pts.length - 1]?.day || 0;
-                            const on = d === ref;
-                            const past = d < ref;
-                            const tint = cur?.color || "#16a34a";
-                            return (
-                              <span
-                                key={d}
-                                ref={
-                                  on
-                                    ? (el) => {
-                                        const box = el?.parentElement;
-                                        if (!box || box.scrollWidth <= box.clientWidth) return;
-                                        const left = el.offsetLeft - box.clientWidth / 2 + el.offsetWidth / 2;
-                                        if (Math.abs(box.scrollLeft - left) > 4)
-                                          box.scrollTo({ left, behavior: playing ? "smooth" : "auto" });
-                                      }
-                                    : undefined
-                                }
-                                className="mrr-day"
-                                style={{
-                                  borderRadius: 8,
-                                  border: `1px solid ${on ? tint : "transparent"}`,
-                                  background: on ? tint : "transparent",
-                                  color: on ? "#fff" : past ? "var(--g-ink, #0f172a)" : "var(--g-ink-3, #94a3b8)",
-                                  fontWeight: on ? 800 : past ? 700 : 600,
-                                  boxShadow: on ? `0 3px 10px -3px ${tint}` : "none",
-                                  transform: on ? "scale(1.08)" : "none",
-                                  transition: "background .15s, transform .15s",
-                                }}
-                              >
-                                {d}
-                              </span>
-                            );
-                          })}
-                        </div>
+                        {refDay > 0 && (
+                          <span className="mrr-daynow">
+                            {playing ? "Replaying" : "Today"} · day <b>{refDay}</b> of 31
+                          </span>
+                        )}
+                        <span className="mrr-unit">{isRev ? "Revenue (₹)" : "Orders"} · cumulative</span>
                       </div>
+                      <div className="mrr-chart">
+                        <div className="mrr-y" aria-hidden="true">
+                          <span className="mrr-y-sizer">{fmtAxis(yTop)}</span>
+                          {yTicks.map((v) => (
+                            <span key={v} style={{ top: `${(yOf(v) / H) * 100}%` }}>
+                              {fmtAxis(v)}
+                            </span>
+                          ))}
+                        </div>
+                        <div className="mrr-plotcol">
                       <div
                         className="an2-mrr"
                         ref={mrrRef}
@@ -19411,6 +19409,27 @@ export default function ManageOrdersPage() {
                           role="img"
                           aria-label="Monthly run-rate lines"
                         >
+                          {yTicks.map((v) => (
+                            <line
+                              key={`g${v}`}
+                              className={`mrr-grid${v === 0 ? " base" : ""}`}
+                              x1={0}
+                              x2={W}
+                              y1={yOf(v)}
+                              y2={yOf(v)}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          ))}
+                          {refDay > 0 && !hoverDay && (
+                            <line
+                              className="mrr-now"
+                              x1={xOf(refDay)}
+                              x2={xOf(refDay)}
+                              y1={padT}
+                              y2={padT + iH}
+                              vectorEffect="non-scaling-stroke"
+                            />
+                          )}
                           {hoverDay && (
                             <line
                               x1={xOf(hoverDay)}
@@ -19498,21 +19517,6 @@ export default function ManageOrdersPage() {
                                     boxShadow: "0 0 0 3px #fff",
                                   }}
                                 />
-                                <b
-                                  style={{
-                                    position: "absolute",
-                                    left: 12,
-                                    top: "50%",
-                                    transform: `translateY(calc(-50% + ${labelDy[m.month] || 0}px))`,
-                                    whiteSpace: "nowrap",
-                                    fontSize: 11.5,
-                                    fontWeight: 800,
-                                    color: m.color,
-                                    textShadow: "0 0 3px #fff, 0 0 3px #fff",
-                                  }}
-                                >
-                                  {m.label} {fmtV(Math.round(tip.v))}
-                                </b>
                               </span>
                             ))}
 
@@ -19581,18 +19585,33 @@ export default function ManageOrdersPage() {
                         )}
                       </div>
 
-                      <div className="an2-mrr-x">
-                        {[1, 5, 10, 15, 20, 25, 31].map((d) => (
-                          <span key={d}>{d}</span>
-                        ))}
+                          <div className="mrr-x" aria-hidden="true">
+                            {xTicks.map((d) => (
+                              <span key={d} style={{ left: `${xPct(d)}%` }} className={d === 1 ? "first" : d === 31 ? "last" : ""}>
+                                {d}
+                              </span>
+                            ))}
+                            {refDay > 0 && (
+                              <span
+                                className="mrr-x-now"
+                                style={{ left: `${xPct(refDay)}%`, "--bc": cur?.color || "#16a34a" }}
+                              >
+                                {refDay}
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
+                      <div className="mrr-x-title">Day of the month</div>
 
                       <div className="an2-mrr-legend">
                         {months.map((m) => (
                           <span className="an2-mrr-leg" key={m.month}>
                             <i style={{ background: m.color }} />
                             {m.label}
-                            <b>{fmtV(totOf(m))}</b>
+                            <b>
+                              {fmtV(Math.round(playing ? tipOf[m.month] ?? 0 : totOf(m)))}
+                            </b>
                             {m.isCurrent && (
                               <span className="an2-mrr-leg-live">live</span>
                             )}
@@ -27810,6 +27829,15 @@ export default function ManageOrdersPage() {
                   </button>
                 </span>
                 <span className="cq-bulk-acts">
+                  <button
+                    type="button"
+                    className="cq-bulk-del"
+                    disabled={cqBulkBusy}
+                    onClick={() => cqBulk("delete")}
+                    title="Delete the selected orders permanently (asks first)"
+                  >
+                    <Trash2 size={15} /> Delete {cqSelLive.length}
+                  </button>
                   <button type="button" className="cq-bulk-rej" disabled={cqBulkBusy} onClick={() => cqBulk("reject")}>
                     <X size={15} /> Reject <kbd>R</kbd>
                   </button>
@@ -29317,7 +29345,7 @@ export default function ManageOrdersPage() {
                       📩 <b>{smsAuto.items.length}</b> from today&apos;s SMS
                       {del ? ` · ✅ ${del} delivered` : ""}
                       {ofd ? ` · 🛵 ${ofd} out for delivery` : ""}
-                      <small>{smsAutoBusy || (smsAutoOpen ? "Hide list" : "Status + email + WhatsApp Business · see list")}</small>
+                      <small>{smsAutoBusy || (smsAutoOpen ? "Hide list" : "Status + email · see list")}</small>
                     </button>
                     <button type="button" className="mo-sms-auto-go" disabled={!!smsAutoBusy} onClick={applySmsAuto}>
                       {smsAutoBusy ? "…" : "Update all"}

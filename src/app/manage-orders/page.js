@@ -96,6 +96,7 @@ import {
   BellRing,
   Trash2,
   ExternalLink,
+  Route,
   ShoppingBag,
   ChevronDown,
   ChevronUp,
@@ -16426,6 +16427,18 @@ export default function ManageOrdersPage() {
                                 )}
                                 <small className="mo-act-l">{dispatchIds.includes(orderId) ? "In dispatch" : "Dispatch"}</small>
                               </button>
+                              <a
+                                className="mo-frame-ic mo-frame-track"
+                                href={`https://tracking.thebookx.in/?id=${encodeURIComponent(orderId)}`}
+                                target="_blank"
+                                rel="noreferrer"
+                                onClick={(e) => e.stopPropagation()}
+                                title="Open the customer's tracking page"
+                                aria-label="Open tracking page"
+                              >
+                                <Route size={17} className="mo-act-ic" />
+                                <small className="mo-act-l">Track</small>
+                              </a>
                               <div className="mo-kebab-wrap">
                                 <button
                                   type="button"
@@ -16456,6 +16469,37 @@ export default function ManageOrdersPage() {
                                       role="menu"
                                       onClick={(e) => e.stopPropagation()}
                                     >
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mo-kebab-item"
+                                        onClick={() => {
+                                          const url = `https://tracking.thebookx.in/?id=${encodeURIComponent(orderId)}`;
+                                          navigator.clipboard?.writeText(url).then(
+                                            () => showToast("Tracking link copied", "success"),
+                                            () => showToast(url, "info"),
+                                          );
+                                          setCardMenuId(null);
+                                        }}
+                                      >
+                                        <Route size={14} /> Copy tracking link
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mo-kebab-item"
+                                        onClick={() => {
+                                          const first =
+                                            String(order["Customer Name"] || "").replace(/\(unconfirmed\)/i, "").trim().split(/\s+/)[0] || "there";
+                                          openWhatsApp(
+                                            order["Phone Number"],
+                                            `Hi ${first}, track your TheBookX order ${orderId} here: https://tracking.thebookx.in/?id=${encodeURIComponent(orderId)} 📦📚`,
+                                          );
+                                          setCardMenuId(null);
+                                        }}
+                                      >
+                                        <Send size={14} /> Send tracking link
+                                      </button>
                                       <button
                                         type="button"
                                         role="menuitem"

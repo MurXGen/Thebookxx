@@ -7185,3 +7185,9 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .mo-bm-badge { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 999px; background: rgba(225, 29, 72, 0.1); color: #be123c; font-size: 13px; }
 .my-orders-page.mo-glass .mo-bm-badge b { font-weight: 800; }
 .my-orders-page.mo-glass.mo-dark .mo-bm-badge { background: rgba(251, 113, 133, 0.14); color: #fda4af; }
+
+/* Order card: Track link (an <a> styled like the other card icons). */
+a.mo-frame-ic.mo-frame-track {
+  text-decoration: none;
+  color: inherit;
+}

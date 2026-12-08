@@ -17,20 +17,39 @@ const ADMIN_SITE_URL =
       ).replace(/\/+$/, "");
 const STORE_URL = (process.env.STORE_SITE_URL || "https://thebookx.in").replace(/\/+$/, "");
 
+// tracking.thebookx.in is another domain on the same Vercel project: its
+// root shows /track (rewrite below) and Manage Orders stays on admin.
+const TRACK_HOST = process.env.TRACK_HOST || "tracking.thebookx.in";
 const ADMIN_REDIRECTS = [
-  { source: "/", destination: "/manage-orders", permanent: false },
-  // Any page except Manage Orders, API routes, Next assets and static files
-  // (anything with a dot, e.g. /books/x.jpeg covers) → same path on the store.
   {
-    source: "/:path((?!manage-orders|api/|_next/|.*\\.).+)",
+    source: "/manage-orders/:path*",
+    has: [{ type: "host", value: TRACK_HOST }],
+    destination: "https://admin.thebookx.in/manage-orders/:path*",
+    permanent: false,
+  },
+  {
+    source: "/",
+    missing: [{ type: "host", value: TRACK_HOST }],
+    destination: "/manage-orders",
+    permanent: false,
+  },
+  // Any page except Manage Orders, tracking, API routes, Next assets and static
+  // files (anything with a dot, e.g. /books/x.jpeg covers) → same path on the store.
+  {
+    source: "/:path((?!manage-orders|track|api/|_next/|.*\\.).+)",
     destination: `${STORE_URL}/:path`,
     permanent: false,
   },
 ];
+const ADMIN_REWRITES = [{ source: "/", has: [{ type: "host", value: TRACK_HOST }], destination: "/track" }];
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   trailingSlash: false,
+
+  async rewrites() {
+    return SITE_ROLE === "admin" ? { beforeFiles: ADMIN_REWRITES } : [];
+  },
 
   async redirects() {
     if (SITE_ROLE === "admin") return ADMIN_REDIRECTS;

@@ -6,7 +6,6 @@ import {
   PackageCheck,
   Truck,
   MapPin,
-  CheckCircle2,
   Circle,
   Search,
   Loader2,
@@ -14,6 +13,7 @@ import {
   Zap,
   AlertTriangle,
   Check,
+  Home,
   MessageCircle,
 } from "lucide-react";
 
@@ -22,7 +22,7 @@ const STEPS = [
   { k: "packed", label: "Packed", Icon: PackageCheck },
   { k: "transit", label: "In transit", Icon: Truck },
   { k: "out", label: "Out for delivery", Icon: MapPin },
-  { k: "delivered", label: "Delivered", Icon: CheckCircle2 },
+  { k: "delivered", label: "Delivered", Icon: Home },
 ];
 const STEP_IDX = { placed: 0, packed: 1, booked: 1, transit: 2, out: 3, delivered: 4, hold: 2, cancelled: 0 };
 
@@ -226,10 +226,13 @@ function Tracking({ d }) {
         <ol className="tk-steps">
           {STEPS.map((s, i) => {
             const st = d.steps?.[i] || {};
-            const done = st.done ?? i < stepIdx;
+            // Reached (done or the current step) = filled green; later steps stay hollow.
+            const bad = stage === "hold" || stage === "cancelled";
+            const reached = (st.done ?? i < stepIdx) || (i === stepIdx && !bad);
+            const live = i === stepIdx && stage !== "delivered" && !bad;
             return (
-              <li key={s.k} className={done ? "done" : i === stepIdx ? "now" : ""}>
-                <span className="tk-step-ic">{done ? <Check size={15} strokeWidth={3} /> : <s.Icon size={14} />}</span>
+              <li key={s.k} className={`${reached ? "done" : i === stepIdx ? "now" : ""}${live ? " live" : ""}`}>
+                <span className="tk-step-ic">{reached && !live ? <Check size={15} strokeWidth={3} /> : <s.Icon size={14} />}</span>
                 <span>{s.label}</span>
                 {st.at && <small>{fmtShort(st.at)}</small>}
               </li>
@@ -270,10 +273,14 @@ function Tracking({ d }) {
                 </span>
                 <div>
                   <b>{label}</b>
+                  {(s.at || s.expect) && (
+                    <span className={`tk-tl-date${s.at ? " on" : ""}`}>
+                      {s.at ? fmtTime(s.at) : `Expected ${fmtDay(s.expect)}`}
+                    </span>
+                  )}
                   <small>
                     {s.state}
                     {s.km ? ` · ${s.km.toLocaleString("en-IN")} km from Mumbai` : ""}
-                    {s.at ? ` · ${fmtTime(s.at)}` : ""}
                     {s.kind === "origin" && o.placedAt ? ` · ordered ${fmtTime(o.placedAt)}` : ""}
                   </small>
                 </div>

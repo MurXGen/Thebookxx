@@ -683,3 +683,53 @@ body:has(.tk-page) {
 .tk-hero.done ~ .tk-card .tk-timeline li .tk-tl-check {
   background: #16a34a;
 }
+
+/* Steps: not reached = hollow outline; current = filled green + pulse. */
+.tk-steps li:not(.done):not(.now) .tk-step-ic {
+  background: #fff;
+  border: 1.5px dashed #d6cbbf;
+  color: #b8ada3;
+}
+.tk-steps li.live .tk-step-ic {
+  position: relative;
+  background: #16a34a;
+  color: #fff;
+  box-shadow: none;
+}
+.tk-steps li.live .tk-step-ic::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2px solid #16a34a;
+  animation: tk-ping 1.5s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+.tk-steps li.live {
+  color: #15803d;
+}
+
+/* Dates on every journey row: green when reached, orange outline when expected. */
+.tk-tl-date {
+  display: inline-block;
+  margin: 4px 0 3px;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 8px;
+  color: #c2410c;
+  background: #fff;
+  border: 1px dashed #fdba74;
+}
+.tk-tl-date.on {
+  color: #15803d;
+  background: #dcfce7;
+  border: 1px solid #bbf7d0;
+}
+.tk-timeline li.now .tk-tl-date.on {
+  color: #fff;
+  background: #ea580c;
+  border-color: #ea580c;
+}
+.tk-timeline small {
+  display: block;
+}

@@ -129,10 +129,20 @@ export async function GET(request) {
     const progress =
       stage === "delivered" ? 1 : stage === "out" ? 0.985 : stage === "transit" ? cv.at(days) : 0;
     const start = placed ? placed.getTime() : Date.now();
+    const nowMs = Date.now();
+    const etaMs = placed ? start + (express ? 4 : 8) * 86400000 : null;
+    let prevAt = start;
     const route = stops.map((s, i) => {
       const reached = stage === "delivered" || (i === 0 ? ["transit", "out"].includes(stage) : progress >= s.t);
-      const at = reached && i > 0 && Number.isFinite(cv.daysFor(s.t)) ? start + cv.daysFor(s.t) * 86400000 : null;
-      return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: at && at <= Date.now() ? at : null, kind: s.kind || "hub" };
+      // When the parcel is (or will be) at this stop: origin leaves ~18h after
+      // the order, hubs follow the speed curve, the last stop is the ETA.
+      let when = i === 0 ? start + 18 * 3600000 : Number.isFinite(cv.daysFor(s.t)) ? start + cv.daysFor(s.t) * 86400000 : null;
+      if (s.kind === "dest") when = reached ? Math.min(nowMs, prevAt + 86400000) : etaMs;
+      if (when && when < prevAt) when = prevAt + 3600000;
+      if (when) prevAt = when;
+      const at = reached && when && when <= nowMs ? when : null;
+      const expect = !reached && when && when > nowMs ? when : null;
+      return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at, expect, kind: s.kind || "hub" };
     });
     const eta = placed ? start + (express ? 4 : 8) * 86400000 : null;
     // Dates for the 5 steps (simulated from the order time, never in the future).

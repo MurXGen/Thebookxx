@@ -161,6 +161,7 @@ import {
   useScroll,
   useSpring,
   useTransform,
+  useReducedMotion,
 } from "framer-motion";
 import Link from "next/link";
 import BookCoverImg from "@/components/BookCoverImg";
@@ -3463,15 +3464,11 @@ function OrderCardSkeleton() {
 let lastCacheToastAt = 0;
 
 function OrdersLoader() {
-  // Saved (IndexedDB) data loads in a blink — only show the spinner when a
-  // real sheet fetch takes longer than ~0.35 s.
-  const [showSpin, setShowSpin] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setShowSpin(true), 350);
-    return () => clearTimeout(t);
-  }, []);
+  // Saved (IndexedDB) data loads in a blink, so the loader fades in only
+  // after ~0.2 s: quick loads never flash it.
+  const calm = useReducedMotion();
   // Renders before the page mounts its theme state, so read the saved theme
-  // here — otherwise the skeleton flashes the light theme in dark mode.
+  // here, otherwise it flashes the light theme in dark mode.
   // (AdminLock only renders on the client, so localStorage is available.)
   const [dark] = useState(() => {
     try {
@@ -3481,34 +3478,42 @@ function OrdersLoader() {
     }
   });
   return (
-    <div className={`my-orders-page mo-glass mo-loader${dark ? " mo-dark" : ""}`}>
-      {/* Skeleton of the dashboard shell — reads as "almost there" instead of
-          a blank page with a spinner. */}
-      <div className="sk-shell" aria-hidden="true">
-        <div className="sk-rail">
-          <i className="sk sk-logo" />
-          {[0, 1, 2, 3, 4, 5].map((k) => (
-            <i key={k} className="sk sk-nav" />
-          ))}
-        </div>
-        <div className="sk-main">
-          <i className="sk sk-top" />
-          <div className="sk-tiles">
-            {[0, 1, 2, 3].map((k) => (
-              <i key={k} className="sk sk-tile" />
-            ))}
-          </div>
-          <div className="sk-row">
-            <i className="sk sk-card wide" />
-            <i className="sk sk-card" />
-          </div>
-          <i className="sk sk-card full" />
-        </div>
-      </div>
-      <div className="sk-pill" role="status" aria-live="polite">
-        <span className="sk-dot" aria-hidden="true" />
-        {showSpin ? "Loading orders…" : "Loading…"}
-      </div>
+    <div className={`my-orders-page mo-glass mo-loader mo-boot${dark ? " mo-dark" : ""}`}>
+      <motion.div
+        className="mo-boot-in"
+        role="status"
+        aria-live="polite"
+        initial={{ opacity: 0, y: 8, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ delay: 0.2, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <motion.span
+          className="mo-boot-glow"
+          aria-hidden="true"
+          animate={calm ? undefined : { scale: [1, 1.18, 1], opacity: [0.35, 0.6, 0.35] }}
+          transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <motion.img
+          className="mo-boot-logo"
+          src="/icon-192.png"
+          alt=""
+          width={64}
+          height={64}
+          animate={calm ? undefined : { scale: [1, 1.045, 1] }}
+          transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <b className="mo-boot-name">
+          TheBookX <em>Admin</em>
+        </b>
+        <span className="mo-boot-track" aria-hidden="true">
+          <motion.i
+            initial={{ x: "-110%" }}
+            animate={{ x: "260%" }}
+            transition={{ duration: calm ? 2.4 : 1.25, repeat: Infinity, ease: [0.65, 0, 0.35, 1] }}
+          />
+        </span>
+        <span className="mo-boot-sr">Loading</span>
+      </motion.div>
     </div>
   );
 }

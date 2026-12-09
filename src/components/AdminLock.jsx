@@ -3,19 +3,14 @@
 import "./AdminLock.styles.css";
 
 import { useState, useEffect } from "react";
-import { Lock, Eye, EyeOff } from "lucide-react";
+import { Lock, Eye, EyeOff, ArrowRight, ShieldCheck } from "lucide-react";
 import { isValidAdminCode, ADMIN_CODE_KEY } from "@/lib/adminCode";
 
 // Client-side gate only. Anyone with DevTools can bypass it.
 // For real protection use server-side auth.
 //
-// The valid code is NOT stored on its own. Instead it lives *inside* a long,
-// fixed, random-looking string. A code is accepted when it appears as a
-// substring of that string (min 4 chars, so trivial single characters fail).
-// Two codes are baked in:
-//   • 9631 → unlocks for this session (cleared when the tab closes).
-//   • 9731 → entered via the "Remember me" box, keeps the session unlocked
-//            on this device across visits (no password needed next time).
+// The code is checked by lib/adminCode (shared with the server routes).
+// "Remember me" keeps this device unlocked across visits.
 
 const SESSION_KEY = "admin_unlocked"; // sessionStorage — clears on tab close
 const PERSIST_KEY = "admin_remember"; // localStorage — persists across visits
@@ -34,6 +29,7 @@ export default function AdminLock({ children, pageName = "Admin" }) {
   const [showCode, setShowCode] = useState(false);
   const [error, setError] = useState("");
   const [attempts, setAttempts] = useState(0);
+  const [shake, setShake] = useState(0); // bumps on a wrong code to replay the shake
 
   // On mount: persistent unlock (localStorage) OR this-session unlock.
   useEffect(() => {
@@ -79,6 +75,7 @@ export default function AdminLock({ children, pageName = "Admin" }) {
         return;
       }
       setAttempts((a) => a + 1);
+      setShake((n) => n + 1);
       setError("Incorrect code");
       setRememberCode("");
       return;
@@ -96,6 +93,7 @@ export default function AdminLock({ children, pageName = "Admin" }) {
       return;
     }
     setAttempts((a) => a + 1);
+    setShake((n) => n + 1);
     setError("Incorrect code");
     setCode("");
   };
@@ -125,21 +123,30 @@ export default function AdminLock({ children, pageName = "Admin" }) {
 
   return (
     <main className="admin-lock-page">
-      <div className="admin-lock-card">
-        <div className="admin-lock-icon" aria-hidden="true">
-          <Lock size={28} />
+      <div className="admin-lock-glow" aria-hidden="true" />
+      <div
+        key={shake}
+        className={`admin-lock-card${shake ? " shake" : ""}`}
+      >
+        <div className="admin-lock-brand">
+          <img src="/icon-192.png" alt="" width={36} height={36} />
+          <span>TheBookX</span>
+          <em>Admin</em>
         </div>
-        <h1 className="admin-lock-title">{pageName} Locked</h1>
+
+        <div className="admin-lock-icon" aria-hidden="true">
+          <Lock size={26} strokeWidth={2.2} />
+        </div>
+        <h1 className="admin-lock-title">{pageName}</h1>
         <p className="admin-lock-subtitle">
-          Enter your code to continue. Session ends when you close the tab.
+          This area is locked. Enter your access code to continue.
         </p>
 
         <form onSubmit={handleSubmit} className="admin-lock-form">
-          <div className="admin-lock-input-wrapper">
+          <div className={`admin-lock-field${error ? " err" : ""}`}>
             <input
               type={showCode ? "text" : "password"}
-              className="sec-mid-btn width100"
-              placeholder="Enter code"
+              placeholder="Access code"
               aria-label="Access code"
               aria-invalid={!!error}
               aria-describedby={error ? "admin-lock-error" : undefined}
@@ -150,6 +157,7 @@ export default function AdminLock({ children, pageName = "Admin" }) {
               }}
               autoFocus
               autoComplete="current-password"
+              inputMode="numeric"
               spellCheck={false}
             />
             <button
@@ -159,14 +167,19 @@ export default function AdminLock({ children, pageName = "Admin" }) {
               aria-label={showCode ? "Hide code" : "Show code"}
               aria-pressed={showCode}
             >
-              {showCode ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
+              {showCode ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
           </div>
 
-          {/* Remember-me: reveals a second field for the persistent code. */}
+          {/* Remember-me: a switch that reveals a second field for the device code. */}
           <label className="admin-lock-remember">
+            <span className="admin-lock-remember-txt">
+              <b>Remember this device</b>
+              <small>Stay signed in on this device</small>
+            </span>
             <input
               type="checkbox"
+              role="switch"
               checked={rememberMe}
               onChange={(e) => {
                 setRememberMe(e.target.checked);
@@ -174,22 +187,23 @@ export default function AdminLock({ children, pageName = "Admin" }) {
                 if (!e.target.checked) setRememberCode("");
               }}
             />
-            <span>Remember me on this device</span>
+            <span className="admin-lock-switch" aria-hidden="true" />
           </label>
 
           {rememberMe && (
-            <div className="admin-lock-input-wrapper">
+            <div className={`admin-lock-field${error ? " err" : ""}`}>
               <input
                 type={showCode ? "text" : "password"}
-                className="sec-mid-btn width100"
-                placeholder="Enter remember code"
+                placeholder="Device code"
                 aria-label="Remember code"
                 value={rememberCode}
                 onChange={(e) => {
                   setRememberCode(e.target.value);
                   if (error) setError("");
                 }}
+                autoFocus
                 autoComplete="one-time-code"
+                inputMode="numeric"
                 spellCheck={false}
               />
             </div>
@@ -198,18 +212,19 @@ export default function AdminLock({ children, pageName = "Admin" }) {
           {error && (
             <span className="admin-lock-error" id="admin-lock-error" role="alert">
               {error}
-              {attempts >= 3 && ", Check with admin if you forgot."}
+              {attempts >= 3 && ". Check with the admin if you forgot it."}
             </span>
           )}
 
-          <button
-            type="submit"
-            className="pri-big-btn width100"
-            disabled={!canSubmit}
-          >
-            Unlock
+          <button type="submit" className="admin-lock-btn" disabled={!canSubmit}>
+            Unlock <ArrowRight size={18} aria-hidden="true" />
           </button>
         </form>
+
+        <p className="admin-lock-foot">
+          <ShieldCheck size={13} aria-hidden="true" />
+          {rememberMe ? "You'll stay signed in on this device" : "Signs out when you close the tab"}
+        </p>
       </div>
     </main>
   );

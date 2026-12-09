@@ -2028,6 +2028,33 @@ function WalletModal({ user, busy, onClose, onApply }) {
   );
 }
 
+// "All done" feedback: a short vibration + a two-note chime (Web Audio, no file).
+function doneBuzz(ok = true) {
+  try {
+    navigator.vibrate?.(ok ? [40, 60, 90] : [120, 80, 120]);
+  } catch {}
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const notes = ok ? [880, 1318.5] : [440, 330];
+    notes.forEach((f, i) => {
+      const t = ctx.currentTime + i * 0.14;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.25, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.32);
+      osc.connect(g).connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.34);
+    });
+    setTimeout(() => ctx.close?.(), 800);
+  } catch {}
+}
+
 // Toggleable analytics sections (Customize panel).
 // Top-level page sections for the scrollable navigation tabs.
 // Every page in the console. `view` is the ?view= URL name, so each page has
@@ -8221,6 +8248,7 @@ export default function ManageOrdersPage() {
   const [smsAuto, setSmsAuto] = useState(null); // { items } | { perm:false }
   const [smsAutoBusy, setSmsAutoBusy] = useState("");
   const [smsAutoOpen, setSmsAutoOpen] = useState(false);
+  const [smsAutoProg, setSmsAutoProg] = useState(null); // { done, total } while Update all runs
   useEffect(() => {
     if (smsStatusRef.current || !orders.length) return;
     const q = new URLSearchParams(window.location.search);
@@ -8248,13 +8276,24 @@ export default function ManageOrdersPage() {
     if (!items.length || smsAutoBusy) return;
     const byOid = new Map(orders.map((o) => [o["Order ID"], o]));
     const list = items.map((i) => ({ ...i, o: byOid.get(i.oid) })).filter((i) => i.o);
+    // Progress: one step per status write + one per email, filled as each finishes.
+    const mailable = list.filter((i) => String(i.o["Email"] || "").trim()).length;
+    let done = 0;
+    let total = list.length + mailable;
+    const tick = () => {
+      done += 1;
+      setSmsAutoProg({ done, total });
+    };
+    setSmsAutoProg({ done: 0, total });
     setSmsAutoBusy("Updating status…");
-    const failed = await saveSmsStatuses(list);
+    const failed = await saveSmsStatuses(list, tick);
     const ok = list.filter((i) => !failed.includes(i.oid));
     // Emails: the matching template, never twice to the same order.
     setSmsAutoBusy("Sending emails…");
     let mailed = 0;
     const mailList = ok.filter((i) => String(i.o["Email"] || "").trim());
+    total -= mailable - mailList.length; // failed rows get no email
+    setSmsAutoProg({ done, total });
     const sentKeys = {};
     for (let k = 0; k < mailList.length; k += 5) {
       // eslint-disable-next-line no-await-in-loop
@@ -8282,10 +8321,16 @@ export default function ManageOrdersPage() {
             mailed += 1;
             (sentKeys[key] = sentKeys[key] || []).push(String(i.oid));
           }
-        }),
+        }).map((p) => p.finally(tick)),
       );
     }
     Object.entries(sentKeys).forEach(([key, oids]) => markEmailSent(oids, key));
+    // Let the bar glide to 100%, then buzz + chime.
+    setSmsAutoProg({ done: total, total });
+    setSmsAutoBusy("Done ✓");
+    await new Promise((r) => setTimeout(r, 650));
+    doneBuzz(!failed.length);
+    setSmsAutoProg(null);
     setSmsAutoBusy("");
     setSmsAuto(null);
     setSmsAutoOpen(false);
@@ -8298,7 +8343,7 @@ export default function ManageOrdersPage() {
     // Status + email only: Update all never opens WhatsApp.
   };
   // Writes each item's status (optimistic); returns the Order IDs that failed.
-  const saveSmsStatuses = async (items) => {
+  const saveSmsStatuses = async (items, onEach) => {
     const byOid = Object.fromEntries(items.map((i) => [i.oid, i.target]));
     setOrders((prev) =>
       prev.map((o) =>
@@ -8313,10 +8358,12 @@ export default function ManageOrdersPage() {
     const failed = [];
     await Promise.all(
       items.map((i) =>
-        updateOrderRow(i.oid, { "Order Status": i.target }).catch((e) => {
-          failed.push(i.oid);
-          console.error("SMS status save failed:", i.oid, e);
-        }),
+        updateOrderRow(i.oid, { "Order Status": i.target })
+          .catch((e) => {
+            failed.push(i.oid);
+            console.error("SMS status save failed:", i.oid, e);
+          })
+          .finally(() => onEach?.()),
       ),
     );
     return failed;
@@ -29351,6 +29398,23 @@ export default function ManageOrdersPage() {
                       {smsAutoBusy ? "…" : "Update all"}
                     </button>
                     <button type="button" className="mo-sms-auto-x" aria-label="Dismiss" disabled={!!smsAutoBusy} onClick={() => setSmsAuto(null)}>×</button>
+                    {smsAutoProg && (
+                      <div
+                        className="mo-sms-prog"
+                        role="progressbar"
+                        aria-label="Update all progress"
+                        aria-valuemin={0}
+                        aria-valuemax={smsAutoProg.total}
+                        aria-valuenow={smsAutoProg.done}
+                      >
+                        <span
+                          style={{ transform: `scaleX(${smsAutoProg.total ? Math.min(1, smsAutoProg.done / smsAutoProg.total) : 1})` }}
+                        />
+                        <em>
+                          {smsAutoProg.done}/{smsAutoProg.total}
+                        </em>
+                      </div>
+                    )}
                   </>
                 );
               })()
@@ -29361,9 +29425,10 @@ export default function ManageOrdersPage() {
         {/* ===== Mobile bottom navigation ===== */}
         <nav className="mo-bottomnav" aria-label="Dashboard sections">
           {/* Four daily pages; the rest live in Settings (top-right gear). */}
-          {MAIN_TABS.map((k) => SECTION_TABS.find((x) => x.key === k)).map((t) => {
+          {[...MAIN_TABS, "settings"].map((k) => SECTION_TABS.find((x) => x.key === k)).map((t) => {
             const Icon = t.Icon;
-            const isActive = activeTab === t.key;
+            // Settings stays lit on every page it opens (Dispatch, Users…).
+            const isActive = t.key === "settings" ? !MAIN_TABS.includes(activeTab) : activeTab === t.key;
             return (
               <button
                 key={t.key}

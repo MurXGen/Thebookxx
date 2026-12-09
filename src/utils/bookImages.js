@@ -810,4 +810,5 @@ export const bookImages = {
   "the-satanic-verses": `${BOOK_IMAGE_BASE_PATH}/the-satanic-verses.jpeg`,
   "the-goal-a-process-of-ongoing-improvement": `${BOOK_IMAGE_BASE_PATH}/the-goal-a-process-of-ongoing-improvement.jpeg`,
   "why-i-am-an-atheist-and-other-works": `${BOOK_IMAGE_BASE_PATH}/why-i-am-an-atheist-and-other-works.jpeg`,
+  "love-mom-iliana-xander": `${BOOK_IMAGE_BASE_PATH}/love-mom-iliana-xander.jpeg`,
 };

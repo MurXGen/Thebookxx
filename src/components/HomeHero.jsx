@@ -253,11 +253,13 @@ export default function HomeHero() {
             </button>
           </div>
 
-          {/* Desktop: fanned real covers floating on a red glow */}
+          {/* Desktop: fanned real covers floating on a red glow. Lazy: they're
+              hidden on phones, where "eager" made every visit download all
+              five at top priority before the page could paint. */}
           <div className="hx-visual" aria-hidden="true">
             <span className="hx-visual-glow" />
             {HERO_COVERS.map((src, i) => (
-              <img key={src} src={optImg(src, 168)} alt="" className={`hx-vcover v${i}`} loading="eager" decoding="async" />
+              <img key={src} src={optImg(src, 168)} alt="" className={`hx-vcover v${i}`} loading="lazy" decoding="async" width={168} height={248} />
             ))}
             <span className="hx-visual-tag">
               <Star size={13} fill="#f59e0b" stroke="#f59e0b" /> Bestsellers from ₹1

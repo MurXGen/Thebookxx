@@ -37,7 +37,6 @@
   background: linear-gradient(110deg, #f1f1f1 8%, #f8f8f8 18%, #f1f1f1 33%);
   background-size: 200% 100%;
   animation: shimmer 1.6s linear infinite;
-  filter: blur(2px);
 }
 
 .image-skeleton-link {
@@ -53,6 +52,9 @@
 
 .image-skeleton-link .image-skeleton {
   border-radius: 8px;
+  /* Placeholder for cards not near the screen yet: kept still. 100+ of these
+     shimmering (with a blur) repainted every frame and slowed every tap. */
+  animation: none;
 }
 
 .plus-cart {

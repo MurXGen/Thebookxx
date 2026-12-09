@@ -2,7 +2,7 @@
 // (Chrome needs a registered SW with a fetch handler). It does a plain
 // network pass-through with a cache-fallback for offline navigations, so it
 // never interferes with fresh content.
-const CACHE = "tbx-shell-v3";
+const CACHE = "tbx-shell-v5";
 const SHELL = ["/", "/manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -64,7 +64,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: d.body || "",
-      icon: "/icon-192.png",
+      icon: "/icon-black-192.png",
       badge: "/icon-192.png",
       image: d.image || undefined,
       tag: d.tag || undefined,
@@ -78,6 +78,16 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const data = event.notification.data || {};
+  // UPI pay reminder: just bring the open checkout back, don't reload it.
+  if (data.focusOnly) {
+    event.waitUntil(
+      self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
+        const c = list.find((w) => "focus" in w);
+        return c ? c.focus() : self.clients.openWindow(data.url || "/");
+      }),
+    );
+    return;
+  }
   const url = (event.action && data.urls && data.urls[event.action]) || data.url || "/";
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {

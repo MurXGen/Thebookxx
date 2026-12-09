@@ -27,6 +27,21 @@ import {
   savePushPrefs,
 } from "@/utils/webPush";
 import { showToast } from "@/context/ToastContext";
+import { openAppSheet } from "@/components/AppInstall";
+
+// Alerts on phones go through the installed app: in a phone browser "Turn on"
+// opens the install sheet first, and the app asks for permission when it's
+// opened from the home screen.
+const AFTER_INSTALL_KEY = "tbx_push_after_install";
+const inApp = () => {
+  try {
+    return window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  } catch {
+    return false;
+  }
+};
+const isPhone = () => /android|iphone|ipad|ipod/i.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+export const pushNeedsInstall = () => typeof window !== "undefined" && isPhone() && !inApp();
 
 const noopSub = () => () => {};
 const TOPIC_ICONS = { orders: Truck, arrivals: Sparkles, offers: Tag, cart: ShoppingBag, wishlist: Heart };
@@ -88,7 +103,16 @@ export function PushSheet({ open, view: initialView = "why", onClose }) {
 
   if (!mounted) return null;
 
+  const needInstall = pushNeedsInstall();
   const turnOn = async () => {
+    if (needInstall) {
+      try {
+        localStorage.setItem(AFTER_INSTALL_KEY, "1");
+      } catch {}
+      onClose?.(false);
+      setTimeout(() => openAppSheet("push"), 250);
+      return false;
+    }
     setBusy(true);
     const r = await enablePush();
     setBusy(false);
@@ -151,7 +175,7 @@ export function PushSheet({ open, view: initialView = "why", onClose }) {
                   </li>
                 </ul>
                 <div className="psh-preview" aria-hidden="true">
-                  <img src="/icon-192.png" alt="" />
+                  <img src="/icon-black-192.png" alt="" />
                   <span>
                     <b>📦 In transit · your order</b>
                     Your books are on the way. Tap to track.
@@ -160,9 +184,15 @@ export function PushSheet({ open, view: initialView = "why", onClose }) {
                 </div>
                 <button type="button" className="cdp-save" onClick={turnOn} disabled={busy} data-no-busy>
                   {busy ? <span className="cdp-spin" aria-hidden="true" /> : <Bell size={16} strokeWidth={2.6} />}
-                  {busy ? "Turning on…" : "Turn on notifications"}
+                  {busy ? "Turning on…" : needInstall ? "Install app & turn on" : "Turn on notifications"}
                 </button>
-                <p className="psh-fine">Your browser asks next — tap <b>Allow</b>. Turn off any time in your profile.</p>
+                <p className="psh-fine">
+                  {needInstall ? (
+                    <>Alerts come through the TheBookX app. Install it (free, tiny), open it from your home screen and tap <b>Allow</b>.</>
+                  ) : (
+                    <>Your browser asks next — tap <b>Allow</b>. Turn off any time in your profile.</>
+                  )}
+                </p>
                 <button type="button" className="cdp-skip" onClick={close} disabled={busy}>
                   Not now
                 </button>
@@ -342,4 +372,31 @@ export function OrderPushPrompt({ auto = true }) {
       <PushSheet open={!!sheet} view={sheet || "why"} onClose={() => setSheet(null)} />
     </>
   );
+}
+
+// Opened from the home screen (installed app): ask for notifications — right
+// away after installing for alerts, otherwise once every few days until on.
+export function PwaPushAsk() {
+  const st = usePushState();
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!st.ready || st.on || !inApp() || !pushSupported()) return;
+    if (pushPermission() === "denied") return;
+    let wanted = false;
+    let last = 0;
+    try {
+      wanted = localStorage.getItem(AFTER_INSTALL_KEY) === "1";
+      last = Number(localStorage.getItem(PUSH_ASKED_KEY) || 0);
+    } catch {}
+    if (!wanted && Date.now() - last < REST_DAYS.default * 86400000) return;
+    const t = setTimeout(() => {
+      try {
+        localStorage.setItem(PUSH_ASKED_KEY, String(Date.now()));
+        localStorage.removeItem(AFTER_INSTALL_KEY);
+      } catch {}
+      setOpen(true);
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [st.ready, st.on]);
+  return <PushSheet open={open} view="why" onClose={() => setOpen(false)} />;
 }

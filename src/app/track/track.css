@@ -733,3 +733,84 @@ body:has(.tk-page) {
 .tk-timeline small {
   display: block;
 }
+
+/* Approximate route map (tracking page only). */
+.tk-map {
+  height: 300px;
+  margin-top: 10px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 1px solid #f1e6da;
+  background: #f3ece4;
+  z-index: 0;
+}
+.tk-map-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 10px 2px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #78716c;
+}
+.tk-map-note svg {
+  flex: none;
+  margin-top: 2px;
+}
+.tk-map-pin {
+  background: none;
+  border: 0;
+}
+.tk-map-pin-in {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  font-size: 18px;
+  background: #fff;
+  border: 2px solid #ea580c;
+  border-radius: 50%;
+  box-shadow: 0 4px 14px rgba(234, 88, 12, 0.35);
+}
+/* Journey card on the customer's order page. */
+.od-journey-card .tk-journey {
+  margin-top: 6px;
+}
+.od-journey-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.od-journey-head h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+}
+.od-journey-map {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #c2410c;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.od-journey-more {
+  margin-top: 12px;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  color: #57534e;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+.od-journey-card .tk-timeline {
+  margin-top: 12px;
+}

@@ -764,6 +764,7 @@ export const COST_BY_ID = {
   "bk-839": 70, // Diary of a Wimpy Kid (₹1 price drop)
   "bk-840": 60, // Why I Am an Atheist and Other Works (₹1 price drop)
   "bk-841": 60, // The Art of War (₹1 price drop)
+  "bk-842": 149, // Love, Mom (Iliana Xander)
 };
 
 export const getBookCost = (id) => COST_BY_ID[id] || 0;

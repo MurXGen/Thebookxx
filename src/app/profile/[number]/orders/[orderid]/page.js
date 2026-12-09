@@ -87,6 +87,7 @@ import { trackingUrl } from "@/utils/trackingLink";
 import { OrderPushPrompt } from "@/components/UI/PushPrompt";
 import ContactDetailsPrompt from "@/components/UI/ContactDetailsPrompt";
 import MapPinPicker from "@/components/UI/MapPinPicker";
+import { JourneyProgress, JourneyTimeline, etaLine, trackPageUrl } from "@/components/TrackJourney";
 import {
   AddrTypeChips,
   AreaChips,
@@ -1035,6 +1036,23 @@ export default function OrderDetailPage() {
       } catch {}
     })();
   }, [number, orderId]);
+  // Simulated journey from /api/track — the same data tracking.thebookx.in
+  // shows, so cities, dates and progress match on both pages.
+  const [journey, setJourney] = useState(null);
+  const [journeyOpen, setJourneyOpen] = useState(false);
+  const journeyId = String(order?.["Order ID"] || orderId || "").trim();
+  useEffect(() => {
+    if (!journeyId) return undefined;
+    let live = true;
+    fetch(`/api/track?id=${encodeURIComponent(journeyId)}`)
+      .then((r) => r.json())
+      .then((j) => live && setJourney(j && j.found ? j : null))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // Re-read when the status changes (e.g. after an edit).
+  }, [journeyId, order?.["Order Status"]]);
   const [receiver, setReceiver] = useState(null); // {lat,lng,label}
   const [geoState, setGeoState] = useState("idle"); // idle|loading|ok|missing
   const [routeCoords, setRouteCoords] = useState(null);
@@ -2669,7 +2687,9 @@ export default function OrderDetailPage() {
   })();
 
   // Journey progress 0..1 for the green fill bar.
-  const progressPct = Math.round(computeProgress(order) * 100);
+  const progressPct = journey
+    ? Math.round((journey.progress || 0) * 100)
+    : Math.round(computeProgress(order) * 100);
 
   // Delivery window (min/max days) — used for the support sheet ETA copy.
   // Windows depend on the region: fast lane (Faster 1–6 / Standard 5–9) shows
@@ -2682,6 +2702,8 @@ export default function OrderDetailPage() {
   // "Reaches you Fri 27 Nov – Thu 3 Dec": real dates for every region,
   // counted from the order date (a date landing on a Sunday moves to Monday).
   const etaText = (() => {
+    // Same window as tracking.thebookx.in when the journey has loaded.
+    if (journey && etaLine(journey.order)) return etaLine(journey.order);
     if (!orderDate) return `Reaches you in ${etaMin}–${etaMax} days`;
     const day = (n) => {
       const d = new Date(orderDate.getTime() + n * 86400000);
@@ -3506,267 +3528,41 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      {/* Map + floating arrival card (Flipkart-style). Once delivered it's
-          collapsed behind a toggle — the journey is history by then. */}
-      {delivered && (
-        <button
-          type="button"
-          className="od-map-toggle"
-          onClick={() => setMapOpen((v) => !v)}
-          aria-expanded={mapOpen}
-        >
-          <Navigation size={14} />
-          {mapOpen ? "Hide delivery journey" : "View delivery journey"}
-          <ChevronDown
-            size={16}
-            className={`od-items-chev${mapOpen ? " open" : ""}`}
-          />
-        </button>
-      )}
-      <section
-        className={`od-map-card${mapFull ? " od-map-full" : ""}`}
-        style={(delivered && !mapOpen) || refundState ? { display: "none" } : undefined}
-      >
-        {geoState === "ok" && receiver ? (
-          <>
-            <div className="od-map-tabs">
-              <button
-                type="button"
-                className={`od-map-tab${mapTab === "map" ? " on" : ""}`}
-                onClick={() => setMapTab("map")}
-              >
-                <MapPin size={14} />{" "}
-                {liveLatLng ? "Live location" : "Estimated route"}
-              </button>
-              <button
-                type="button"
-                className={`od-map-tab${mapTab === "route" ? " on" : ""}`}
-                onClick={() => setMapTab("route")}
-              >
-                <Navigation size={14} /> Delivery journey
-              </button>
-            </div>
-            <div
-              className="od-map-stage"
-              style={
-                mapFull ? undefined : { height: mapTab === "route" ? 250 : mapH }
-              }
+      {/* Delivery journey — Mumbai → city bar, steps and dates, the same as
+          tracking.thebookx.in (the route map lives only on that page). */}
+      {order && journey && !cancelled && !refundState && (
+        <section className="od-block od-journey-card">
+          <div className="od-journey-head">
+            <h3>Delivery journey</h3>
+            <a
+              className="od-journey-map"
+              href={trackPageUrl(journeyId)}
+              target="_blank"
+              rel="noopener noreferrer"
             >
-              <div
-                ref={mapRef}
-                className="od-map"
-                style={{ display: mapTab === "map" ? "block" : "none" }}
-              />
-              {mapTab === "route" && (
-                <RouteScene
-                  isTrain={isFaster}
-                  stage={routeStage}
-                  bookImgs={routeBookImgs}
-                  bookCount={routeBookCount}
-                  progressPct={progressPct}
-                  etaText={
-                    inTransit ? `On the way · ${progressPct}%` : ""
-                  }
-                />
-              )}
-              {mapTab === "map" && (
-                <>
-                  {/* Map tools — zoom, find the parcel, whole route, layer,
-                      full screen. */}
-                  <div
-                    className="od-map-tools"
-                    role="toolbar"
-                    aria-label="Map tools"
-                  >
-                    <div className="od-map-tgroup">
-                      <button
-                        type="button"
-                        onClick={() => mapZoom(1)}
-                        aria-label="Zoom in"
-                        title="Zoom in"
-                      >
-                        <Plus size={17} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => mapZoom(-1)}
-                        aria-label="Zoom out"
-                        title="Zoom out"
-                      >
-                        <Minus size={17} />
-                      </button>
-                    </div>
-                    <div className="od-map-tgroup">
-                      <button
-                        type="button"
-                        onClick={mapRecenter}
-                        aria-label={delivered ? "Show delivery address" : "Show my parcel"}
-                        title={delivered ? "Delivery address" : "My parcel"}
-                      >
-                        <LocateFixed size={17} />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={mapFitRoute}
-                        aria-label="Show the whole route"
-                        title="Whole route"
-                      >
-                        <Route size={17} />
-                      </button>
-                      <button
-                        type="button"
-                        className={mapLayer === "satellite" ? "on" : ""}
-                        onClick={() =>
-                          setMapLayer((l) =>
-                            l === "satellite" ? "streets" : "satellite",
-                          )
-                        }
-                        aria-pressed={mapLayer === "satellite"}
-                        aria-label="Satellite view"
-                        title={
-                          mapLayer === "satellite" ? "Street map" : "Satellite"
-                        }
-                      >
-                        <Layers size={17} />
-                      </button>
-                    </div>
-                    <div className="od-map-tgroup">
-                      <button
-                        type="button"
-                        onClick={() => setMapFull((v) => !v)}
-                        aria-label={
-                          mapFull ? "Exit full screen" : "Full screen map"
-                        }
-                        title={mapFull ? "Exit full screen (Esc)" : "Full screen"}
-                      >
-                        {mapFull ? (
-                          <Minimize2 size={17} />
-                        ) : (
-                          <Maximize2 size={17} />
-                        )}
-                      </button>
-                    </div>
-                  </div>
-
-                  {/* Map legend. */}
-                  {routeInfo && (
-                    <div className="od-map-info od-map-info--legend">
-                      <span className="od-map-legend">
-                        <i className="lg-hub" /> Hub
-                        {!delivered && (
-                          <>
-                            <i className="lg-parcel" /> Parcel
-                          </>
-                        )}
-                        <i className="lg-home" /> You
-                      </span>
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
-
-            {/* Journey details under the animated scene. */}
-            {mapTab === "route" && !mapFull && (
-              <div className="od-jr-panel">
-                <div className="od-jr-rail">
-                  <span className="od-jr-end">
-                    <i className="lg-hub" />
-                    <b>Mumbai hub</b>
-                  </span>
-                  <span
-                    className="od-jr-track"
-                    role="progressbar"
-                    aria-label="Journey progress"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={delivered ? 100 : progressPct}
-                  >
-                    <span
-                      className="od-jr-fill"
-                      style={{ width: `${delivered ? 100 : progressPct}%` }}
-                    />
-                    <span
-                      className="od-jr-veh"
-                      style={{ left: `${delivered ? 100 : progressPct}%` }}
-                      aria-hidden="true"
-                    >
-                      {isFaster ? (
-                        <TrainFront size={16} strokeWidth={2.2} />
-                      ) : (
-                        <Truck size={16} strokeWidth={2.2} />
-                      )}
-                    </span>
-                  </span>
-                  <span className="od-jr-end od-jr-end-r">
-                    <i className="lg-home" />
-                    <b>{String(order["City"] || "You").trim() || "You"}</b>
-                  </span>
-                </div>
-                {(liveEvent?.lastEvent?.event || trackDetail) && (
-                  <p className="od-jr-scan">
-                    <MapPin size={13} />
-                    <span>
-                      <b>Latest:</b>{" "}
-                      {liveEvent?.lastEvent?.event || trackDetail}
-                      {liveEvent?.lastEvent?.office
-                        ? ` · ${liveEvent.lastEvent.office}`
-                        : ""}
-                    </span>
-                  </p>
-                )}
-              </div>
-            )}
-
-            {/* Drag (or arrow keys) to resize the map. */}
-            {!mapFull && mapTab === "map" && (
-              <button
-                type="button"
-                className="od-map-grip"
-                onPointerDown={startMapResize}
-                onKeyDown={(e) => {
-                  if (e.key === "ArrowDown") {
-                    e.preventDefault();
-                    nudgeMapH(40);
-                  } else if (e.key === "ArrowUp") {
-                    e.preventDefault();
-                    nudgeMapH(-40);
-                  }
-                }}
-                aria-label="Resize map — drag, or use the arrow keys"
-                title="Drag to resize"
-              >
-                <GripHorizontal size={18} />
-              </button>
-            )}
-          </>
-        ) : geoState === "loading" ? (
-          <div className="od-map-locating">
-            <span className="od-sk-shine" />
-            <div className="od-locating-badge">
-              <span className="od-locating-pulse">
-                <MapPin size={20} />
-              </span>
-              <span className="od-locating-text">Locating your parcel…</span>
-            </div>
+              <MapPin size={13} /> See on map ↗
+            </a>
           </div>
-        ) : (
-          <div className="od-map-fallback">
-            <MapPin size={26} />
-            <strong>Map unavailable</strong>
-            <span>
-              We couldn&apos;t locate the delivery area for this order right now.
-            </span>
-          </div>
-        )}
-
-      </section>
+          <JourneyProgress d={journey} />
+          <button
+            type="button"
+            className="od-journey-more"
+            onClick={() => setJourneyOpen((v) => !v)}
+            aria-expanded={journeyOpen}
+          >
+            {journeyOpen ? "Hide journey details" : "Show journey details"}
+            <ChevronDown size={15} className={`od-items-chev${journeyOpen ? " open" : ""}`} />
+          </button>
+          {journeyOpen && <JourneyTimeline d={journey} />}
+        </section>
+      )}
 
       {/* Delivery details — ETA date, status timeline, courier, tracking ID. */}
       {order && !cancelled && (
         <section className="od-deliv-card">
           <XmasTree size={40} gifts={false} className="od-tree" />
-          {(() => {
+          {/* The journey card above already shows these steps. */}
+          {!journey && (() => {
             const steps = [
               { k: "Placed", Icon: Check },
               { k: "Packed", Icon: Package },

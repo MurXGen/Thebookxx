@@ -159,7 +159,9 @@ const LazySection = ({ children, threshold = 0.1, fallback = null }) => {
           observer.disconnect();
         }
       },
-      { threshold, rootMargin: "200px" }, // Load 200px before entering viewport
+      // Swap the skeleton for the real rail ~1 screen before it scrolls into
+      // view, so any height difference happens off-screen (no layout shift).
+      { threshold: 0, rootMargin: "0px 0px 900px 0px" },
     );
 
     observer.observe(ref);

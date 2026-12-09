@@ -1,6 +1,6 @@
-// Thunder delivery — India Post's 24 / 48 Speed Post, which only runs in six
-// metros. Shown as a third delivery option (after Standard and Faster) only
-// when the delivery pincode is in one of these cities.
+// Thunder delivery — India Post's 24 / 48 Speed Post, which only runs on
+// selected pincodes. Shown as a third delivery option (after Standard and
+// Faster) only when the delivery pincode is on that list.
 //
 //  • Booked before 12 noon (India time) → "Thunder 1-day delivery", arrives
 //    tomorrow. From 12 noon → "Thunder 2-day delivery", arrives the day after.
@@ -16,15 +16,41 @@ const DAY = 86400000;
 
 export const THUNDER_CUTOFF_HOUR = 12; // 12 noon IST
 
-// Metro pincode ranges covered by 24 / 48 Speed Post (inclusive).
-export const THUNDER_CITIES = [
-  { city: "Delhi", from: 110001, to: 110099 },
-  { city: "Mumbai", from: 400001, to: 400104 },
-  { city: "Kolkata", from: 700001, to: 700162 },
-  { city: "Chennai", from: 600001, to: 600130 },
-  { city: "Bengaluru", from: 560001, to: 560300 },
-  { city: "Hyderabad", from: 500001, to: 500100 },
-];
+// Thunder is offered only on India Post's 24-hour Speed Post pincodes
+// (lib/thunderPincodes.js, from the "24 NDD PINCODES" sheet).
+import { THUNDER_PINCODES_BY_PREFIX } from "./thunderPincodes";
+
+// City label shown next to the option, by pincode prefix.
+const THUNDER_CITY_BY_PREFIX = {
+  "110": "Delhi",
+  "121": "Faridabad",
+  "122": "Gurugram",
+  "201": "Ghaziabad",
+  "226": "Lucknow",
+  "380": "Ahmedabad",
+  "382": "Ahmedabad",
+  "400": "Mumbai",
+  "411": "Pune",
+  "412": "Pune",
+  "500": "Hyderabad",
+  "502": "Hyderabad",
+  "560": "Bengaluru",
+  "600": "Chennai",
+  "700": "Kolkata",
+};
+
+export const THUNDER_CITIES = [...new Set(Object.values(THUNDER_CITY_BY_PREFIX))];
+
+let pinSet = null;
+const thunderPinSet = () => {
+  if (!pinSet) {
+    pinSet = new Set();
+    for (const [pre, rest] of Object.entries(THUNDER_PINCODES_BY_PREFIX)) {
+      for (const tail of rest.split(" ")) pinSet.add(pre + tail);
+    }
+  }
+  return pinSet;
+};
 
 // Reference parcel: ₹224 for 2,900 g.
 export const THUNDER_REF_RUPEES = 224;
@@ -37,8 +63,10 @@ const FALLBACK_BOOK_GRAMS = 250;
 export function thunderCity(pincode) {
   const pin = String(pincode || "").replace(/\D/g, "");
   if (pin.length !== 6) return "";
-  const n = Number(pin);
-  return THUNDER_CITIES.find((c) => n >= c.from && n <= c.to)?.city || "";
+  if (!thunderPinSet().has(pin)) return "";
+  // 2013xx is Noida; the rest of 201xxx is Ghaziabad.
+  if (pin.startsWith("2013")) return "Noida";
+  return THUNDER_CITY_BY_PREFIX[pin.slice(0, 3)] || "Thunder";
 }
 
 export const isThunderPincode = (pincode) => !!thunderCity(pincode);

@@ -72,11 +72,12 @@ export const DELIVERY = {
 };
 
 // ── Thunder delivery (mirrors lib/thunderDelivery.js) ───────────────────────
-// India Post 24 / 48 Speed Post, only in the metros it covers.
+// India Post 24 / 48 Speed Post, only on the pincodes it covers
+// (lib/thunderPincodes.js).
 export const THUNDER = {
   name: "Thunder delivery",
-  cities: ["Delhi", "Mumbai", "Kolkata", "Chennai", "Bengaluru", "Hyderabad"],
-  citiesText: "Delhi, Mumbai, Kolkata, Chennai, Bengaluru and Hyderabad",
+  cities: ["Delhi NCR", "Mumbai", "Pune", "Kolkata", "Chennai", "Bengaluru", "Hyderabad", "Ahmedabad", "Lucknow"],
+  citiesText: "selected pincodes of Delhi NCR, Mumbai, Pune, Kolkata, Chennai, Bengaluru, Hyderabad, Ahmedabad and Lucknow",
   cutoff: "12:00 noon IST",
   oneDay: "1 day (next day)",
   twoDay: "2 days",

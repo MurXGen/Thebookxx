@@ -1,6 +1,6 @@
 // Timed push runs, called by the Netlify scheduled functions in
 // netlify/functions/ with the x-cron-secret header and ?slot=:
-//   orders (09:30 IST)  latest open order + live tracking link, daily
+//   orders (14:00 IST)  latest open order → "Track your order" (order page), daily
 //   contact (11:00)     missing email / alternate number on the latest order,
 //                       days 1, 3, 6 after it was placed
 //   bag (13:00 IST)     bag reminder on days 1, 2, 4, 7 after it last changed

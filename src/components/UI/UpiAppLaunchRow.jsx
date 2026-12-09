@@ -81,13 +81,13 @@ export default function UpiAppLaunchRow({
     if (isMobile) {
       // Mobile: open the UPI app straight away and start verifying here, so
       // they come back to the "checking your payment" screen.
-      launchUpiApp(app, upiId);
+      launchUpiApp(app, upiId, amount);
       setActiveApp(app || null);
       setPayStage("verifying");
       setPayOpen(true);
     } else {
       // Desktop: copy + open the store page + toast (no app to deep-link to).
-      launchUpiApp(app, upiId);
+      launchUpiApp(app, upiId, amount);
       showToast(
         `UPI ID copied: open ${app ? app.label : "your UPI app"}, paste it and pay ₹${amount}`,
         "success",
@@ -107,7 +107,7 @@ export default function UpiAppLaunchRow({
         setPayOpen(false);
         onModalClose?.();
       }}
-      onLaunch={() => launchUpiApp(activeApp, upiId)}
+      onLaunch={() => launchUpiApp(activeApp, upiId, amount)}
       onWhatsApp={onWhatsApp}
       onAutoConfirm={() => {
         setPayOpen(false);

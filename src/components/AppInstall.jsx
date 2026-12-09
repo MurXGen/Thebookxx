@@ -213,7 +213,7 @@ export default function AppInstallSheet() {
             {view === "main" && (
               <>
                 <div className="psh-head">
-                  <img src="/icon-192.png" alt="" />
+                  <img src="/icon-black-192.png" alt="" />
                   <h3 id="app-sheet-title">Install TheBookX</h3>
                 </div>
                 <p>Get the app on your {platform === "desktop" ? "computer" : "phone"} — free, no app store needed.</p>
@@ -239,7 +239,7 @@ export default function AppInstallSheet() {
             {view === "steps" && (
               <>
                 <div className="psh-head">
-                  <img src="/icon-192.png" alt="" />
+                  <img src="/icon-black-192.png" alt="" />
                   <h3 id="app-sheet-title">{platform === "ios" ? "Add to your Home Screen" : "Install in 3 steps"}</h3>
                 </div>
                 <p>

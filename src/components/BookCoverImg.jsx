@@ -52,6 +52,8 @@ export default function BookCoverImg({
         alt={name}
         loading={loading}
         decoding="async"
+        width={160}
+        height={240}
         className={className}
         onError={() => setStage((s) => s + 1)}
       />

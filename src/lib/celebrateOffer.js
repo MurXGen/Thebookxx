@@ -1,6 +1,7 @@
 // Celebratory confetti burst fired when the cart unlocks a new offer tier
 // (free delivery, ₹50 / ₹100 off, etc.).
-import confetti from "canvas-confetti";
+// canvas-confetti (~50 KB) loads only when a burst actually fires.
+const confetti = (opts) => import("canvas-confetti").then((m) => m.default(opts)).catch(() => {});
 
 export function celebrateOffer() {
   if (typeof window === "undefined") return;

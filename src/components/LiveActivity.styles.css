@@ -120,7 +120,9 @@
 
 .la-share svg { color: #25d366; }
 
-.la-photo.is-loading { background: linear-gradient(100deg, #f1eded 30%, #faf7f7 50%, #f1eded 70%) 0 0 / 300% 100%; animation: laShimmer 1.3s linear infinite; }
+/* Static placeholder: dozens of tiles sit here while their photos load, and a
+   moving background-position shimmer repainted every one each frame (slow taps). */
+.la-photo.is-loading { background: linear-gradient(100deg, #f1eded 30%, #faf7f7 50%, #f1eded 70%); }
 
 .la-photo.is-loading img { opacity: 0; }
 

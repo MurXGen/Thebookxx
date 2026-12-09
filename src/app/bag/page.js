@@ -89,6 +89,7 @@ import {
   GIFT_CLAIMED_EVENT,
   FREE_DELIVERY_AT_ONE_RUPEE,
   couponDeliveryFee,
+  isCareFeeBand,
 } from "@/utils/cartOffers";
 import {
   ArrowLeft,
@@ -2267,16 +2268,25 @@ ${itemsBlock}${qrLines}
                     (billFaster ? fasterDeliveryCharge : standardDeliveryCharge) +
                     (couponWins ? couponDelFee : 0);
                   const extras = giftCharge + bagBookmarkCharge + walletTopUp + bundledQrTotal;
-                  const items = Math.max(0, Math.round(bagToPay - del - extras));
                   // Gift claimed and the cart has reached the ₹179 offer → FREE.
                   // Below ₹179 (the minimum order is ₹149) the ₹69 fee still shows.
-                  const shownDel = giftDeliveryFree ? Math.max(0, del - baseDeliveryFee) : del;
+                  let shownDel = giftDeliveryFree ? Math.max(0, del - baseDeliveryFee) : del;
+                  // Big / ₹1-book carts: the "standard delivery" amount is really
+                  // the Handling & Care fee. That fee is only itemised in View
+                  // bill; here delivery reads FREE and only a Faster / Thunder
+                  // pick shows its extra fee.
+                  let items = Math.max(0, Math.round(bagToPay - del - extras));
+                  if (isCareFeeBand(totalDiscounted + walletTopUp, hasOneRupeeItem)) {
+                    shownDel = billFaster ? Math.max(0, fasterDeliveryCharge - standardDeliveryCharge) : 0;
+                    items = Math.max(0, Math.round(bagToPay - shownDel - extras));
+                  }
+                  const delName = billFaster ? (thunderActive ? "Thunder delivery" : "faster delivery") : "delivery";
                   return (
                     <span className="bg-paybar-split">
                       <b className={couponOff > 0 ? "bg-paybar-new" : undefined}>₹{items}</b>
                       <span className="bg-paybar-plus">+</span>
                       <span className={`bg-paybar-del${shownDel > 0 ? "" : " free"}`}>
-                        {shownDel > 0 ? `₹${shownDel} delivery` : "FREE delivery"}
+                        {shownDel > 0 ? `₹${shownDel} ${delName}` : "FREE delivery"}
                       </span>
                       {extras > 0 && (
                         <>

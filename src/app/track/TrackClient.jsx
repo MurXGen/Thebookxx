@@ -1,30 +1,17 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { JourneyProgress, JourneyTimeline, JourneyMap, fmtDay } from "@/components/TrackJourney";
 import {
   Package,
-  PackageCheck,
-  Truck,
   MapPin,
-  Circle,
   Search,
   Loader2,
   BookOpen,
   Zap,
   AlertTriangle,
-  Check,
-  Home,
   MessageCircle,
 } from "lucide-react";
-
-const STEPS = [
-  { k: "placed", label: "Placed", Icon: Package },
-  { k: "packed", label: "Packed", Icon: PackageCheck },
-  { k: "transit", label: "In transit", Icon: Truck },
-  { k: "out", label: "Out for delivery", Icon: MapPin },
-  { k: "delivered", label: "Delivered", Icon: Home },
-];
-const STEP_IDX = { placed: 0, packed: 1, booked: 1, transit: 2, out: 3, delivered: 4, hold: 2, cancelled: 0 };
 
 const HEAD = {
   placed: ["Order placed", "We've got your order and will pack it soon."],
@@ -37,11 +24,6 @@ const HEAD = {
   cancelled: ["Order closed", "This order was cancelled or returned. Message us if you need help."],
 };
 
-const fmtDay = (ms) =>
-  ms ? new Date(ms).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" }) : "";
-const fmtTime = (ms) =>
-  ms ? new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "";
-const fmtShort = (ms) => new Date(ms).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 
 export default function TrackClient() {
@@ -82,7 +64,7 @@ export default function TrackClient() {
     <main className="tk-page">
       <header className="tk-top">
         <a href="https://thebookx.in" className="tk-brand">
-          <img src="/icon-192.png" alt="" width={30} height={30} />
+          <img src="/icon-black-192.png" alt="" width={30} height={30} />
           <span>TheBookX</span>
         </a>
         <span className="tk-top-tag">Order tracking</span>
@@ -134,17 +116,9 @@ export default function TrackClient() {
 
 function Tracking({ d }) {
   const o = d.order;
-  const route = d.route || [];
   const stage = o.stage;
   const [title, sub] = HEAD[stage] || HEAD.placed;
-  const stepIdx = STEP_IDX[stage] ?? 0;
-  const pct = Math.round((d.progress || 0) * 100);
-  const lastReached = [...route].reverse().find((s) => s.reached);
-  const next = route.find((s) => !s.reached);
-  const moving = stage === "transit" || stage === "out";
   const bad = stage === "hold" || stage === "cancelled";
-  // Show the newest stop first in the timeline.
-  const timeline = [...route].reverse();
 
   return (
     <>
@@ -182,117 +156,20 @@ function Tracking({ d }) {
           </div>
         )}
 
-        {/* Mumbai → customer progress bar with the cities in between. */}
-        <div className="tk-journey">
-          <div className="tk-ends">
-            <span>
-              <small>From</small>
-              Mumbai
-            </span>
-            <span className="r">
-              <small>To</small>
-              {o.city}
-            </span>
-          </div>
-          <div className="tk-bar" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            {/* Live stretch (orange, faint) up to the parcel; green up to the last city reached. */}
-            <div className="tk-bar-live" style={{ width: `${pct}%` }} />
-            <div className="tk-bar-fill" style={{ width: `${Math.round((d.achieved ?? d.progress) * 100)}%` }} />
-            {route.map((s, i) => (
-              <span
-                key={i}
-                className={`tk-dot${s.reached ? " on" : ""}${s.kind !== "hub" ? " end" : ""}${
-                  (s === lastReached && stage !== "delivered" && !moving) || (stage === "delivered" && s.kind === "dest") ? " pulse" : ""
-                }`}
-                style={{ left: `${s.t * 100}%` }}
-                title={s.name}
-              />
-            ))}
-            {moving && (
-              <span className="tk-truck" style={{ left: `${pct}%` }}>
-                <Truck size={15} />
-              </span>
-            )}
-          </div>
-          <div className="tk-bar-meta">
-            <span>{d.totalKm ? `${d.totalKm.toLocaleString("en-IN")} km` : ""}</span>
-            <span>
-              {moving && lastReached
-                ? next
-                  ? `Last at ${lastReached.name} · next ${next.name}`
-                  : `Near ${lastReached.name}`
-                : stage === "delivered"
-                  ? "Reached you"
-                  : "At our Mumbai hub"}
-            </span>
-          </div>
-        </div>
-
-        <ol className="tk-steps">
-          {STEPS.map((s, i) => {
-            const st = d.steps?.[i] || {};
-            // Reached (done or the current step) = filled green; later steps stay hollow.
-            const bad = stage === "hold" || stage === "cancelled";
-            const reached = (st.done ?? i < stepIdx) || (i === stepIdx && !bad);
-            const live = i === stepIdx && stage !== "delivered" && !bad;
-            return (
-              <li key={s.k} className={`${reached ? "done" : i === stepIdx ? "now" : ""}${live ? " live" : ""}`}>
-                <span className="tk-step-ic">{reached && !live ? <Check size={15} strokeWidth={3} /> : <s.Icon size={14} />}</span>
-                <span>{s.label}</span>
-                {st.at && <small>{fmtShort(st.at)}</small>}
-              </li>
-            );
-          })}
-        </ol>
+        {/* Mumbai → customer progress bar + the 5 steps (shared with the order page). */}
+        <JourneyProgress d={d} />
       </section>
+
+      {!bad && (
+        <section className="tk-card tk-map-card">
+          <h2>Route map</h2>
+          <JourneyMap d={d} />
+        </section>
+      )}
 
       <section className="tk-card">
         <h2>Journey</h2>
-        <ul className="tk-timeline">
-          {timeline.map((s, i) => {
-            const isNow = s === lastReached && stage !== "delivered";
-            const label =
-              s.kind === "origin"
-                ? s.reached
-                  ? "Left our Mumbai hub"
-                  : "At our Mumbai hub"
-                : s.kind === "dest"
-                  ? stage === "delivered"
-                    ? `Delivered in ${s.name}`
-                    : stage === "out"
-                      ? `Out for delivery in ${s.name}`
-                      : `Arriving in ${s.name}`
-                  : s.reached
-                    ? `Passed through ${s.name}`
-                    : `Will pass ${s.name}`;
-            return (
-              <li key={i} className={`${s.reached ? "on" : ""}${isNow ? " now" : ""}`}>
-                <span className="tk-tl-dot">
-                  {s.reached ? (
-                    <i className="tk-tl-check">
-                      <Check size={12} strokeWidth={3.5} />
-                    </i>
-                  ) : (
-                    <Circle size={14} />
-                  )}
-                </span>
-                <div>
-                  <b>{label}</b>
-                  {(s.at || s.expect) && (
-                    <span className={`tk-tl-date${s.at ? " on" : ""}`}>
-                      {s.at ? fmtTime(s.at) : `Expected ${fmtDay(s.expect)}`}
-                    </span>
-                  )}
-                  <small>
-                    {s.state}
-                    {s.km ? ` · ${s.km.toLocaleString("en-IN")} km from Mumbai` : ""}
-                    {s.kind === "origin" && o.placedAt ? ` · ordered ${fmtTime(o.placedAt)}` : ""}
-                  </small>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+        <JourneyTimeline d={d} />
         {o.shippingId && (
           <a
             className="tk-ip"

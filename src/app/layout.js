@@ -13,6 +13,7 @@ import ClickFeedback from "@/components/UI/ClickFeedback";
 import PhonePasteFix from "@/components/PhonePasteFix";
 import ShareSheetHost from "@/components/UI/ShareSheet";
 import AppInstallSheet from "@/components/AppInstall";
+import { PwaPushAsk } from "@/components/UI/PushPrompt";
 import OfferPricing from "@/components/OfferPricing";
 import GiftOfferPrompt from "@/components/GiftOfferPrompt";
 import { Suspense } from "react";
@@ -80,7 +81,7 @@ export const metadata = {
 
   icons: {
     icon: "/favicon.ico",
-    apple: "/favicon.ico",
+    apple: "/icon-black-192.png",
   },
 
   openGraph: {
@@ -292,6 +293,8 @@ export default function RootLayout({ children }) {
               <PhonePasteFix />
               <ShareSheetHost />
               <AppInstallSheet />
+              {/* Installed app (store only): ask for order alerts. */}
+              {process.env.SITE_ROLE !== "admin" && <PwaPushAsk />}
               {/* First visit (home / book page): free delivery + bookmarks gift */}
               <GiftOfferPrompt />
               <AnalyticsTracker />

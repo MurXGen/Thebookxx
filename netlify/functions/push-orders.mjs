@@ -1,4 +1,4 @@
-// Netlify scheduled function — 09:30 AM IST every day: the latest open order with its live tracking link.
+// Netlify scheduled function — 2:00 PM IST every day: the latest open order, "Track your order" → the order page.
 // Calls /api/push/daily?slot=orders with PUSH_CRON_SECRET. Published deploys only.
 
 export default async () => {
@@ -14,4 +14,5 @@ export default async () => {
   return new Response(text, { status: res.status });
 };
 
-export const config = { schedule: "0 4 * * *" };
+// 08:30 UTC = 2:00 PM IST.
+export const config = { schedule: "30 8 * * *" };

@@ -1,4 +1,5 @@
-import confetti from "canvas-confetti";
+// canvas-confetti (~50 KB) loads only when a burst actually fires.
+const confetti = (opts) => import("canvas-confetti").then((m) => m.default(opts)).catch(() => {});
 
 export const smallConfetti = () => {
   confetti({

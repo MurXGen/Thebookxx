@@ -5,7 +5,8 @@ import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FiGift, FiX } from "react-icons/fi";
 import { offers } from "@/utils/offers";
-import confetti from "canvas-confetti";
+// canvas-confetti (~50 KB) loads only when a burst actually fires.
+const confetti = (opts) => import("canvas-confetti").then((m) => m.default(opts)).catch(() => {});
 
 export default function OffersGift() {
   const [open, setOpen] = useState(false);

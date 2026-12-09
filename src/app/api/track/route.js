@@ -144,10 +144,12 @@ export async function GET(request) {
     // landing exactly on it.
     const reachedOf = (s, i) =>
       stage === "delivered" || (i === 0 ? ["transit", "out"].includes(stage) : progress >= s.t);
+    // City-level points (rounded) for the approximate route map.
+    const pt = (s) => ({ lat: Math.round(s.lat * 100) / 100, lng: Math.round(s.lng * 100) / 100 });
     let prevAt = start;
     const route = stops.map((s, i) => {
       const reached = reachedOf(s, i);
-      if (!reached) return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: null, expect: null, kind: s.kind || "hub" };
+      if (!reached) return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: null, expect: null, kind: s.kind || "hub", ...pt(s) };
       let when =
         i === 0
           ? start + 18 * HR
@@ -159,7 +161,7 @@ export async function GET(request) {
       if (when < prevAt) when = prevAt + HR;
       when = Math.min(when, nowMs);
       prevAt = when;
-      return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: when, expect: null, kind: s.kind || "hub" };
+      return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: when, expect: null, kind: s.kind || "hub", ...pt(s) };
     });
     const pending = route.filter((r) => !r.reached);
     if (pending.length && etaMs && !late) {

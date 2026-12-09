@@ -5,8 +5,8 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#fb8500",
+  "background_color": "#000000",
+  "theme_color": "#000000",
   "orientation": "portrait",
   "prefer_related_applications": false,
   "related_applications": [
@@ -17,19 +17,19 @@
   ],
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/icon-black-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/icon-black-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/icon-maskable.png",
+      "src": "/icon-black-maskable.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

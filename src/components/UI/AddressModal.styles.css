@@ -3817,3 +3817,38 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Birthday — plain DD / MM / YYYY under the address. */
+.dob-plain { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.dob-lbl { font-size: 13px; font-weight: 700; color: #1f2937; }
+.dob-lbl span { font-size: 11px; font-weight: 500; color: #9ca3af; }
+.dob-row { display: flex; gap: 8px; }
+.dob-in { width: 64px !important; text-align: center; font-variant-numeric: tabular-nums; }
+.dob-in-y { width: 86px !important; }
+.dob-note { font-size: 11.5px; color: #6b7280; }
+
+/* Address step as separate white section cards (Swiggy-style). */
+.addr-modal .af-form > .af-card {
+  background: var(--sw-card, #fff) !important; border: 0 !important; border-radius: 18px !important;
+  padding: 16px !important; margin: 0 0 12px !important; box-shadow: 0 1px 2px rgba(28, 28, 40, 0.05) !important;
+  animation: swRise .4s cubic-bezier(.22,1,.36,1) both;
+}
+.addr-modal .af-form > .af-card + .af-card { border-top: 0 !important; }
+.addr-modal .af-form > .af-card .dd-sec-title {
+  display: flex; align-items: center; gap: 8px;
+  font-size: 15px !important; font-weight: 800 !important; letter-spacing: 0; text-transform: none;
+  color: #1c1c28 !important; margin-bottom: 12px !important;
+}
+.addr-modal .af-form > .af-card .dd-sec-title .dd-sec-ic { display: inline-flex; color: var(--tertiary, #fb8500); }
+.addr-modal .af-sec-opt {
+  margin-left: 2px; padding: 2px 8px; border-radius: 999px; background: #f3f4f6;
+  font-size: 10.5px; font-weight: 700; color: #6b7280; letter-spacing: .02em;
+}
+.addr-modal .af-sec-find .map-pin-field, .addr-modal .af-sec-find > * + * { margin-top: 10px; }
+.addr-modal .af-sec-dob .dob-plain { margin-top: 0; }
+.addr-modal .af-sec-dob .dob-lbl { display: none; }
+.addr-modal .af-sec-find .af-geo-opt { display: none; }
+.addr-modal .af-sec-find .af-geo { margin-top: 0; }
+.addr-modal .af-sec-dob .dob-row { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; width: 100%; }
+.addr-modal .af-sec-dob .dob-in, .addr-modal .af-sec-dob .dob-in-y { width: 100% !important; min-width: 0; }
+.addr-modal .af-sec-find .af-geo-lbl > svg { display: none; }

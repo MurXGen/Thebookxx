@@ -222,13 +222,48 @@ export function downloadUpiQr({
   img.src = qrSrc;
 }
 
+// Name the shopper will see in their UPI app for our UPI ID.
+export const UPI_PAYEE_NAMES = "Uskillbook or Murthy";
+
+// A phone notification shown as the UPI app opens, so the shopper sees the
+// copied UPI ID, the name to expect and the exact amount while in that app.
+// Only when notifications are already allowed (asking here would stop the
+// app from opening).
+export function notifyUpiPay(upiId, amount) {
+  try {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission !== "granted" || !navigator.serviceWorker) return;
+    const amt = Math.round(Number(amount) || 0);
+    // Use the site worker if it's set up; register it if notifications were
+    // allowed some other way (e.g. Chrome settings) so this still shows.
+    navigator.serviceWorker
+      .getRegistration()
+      .then((r) => r || navigator.serviceWorker.register("/service-worker.js"))
+      .then(() => navigator.serviceWorker.ready)
+      .then((reg) =>
+        reg.showNotification(amt > 0 ? `Pay ₹${amt} · UPI ID copied` : "UPI ID copied", {
+          body: `Paste ${upiId} in your UPI app.\nName shown: ${UPI_PAYEE_NAMES}${
+            amt > 0 ? `\nTotal to pay: ₹${amt}` : ""
+          }`,
+          icon: "/icon-black-192.png",
+          badge: "/icon-black-192.png",
+          tag: "tbx-upi-pay",
+          renotify: true,
+          data: { url: window.location.href, focusOnly: true },
+        }),
+      )
+      .catch(() => {});
+  } catch {}
+}
+
 // Copy the UPI ID, then open the app (with store fallback). Returns true if a
 // specific app was launched, false when only the id was copied (generic).
-export function launchUpiApp(app, upiId) {
+export function launchUpiApp(app, upiId, amount = 0) {
   if (typeof window === "undefined") return false;
   try {
     navigator.clipboard?.writeText(String(upiId || ""));
   } catch {}
+  notifyUpiPay(upiId, amount);
 
   if (!app) return false; // generic "Other UPI apps" — id copied, nothing to open
 

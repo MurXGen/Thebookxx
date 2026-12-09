@@ -49,24 +49,16 @@ export function orderPush(order, name) {
   const orderUrl = `${SITE}/profile/${phone}/orders/${encodeURIComponent(oid)}`;
   const sid = String(order["Shipping ID"] || "").trim();
   const hi = first(name || order["Customer Name"]);
-  if (sid && isPostTrackingId(sid)) {
-    const live = trackingUrl(sid);
-    return {
-      title: `📦 ${status} · ${oid}`,
-      body: `${hi ? `${hi}, your` : "Your"} books are on the way. Tap to see exactly where your parcel is right now.`,
-      url: live,
-      tag: `order-${oid}`,
-      actions: [
-        { action: "track", title: "Track live", url: live },
-        { action: "order", title: "Order details", url: orderUrl },
-      ],
-    };
-  }
+  // Daily 2 PM alert: tap → the order page (dates, journey and tracking).
+  const moving = sid && isPostTrackingId(sid);
   return {
-    title: `📦 ${status} · ${oid}`,
-    body: `${hi ? `${hi}, we're` : "We're"} getting your books ready. Tap to see your order and delivery dates.`,
+    title: `📦 Track your order · ${oid}`,
+    body: `${hi ? `${hi}, your` : "Your"} order is ${status.toLowerCase()}. ${
+      moving ? "See where your books are right now — tap to track your order here." : "Tap to see your order and delivery dates here."
+    }`,
     url: orderUrl,
     tag: `order-${oid}`,
+    actions: [{ action: "order", title: "Track order", url: orderUrl }],
   };
 }
 

@@ -46,7 +46,6 @@ import {
   Sparkles,
   Bookmark,
   Gift,
-  Cake,
   Smartphone,
   QrCode,
   Headphones,
@@ -265,6 +264,57 @@ export default function AddressModal({
     setDob((x) => ({ ...x, [k]: v }));
     if (v.length === max && nextRef?.current) nextRef.current.focus();
   };
+  // Birthday (optional): plain DD / MM / YYYY under the address.
+  const dobField = (
+    <div className="dob-plain">
+      <label className="dob-lbl">
+        Date of birth <span>(optional)</span>
+      </label>
+      <div className="dob-row" role="group" aria-label="Date of birth">
+        <input
+          ref={dobDayRef}
+          className="sec-mid-btn dob-in"
+          inputMode="numeric"
+          autoComplete="bday-day"
+          placeholder="DD"
+          aria-label="Day"
+          value={dob.d}
+          onChange={(e) => setDobPart("d", e.target.value, 2, dobMonRef)}
+        />
+        <input
+          ref={dobMonRef}
+          className="sec-mid-btn dob-in"
+          inputMode="numeric"
+          autoComplete="bday-month"
+          placeholder="MM"
+          aria-label="Month"
+          value={dob.m}
+          onChange={(e) => setDobPart("m", e.target.value, 2, dobYearRef)}
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && !dob.m) dobDayRef.current?.focus();
+          }}
+        />
+        <input
+          ref={dobYearRef}
+          className="sec-mid-btn dob-in dob-in-y"
+          inputMode="numeric"
+          autoComplete="bday-year"
+          placeholder="YYYY"
+          aria-label="Year"
+          value={dob.y}
+          onChange={(e) => setDobPart("y", e.target.value, 4, null)}
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && !dob.y) dobMonRef.current?.focus();
+          }}
+        />
+      </div>
+      {dobInfo.state === "bad" ? (
+        <span className="dd-err">{dobInfo.msg}</span>
+      ) : (
+        <small className="dob-note">🎂 Get a special surprise from us on your birthday.</small>
+      )}
+    </div>
+  );
   useEffect(() => {
     if (dobInfo.state !== "ok") return;
     try {
@@ -3131,11 +3181,13 @@ export default function AddressModal({
                     )}
                   </div>
                   <AddrTypeChips value={addrType} onChange={setAddrType} />
+                  {returning === "confirm" && dobField}
                 </motion.div>
               )}
 
               <div className="af-form" hidden={returning !== "form"}>
-              {/* Location + address — grouped into one white card. */}
+              {/* Sections (Swiggy-style cards): delivery location → address →
+                  help us find you → birthday → contact. */}
               <div className="af-card">
               <div className="dd-sec-title">
                 <span className="dd-sec-ic">
@@ -3255,7 +3307,18 @@ export default function AddressModal({
                 </span>
               )}
 
+              </div>
+              {/* /af-card — delivery location */}
+
+              {/* Address — its own card. */}
               {pincodeReady && (
+              <div className="af-card af-sec-addr">
+              <div className="dd-sec-title">
+                <span className="dd-sec-ic">
+                  <Home size={15} />
+                </span>
+                Address
+              </div>
               <div className="input-group">
                 <div className="addr-label-row">
                   <label>
@@ -3291,16 +3354,27 @@ export default function AddressModal({
                   onAdd={addAddrPart}
                 />
               </div>
+              </div>
               )}
 
+              {/* Pin on map + Save as — "help us find you" card. */}
+              {pincodeReady && (
+              <div className="af-card af-sec-find">
+              <div className="dd-sec-title">
+                <span className="dd-sec-ic">
+                  <MapPin size={15} />
+                </span>
+                Help us find you <span className="af-sec-opt">optional</span>
+              </div>
               {/* Optional: pin the exact spot on our map → Google Maps link in
                   its own "Location URL" column for the delivery partner. */}
-              {pincodeReady && (
                 <MapPinField
                   pinned={!!geoPos}
                   onOpen={() => setMapPickOpen(true)}
                   onClear={() => setGeoPos(null)}
                 />
+                <AddrTypeChips value={addrType} onChange={setAddrType} />
+              </div>
               )}
               <MapPinPicker
                 open={mapPickOpen}
@@ -3312,9 +3386,18 @@ export default function AddressModal({
                   setMapPickOpen(false);
                 }}
               />
-              {pincodeReady && <AddrTypeChips value={addrType} onChange={setAddrType} />}
-              </div>
-              {/* /af-card — location + address */}
+              {/* Birthday — its own small card. */}
+              {pincodeReady && (
+                <div className="af-card af-sec-dob">
+                  <div className="dd-sec-title">
+                    <span className="dd-sec-ic">
+                      <Gift size={15} />
+                    </span>
+                    Your birthday <span className="af-sec-opt">optional</span>
+                  </div>
+                  {dobField}
+                </div>
+              )}
 
               <AnimatePresence>
                 {showRest && (
@@ -3510,88 +3593,6 @@ export default function AddressModal({
                       </div>
                     )}
 
-                    {/* Birthday (optional) — a little treat every year. */}
-                    {normalizePhone(phone).length === 10 && (
-                      <div className={`bday${dobInfo.state === "ok" ? " is-set" : ""}`}>
-                        <div className="bday-head">
-                          <span className="bday-ic" aria-hidden="true">
-                            <Cake size={18} />
-                          </span>
-                          <span className="bday-txt">
-                            <b>
-                              Get a birthday treat <span className="bday-opt">optional</span>
-                            </b>
-                            <small>
-                              {dobInfo.state === "ok"
-                                ? `We'll send you a surprise discount every ${dobInfo.label} 🎉`
-                                : "Add your birthday and we'll send a special discount on your day."}
-                            </small>
-                          </span>
-                        </div>
-                        <div className="bday-fields" role="group" aria-label="Date of birth">
-                          <input
-                            ref={dobDayRef}
-                            className="bday-in"
-                            inputMode="numeric"
-                            autoComplete="bday-day"
-                            placeholder="DD"
-                            aria-label="Day"
-                            value={dob.d}
-                            onChange={(e) => setDobPart("d", e.target.value, 2, dobMonRef)}
-                          />
-                          <span className="bday-sep">/</span>
-                          <input
-                            ref={dobMonRef}
-                            className="bday-in"
-                            inputMode="numeric"
-                            autoComplete="bday-month"
-                            placeholder="MM"
-                            aria-label="Month"
-                            value={dob.m}
-                            onChange={(e) => setDobPart("m", e.target.value, 2, dobYearRef)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Backspace" && !dob.m) dobDayRef.current?.focus();
-                            }}
-                          />
-                          <span className="bday-sep">/</span>
-                          <input
-                            ref={dobYearRef}
-                            className="bday-in bday-in-y"
-                            inputMode="numeric"
-                            autoComplete="bday-year"
-                            placeholder="YYYY"
-                            aria-label="Year"
-                            value={dob.y}
-                            onChange={(e) => setDobPart("y", e.target.value, 4, null)}
-                            onKeyDown={(e) => {
-                              if (e.key === "Backspace" && !dob.y) dobMonRef.current?.focus();
-                            }}
-                          />
-                          {dobInfo.state === "ok" ? (
-                            <span className="bday-ok">
-                              <Check size={13} strokeWidth={3} /> Added
-                            </span>
-                          ) : dob.d || dob.m || dob.y ? (
-                            <button
-                              type="button"
-                              className="bday-clear"
-                              onClick={() => {
-                                setDob({ d: "", m: "", y: "" });
-                                try {
-                                  localStorage.removeItem("checkoutDob");
-                                } catch {
-                                  /* ignore */
-                                }
-                              }}
-                              data-no-busy
-                            >
-                              Clear
-                            </button>
-                          ) : null}
-                        </div>
-                        {dobInfo.state === "bad" && <span className="dd-err">{dobInfo.msg}</span>}
-                      </div>
-                    )}
                   </motion.div>
                 )}
               </AnimatePresence>

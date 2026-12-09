@@ -13475,3 +13475,7 @@ body:has(.cat-sw) { overflow-x: hidden; background: var(--sw-bg); }/* Header car
 .psh-card-cta { padding: 9px 14px !important; border-radius: 10px !important; }
 .od-app-promo { padding: 0; }
 .od-app-promo .psh-card { margin: 0 0 12px; }
+
+/* Push + install sheets: the main button uses the TheBookX brand orange. */
+.psh .cdp-save:not(.cdp-save-alt) { background: var(--tertiary, #fb8500); color: #fff; box-shadow: 0 8px 24px rgba(251, 133, 0, 0.28); }
+.psh .cdp-save:not(.cdp-save-alt):active { background: #ea7a00; }

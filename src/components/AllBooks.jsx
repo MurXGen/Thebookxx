@@ -109,7 +109,9 @@ export default function AllBooks() {
           loadMore();
         }
       },
-      { threshold: 0.1, rootMargin: "100px" },
+      // Load the next books well before the trigger reaches the screen, so the
+      // new cards are added below the fold and nothing on screen jumps (CLS).
+      { threshold: 0, rootMargin: "0px 0px 1200px 0px" },
     );
 
     observer.observe(loadMoreRef.current);
@@ -293,6 +295,7 @@ export default function AllBooks() {
             textAlign: "center",
             padding: "40px 0",
             marginTop: "20px",
+            minHeight: 140, // same height for the button and the loader
           }}
         >
           {isLoading ? (

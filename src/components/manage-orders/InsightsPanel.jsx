@@ -9,7 +9,8 @@
 // compact table (loaded in pages as you scroll). Read-only.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, Loader2, AlertTriangle, Lightbulb, CheckCircle2, Search } from "lucide-react";
+import { RefreshCw, AlertTriangle, Lightbulb, CheckCircle2, Search } from "lucide-react";
+import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 import { FaWhatsapp } from "react-icons/fa";
 import { parseCartBooks, cartWhatsApp } from "@/utils/cartRecovery";
 
@@ -541,7 +542,7 @@ export default function InsightsPanel() {
               );
             })()
           ) : (
-            <p className="vz-empty">{loading ? "Loading…" : "No open bags in this range."}</p>
+            <p className="vz-empty">{loading ? <PageLoader /> : "No open bags in this range."}</p>
           )}
         </section>
       </div>
@@ -631,7 +632,7 @@ export default function InsightsPanel() {
           </div>
         </div>
         {books.length === 0 ? (
-          <p className="vz-empty">{loading ? "Loading…" : "No books in bags in this range."}</p>
+          <p className="vz-empty">{loading ? <PageLoader /> : "No books in bags in this range."}</p>
         ) : (
           <>
             <div className="vzi-tbl" role="table">
@@ -701,7 +702,7 @@ export default function InsightsPanel() {
           </div>
         </div>
         {records.length === 0 ? (
-          <p className="vz-empty">{loading ? "Loading…" : "No carts match."}</p>
+          <p className="vz-empty">{loading ? <PageLoader /> : "No carts match."}</p>
         ) : (
           <div className="vzi-rec-list">
             {records.slice(0, recShown).map((c, i, arr) => {

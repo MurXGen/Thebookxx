@@ -6,7 +6,8 @@
 // the new end time up on their next page load or when they come back to the tab.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, Search, Clock, Check, MessageCircle, X, Loader2 } from "lucide-react";
+import { RefreshCw, Search, Clock, Check, MessageCircle, X } from "lucide-react";
+import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 
 const WA_NUMBER_TEXT = (shortId) =>

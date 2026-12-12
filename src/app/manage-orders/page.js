@@ -23,19 +23,19 @@ const withReload = (load) => () =>
 // Visitors (abandoned-cart analytics) loads only when its tab is opened.
 const VisitorsPanel = dynamic(
   withReload(() => import("@/components/manage-orders/VisitorsPanel")),
-  { ssr: false, loading: () => <p className="vz-empty">Loading abandoned carts…</p> },
+  { ssr: false, loading: () => <PageLoader /> },
 );
 const PostBookingsPanel = dynamic(
   withReload(() => import("@/components/manage-orders/PostBookingsPanel")),
-  { ssr: false, loading: () => <p className="vz-empty">Loading post bookings…</p> },
+  { ssr: false, loading: () => <PageLoader /> },
 );
 const CollectionsPanel = dynamic(
   withReload(() => import("@/components/manage-orders/CollectionsPanel")),
-  { ssr: false, loading: () => <p className="vz-empty">Loading collections…</p> },
+  { ssr: false, loading: () => <PageLoader /> },
 );
 const DispatchSwipe = dynamic(
   withReload(() => import("@/components/manage-orders/DispatchSwipe")),
-  { ssr: false, loading: () => <p className="vz-empty">Loading…</p> },
+  { ssr: false, loading: () => <PageLoader /> },
 );
 import {
   useState,
@@ -65,7 +65,6 @@ import {
   Download,
   UploadCloud,
   Camera,
-  Loader2,
   Plus,
   Minus,
   RotateCcw,
@@ -105,6 +104,9 @@ import {
   TrendingUp,
   TrendingDown,
   BarChart3,
+  CalendarDays,
+  Trophy,
+  Activity,
   AreaChart,
   MessageCircle,
   StickyNote,
@@ -153,6 +155,7 @@ import {
   ScanLine,
   Scale,
 } from "lucide-react";
+import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 import { FaWhatsapp } from "react-icons/fa";
 import { smsStatuses } from "@/utils/smsStatus";
 import {
@@ -161,7 +164,7 @@ import {
   useScroll,
   useSpring,
   useTransform,
-  useReducedMotion,
+  useInView,
 } from "framer-motion";
 import Link from "next/link";
 import BookCoverImg from "@/components/BookCoverImg";
@@ -1249,50 +1252,6 @@ function EdgeSafeTip({ className, x, y, children }) {
   );
 }
 
-// Tiny trend line for a KPI tile — hover shows the day and its value.
-function Sparkline({ data, labels, fmt = (v) => v.toLocaleString() }) {
-  const [hi, setHi] = useState(null);
-  const W = 120;
-  const H = 30;
-  const max = Math.max(...data, 0);
-  const min = Math.min(...data, 0);
-  const span = max - min || 1;
-  const x = (i) => (i / (data.length - 1)) * W;
-  const y = (v) => H - 3 - ((v - min) / span) * (H - 6);
-  const line = data.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-  const area = `${line}L${W},${H}L0,${H}Z`;
-  const onMove = (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const i = Math.round(((e.clientX - r.left) / r.width) * (data.length - 1));
-    setHi(Math.max(0, Math.min(data.length - 1, i)));
-  };
-  return (
-    <div className="an2-spark" onMouseMove={onMove} onMouseLeave={() => setHi(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">
-        <path className="an2-spark-area" d={area} />
-        <path className="an2-spark-line" d={line} vectorEffect="non-scaling-stroke" />
-        {hi != null && (
-          <line className="an2-spark-x" x1={x(hi)} x2={x(hi)} y1="0" y2={H} vectorEffect="non-scaling-stroke" />
-        )}
-      </svg>
-      {hi != null && (
-        <span
-          className="an2-spark-tip"
-          style={(() => {
-            // Anchor to the cursor's side so the tip never leaves the tile.
-            const f = hi / (data.length - 1);
-            if (f > 0.6) return { right: `${(1 - f) * 100}%` };
-            if (f < 0.4) return { left: `${f * 100}%` };
-            return { left: `${f * 100}%`, transform: "translateX(-50%)" };
-          })()}
-        >
-          {labels?.[hi]} · <b>{fmt(data[hi])}</b>
-        </span>
-      )}
-    </div>
-  );
-}
-
 // Donut with a centre headline; hovering a slice (or its legend row) shows it
 // in the centre. Slices: [{ label, value, cls }], cls picks the colour token.
 function An2Donut({ title, sub, center, centerSub, slices, fmt = (v) => v.toLocaleString(), note }) {
@@ -1362,44 +1321,42 @@ function An2Donut({ title, sub, center, centerSub, slices, fmt = (v) => v.toLoca
   );
 }
 
-function KpiTile({ icon: Icon, label, value, sub, cur, prev, lowerIsBetter, unit, spark, sparkLabels, sparkFmt, meter }) {
-  let delta = null;
-  if (prev != null && cur != null) {
-    const diff = unit === "pts" ? cur - prev : prev ? ((cur - prev) / prev) * 100 : null;
-    if (diff != null && isFinite(diff)) {
-      const r = Math.round(diff);
-      const good = r === 0 ? null : (r > 0) !== !!lowerIsBetter;
-      delta = (
-        <span className={`an2-delta${good == null ? "" : good ? " up" : " down"}`}>
-          {r > 0 ? "▲" : r < 0 ? "▼" : "•"} {Math.abs(r)}
-          {unit === "pts" ? " pts" : "%"}
-        </span>
-      );
-    } else if (!prev && cur) {
-      delta = <span className="an2-delta">new</span>;
-    }
-  }
+// Change vs the comparison period: "↑ 12%" (or "↑ 3 pts" for rates).
+function kpiDelta(cur, prev, { unit, lowerIsBetter } = {}) {
+  if (prev == null || cur == null) return null;
+  const diff = unit === "pts" ? cur - prev : prev ? ((cur - prev) / prev) * 100 : null;
+  if (diff == null || !isFinite(diff)) return !prev && cur ? <span className="sx-d">new</span> : null;
+  const r = Math.round(diff);
+  const good = r === 0 ? null : (r > 0) !== !!lowerIsBetter;
   return (
-    <div className="an2-stat">
-      <div className="an2-stat-ic">
-        <Icon size={16} />
-      </div>
-      <div className="an2-stat-body">
-        <span className="an2-stat-lbl">{label}</span>
-        <span className="an2-stat-val">{value}</span>
-        <span className="an2-stat-x">
-          {delta}
-          {sub}
+    <span className={`sx-d${good == null ? "" : good ? " up" : " down"}`}>
+      {r > 0 ? "↑" : r < 0 ? "↓" : "•"} {Math.abs(r)}
+      {unit === "pts" ? " pts" : "%"}
+    </span>
+  );
+}
+
+// One line of a sectional list: label + note on the left, value + change on
+// the right, an optional thin meter underneath.
+function SxRow({ icon: Icon, label, note, value, delta, meter }) {
+  return (
+    <div className="sx-row">
+      <span className="sx-row-ic" aria-hidden="true">
+        <Icon size={15} />
+      </span>
+      <span className="sx-row-l">
+        <b>{label}</b>
+        {note ? <small>{note}</small> : null}
+      </span>
+      <span className="sx-row-r">
+        <b>{value}</b>
+        {delta}
+      </span>
+      {meter && (
+        <span className={`sx-meter ${meter.tone || ""}`} aria-hidden="true">
+          <i style={{ width: `${Math.max(0, Math.min(100, meter.pct))}%` }} />
         </span>
-        {spark && spark.length > 1 && (
-          <Sparkline data={spark} labels={sparkLabels} fmt={sparkFmt} />
-        )}
-        {meter && (
-          <span className={`an2-meter ${meter.tone || ""}`} aria-hidden="true">
-            <i style={{ width: `${Math.max(0, Math.min(100, meter.pct))}%` }} />
-          </span>
-        )}
-      </div>
+      )}
     </div>
   );
 }
@@ -1438,10 +1395,12 @@ function AnRangeChip({ range }) {
   );
 }
 
-function An2Group({ step, title, sub, right, range, children }) {
+function An2Group({ step, title, sub, right, range, headless, children }) {
   // One-page analytics: every group renders; the tab bar jumps between them.
+  // `headless`: the first card inside draws the heading itself.
   return (
-    <section className="an2-grp open an3-view" id={`an-sec-${step}`} data-an-step={step}>
+    <section className="an2-grp open an3-view" id={`an-sec-${step}`} data-an-step={step} aria-label={headless ? title : undefined}>
+      {!headless && (
       <header className="an3-view-head">
         <h2 className="an3-view-title">
           {title}
@@ -1454,6 +1413,7 @@ function An2Group({ step, title, sub, right, range, children }) {
         <AnRangeChip range={range} />
         {right ? <div className="an3-view-right">{right}</div> : null}
       </header>
+      )}
       <div className="an2-grp-inner an3-view-body">{children}</div>
     </section>
   );
@@ -1485,6 +1445,281 @@ function An2Section({ title, sub, right, wide, range, children }) {
 // Store visitors by the hour they first landed (Timers tab), converted vs
 // not — a minimal stacked bar under "Orders by hour". Read-only.
 const visitsCache = new Map(); // days → { at, data }
+// Hourly analytics: Orders · Revenue · Visitors tabs. Bars grow in one after
+// another the first time the chart scrolls into view, then glide to new values
+// on every refresh instead of jumping.
+const HOUR_TICKS = [0, 3, 6, 9, 12, 15, 18, 21];
+const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`;
+const shortRs = (v) =>
+  v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `₹${Math.round(v)}`;
+function HourPanel({ hours, hoursRev, usual, isToday, hourNow, minNow, label, visitorDays }) {
+  const [tab, setTab] = useState(() => {
+    try {
+      const v = localStorage.getItem("mo_hour_tab");
+      return ["orders", "revenue", "visitors"].includes(v) ? v : "orders";
+    } catch {
+      return "orders";
+    }
+  });
+  const pick = (v) => {
+    setTab(v);
+    try {
+      localStorage.setItem("mo_hour_tab", v);
+    } catch {}
+  };
+  const ref = useRef(null);
+  const seen = useInView(ref, { once: true, amount: 0.25 });
+  const scRef = useRef(null);
+  const mode = tab === "visitors" && !visitorDays ? "orders" : tab;
+  const vals = mode === "revenue" ? hoursRev : hours;
+  const total = vals.reduce((a, b) => a + b, 0);
+  const peak = vals.reduce((bi, v, i, arr) => (v > arr[bi] ? i : bi), 0);
+  const top = Math.max(1, ...vals, ...(mode === "orders" ? usual.map((u) => Math.ceil(u)) : []));
+  const nowPct = ((hourNow + minNow / 60) / 24) * 100;
+  const nowLabel = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
+  // Ten hours fit on screen; the rest scroll. Open centred on "now" (today)
+  // or on the busiest hour.
+  const focusHour = isToday ? hourNow : peak;
+  useEffect(() => {
+    const el = scRef.current;
+    if (!el) return;
+    const col = el.scrollWidth / 24;
+    el.scrollTo({ left: Math.max(0, col * (focusHour + 0.5) - el.clientWidth / 2), behavior: "instant" });
+  }, [mode, focusHour]);
+  const tabs = [
+    ["orders", "Orders"],
+    ["revenue", "Revenue"],
+    ...(visitorDays ? [["visitors", "Visitors"]] : []),
+  ];
+  return (
+    <div className="sx-card sx-list sx-hours" ref={ref}>
+      <header className="sx-head">
+        <div className="sx-head-t">
+          <h2>By hour</h2>
+          <p>{label}</p>
+        </div>
+        <div className="sx-tabs" role="tablist" aria-label="Hourly view">
+          {tabs.map(([k, t]) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={mode === k}
+              className={mode === k ? "on" : ""}
+              onClick={() => pick(k)}
+            >
+              {mode === k && <motion.span layoutId="sx-tab-pill" className="sx-tab-pill" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+              <span>{t}</span>
+            </button>
+          ))}
+        </div>
+      </header>
+      {mode === "visitors" ? (
+        <div className="sx-hours-body">
+          <VisitorsByHour days={visitorDays} />
+        </div>
+      ) : (
+        <div className="sx-hours-body">
+          <div className="sx-hours-stats">
+            <span>
+              <b>{mode === "revenue" ? `₹${Math.round(total).toLocaleString("en-IN")}` : total}</b>
+              {mode === "revenue" ? " revenue" : ` order${total === 1 ? "" : "s"}`}
+            </span>
+            {total > 0 && (
+              <span>
+                Peak <b>{hourLabel(peak)}</b> · {mode === "revenue" ? shortRs(vals[peak]) : `${vals[peak]} orders`}
+              </span>
+            )}
+          </div>
+          <div className="sx-hscroll" ref={scRef}>
+          <div className="sx-hscroll-in">
+          <div className="td-hours sx-hour-bars" aria-label={`${mode === "revenue" ? "Revenue" : "Orders"} by hour · ${label}`}>
+            {isToday && (
+              <span className={`td-now${nowPct > 70 ? " flip" : ""}`} style={{ left: `${nowPct}%` }} aria-hidden="true">
+                <em>Now · {nowLabel}</em>
+              </span>
+            )}
+            {vals.map((v, i) => {
+              const isNow = isToday && i === hourNow;
+              const future = isToday && i > hourNow;
+              const pct = v > 0 ? Math.max(8, (v / top) * 100) : 3;
+              const cls = `td-hr${isNow ? (v > 0 ? " now has" : " now empty") : ""}${future ? " later" : ""}${v > 0 ? " has" : ""}`;
+              return (
+                <span key={i} className={cls}>
+                  {v > 0 && (
+                    <motion.b
+                      className="td-hr-n"
+                      initial={{ opacity: 0, x: "-50%", y: 4 }}
+                      animate={seen ? { opacity: 1, x: "-50%", y: -3, bottom: `${pct}%` } : { opacity: 0, x: "-50%", y: 4, bottom: "0%" }}
+                      transition={{ duration: 0.5, delay: seen ? 0.25 + i * 0.03 : 0, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      {mode === "revenue" ? shortRs(v) : v}
+                    </motion.b>
+                  )}
+                  <motion.i
+                    initial={{ height: "0%" }}
+                    animate={{ height: seen ? `${pct}%` : "0%" }}
+                    transition={{ duration: 0.6, delay: seen ? i * 0.03 : 0, ease: [0.22, 1, 0.36, 1] }}
+                  />
+                  {mode === "orders" && usual[i] >= 0.25 && !future && (
+                    <s style={{ bottom: `${(usual[i] / top) * 100}%`, opacity: seen ? 1 : 0 }} />
+                  )}
+                  <span className="td-tip" role="tooltip">
+                    <strong>
+                      {hourLabel(i)} – {hourLabel((i + 1) % 24)}
+                    </strong>
+                    {future ? (
+                      <>Not yet · usually {usual[i].toFixed(1)} orders</>
+                    ) : (
+                      <>
+                        {hours[i]} order{hours[i] === 1 ? "" : "s"}
+                        {hours[i] > 0 && ` · ₹${Math.round(hoursRev[i]).toLocaleString("en-IN")}`}
+                        <br />
+                        usually {usual[i].toFixed(1)} orders
+                      </>
+                    )}
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+          <div className="td-hours-x sx-hours-x">
+            {Array.from({ length: 24 }, (_, h) => (
+              <span key={h} style={{ left: `${((h + 0.5) / 24) * 100}%` }} className={h === focusHour ? "on" : ""}>
+                {hourLabel(h).replace(" ", "")}
+              </span>
+            ))}
+          </div>
+          </div>
+          </div>
+          {mode === "orders" && (
+            <p className="sx-hours-key">
+              <i /> Usual for this hour (last 14 days)
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Pace: how far through the period vs how much of last period's total is in.
+// A verdict up top, then bars that fill when scrolled into view, each with a
+// "today" marker at the share of time gone.
+function PaceCard({ pace: p, revenue, orders, range }) {
+  const ref = useRef(null);
+  const seen = useInView(ref, { once: true, amount: 0.3 });
+  const revPct = p.prevRev ? Math.round((revenue / p.prevRev) * 100) : null;
+  const ordPct = p.prevN ? Math.round((orders / p.prevN) * 100) : null;
+  const lead = revPct != null ? revPct - p.timePct : null;
+  const projPct = revPct != null && p.timePct ? Math.round((revPct / p.timePct) * 100) : null;
+  const ahead = lead != null && lead >= 0;
+  const bars = [
+    { k: "Time gone", v: `Day ${p.dayNo} of ${p.totalDays}`, pct: p.timePct, tone: "time" },
+    ...(revPct != null
+      ? [{ k: "Revenue", v: `₹${revenue.toLocaleString("en-IN")} of ₹${p.prevRev.toLocaleString("en-IN")}`, pct: revPct, tone: revPct >= p.timePct ? "ahead" : "behind", mark: true }]
+      : []),
+    ...(ordPct != null
+      ? [{ k: "Orders", v: `${orders} of ${p.prevN}`, pct: ordPct, tone: ordPct >= p.timePct ? "ahead" : "behind", mark: true }]
+      : []),
+  ];
+  return (
+    <div className="sx-card sx-list sx-pace-card" ref={ref}>
+      <header className="sx-head">
+        <div className="sx-head-t">
+          <h2>Pace</h2>
+          <p>
+            {range}
+            <span className="sx-cmp">vs all of {p.prevLabel}</span>
+          </p>
+        </div>
+      </header>
+      {lead != null && (
+        <div className={`sx-verdict ${ahead ? "up" : "down"}`}>
+          <span className="sx-verdict-ic" aria-hidden="true">
+            {ahead ? <TrendingUp size={18} /> : <TrendingDown size={18} />}
+          </span>
+          <span>
+            <b>{ahead ? `Ahead of ${p.prevLabel}` : `Behind ${p.prevLabel}`} by {Math.abs(lead)} pts</b>
+            <small>
+              {p.timePct}% of the time gone, {revPct}% of {p.prevLabel}&apos;s revenue in
+              {projPct ? ` · on course for ${projPct}% of it` : ""}
+            </small>
+          </span>
+        </div>
+      )}
+      <div className="sx-pace-bars">
+        {bars.map((r, i) => (
+          <div className="sx-pace-row" key={r.k}>
+            <div className="sx-pace-top">
+              <span>{r.k}</span>
+              <span>
+                {r.v} · <b>{r.pct}%</b>
+              </span>
+            </div>
+            <span className={`sx-pace-bar ${r.tone}`}>
+              <motion.i
+                initial={{ width: "0%" }}
+                animate={{ width: seen ? `${Math.min(100, r.pct)}%` : "0%" }}
+                transition={{ duration: 0.8, delay: seen ? 0.1 + i * 0.12 : 0, ease: [0.22, 1, 0.36, 1] }}
+              />
+              {r.mark && (
+                <b style={{ left: `${Math.min(100, p.timePct)}%`, opacity: seen ? 1 : 0 }} title={`Time gone: ${p.timePct}%`} />
+              )}
+            </span>
+          </div>
+        ))}
+        <p className="sx-hours-key">
+          <i className="sx-mark-key" /> Where you&apos;d be at an even pace ({p.timePct}%)
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// Key–value list that fades rows in one by one when it scrolls into view.
+function SxKvList({ title, info, rows }) {
+  return (
+    <div className="sx-card sx-list sx-kv">
+      <header className="sx-head">
+        <div className="sx-head-t">
+          <h2>
+            {title}
+            {info ? (
+              <span className="an-info" tabIndex={0} data-info={info} aria-label={info}>
+                i
+              </span>
+            ) : null}
+          </h2>
+        </div>
+      </header>
+      <motion.ul
+        initial="hide"
+        whileInView="show"
+        viewport={{ once: true, amount: 0.2 }}
+        variants={{ show: { transition: { staggerChildren: 0.07 } } }}
+      >
+        {rows.map((r) => (
+          <motion.li
+            key={r.k}
+            className={r.hi ? "hi" : ""}
+            variants={{
+              hide: { opacity: 0, y: 10 },
+              show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } },
+            }}
+          >
+            <span>{r.k}</span>
+            <b>
+              {r.v}
+              {r.sub ? <small>{r.sub}</small> : null}
+            </b>
+          </motion.li>
+        ))}
+      </motion.ul>
+    </div>
+  );
+}
+
 function VisitorsByHour({ days = 1 }) {
   const [st, setSt] = useState({ days: 0, data: null, err: false });
   useEffect(() => {
@@ -1531,7 +1766,11 @@ function VisitorsByHour({ days = 1 }) {
       {err ? (
         <div className="vh-empty">Couldn’t load visitors from the Timers tab.</div>
       ) : !data ? (
-        <div className="vh-empty">Loading visitors…</div>
+        <div className="sx-skel-bars" role="status" aria-label="Loading visitors">
+          {Array.from({ length: 24 }, (_, i) => (
+            <i key={i} style={{ height: `${22 + ((i * 37) % 60)}%`, animationDelay: `${i * 40}ms` }} />
+          ))}
+        </div>
       ) : (
         <>
           <div className="vh-legend">
@@ -1539,13 +1778,16 @@ function VisitorsByHour({ days = 1 }) {
             <span><i className="vh-dot not" /> Didn’t order <b>{data.visits - data.converted}</b></span>
             {data.visits > 0 && <span className="vh-peak">Peak <b>{hl(peak)}</b></span>}
           </div>
-          <div className="vh-bars" role="img" aria-label={`${data.visits} visitors, ${data.converted} ordered`}>
+          <div className="sx-hscroll">
+          <div className="sx-hscroll-in">
+          <div className="vh-bars sx-grow-in" role="img" aria-label={`${data.visits} visitors, ${data.converted} ordered`}>
             {hours.map((x, i) => {
               const later = days === 1 && i > nowH;
               const not = x.visits - x.converted;
               return (
                 <span
                   key={i}
+                  style={{ "--i": i }}
                   className={`vh-col${later ? " later" : ""}`}
                   data-tip={`${hl(i)} – ${hl((i + 1) % 24)}: ${x.visits} landed · ${x.converted} ordered · ${not} didn’t`}
                 >
@@ -1557,12 +1799,14 @@ function VisitorsByHour({ days = 1 }) {
               );
             })}
           </div>
-          <div className="td-hours-x vh-x">
-            {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
-              <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
-                {h === 0 ? "12 am" : h === 12 ? "12 pm" : h % 12}
+          <div className="td-hours-x vh-x sx-hours-x">
+            {Array.from({ length: 24 }, (_, h) => (
+              <span key={h} style={{ left: `${((h + 0.5) / 24) * 100}%` }}>
+                {hl(h).replace(" ", "")}
               </span>
             ))}
+          </div>
+          </div>
           </div>
         </>
       )}
@@ -3464,9 +3708,6 @@ function OrderCardSkeleton() {
 let lastCacheToastAt = 0;
 
 function OrdersLoader() {
-  // Saved (IndexedDB) data loads in a blink, so the loader fades in only
-  // after ~0.2 s: quick loads never flash it.
-  const calm = useReducedMotion();
   // Renders before the page mounts its theme state, so read the saved theme
   // here, otherwise it flashes the light theme in dark mode.
   // (AdminLock only renders on the client, so localStorage is available.)
@@ -3479,41 +3720,7 @@ function OrdersLoader() {
   });
   return (
     <div className={`my-orders-page mo-glass mo-loader mo-boot${dark ? " mo-dark" : ""}`}>
-      <motion.div
-        className="mo-boot-in"
-        role="status"
-        aria-live="polite"
-        initial={{ opacity: 0, y: 8, scale: 0.98 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ delay: 0.2, duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <motion.span
-          className="mo-boot-glow"
-          aria-hidden="true"
-          animate={calm ? undefined : { scale: [1, 1.18, 1], opacity: [0.35, 0.6, 0.35] }}
-          transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-        />
-        <motion.img
-          className="mo-boot-logo"
-          src="/icon-192.png"
-          alt=""
-          width={64}
-          height={64}
-          animate={calm ? undefined : { scale: [1, 1.045, 1] }}
-          transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}
-        />
-        <b className="mo-boot-name">
-          TheBookX <em>Admin</em>
-        </b>
-        <span className="mo-boot-track" aria-hidden="true">
-          <motion.i
-            initial={{ x: "-110%" }}
-            animate={{ x: "260%" }}
-            transition={{ duration: calm ? 2.4 : 1.25, repeat: Infinity, ease: [0.65, 0, 0.35, 1] }}
-          />
-        </span>
-        <span className="mo-boot-sr">Loading</span>
-      </motion.div>
+      <PageLoader full label="Loading orders" />
     </div>
   );
 }
@@ -18644,119 +18851,6 @@ export default function ManageOrdersPage() {
               </button>
             </div>
 
-            {/* ===== Timeframe: every card below follows it (unless it says otherwise) ===== */}
-            <section className="an-tf" aria-label="Timeframe">
-              <div className="an-tf-seg" role="radiogroup" aria-label="Timeframe">
-                {[
-                  { k: "day", t: "Day" },
-                  { k: "week", t: "Week" },
-                  { k: "month", t: "Month" },
-                  { k: "year", t: "Year" },
-                  { k: "all", t: "All time" },
-                ].map((p) => (
-                  <button
-                    key={p.k}
-                    type="button"
-                    role="radio"
-                    aria-checked={analyticsPeriod === p.k}
-                    className={`an-tf-opt${analyticsPeriod === p.k ? " on" : ""}`}
-                    onClick={() => selectPeriod(p.k)}
-                  >
-                    {p.t}
-                  </button>
-                ))}
-              </div>
-              <div className="an-tf-nav">
-                {analyticsPeriod !== "all" && (
-                  <button
-                    type="button"
-                    className="an-tf-arrow"
-                    onClick={() => setPeriodOffset((o) => o - 1)}
-                    aria-label={`Previous ${analyticsPeriod}`}
-                  >
-                    <ChevronLeft size={17} />
-                  </button>
-                )}
-                <span className="an-tf-label">
-                  <b>
-                    {periodOffset === 0
-                      ? { day: "Today", week: "This week", month: "This month", year: "This year", all: "All time" }[analyticsPeriod]
-                      : periodWindow.label}
-                  </b>
-                  <small>
-                    <Calendar size={12} aria-hidden="true" /> {periodRangeText}
-                  </small>
-                </span>
-                {analyticsPeriod !== "all" && (
-                  <button
-                    type="button"
-                    className="an-tf-arrow"
-                    onClick={() => setPeriodOffset((o) => Math.min(0, o + 1))}
-                    disabled={!periodWindow.canNext}
-                    aria-label={`Next ${analyticsPeriod}`}
-                  >
-                    <ChevronRight size={17} />
-                  </button>
-                )}
-                {periodOffset !== 0 && (
-                  <button type="button" className="an-tf-now" onClick={() => setPeriodOffset(0)}>
-                    Back to now
-                  </button>
-                )}
-              </div>
-            </section>
-
-            {/* ===== Confirmation needed: top 3, tap for the full queue ===== */}
-            {(cqSorted.length > 0 || cqStaged.length > 0) && (
-              <section className="cq-home" aria-label="Orders needing confirmation">
-                <button
-                  type="button"
-                  className="cq-home-h"
-                  onClick={() => goToTab("confirm")}
-                >
-                  <span className="cq-home-dot" aria-hidden="true" />
-                  <span className="cq-home-title">
-                    Confirmation needed
-                    <b>{cqSorted.length}</b>
-                  </span>
-                  {cqStaged.length > 0 && (
-                    <span className="cq-home-staged">{cqStaged.length} can undo</span>
-                  )}
-                  <span className="cq-home-all">
-                    {cqSorted.length > 3 ? "View all" : "Open"}
-                    <ChevronRight size={15} />
-                  </span>
-                </button>
-                <ul className="cq-home-list">
-                  {/* Newest first here: what just came in needs a call now. */}
-                  {[...cqSorted].reverse().slice(0, 3).map((o) => {
-                    const d = getOrderDate(o);
-                    const ms = d ? liveNow - d.getTime() : 0;
-                    const pay = cqPay(o);
-                    const amt = parseFloat(o["Total Amount"]) || o.revenue || 0;
-                    return (
-                      <li key={o["Order ID"]}>
-                        <button
-                          type="button"
-                          className="cq-home-row"
-                          onClick={() => goToTab("confirm")}
-                        >
-                          <span className={`cq-chip cq-${cqTone(ms)}`}>
-                            <Clock size={12} /> {d ? cqElapsed(ms) : "—"}
-                          </span>
-                          <span className="cq-home-name">
-                            {String(o["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "")}
-                          </span>
-                          <span className={`cq-pay cq-pay-${pay.k}`}>{pay.k === "paid" ? "Paid" : pay.k === "advance" ? "₹99" : "COD"}</span>
-                          <span className="cq-home-amt">₹{Math.round(amt).toLocaleString("en-IN")}</span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </section>
-            )}
-
             <AnViewCtx.Provider value={anView}>
             <AnRangeCtx.Provider value={periodRangeText}>
 
@@ -18802,110 +18896,144 @@ export default function ManageOrdersPage() {
                     : W.current
                       ? `vs same point last ${kindWord}`
                       : `vs previous ${kindWord}`;
-              const cmpShort = t.isToday ? "vs yday" : W ? `vs prev ${kindWord}` : "vs prev";
+              // Card header: dates, how far into the period, what the change compares to.
+              const DAYMS = 86400000;
+              const hdr = (() => {
+                if (!W) {
+                  const end = new Date();
+                  const start = new Date(end);
+                  start.setDate(end.getDate() - (t.N - 1));
+                  return { dates: fmtSpan(start, end), pace: t.N === 1 ? "Live" : `${t.N} days` };
+                }
+                const endShown = new Date(Math.min(W.end.getTime(), W.endFull.getTime()) - 1);
+                const total = Math.round((W.endFull.getTime() - W.start.getTime()) / DAYMS);
+                const done = Math.min(total, Math.floor((Date.now() - W.start.getTime()) / DAYMS) + 1);
+                const pace = t.isToday
+                  ? "Live"
+                  : W.kind === "day"
+                    ? ""
+                    : W.current
+                      ? `Day ${done} of ${total}`
+                      : `${total} days`;
+                return { dates: fmtSpan(W.start, endShown), pace };
+              })();
               const cmpName = t.cmpStart
                 ? W.kind === "day"
                   ? t.cmpStart.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
                   : fmtSpan(t.cmpStart, new Date(t.cmpEnd.getTime() - 1))
                 : `Previous ${t.N} days`;
               return (
-                <An2Group
-                  step="0"
-                  range={(() => {
-                    if (W) {
-                      const endShown = new Date(Math.min(W.end.getTime(), W.endFull.getTime()) - 1);
-                      return `${fmtSpan(W.start, endShown)}${t.isToday ? " · live" : W.current ? " · so far" : ""} · follows the period above`;
-                    }
-                    const end = new Date();
-                    const start = new Date(end);
-                    start.setDate(end.getDate() - (t.N - 1));
-                    return `${fmtSpan(start, end)}${t.N === 1 ? " · live" : ""} · own range`;
-                  })()}
-                  title={head}
-                  sub={
-                    t.isToday
-                      ? `Live totals for ${dayName(new Date())} and where the day should land`
-                      : W
-                        ? W.kind === "day"
-                          ? `Totals for ${dayName(W.start)}, compared with the day before`
-                          : `Totals for ${W.current ? `this ${kindWord} so far` : W.label}, ${cmpLong.replace(/^vs /, "compared with ")}`
-                        : `Totals for the last ${t.N} days, compared with the ${t.N} days before`
-                  }
-                  right={
-                    W ? null : (
-                    <div className="td-range" role="radiogroup" aria-label="Days">
-                      {[1, 7, 14, 30].map((d) => (
-                        <button
-                          key={d}
-                          type="button"
-                          role="radio"
-                          aria-checked={t.N === d}
-                          className={`td-range-b${t.N === d ? " on" : ""}`}
-                          onClick={() => setTdRange(d)}
-                        >
-                          {d === 1 ? "Today" : `${d}D`}
-                        </button>
-                      ))}
-                    </div>
-                    )
-                  }
-                >
-                  <div className="td-tiles">
+                <An2Group step="0" headless title={head}>
+                  <div className="sx-card">
+                    <header className="sx-head">
+                      <div className="sx-head-t">
+                        <h2>{head}</h2>
+                        <p>
+                          {hdr.dates}
+                          {hdr.pace ? <span className="sx-pace">{hdr.pace}</span> : null}
+                          {W ? <span className="sx-cmp">{cmpLong}</span> : null}
+                        </p>
+                      </div>
+                      {/* Period for the whole Home page: one word + ‹ › */}
+                      <div className="sx-period">
+                        {analyticsPeriod !== "all" && (
+                          <button
+                            type="button"
+                            className="sx-arrow"
+                            onClick={() => setPeriodOffset((o) => o - 1)}
+                            aria-label={`Previous ${analyticsPeriod}`}
+                          >
+                            <ChevronLeft size={16} />
+                          </button>
+                        )}
+                        <label className="sx-sel">
+                          <select
+                            value={analyticsPeriod}
+                            onChange={(e) => selectPeriod(e.target.value)}
+                            aria-label="Period"
+                          >
+                            <option value="day">Day</option>
+                            <option value="week">Week</option>
+                            <option value="month">Month</option>
+                            <option value="year">Year</option>
+                            <option value="all">All</option>
+                          </select>
+                          <ChevronDown size={14} aria-hidden="true" />
+                        </label>
+                        {analyticsPeriod !== "all" && (
+                          <button
+                            type="button"
+                            className="sx-arrow"
+                            onClick={() => setPeriodOffset((o) => Math.min(0, o + 1))}
+                            disabled={!periodWindow.canNext}
+                            aria-label={`Next ${analyticsPeriod}`}
+                          >
+                            <ChevronRight size={16} />
+                          </button>
+                        )}
+                        {periodOffset !== 0 && (
+                          <button type="button" className="sx-now" onClick={() => setPeriodOffset(0)}>
+                            Now
+                          </button>
+                        )}
+                      </div>
+                      {!W && (
+                        <div className="td-range" role="radiogroup" aria-label="Days">
+                          {[1, 7, 14, 30].map((d) => (
+                            <button
+                              key={d}
+                              type="button"
+                              role="radio"
+                              aria-checked={t.N === d}
+                              className={`td-range-b${t.N === d ? " on" : ""}`}
+                              onClick={() => setTdRange(d)}
+                            >
+                              {d === 1 ? "Today" : `${d}D`}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </header>
                     {tiles.map((x) => {
                       const dy = delta(x.v, x.y);
-                      const pctOfAvg =
-                        t.isToday
-                          ? x.a
-                            ? Math.min(100, Math.round((x.v / Math.max(x.p, 1)) * 100))
-                            : 0
-                          : Math.min(100, Math.round((x.v / Math.max(x.y, x.v, 1)) * 100));
                       return (
                         <div
-                          className="td-tile"
+                          className="sx-stat"
                           key={x.k}
-                          data-info={
+                          title={
                             t.isToday
                               ? `14-day average ${x.f(x.a)} · yesterday by now ${x.f(x.y)}`
                               : `${cmpName}: ${x.f(x.y)}`
                           }
                         >
-                          <div className="td-top">
-                            <span className="td-ic" aria-hidden="true">
-                              <x.Ic size={15} />
-                            </span>
-                            <div className="td-k">
-                              {x.k === "Gross profit" ? (
-                                <button
-                                  type="button"
-                                  className="td-k-link"
-                                  onClick={() => setProfitOpen(true)}
-                                  aria-label="See profit by book"
-                                >
-                                  {x.k}
-                                </button>
-                              ) : (
-                                x.k
-                              )}
-                              {t.isToday && <span className="td-k-suffix"> today</span>}
-                            </div>
-                          </div>
-                          <div className="td-v">{x.f(x.v)}</div>
-                          <div className="td-meta">
+                          <span className="sx-k">
+                            <x.Ic size={14} aria-hidden="true" />
+                            {x.k === "Gross profit" ? (
+                              <button
+                                type="button"
+                                className="sx-k-link"
+                                onClick={() => setProfitOpen(true)}
+                                aria-label="See profit by book"
+                              >
+                                {x.k}
+                              </button>
+                            ) : (
+                              x.k
+                            )}
+                          </span>
+                          <span className="sx-v">{x.f(x.v)}</span>
+                          <span className="sx-foot">
                             {dy != null && (
-                              <span className={`td-chip ${dy >= 0 ? "up" : "down"}`}>
-                                {dy >= 0 ? "▲" : "▼"} {Math.abs(dy)}%{" "}
-                                <span className="td-chip-long">{cmpLong}</span>
-                                <span className="td-chip-short">{cmpShort}</span>
+                              <span className={`sx-d ${dy >= 0 ? "up" : "down"}`}>
+                                {dy >= 0 ? "↑" : "↓"} {Math.abs(dy)}%
                               </span>
                             )}
-                          </div>
-                          <div className="td-bar" aria-hidden="true">
-                            <i style={{ width: `${pctOfAvg}%` }} />
-                          </div>
-                          <div className="td-pred">
-                            <span>{t.isToday ? "Predicted close" : t.N === 1 ? "Usual day" : "Per day"}</span>
-                            <b>{t.isToday ? x.f(x.p) : t.N === 1 ? x.f(x.a) : x.f(x.pd)}</b>
-                          </div>
+                            <span className="sx-note">
+                              {t.isToday ? "Close ~" : t.N === 1 ? "Usual " : ""}
+                              <b>{t.isToday ? x.f(x.p) : t.N === 1 ? x.f(x.a) : x.f(x.pd)}</b>
+                              {t.isToday || t.N === 1 ? "" : " / day"}
+                            </span>
+                          </span>
                         </div>
                       );
                     })}
@@ -18918,221 +19046,131 @@ export default function ManageOrdersPage() {
                       onClose={() => setProfitOpen(false)}
                     />
                   )}
-                  <div className="td-row td-panel">
-                    <div className="td-card">
-                      {(() => {
-                        const total = t.hours.reduce((a, b) => a + b, 0);
-                        const peak = t.hours.reduce((bi, v, i, arr) => (v > arr[bi] ? i : bi), 0);
-                        const top = Math.max(1, ...t.hours, ...t.usual.map((u) => Math.ceil(u)));
-                        const hl = (h) => {
-                          const ap = h < 12 ? "am" : "pm";
-                          const x = h % 12 === 0 ? 12 : h % 12;
-                          return `${x} ${ap}`;
-                        };
-                        const nowPct = ((t.hourNow + t.minNow / 60) / 24) * 100;
-                        const nowLabel = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-                        return (
-                          <>
-                            <div className="td-card-h td-hh">
-                              <span>
-                                Orders by hour
-                                {t.isToday ? " today" : W ? (W.kind === "day" ? ` · ${W.start.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ` · ${t.N} days`) : ` · last ${t.N} days`}
-                              </span>
-                              <span className="td-hh-stats">
-                                <b>{total}</b> orders
-                                {total > 0 && (
-                                  <>
-                                    {" "}· peak <b>{hl(peak)}</b>
-                                  </>
-                                )}
-                              </span>
-                            </div>
-                            <div className="td-hours" aria-label={`Orders by hour · ${head}`}>
-                              {t.isToday && (
-                                <span className={`td-now${nowPct > 70 ? " flip" : ""}`} style={{ left: `${nowPct}%` }} aria-hidden="true">
-                                  <em>Now · {nowLabel}</em>
-                                </span>
-                              )}
-                              {t.hours.map((h, i) => {
-                                const isNow = t.isToday && i === t.hourNow;
-                                const future = t.isToday && i > t.hourNow;
-                                const cls = `td-hr${isNow ? (h > 0 ? " now has" : " now empty") : ""}${future ? " later" : ""}${h > 0 ? " has" : ""}`;
-                                return (
-                                  <span
-                                    key={i}
-                                    className={cls}
-                                    style={{ "--h": `${h > 0 ? Math.max(10, (h / top) * 100) : 4}%` }}
-                                  >
-                                    {h > 0 && <b className="td-hr-n">{h}</b>}
-                                    <i style={{ height: `${h > 0 ? Math.max(10, (h / top) * 100) : 4}%` }} />
-                                    {t.usual[i] >= 0.25 && !future && (
-                                      <s style={{ bottom: `${(t.usual[i] / top) * 100}%` }} />
-                                    )}
-                                    <span className="td-tip" role="tooltip">
-                                      <strong>
-                                        {hl(i)} – {hl((i + 1) % 24)}
-                                      </strong>
-                                      {future ? (
-                                        <>Not yet · usually {t.usual[i].toFixed(1)}</>
-                                      ) : (
-                                        <>
-                                          {h} order{h === 1 ? "" : "s"}
-                                          {h > 0 && ` · ₹${Math.round(t.hoursRev[i]).toLocaleString("en-IN")}`}
-                                          <br />
-                                          usually {t.usual[i].toFixed(1)}
-                                        </>
-                                      )}
-                                    </span>
-                                  </span>
-                                );
-                              })}
-                            </div>
-                            <div className="td-hours-x">
-                              {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
-                                <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
-                                  {h === 0 ? "12 am" : h === 12 ? "12 pm" : h % 12}
-                                </span>
-                              ))}
-                            </div>
-                          </>
-                        );
-                      })()}
-                      {/* Visitor data only exists as "the last N days", so show it
-                          for today / the running period, not past dates. */}
-                      {(!W || W.current) && <VisitorsByHour days={t.N} />}
-                    </div>
-                    <div className="td-card td-fc">
-                      <div className="td-card-h">
-                        {t.isToday ? "Forecast" : "Compared"}
-                        <span className="an-info" tabIndex={0} data-info="Predicted from today&apos;s pace blended with the last 14 days" aria-label="How the forecast works">
-                          i
-                        </span>
-                      </div>
-                      {t.isToday ? (
-                        <>
-                          <div className="td-fc-row"><span>Today, by midnight</span><b>{t.projected.n} orders · {rs(t.projected.revenue)}</b></div>
-                          <div className="td-fc-row"><span>Tomorrow</span><b>{t.tomorrow.n} orders · {rs(t.tomorrow.revenue)}</b></div>
-                          <div className="td-fc-row"><span>Day so far</span><b>{Math.round(t.share * 100)}% of usual orders are in by now</b></div>
-                        </>
-                      ) : (
-                        <>
-                          <div className="td-fc-row"><span>{W ? (W.kind === "day" ? head : W.current ? `This ${kindWord} so far` : W.label) : `Last ${t.N} days`}</span><b>{t.today.n} orders · {rs(t.today.revenue)}</b></div>
-                          <div className="td-fc-row"><span>{cmpName}</span><b>{t.yesterday.n} orders · {rs(t.yesterday.revenue)}</b></div>
-                          {t.N > 1 && (
-                            <div className="td-fc-row"><span>Per day</span><b>{t.perDay.n.toFixed(1)} orders · {rs(t.perDay.revenue)}</b></div>
-                          )}
-                          {t.landing && (
-                            <div className="td-fc-row"><span>By end of {kindWord} (at this pace)</span><b>{t.landing.n} orders · {rs(t.landing.revenue)}</b></div>
-                          )}
-                          {(!W || W.current) && (
-                            <div className="td-fc-row"><span>Tomorrow (forecast)</span><b>{t.tomorrow.n} orders · {rs(t.tomorrow.revenue)}</b></div>
-                          )}
-                        </>
-                      )}
-                      {t.best.date && (
-                        <div className="td-fc-row"><span>{t.best.inWindow ? (W.current ? `Best day this ${kindWord}` : `Best day in ${W.label}`) : "Best day (30 days)"}</span><b>{rs(t.best.revenue)} · {t.best.n} orders · {t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</b></div>
-                      )}
-                    </div>
+                  <div className="sx-pair">
+                    <HourPanel
+                      hours={t.hours}
+                      hoursRev={t.hoursRev}
+                      usual={t.usual}
+                      isToday={t.isToday}
+                      hourNow={t.hourNow}
+                      minNow={t.minNow}
+                      label={
+                        t.isToday
+                          ? "Today"
+                          : W
+                            ? W.kind === "day"
+                              ? W.start.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+                              : `${hdr.dates} · ${t.N} days`
+                            : `Last ${t.N} days`
+                      }
+                      visitorDays={!W || W.current ? t.N : 0}
+                    />
+                    <SxKvList
+                      title={t.isToday ? "Forecast" : "Compared"}
+                      info="Predicted from this period's pace blended with the last 14 days"
+                      rows={
+                        t.isToday
+                          ? [
+                              { k: "Today, by midnight", v: `${t.projected.n} orders`, sub: rs(t.projected.revenue), hi: true },
+                              { k: "Tomorrow", v: `${t.tomorrow.n} orders`, sub: rs(t.tomorrow.revenue) },
+                              { k: "Day so far", v: `${Math.round(t.share * 100)}%`, sub: "of usual orders are in" },
+                              ...(t.best.date
+                                ? [{ k: t.best.inWindow ? "Best day this period" : "Best day (30 days)", v: rs(t.best.revenue), sub: `${t.best.n} orders · ${t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` }]
+                                : []),
+                            ]
+                          : [
+                              { k: W ? (W.kind === "day" ? head : W.current ? `This ${kindWord} so far` : W.label) : `Last ${t.N} days`, v: rs(t.today.revenue), sub: `${t.today.n} orders`, hi: true },
+                              { k: cmpName, v: rs(t.yesterday.revenue), sub: `${t.yesterday.n} orders` },
+                              ...(t.N > 1 ? [{ k: "Per day", v: rs(t.perDay.revenue), sub: `${t.perDay.n.toFixed(1)} orders` }] : []),
+                              ...(t.landing ? [{ k: `By end of ${kindWord}`, v: rs(t.landing.revenue), sub: `${t.landing.n} orders at this pace` }] : []),
+                              ...(!W || W.current ? [{ k: "Tomorrow (forecast)", v: rs(t.tomorrow.revenue), sub: `${t.tomorrow.n} orders` }] : []),
+                              ...(t.best.date
+                                ? [{ k: t.best.inWindow ? (W?.current ? `Best day this ${kindWord}` : `Best day in ${W?.label || "range"}`) : "Best day (30 days)", v: rs(t.best.revenue), sub: `${t.best.n} orders · ${t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` }]
+                                : []),
+                            ]
+                      }
+                    />
                   </div>
                 </An2Group>
               );
             })()}
 
-            <An2Group
-              step="1"
-              title="Overview"
-              sub="Headline numbers, this month's pace and where it lands">
-  {/* Overview stats — headline KPIs with the change vs the
-                  comparison period (same elapsed span of the previous one). */}
-              <div className="an2-stats-head">
-                <span>
-                  {periodWindow.label}
-                  {prevOverview ? ` · ${prevOverview.label}` : ""}
-                </span>
-              </div>
-              <div className="an2-stats">
-                <KpiTile
-                  icon={IndianRupee}
-                  label="Revenue"
-                  value={`₹${overview.revenue.toLocaleString()}`}
-                  cur={overview.revenue}
-                  prev={prevOverview?.revenue}
-                  sub={`₹${overview.aov.toLocaleString()} avg order`}
-                  spark={pulseSeries.revenue}
-                  sparkLabels={pulseSeries.labels}
-                  sparkFmt={(v) => `₹${Math.round(v).toLocaleString()}`}
-                />
-                <KpiTile
-                  icon={ShoppingBag}
-                  label="Orders"
-                  value={overview.n.toLocaleString()}
-                  cur={overview.n}
-                  prev={prevOverview?.n}
-                  sub={`${overview.units} books · ${overview.unitsPerOrder}/order`}
-                  spark={pulseSeries.orders}
-                  sparkLabels={pulseSeries.labels}
-                  sparkFmt={(v) => `${v} order${v === 1 ? "" : "s"}`}
-                />
-                <KpiTile
-                  icon={overview.profit >= 0 ? TrendingUp : TrendingDown}
-                  label={overview.profit >= 0 ? "Gross profit" : "Gross loss"}
-                  value={`${overview.profit >= 0 ? "" : "−"}₹${Math.abs(overview.profit).toLocaleString()}`}
-                  cur={overview.profit}
-                  prev={prevOverview?.profit}
-                  sub={`${overview.margin}% margin · net ${netProfit >= 0 ? "" : "−"}₹${Math.abs(netProfit).toLocaleString()}`}
-                  spark={pulseSeries.profit}
-                  sparkLabels={pulseSeries.labels}
-                  sparkFmt={(v) => `${v < 0 ? "−" : ""}₹${Math.abs(Math.round(v)).toLocaleString()}`}
-                />
-                <KpiTile
-                  icon={Package}
-                  label="Total cost"
-                  value={`₹${overview.cost.toLocaleString()}`}
-                  cur={overview.cost}
-                  prev={prevOverview?.cost}
-                  lowerIsBetter
-                  sub={`incl. ₹${overview.delivery.toLocaleString()} postage`}
-                  spark={pulseSeries.cost}
-                  sparkLabels={pulseSeries.labels}
-                  sparkFmt={(v) => `₹${Math.round(v).toLocaleString()}`}
-                />
-                <KpiTile
-                  icon={CheckCircle}
-                  label="Delivery success"
-                  value={`${overview.successRate}%`}
-                  cur={overview.successRate}
-                  prev={prevOverview?.successRate}
-                  unit="pts"
-                  sub={`${overview.delivered} delivered · ${overview.openN} still open`}
-                  meter={{ pct: overview.successRate, tone: "good" }}
-                />
-                <KpiTile
-                  icon={RotateCcw}
-                  label="Cancel & return"
-                  value={`${overview.cancelRate}%`}
-                  cur={overview.cancelRate}
-                  prev={prevOverview?.cancelRate}
-                  unit="pts"
-                  lowerIsBetter
-                  sub={`${overview.cancelled} orders lost`}
-                  meter={{ pct: overview.cancelRate, tone: "bad" }}
-                />
-                <KpiTile
-                  icon={ShieldCheck}
-                  label="Prepaid share"
-                  value={`${overview.prepaidRate}%`}
-                  cur={overview.prepaidRate}
-                  prev={prevOverview?.prepaidRate}
-                  unit="pts"
-                  sub={`${overview.upiN} UPI · ${overview.advN} ₹99 advance`}
-                  meter={{ pct: overview.prepaidRate, tone: "c1" }}
-                />
-                <KpiTile
-                  icon={Wallet}
-                  label="Wallet outstanding"
-                  value={`₹${walletUsers.total.toLocaleString()}`}
-                  sub={`${walletUsers.count} customer${walletUsers.count === 1 ? "" : "s"} hold balance`}
-                />
+            <An2Group step="1" headless title="Overview">
+              {/* Overview: what the month card above doesn't show — money
+                  quality and order health — as two short lists. */}
+              <div className="sx-card sx-list">
+                <header className="sx-head">
+                  <div className="sx-head-t">
+                    <h2>Overview</h2>
+                    <p>
+                      {periodRangeText}
+                      {prevOverview ? <span className="sx-cmp">{prevOverview.label}</span> : null}
+                    </p>
+                  </div>
+                </header>
+                <section className="sx-sec" aria-label="Money">
+                  <h3>Money</h3>
+                  {analyticsPeriod === "all" && (
+                    <>
+                      <SxRow icon={IndianRupee} label="Revenue" value={`₹${overview.revenue.toLocaleString()}`} note={`${overview.n.toLocaleString()} orders`} />
+                      <SxRow icon={TrendingUp} label={overview.profit >= 0 ? "Gross profit" : "Gross loss"} value={`${overview.profit >= 0 ? "" : "−"}₹${Math.abs(overview.profit).toLocaleString()}`} />
+                    </>
+                  )}
+                  <SxRow
+                    icon={ShoppingBag}
+                    label="Avg order"
+                    value={`₹${overview.aov.toLocaleString()}`}
+                    note={`${overview.unitsPerOrder} books per order`}
+                    delta={kpiDelta(overview.aov, prevOverview?.aov)}
+                  />
+                  <SxRow
+                    icon={overview.profit >= 0 ? TrendingUp : TrendingDown}
+                    label="Gross margin"
+                    value={`${overview.margin}%`}
+                    note={`${overview.profit >= 0 ? "" : "−"}₹${Math.abs(overview.profit).toLocaleString()} gross profit`}
+                    delta={kpiDelta(overview.margin, prevOverview?.margin, { unit: "pts" })}
+                  />
+                  <SxRow
+                    icon={Package}
+                    label="Total cost"
+                    value={`₹${overview.cost.toLocaleString()}`}
+                    note={`incl. ₹${overview.delivery.toLocaleString()} postage`}
+                    delta={kpiDelta(overview.cost, prevOverview?.cost, { lowerIsBetter: true })}
+                  />
+                  <SxRow
+                    icon={Wallet}
+                    label="Wallet outstanding"
+                    value={`₹${walletUsers.total.toLocaleString()}`}
+                    note={`${walletUsers.count} customer${walletUsers.count === 1 ? "" : "s"} hold balance`}
+                  />
+                </section>
+                <section className="sx-sec" aria-label="Order health">
+                  <h3>Order health</h3>
+                  <SxRow
+                    icon={CheckCircle}
+                    label="Delivered"
+                    value={`${overview.successRate}%`}
+                    note={`${overview.delivered} delivered · ${overview.openN} still open`}
+                    delta={kpiDelta(overview.successRate, prevOverview?.successRate, { unit: "pts" })}
+                    meter={{ pct: overview.successRate, tone: "good" }}
+                  />
+                  <SxRow
+                    icon={RotateCcw}
+                    label="Cancel & return"
+                    value={`${overview.cancelRate}%`}
+                    note={`${overview.cancelled} order${overview.cancelled === 1 ? "" : "s"} lost`}
+                    delta={kpiDelta(overview.cancelRate, prevOverview?.cancelRate, { unit: "pts", lowerIsBetter: true })}
+                    meter={{ pct: overview.cancelRate, tone: "bad" }}
+                  />
+                  <SxRow
+                    icon={ShieldCheck}
+                    label="Prepaid"
+                    value={`${overview.prepaidRate}%`}
+                    note={`${overview.upiN} UPI · ${overview.advN} ₹99 advance`}
+                    delta={kpiDelta(overview.prepaidRate, prevOverview?.prepaidRate, { unit: "pts" })}
+                    meter={{ pct: overview.prepaidRate, tone: "c1" }}
+                  />
+                </section>
               </div>
 
               <div className="an3-main">
@@ -19222,76 +19260,90 @@ export default function ManageOrdersPage() {
                     } else {
                       headline = `${r.cur.label} is ${Math.abs(r.vsPrevSameDay)}% ${r.vsPrevSameDay >= 0 ? "ahead of" : "behind"} ${r.prev.label} at day ${r.curDay} and on track for about ${f(r.proj)} ${unit}.`;
                     }
+                    const target = r.best ? Math.max(r.bestTotal, r.proj) : r.proj;
+                    const nowPct = target ? (r.now / target) * 100 : 0;
+                    const projPct = target ? (r.proj / target) * 100 : 0;
+                    const bestPct = target && r.best ? (r.bestTotal / target) * 100 : null;
+                    const beat = r.best && r.proj >= r.bestTotal;
+                    const delta = (n, extra) =>
+                      n == null ? null : (
+                        <span className={`sx-d${tone(n)}`}>
+                          {n > 0 ? "↑" : n < 0 ? "↓" : ""} {Math.abs(n)}%{extra ? ` ${extra}` : ""}
+                        </span>
+                      );
                     return (
-                      <div className="rr-ins">
-                        <p className="rr-ins-head">{headline}</p>
-                        <div className="rr-ins-grid">
-                          <div className="rr-ins-tile">
-                            <span className="rr-ins-k">So far · day {r.curDay}</span>
-                            <span className="rr-ins-v">{f(r.now)}</span>
-                            {r.vsPrevSameDay != null && (
-                              <span className={`rr-ins-x${tone(r.vsPrevSameDay)}`}>
-                                {sign(r.vsPrevSameDay)}
-                                {Math.abs(r.vsPrevSameDay)}% vs {r.prev.label} ({f(r.prevSameDay)})
-                              </span>
+                      <div className="rr-sx">
+                        <div className="sx-hero rr-sx-hero">
+                          <span className="sx-hero-k">{r.cur.label} should end at</span>
+                          <b className="sx-hero-v">
+                            {f(r.proj)}
+                            <small> {unit}</small>
+                          </b>
+                          <span className="sx-hero-sub">
+                            {r.vsPrevSameDay != null
+                              ? `${Math.abs(r.vsPrevSameDay)}% ${r.vsPrevSameDay >= 0 ? "ahead of" : "behind"} ${r.prev.label} at day ${r.curDay}`
+                              : `${f(r.now)} in ${r.curDay} days`}
+                          </span>
+                          <motion.span
+                            className="rr-track"
+                            initial="hide"
+                            whileInView="show"
+                            viewport={{ once: true, amount: 0.5 }}
+                            aria-label={`${f(r.now)} so far, ${f(r.proj)} projected${r.best ? `, best month ${f(r.bestTotal)}` : ""}`}>
+                            <motion.i
+                              className="proj"
+                              variants={{ hide: { width: "0%" }, show: { width: `${Math.min(100, projPct)}%`, transition: { duration: 0.9, delay: 0.2, ease: [0.22, 1, 0.36, 1] } } }}
+                            />
+                            <motion.i
+                              className="now"
+                              variants={{ hide: { width: "0%" }, show: { width: `${Math.min(100, nowPct)}%`, transition: { duration: 0.8, ease: [0.22, 1, 0.36, 1] } } }}
+                            />
+                            {bestPct != null && <b style={{ left: `${Math.min(100, bestPct)}%` }} />}
+                          </motion.span>
+                          <span className="rr-track-key">
+                            <span><i className="now" /> So far {f(r.now)}</span>
+                            <span><i className="proj" /> Projected</span>
+                            {r.best && (
+                              <span><i className="best" /> Best: {r.best.label} {f(r.bestTotal)}</span>
                             )}
-                          </div>
-                          <div className="rr-ins-tile">
-                            <span className="rr-ins-k">Projected month-end</span>
-                            <span className="rr-ins-v">{f(r.proj)}</span>
-                            {r.projVsPrev != null && (
-                              <span className={`rr-ins-x${tone(r.projVsPrev)}`}>
-                                {sign(r.projVsPrev)}
-                                {Math.abs(r.projVsPrev)}% vs {r.prev.label} total {f(r.prevTotal)}
-                              </span>
-                            )}
-                          </div>
-                          <div className="rr-ins-tile">
-                            <span className="rr-ins-k">
-                              {r.best ? `Beat best month (${r.best.label})` : "Best month"}
-                            </span>
-                            {r.best && r.now >= r.bestTotal ? (
-                              <>
-                                <span className="rr-ins-v">Record 🎉</span>
-                                <span className="rr-ins-x up">
-                                  Already past {f(r.bestTotal)}
-                                </span>
-                              </>
-                            ) : r.needPerDay != null ? (
-                              <>
-                                <span className="rr-ins-v">{fd(r.needPerDay)}</span>
-                                <span
-                                  className={`rr-ins-x${r.runRatePerDay >= r.needPerDay ? " up" : " down"}`}
-                                >
-                                  needed for {r.daysLeft} day{r.daysLeft === 1 ? "" : "s"} · now{" "}
-                                  {fd(r.runRatePerDay)}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <span className="rr-ins-v">{f(r.bestTotal)}</span>
-                                <span className="rr-ins-x">to beat</span>
-                              </>
-                            )}
-                          </div>
-                          <div className="rr-ins-tile">
-                            <span className="rr-ins-k">Momentum · last 7 days</span>
-                            <span className="rr-ins-v">{fd(r.runRatePerDay)}</span>
-                            {r.momentum != null && (
-                              <span className={`rr-ins-x${tone(r.momentum)}`}>
-                                {sign(r.momentum)}
-                                {Math.abs(r.momentum)}% vs the 7 days before
-                              </span>
-                            )}
-                          </div>
-                          <div className="rr-ins-tile">
-                            <span className="rr-ins-k">Year to date</span>
-                            <span className="rr-ins-v">{f(r.ytd)}</span>
-                            <span className="rr-ins-x">
-                              avg {f(r.avgMonth)} / month
-                            </span>
-                          </div>
+                          </span>
                         </div>
+                        <section className="sx-sec">
+                          <SxRow
+                            icon={CalendarDays}
+                            label={`So far · day ${r.curDay}`}
+                            note={r.prev ? `${r.prev.label} had ${f(r.prevSameDay)} by now` : null}
+                            value={f(r.now)}
+                            delta={delta(r.vsPrevSameDay)}
+                          />
+                          <SxRow
+                            icon={Trophy}
+                            label={beat ? `On course to beat ${r.best.label}` : r.best ? `To beat ${r.best.label}` : "Best month"}
+                            note={
+                              r.best && r.now >= r.bestTotal
+                                ? `Already past ${f(r.bestTotal)} 🎉`
+                                : r.needPerDay != null
+                                  ? `Need ${fd(r.needPerDay)} for ${r.daysLeft} day${r.daysLeft === 1 ? "" : "s"} · doing ${fd(r.runRatePerDay)}`
+                                  : null
+                            }
+                            value={r.best ? f(Math.max(0, r.bestTotal - r.now)) : f(r.bestTotal)}
+                            delta={r.best ? <span className="sx-d">to go</span> : null}
+                            meter={r.best ? { pct: (r.now / r.bestTotal) * 100, tone: beat ? "good" : "warn" } : null}
+                          />
+                          <SxRow
+                            icon={Activity}
+                            label="Last 7 days"
+                            note="vs the 7 days before"
+                            value={fd(r.runRatePerDay)}
+                            delta={delta(r.momentum)}
+                          />
+                          <SxRow
+                            icon={BarChart3}
+                            label="Year to date"
+                            note={`avg ${f(r.avgMonth)} a month`}
+                            value={f(r.ytd)}
+                          />
+                        </section>
                       </div>
                     );
                   })()}
@@ -19676,132 +19728,209 @@ export default function ManageOrdersPage() {
               </An2Section>
 
                 <div className="an3-side">
-              {/* Projections & run rate */}
-              <An2Section
-                title="Projections & run rate"
-                sub={
-                  projection.hasForecast
-                    ? `Current pace projected to the full ${
-                        analyticsPeriod === "week"
-                          ? "week"
-                          : analyticsPeriod === "year"
-                            ? "year"
-                            : "month"
-                      }`
-                    : "Observed sales pace for this period"
-                }
-                right={
-                  <span className="an2-card-total">
-                    ₹{projection.revPerDay.toLocaleString()}/day
-                  </span>
-                }
-              >
-                <div className="an2-proj-tiles">
-                  <div className="an2-proj-tile">
-                    <span className="an2-proj-lbl">Run rate</span>
-                    <strong className="an2-proj-val">
-                      ₹{projection.revPerDay.toLocaleString()}
-                      <small>/day</small>
-                    </strong>
-                    <span className="an2-proj-x">
-                      {projection.ordPerDay} orders/day
-                    </span>
-                  </div>
-                  <div className="an2-proj-tile">
-                    <span className="an2-proj-lbl">So far</span>
-                    <strong className="an2-proj-val">
-                      ₹{projection.actualRev.toLocaleString()}
-                    </strong>
-                    <span className="an2-proj-x">
-                      {overview.n} orders · day {projection.elapsedDays}/
-                      {projection.totalDays}
-                    </span>
-                  </div>
-                  <div className="an2-proj-tile hot">
-                    <span className="an2-proj-lbl">
-                      Projected{" "}
-                      {analyticsPeriod === "week"
-                        ? "week"
-                        : analyticsPeriod === "year"
-                          ? "year"
-                          : analyticsPeriod === "month"
-                            ? "month"
-                            : "total"}
-                    </span>
-                    <strong className="an2-proj-val hot">
-                      ₹{projection.projectedRev.toLocaleString()}
-                    </strong>
-                    <span className="an2-proj-x">
-                      ~{projection.projectedOrders} orders
-                      {projection.hasForecast
-                        ? ` · ${projection.daysLeft} day${projection.daysLeft === 1 ? "" : "s"} left`
-                        : " · final"}
-                    </span>
-                  </div>
-                </div>
-                {projection.hasForecast && (
-                  <div className="an2-proj-prog">
-                    <div className="an2-proj-prog-head">
-                      <span>
-                        Achieved {projection.progressPct}% of projection
+              {/* Projection: where the period should land at today's pace */}
+              {(() => {
+                const unitWord =
+                  analyticsPeriod === "week" ? "week" : analyticsPeriod === "year" ? "year" : analyticsPeriod === "month" ? "month" : "period";
+                const left = Math.max(0, projection.projectedRev - projection.actualRev);
+                const pct = Math.max(0, Math.min(100, projection.progressPct || 0));
+                const pace = pulseSeries.pace;
+                const prevRev = pace?.prevRev || 0;
+                // What the numbers count: going-ahead orders only. The rest of
+                // this period's orders, grouped by why they're left out.
+                const outGroups = [
+                  ["Unconfirmed", /unconfirm/i],
+                  ["Pending", /pending/i],
+                  ["Pre-cancelled", /pre[\s-]*cancel/i],
+                  ["Cancelled", /cancel/i],
+                  ["Refund", /refund/i],
+                  ["On hold", /hold/i],
+                  ["Returned / RTO", /return|\brto\b/i],
+                  ["Lost / failed", /lost|fail/i],
+                ];
+                const excluded = {};
+                analyticsOrdersAll.forEach((o) => {
+                  if (!hasOrderId(o) || isCountedStatus(o["Order Status"])) return;
+                  const st = String(o["Order Status"] || "");
+                  const g = (outGroups.find(([, re]) => re.test(st)) || ["Other"])[0];
+                  const e = (excluded[g] = excluded[g] || { n: 0, rev: 0, sts: new Set() });
+                  e.n += 1;
+                  e.sts.add(st);
+                  e.rev += parseFloat(o["Total Amount"]) || o.revenue || 0;
+                });
+                const excludedList = outGroups.map(([g]) => g).concat("Other").filter((g) => excluded[g]);
+                // Chip → Orders, filtered to those statuses for this period.
+                const openLeftOut = (g) => {
+                  setStatusFilter([...excluded[g].sts]);
+                  if (periodWindow.start && periodWindow.end) {
+                    const endD = new Date(Math.min(periodWindow.end.getTime() - 1, Date.now()));
+                    setDateFrom(dayKey(periodWindow.start));
+                    setDateTo(dayKey(endD));
+                  } else {
+                    setDateFrom("");
+                    setDateTo("");
+                  }
+                  setSelectedDate("");
+                  goToTab("orders");
+                };
+                const prevPct = prevRev ? Math.round((projection.actualRev / prevRev) * 100) : null;
+                // Cumulative chart: solid = so far, dashed = projected to the
+                // end, faint line = last period's whole total.
+                const chart = (() => {
+                  const daily = pulseSeries.revenue || [];
+                  if (!projection.hasForecast || daily.length < 2) return null;
+                  const Wd = 320;
+                  const Ht = 120;
+                  const pad = { l: 2, r: 2, t: 10, b: 4 };
+                  const top = Math.max(projection.projectedRev, prevRev, 1) * 1.08;
+                  const doneFrac = Math.min(1, projection.elapsedDays / Math.max(1, projection.totalDays));
+                  const xs = (f) => pad.l + f * (Wd - pad.l - pad.r);
+                  const ys = (v) => pad.t + (1 - v / top) * (Ht - pad.t - pad.b);
+                  let run = 0;
+                  const pts = daily.map((v, i) => {
+                    run += v || 0;
+                    return [xs(((i + 1) / daily.length) * doneFrac), ys(run)];
+                  });
+                  pts.unshift([xs(0), ys(0)]);
+                  const line = pts.map(([x, y], i) => `${i ? "L" : "M"}${x.toFixed(1)},${y.toFixed(1)}`).join("");
+                  const last = pts[pts.length - 1];
+                  const area = `${line}L${last[0].toFixed(1)},${ys(0).toFixed(1)}L${xs(0)},${ys(0).toFixed(1)}Z`;
+                  const end = [xs(1), ys(projection.projectedRev)];
+                  return (
+                    <figure className="sx-chart" aria-label={`Revenue so far ₹${projection.actualRev.toLocaleString("en-IN")}, projected ₹${projection.projectedRev.toLocaleString("en-IN")}`}>
+                      <div className="sx-chart-plot">
+                      <svg viewBox={`0 0 ${Wd} ${Ht}`} preserveAspectRatio="none" aria-hidden="true">
+                        <defs>
+                          <linearGradient id="sxProjFill" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stopColor="#ea580c" stopOpacity="0.22" />
+                            <stop offset="100%" stopColor="#ea580c" stopOpacity="0" />
+                          </linearGradient>
+                        </defs>
+                        {prevRev > 0 && (
+                          <line className="sx-chart-prev" x1={xs(0)} x2={xs(1)} y1={ys(prevRev)} y2={ys(prevRev)} />
+                        )}
+                        <line className="sx-chart-base" x1={xs(0)} x2={xs(1)} y1={ys(0)} y2={ys(0)} />
+                        <path d={area} fill="url(#sxProjFill)" />
+                        <path className="sx-chart-line" d={line} />
+                        <path className="sx-chart-proj" d={`M${last[0].toFixed(1)},${last[1].toFixed(1)}L${end[0].toFixed(1)},${end[1].toFixed(1)}`} />
+                        <circle className="sx-chart-dot" cx={last[0]} cy={last[1]} r="3.5" />
+                        <circle className="sx-chart-end" cx={end[0] - 3} cy={end[1]} r="3" />
+                      </svg>
+                      {/* Value labels (HTML, so the stretched SVG never distorts text) */}
+                      <span
+                        className={`sx-chart-tag now${last[0] / Wd > 0.6 ? " left" : ""}`}
+                        style={{ left: `${(last[0] / Wd) * 100}%`, top: `${(last[1] / Ht) * 100}%` }}
+                      >
+                        <b>₹{projection.actualRev.toLocaleString("en-IN")}</b>
+                        <small>today</small>
                       </span>
-                      <span>
-                        ₹{projection.actualRev.toLocaleString()} / ₹
-                        {projection.projectedRev.toLocaleString()}
+                      <span
+                        className="sx-chart-tag end"
+                        style={{ top: `${(end[1] / Ht) * 100}%` }}
+                      >
+                        <b>₹{projection.projectedRev.toLocaleString("en-IN")}</b>
+                        <small>projected</small>
                       </span>
-                    </div>
-                    <div className="an2-proj-bar">
-                      <div
-                        className="an2-proj-fill"
-                        style={{ width: `${projection.progressPct}%` }}
-                      />
-                    </div>
-                  </div>
-                )}
-              </An2Section>
-                  {pulseSeries.pace && (
-                  <An2Section title="Pace" sub="How far through the period, and how sales keep up">
-              {pulseSeries.pace && (() => {
-                const p = pulseSeries.pace;
-                const revPct = p.prevRev ? Math.round((overview.revenue / p.prevRev) * 100) : null;
-                const ordPct = p.prevN ? Math.round((overview.n / p.prevN) * 100) : null;
-                const Row = ({ k, v, pct, tone, mark }) => (
-                  <div className="an2-pace-row">
-                    <div className="an2-pace-top">
-                      <span className="an2-pace-k">{k}</span>
-                      <span className="an2-pace-v">{v}</span>
-                    </div>
-                    <span className={`an2-pace-bar ${tone}`}>
-                      <i style={{ width: `${Math.min(100, pct)}%` }} />
-                      {mark != null && <b style={{ left: `${Math.min(100, mark)}%` }} title="Time elapsed" />}
-                    </span>
-                  </div>
-                );
+                      {prevRev > 0 && (
+                        <span className="sx-chart-tag prev" style={{ top: `${(ys(prevRev) / Ht) * 100}%` }}>
+                          {pace.prevLabel} ₹{prevRev.toLocaleString("en-IN")}
+                        </span>
+                      )}
+                      </div>
+                      <figcaption>
+                        <span><i className="k-now" /> So far</span>
+                        <span><i className="k-proj" /> Projected</span>
+                        {prevRev > 0 && <span><i className="k-prev" /> {pace.prevLabel} total</span>}
+                      </figcaption>
+                    </figure>
+                  );
+                })();
                 return (
-                  <div className="an2-pace">
-                    <Row k="Period elapsed" v={`Day ${p.dayNo} of ${p.totalDays} · ${p.timePct}%`} pct={p.timePct} tone="time" />
-                    {revPct != null && (
-                      <Row
-                        k={`Revenue vs all of ${p.prevLabel}`}
-                        v={`₹${overview.revenue.toLocaleString()} of ₹${p.prevRev.toLocaleString()} · ${revPct}%`}
-                        pct={revPct}
-                        tone={revPct >= p.timePct ? "ahead" : "behind"}
-                        mark={p.timePct}
+                  <div className="sx-card sx-list sx-proj">
+                    <header className="sx-head">
+                      <div className="sx-head-t">
+                        <h2>{projection.hasForecast ? "Projection" : "Run rate"}</h2>
+                        <p>
+                          {periodRangeText}
+                          {projection.hasForecast ? (
+                            <span className="sx-pace">
+                              {projection.daysLeft} day{projection.daysLeft === 1 ? "" : "s"} left
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
+                    </header>
+                    <div className="sx-hero">
+                      <small>{projection.hasForecast ? `This ${unitWord} should close at` : `Total this ${unitWord}`}</small>
+                      <strong>₹{projection.projectedRev.toLocaleString("en-IN")}</strong>
+                      <span>
+                        ~{projection.projectedOrders} orders
+                        {projection.hasForecast ? " at today\u2019s pace" : ""}
+                      </span>
+                      {projection.hasForecast && (
+                        <>
+                          <span className="sx-hero-bar" aria-hidden="true">
+                            <i style={{ width: `${pct}%` }} />
+                          </span>
+                          <span className="sx-hero-foot">
+                            <span>
+                              <b>{pct}%</b> done
+                            </span>
+                            <span>₹{left.toLocaleString("en-IN")} to go</span>
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {chart}
+                    <div className="sx-legend" aria-label="What these numbers count">
+                      <p>
+                        <b>Counts</b> confirmed → delivered orders
+                        {excludedList.length > 0 ? <> · <b>left out</b> (tap to see):</> : " · nothing left out"}
+                      </p>
+                      {excludedList.length > 0 && (
+                        <ul className="sx-chips-scroll">
+                          {excludedList.map((g) => (
+                            <li key={g}>
+                              <button type="button" onClick={() => openLeftOut(g)} aria-label={`Show ${excluded[g].n} ${g} orders in Orders`}>
+                                <span>{g}</span>
+                                <em>
+                                  {excluded[g].n} · ₹{Math.round(excluded[g].rev).toLocaleString("en-IN")}
+                                </em>
+                                <ChevronRight size={13} aria-hidden="true" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                    <section className="sx-sec" aria-label="Pace">
+                      {prevPct != null && (
+                        <SxRow
+                          icon={BarChart3}
+                          label={`vs ${pace.prevLabel} total`}
+                          value={`${prevPct}%`}
+                          note={`₹${projection.actualRev.toLocaleString("en-IN")} of ₹${prevRev.toLocaleString("en-IN")}`}
+                          meter={{ pct: prevPct, tone: prevPct >= (pace.timePct || 0) ? "good" : "c1" }}
+                        />
+                      )}
+                      <SxRow
+                        icon={TrendingUp}
+                        label="Run rate"
+                        value={`₹${projection.revPerDay.toLocaleString("en-IN")}/day`}
+                        note={`${projection.ordPerDay} orders a day`}
                       />
-                    )}
-                    {ordPct != null && (
-                      <Row
-                        k={`Orders vs all of ${p.prevLabel}`}
-                        v={`${overview.n} of ${p.prevN} · ${ordPct}%`}
-                        pct={ordPct}
-                        tone={ordPct >= p.timePct ? "ahead" : "behind"}
-                        mark={p.timePct}
+                      <SxRow
+                        icon={IndianRupee}
+                        label="So far"
+                        value={`₹${projection.actualRev.toLocaleString("en-IN")}`}
+                        note={`${overview.n} orders · day ${projection.elapsedDays} of ${projection.totalDays}`}
                       />
-                    )}
+                    </section>
                   </div>
                 );
               })()}
-                  </An2Section>
+                  {pulseSeries.pace && (
+                    <PaceCard pace={pulseSeries.pace} revenue={overview.revenue} orders={overview.n} range={periodRangeText} />
                   )}
                 </div>
               </div>

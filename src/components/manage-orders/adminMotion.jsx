@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { Loader2 } from "lucide-react";
+import Loader2 from "./LineLoader";
 
 export const EASE = [0.22, 1, 0.36, 1];
 
@@ -14,9 +14,7 @@ export const EASE = [0.22, 1, 0.36, 1];
 // freezes whenever the main thread is busy.
 export function Spin({ size = 16 }) {
   return (
-    <span className="am-spin" aria-hidden="true">
-      <Loader2 size={size} />
-    </span>
+    <Loader2 size={size} />
   );
 }
 

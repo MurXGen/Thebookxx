@@ -1,0 +1,63 @@
+/* Admin loader: lines rising and falling in a wave (see LineLoader.jsx). */
+.tbx-lines {
+  --ll: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: max(2px, calc(var(--ll) * 0.11));
+  width: var(--ll);
+  height: var(--ll);
+  flex: none;
+  vertical-align: -0.15em;
+}
+.tbx-lines i {
+  display: block;
+  width: max(2px, calc(var(--ll) * 0.13));
+  height: 100%;
+  border-radius: 999px;
+  background: currentColor;
+  transform: scaleY(0.3);
+  opacity: 0.45;
+  animation: tbxLine 1.05s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  will-change: transform;
+}
+.tbx-lines i:nth-child(2) { animation-delay: 0.12s; }
+.tbx-lines i:nth-child(3) { animation-delay: 0.24s; }
+.tbx-lines i:nth-child(4) { animation-delay: 0.36s; }
+.tbx-lines i:nth-child(5) { animation-delay: 0.48s; }
+@keyframes tbxLine {
+  0%, 100% { transform: scaleY(0.3); opacity: 0.45; }
+  50% { transform: scaleY(1); opacity: 1; }
+}
+
+/* Page / panel block */
+.tbx-lines-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 140px;
+  color: #ea580c;
+  animation: tbxFade 0.35s ease 0.15s both;
+}
+.tbx-lines-page.full { min-height: 100dvh; }
+.tbx-lines.big {
+  --ll: 30px;
+  width: auto;
+  gap: 5px;
+}
+.tbx-lines.big i { width: 4px; }
+.tbx-lines-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+@keyframes tbxFade { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .tbx-lines i { animation-duration: 2.4s; }
+  .tbx-lines-page { animation: none; }
+}

@@ -21,7 +21,8 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { Check, X, RotateCcw, ScanLine, Zap, Package, Gift, Loader2, BookOpen, MapPin, Search, LogOut, Mail, UploadCloud, ChevronLeft, ChevronUp, ChevronDown, Truck, Bookmark } from "lucide-react";
+import { Check, X, RotateCcw, ScanLine, Zap, Package, Gift, BookOpen, MapPin, Search, LogOut, Mail, UploadCloud, ChevronLeft, ChevronUp, ChevronDown, Truck, Bookmark } from "lucide-react";
+import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 import IpSheetButtons from "./IpSheetButtons";
 import { SPEED_MAX_GRAMS } from "@/utils/indiaPostBulk";
 import "./DispatchSwipe.css";

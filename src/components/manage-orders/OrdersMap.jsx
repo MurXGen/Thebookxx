@@ -9,7 +9,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { trackingUrl } from "@/utils/trackingLink";
-import { ChevronRight, MapPin, Loader2, GripHorizontal, Maximize2, Minimize2 } from "lucide-react";
+import { ChevronRight, MapPin, GripHorizontal, Maximize2, Minimize2 } from "lucide-react";
+import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 
 const STATE_CENTRES = {
   andhrapradesh: [15.9, 79.7],

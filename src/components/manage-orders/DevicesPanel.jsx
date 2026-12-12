@@ -5,7 +5,8 @@
 // what's in their cart, their offer timer and whether they ordered.
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { RefreshCw, Search, X, Loader2, MapPin, ShoppingBag, Clock, Check, Phone } from "lucide-react";
+import { RefreshCw, Search, X, MapPin, ShoppingBag, Clock, Check, Phone } from "lucide-react";
+import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 
 function adminCode() {

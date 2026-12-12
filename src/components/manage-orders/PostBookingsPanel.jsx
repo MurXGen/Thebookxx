@@ -15,7 +15,6 @@ import {
   Search,
   Zap,
   Package,
-  Loader2,
   AlertTriangle,
   MapPin,
   BookOpen,
@@ -26,6 +25,7 @@ import {
   TrendingUp,
   Lightbulb,
 } from "lucide-react";
+import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 import { idbGet, idbSet } from "@/lib/idbCache";
 import { lookupPincode } from "@/lib/pincodeLookup";

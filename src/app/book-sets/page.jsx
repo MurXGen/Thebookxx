@@ -5,7 +5,7 @@ import CategoryListing from "@/components/CategoryListing";
 import { BOX_SETS, BOX_SET_GENRES } from "@/utils/boxSets";
 import { FREE_DELIVERY_MIN, slugify } from "@/lib/bookSeo";
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 const PAGE_URL = `${SITE}/book-sets`;
 const abs = (src) => (!src ? undefined : src.startsWith("http") ? src : `${SITE}${src}`);
 const bookUrl = (b) => `${SITE}/books/${slugify(b.name)}`;

@@ -70,6 +70,7 @@ import {
 import { QUICKREAD_PRICE, quickReadFrameCount } from "@/data/quickreadsMeta";
 import { Zap, BookOpen, Trash2, Minus, Plus, Check, ArrowRight } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
+import UpiResume from "@/components/UI/UpiResume";
 import { showToast } from "@/context/ToastContext";
 import { books } from "@/utils/book";
 import { motion, AnimatePresence } from "framer-motion";
@@ -1222,7 +1223,7 @@ function BagContent() {
     const merchantLink = orderId
       ? `https://thebookx.in/${encodeURIComponent(orderId)}`
       : "";
-    const profileLink = "https://www.thebookx.in/profile";
+    const profileLink = "https://thebookx.in/profile";
     const fullAddr = [
       addressData.address,
       addressData.area,
@@ -2716,6 +2717,7 @@ export default function BagPage() {
   return (
     <Suspense fallback={null}>
       <BagContent />
+      <UpiResume />
     </Suspense>
   );
 }

@@ -6,7 +6,7 @@ import { books } from "@/utils/book";
 import { getCatalogueData, getBooksByCategory } from "@/utils/catalogueUtils";
 import BooksBrowser from "@/components/BooksBrowser";
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 
 function slugify(text) {
   return text

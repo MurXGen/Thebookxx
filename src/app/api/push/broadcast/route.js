@@ -24,7 +24,7 @@ export async function POST(request) {
   const payload = {
     title: String(b.title).slice(0, 80),
     body: String(b.body || "").slice(0, 200),
-    url: String(b.url || "https://www.thebookx.in/"),
+    url: String(b.url || "https://thebookx.in/"),
     image: b.image ? String(b.image) : undefined,
     tag: topic,
   };

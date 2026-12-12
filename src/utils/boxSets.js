@@ -32,6 +32,7 @@ const PRIORITY = [
   "bk-679", // The Powerless Saga 4-Book Set
   "bk-074", // The Shiva Trilogy
   "bk-711", // Dog Man: Complete Hardcover Set
+  "bk-853", // Dog Man Paperback Set (Books 1–3)
   "bk-721", // Solo Leveling Box Set
   "bk-108", // Jujutsu Kaisen Set
   "bk-719", // Geronimo Stilton Collection

@@ -14,6 +14,7 @@ import BlogCover from "@/components/UI/BlogCover";
 import TableOfContents from "@/components/blog/TableOfContents";
 import MobileTOC from "@/components/blog/MobileTOC";
 import RelatedBooks from "@/components/blog/RelatedBooks";
+import TrendingBookLinks from "@/components/blog/TrendingBookLinks";
 import PopularPosts from "@/components/blog/PopularPosts";
 import BlogSubscribe from "@/components/blog/BlogSubscribe";
 import BlogShare from "@/components/blog/BlogShare";
@@ -60,7 +61,7 @@ export async function generateMetadata({ params }) {
     authors: [
       {
         name: blog.author,
-        url: `https://www.thebookx.in/author/${blog.authorSlug}`,
+        url: `https://thebookx.in/author/${blog.authorSlug}`,
       },
     ],
     openGraph: {
@@ -79,7 +80,7 @@ export async function generateMetadata({ params }) {
       description: blog.excerpt,
     },
     alternates: {
-      canonical: `https://www.thebookx.in/blogs/${blog.slug}`,
+      canonical: `https://thebookx.in/blogs/${blog.slug}`,
     },
   };
 }
@@ -91,20 +92,20 @@ function generateStructuredData(blog) {
     "@type": "BlogPosting",
     headline: blog.title,
     description: blog.excerpt,
-    image: ["https://www.thebookx.in/intro-image.jpeg"],
+    image: ["https://thebookx.in/intro-image.jpeg"],
     datePublished: blog.publishDate,
     dateModified: blog.lastModified,
     author: {
       "@type": "Person",
       name: blog.author,
-      url: `https://www.thebookx.in/author/${blog.authorSlug}`,
+      url: `https://thebookx.in/author/${blog.authorSlug}`,
     },
     publisher: {
       "@type": "Organization",
       name: "The Book X",
-      logo: { "@type": "ImageObject", url: "https://www.thebookx.in/logo.png" },
+      logo: { "@type": "ImageObject", url: "https://thebookx.in/logo.png" },
     },
-    mainEntityOfPage: `https://www.thebookx.in/blogs/${blog.slug}`,
+    mainEntityOfPage: `https://thebookx.in/blogs/${blog.slug}`,
     keywords: blog.keywords.join(", "),
   };
 }
@@ -338,6 +339,7 @@ export default async function BlogPage({ params }) {
 
             {/* Books featured in this article */}
             <RelatedBooks books={featuredBooks} />
+            <TrendingBookLinks />
 
             {/* Subscribe */}
             <BlogSubscribe source={`post:${blog.slug}`} />

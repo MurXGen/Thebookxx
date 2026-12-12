@@ -7,7 +7,7 @@ import { Gift, Copy, Check, Loader2, Users, Lock } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import { showToast } from "@/context/ToastContext";
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 const REFERRER_REWARD = 50;
 const REFEREE_REWARD = 30;
 

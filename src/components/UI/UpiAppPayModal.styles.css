@@ -315,3 +315,14 @@
 @media (prefers-reduced-motion: reduce) {
 .upv-ring::after, .upv-shield, .upv-steps li.on > span::after { animation: none; }
 }
+
+/* Verifying screen: Copy UPI ID + Download QR, always visible. */
+.upv-quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; margin: 14px 0 4px; }
+.upv-qbtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  height: 46px; border-radius: 14px; border: 1.5px solid #1aa260; background: #fff;
+  color: #13834d; font-weight: 700; font-size: 14px; cursor: pointer;
+}
+.upv-qbtn.on { background: #e9f8ef; }
+.upv-qbtn:disabled { opacity: .7; }
+.upv-qbtn:active { transform: scale(.98); }

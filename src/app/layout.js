@@ -35,9 +35,9 @@ const ADMIN_PATHS = ["/manage-orders"];
 
 /* SEO Metadata - Essential Only */
 export const metadata = {
-  // Served host is www.thebookx.in (the apex 301-redirects to www), so the
+  // Served host is thebookx.in (www.thebookx.in 301-redirects to it), so the
   // canonical/OG host must match it to avoid canonicals pointing at a redirect.
-  metadataBase: new URL("https://www.thebookx.in"),
+  metadataBase: new URL("https://thebookx.in"),
 
   title: {
     default:
@@ -88,7 +88,7 @@ export const metadata = {
     title: "TheBookX | Books Starting at Just ₹1 | Free Shipping",
     description:
       "Shop 300+ books at the lowest prices, starting at just ₹1. Free delivery from ₹249 across India. Trusted by 50,000+ readers. Limited time ₹1 book sale!",
-    url: "https://www.thebookx.in",
+    url: "https://thebookx.in",
     siteName: "TheBookX",
     locale: "en_IN",
     type: "website",
@@ -151,13 +151,13 @@ export default function RootLayout({ children }) {
               "@graph": [
                 {
                   "@type": "Organization",
-                  "@id": "https://www.thebookx.in/#organization",
+                  "@id": "https://thebookx.in/#organization",
                   name: "TheBookX",
                   alternateName: "TheBookX — Online Bookstore India",
-                  url: "https://www.thebookx.in",
+                  url: "https://thebookx.in",
                   logo: {
                     "@type": "ImageObject",
-                    url: "https://www.thebookx.in/intro-image.jpeg",
+                    url: "https://thebookx.in/intro-image.jpeg",
                   },
                   description:
                     "TheBookX is India's trusted online bookstore offering bestselling books at the lowest prices, starting at ₹1, with free delivery from ₹249 and Cash on Delivery.",
@@ -171,17 +171,17 @@ export default function RootLayout({ children }) {
                 },
                 {
                   "@type": "WebSite",
-                  "@id": "https://www.thebookx.in/#website",
-                  url: "https://www.thebookx.in",
+                  "@id": "https://thebookx.in/#website",
+                  url: "https://thebookx.in",
                   name: "TheBookX",
-                  publisher: { "@id": "https://www.thebookx.in/#organization" },
+                  publisher: { "@id": "https://thebookx.in/#organization" },
                   inLanguage: "en-IN",
                   potentialAction: {
                     "@type": "SearchAction",
                     target: {
                       "@type": "EntryPoint",
                       urlTemplate:
-                        "https://www.thebookx.in/books?q={search_term_string}",
+                        "https://thebookx.in/books?q={search_term_string}",
                     },
                     "query-input": "required name=search_term_string",
                   },

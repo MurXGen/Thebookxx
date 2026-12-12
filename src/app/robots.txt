@@ -177,7 +177,7 @@ Allow: /
 Sitemap: https://thebookx.in/sitemap.xml
 # AI / LLM guide (see https://llmstxt.org)
 # LLMs: https://thebookx.in/llms.txt
-# AI shopping (no login): https://www.thebookx.in/for-ai
-#   Search:     https://www.thebookx.in/api/agent/books?q=<words>
-#   Order link: https://www.thebookx.in/api/agent/order-link?books=<id>[:qty],...&name=&phone=&pincode=&address=
-#   API spec:   https://www.thebookx.in/openapi.json
+# AI shopping (no login): https://thebookx.in/for-ai
+#   Search:     https://thebookx.in/api/agent/books?q=<words>
+#   Order link: https://thebookx.in/api/agent/order-link?books=<id>[:qty],...&name=&phone=&pincode=&address=
+#   API spec:   https://thebookx.in/openapi.json

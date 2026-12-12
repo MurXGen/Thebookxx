@@ -12,7 +12,7 @@ export const metadata = {
   title: "Terms & Conditions",
   description:
     "The terms for shopping on TheBookX: orders, pricing, genuine retail-sourced paperbacks, cancellations, refunds, your wallet and how disputes are handled.",
-  alternates: { canonical: "https://www.thebookx.in/terms" },
+  alternates: { canonical: "https://thebookx.in/terms" },
 };
 
 const GLANCE = [

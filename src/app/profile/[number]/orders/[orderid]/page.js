@@ -2841,7 +2841,7 @@ export default function OrderDetailPage() {
     const origin =
       typeof window !== "undefined"
         ? window.location.origin
-        : "https://www.thebookx.in";
+        : "https://thebookx.in";
     return `${origin}/${encodeURIComponent(orderId)}?upgrade=faster`;
   };
   const startPrepaidSurplus = () => {

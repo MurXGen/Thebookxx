@@ -19,7 +19,7 @@ function slugify(text) {
     .replace(/(^-|-$)/g, "");
 }
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 
 // Only books that actually have QuickReads get a page.
 function findQuickReadBook(decodedSlug) {

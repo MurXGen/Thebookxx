@@ -320,7 +320,7 @@ export default function OrderSuccessCard({
     const origin =
       typeof window !== "undefined"
         ? window.location.origin
-        : "https://www.thebookx.in";
+        : "https://thebookx.in";
     const msg = [
       `Hi TheBookX 👋 I have a question about my order.`,
       ``,

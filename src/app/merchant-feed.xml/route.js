@@ -1,13 +1,13 @@
 // Google Merchant Center product feed (RSS 2.0 + g: namespace).
 // Add this URL in Merchant Center → Products → Feeds → Scheduled fetch:
-//   https://www.thebookx.in/merchant-feed.xml
+//   https://thebookx.in/merchant-feed.xml
 // Google re-fetches it (daily) so it always reflects the live catalogue.
 
 import { books } from "@/utils/book";
 import { comboFeedItems } from "@/lib/comboFeed";
 import { getHiddenBookIds } from "@/lib/bookVisibility";
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 export const dynamic = "force-dynamic"; // always reflect current catalogue
 export const revalidate = 3600;
 

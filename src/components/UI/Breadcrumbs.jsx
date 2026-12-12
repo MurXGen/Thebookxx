@@ -22,7 +22,7 @@ export default function Breadcrumbs({ items = [], jsonLd = false }) {
           position: i + 1,
           name: c.label,
           ...(c.href
-            ? { item: `https://www.thebookx.in${c.href === "/" ? "" : c.href}` }
+            ? { item: `https://thebookx.in${c.href === "/" ? "" : c.href}` }
             : {}),
         })),
       }

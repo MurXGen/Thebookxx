@@ -1,7 +1,7 @@
 import "./page.styles.css";
 // /for-ai — how AI assistants (ChatGPT, Claude, Gemini, Perplexity…) can shop
 // TheBookX for a user. Plain, server-rendered text so any agent can read it.
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 const EXAMPLE = `${SITE}/order?books=bk-005:2,bk-002&name=Asha%20Rao&phone=9876543210&pincode=400019&address=Flat%2012%2C%20Green%20Residency%2C%20MG%20Road%20near%20City%20Mall`;
 
 export const metadata = {

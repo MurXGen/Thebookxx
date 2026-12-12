@@ -16,7 +16,7 @@ function slugify(text) {
     .replace(/(^-|-$)/g, "");
 }
 
-const CANONICAL = "https://www.thebookx.in/1rupee";
+const CANONICAL = "https://thebookx.in/1rupee";
 
 export const metadata = {
   title: "Buy Books at Just ₹1 Online in India | ₹1 Book Sale — TheBookX",
@@ -34,7 +34,7 @@ export const metadata = {
     type: "website",
     images: [
       {
-        url: "https://www.thebookx.in/og/1-rupee-books.jpg",
+        url: "https://thebookx.in/og/1-rupee-books.jpg",
         width: 1200,
         height: 630,
         alt: "Books at just ₹1 on TheBookX",
@@ -80,7 +80,7 @@ export default function OneRupeePage() {
     itemListElement: oneRupeeBooks.slice(0, 30).map((b, i) => ({
       "@type": "ListItem",
       position: i + 1,
-      url: `https://www.thebookx.in/books/${slugify(b.name)}`,
+      url: `https://thebookx.in/books/${slugify(b.name)}`,
       name: b.name,
     })),
   };
@@ -99,7 +99,7 @@ export default function OneRupeePage() {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { name: "Home", item: "https://www.thebookx.in" },
+      { name: "Home", item: "https://thebookx.in" },
       { name: "Books at ₹1", item: CANONICAL },
     ].map((c, i) => ({
       "@type": "ListItem",

@@ -30,7 +30,7 @@ import CommunityJoin from "@/components/CommunityJoin";
 import ReviewRewardModal from "@/components/ReviewRewardModal";
 import { showToast } from "@/context/ToastContext";
 
-const SITE_URL = "https://www.thebookx.in";
+const SITE_URL = "https://thebookx.in";
 import SearchOverlay from "./SearchOverlay";
 import RecommendationModal from "./RecommendationModal";
 import { getRemainingOfferTime, getOneRupeeOfferData } from "@/utils/book";

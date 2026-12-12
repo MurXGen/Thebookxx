@@ -57,7 +57,7 @@ export async function POST(request) {
         {
           title: "🔔 Notifications are on",
           body: "You'll get order and tracking updates here, the moment your parcel moves.",
-          url: "https://www.thebookx.in/profile",
+          url: "https://thebookx.in/profile",
           tag: "welcome",
         },
       ).catch(() => "failed");

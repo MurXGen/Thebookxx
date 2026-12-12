@@ -1,7 +1,7 @@
 // Slim catalogue shape shared by the mobile app (bundled snapshot, built by
 // mobile/scripts/sync-catalog.mjs) and the live /api/app/catalog endpoint.
 // Keep the two in sync by changing only this file.
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 
 const slugify = (t) =>
   String(t || "")

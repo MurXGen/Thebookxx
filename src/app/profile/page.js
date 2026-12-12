@@ -2622,7 +2622,7 @@ Please cancel this order. Thank you `;
                     );
                     return;
                   }
-                  const link = `https://www.thebookx.in/refer/${data.code}`;
+                  const link = `https://thebookx.in/refer/${data.code}`;
                   const shareText = `📚 I love TheBookX — bestsellers from just ₹1! Use my link and get ₹30 off your first order: ${link}`;
                   try {
                     await navigator.clipboard.writeText(link);

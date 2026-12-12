@@ -49,7 +49,7 @@ export default function MerchantConfirmPage() {
     const origin =
       typeof window !== "undefined"
         ? window.location.origin
-        : "https://www.thebookx.in";
+        : "https://thebookx.in";
     const link = `${origin}/profile/${digits}/orders/${encodeURIComponent(
       orderId,
     )}?pay=online`;

@@ -43,7 +43,7 @@ export function giftMessageFor(order, localNote) {
 // the order page and reveals the surprise message with confetti.
 export function giftLink(
   order,
-  origin = "https://www.thebookx.in",
+  origin = "https://thebookx.in",
   message = "",
 ) {
   const phone = String(order?.["Phone Number"] || "")

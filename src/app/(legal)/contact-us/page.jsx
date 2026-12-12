@@ -22,7 +22,7 @@ export const metadata = {
   title: "Contact Us",
   description:
     "Talk to TheBookX on WhatsApp, phone or email. Order help, delivery, refunds, privacy requests and our Grievance Officer's details.",
-  alternates: { canonical: "https://www.thebookx.in/contact-us" },
+  alternates: { canonical: "https://thebookx.in/contact-us" },
 };
 
 export default function ContactUs() {

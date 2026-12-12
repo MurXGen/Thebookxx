@@ -74,6 +74,25 @@ export default function UpiAppLaunchRow({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoOpen]);
 
+  // Phone: they left this screen for their UPI app (any way: our button,
+  // home key, app switcher) and came back → show "Verifying payment".
+  useEffect(() => {
+    if (!isMobile || payOpen) return;
+    let leftAt = 0;
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        leftAt = Date.now();
+      } else if (leftAt && Date.now() - leftAt > 2500) {
+        setActiveApp((a) => a || primary || null);
+        setPayStage("verifying");
+        setPayOpen(true);
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isMobile, payOpen]);
+
   const handle = (app) => {
     // Copy the UPI ID first (needs this tap), then hand off to the app.
     copyUpiId(upiId);

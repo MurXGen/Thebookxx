@@ -833,11 +833,11 @@ export const bookDescriptions = {
   "bk-705":
     "Buy Dog Man: Mothering Heights (Book 10) by Dav Pilkey in hardcover online at the lowest price on TheBookX.in. A supa-emotional, supa-funny entry in the #1 bestselling series. A premium hardcover delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
   "bk-706":
-    "Buy Dog Man: Twenty Thousand Fleas Under the Sea (Book 11) by Dav Pilkey in hardcover online at the lowest price on TheBookX.in. A deep-sea dose of the #1 bestselling Dog Man series. A premium hardcover delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+    "Buy Dog Man: Twenty Thousand Fleas Under the Sea (Book 11) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. A deep-sea dose of the #1 bestselling Dog Man series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
   "bk-707":
-    "Buy Dog Man: The Scarlet Shedder (Book 12) by Dav Pilkey in hardcover online at the lowest price on TheBookX.in. The latest supa-epic laughs from the #1 bestselling series. A premium hardcover delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+    "Buy Dog Man: The Scarlet Shedder (Book 12) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. The latest supa-epic laughs from the #1 bestselling series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
   "bk-708":
-    "Buy Dog Man: Big Jim Begins (Book 13) by Dav Pilkey in hardcover online at the lowest price on TheBookX.in. An origin-story adventure from the #1 bestselling Dog Man series. A premium hardcover delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+    "Buy Dog Man: Big Jim Begins (Book 13) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. An origin-story adventure from the #1 bestselling Dog Man series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
   "bk-709":
     "Buy Dog Man: Big Jim Believes (Book 14) by Dav Pilkey in hardcover online at the lowest price on TheBookX.in. More big-hearted, big-laugh adventures from the #1 bestselling series. A premium hardcover delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
   "bk-710":
@@ -1552,4 +1552,26 @@ export const bookDescriptions = {
     "Price drop: get The Art of War for just ₹1 on TheBookX.in — add it to any order of ₹199 or more (one ₹1 book per order). Master timeless strategy with Sun Tzu's classic 'The Art of War' from TheBookX.in. This ancient Chinese text remains the ultimate guide to competition, leadership, and outthinking your opponents, essential reading for business and life. TheBookX ensures authentic books in pristine condition, securely shipped via Delhivery and Indian Post. Bestseller, books starting at just ₹1.",
   "bk-842":
     "Buy Love, Mom by Iliana Xander online at the best price in India on TheBookX.in. A bestselling author. A mother. A murderer. In this gripping psychological thriller, a woman unravels the dark secrets her mother left behind in a stack of letters — and learns that the people closest to us can hide the most. A twisty, page-turning read for fans of domestic suspense. Paperback, delivered across India with free delivery on eligible orders.",
+  "bk-843":
+    "Buy Dog Man (Book 1) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. The hilarious, action-packed graphic novel that started it all — part dog, part cop, all hero. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-844":
+    "Buy Dog Man Unleashed (Book 2) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. The laugh-out-loud #1 bestselling graphic novel series for kids. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-845":
+    "Buy Dog Man: A Tale of Two Kitties (Book 3) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. The #1 bestselling graphic novel series kids and parents love. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-846":
+    "Buy Dog Man and Cat Kid (Book 4) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. More supa-epic adventures from the #1 bestselling Dog Man series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-847":
+    "Buy Dog Man: Lord of the Fleas (Book 5) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. A hilarious, heartfelt graphic novel from the #1 bestselling series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-848":
+    "Buy Dog Man: Brawl of the Wild (Book 6) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. Another supa-epic entry in the #1 bestselling Dog Man series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-849":
+    "Buy Dog Man: For Whom the Ball Rolls (Book 7) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. Fetching fun from the #1 bestselling graphic novel series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-850":
+    "Buy Dog Man: Fetch-22 (Book 8) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. A paws-itively hilarious instalment of the #1 bestselling series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-851":
+    "Buy Dog Man: Grime and Punishment (Book 9) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. The #1 bestselling graphic novel series kids can't put down. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-852":
+    "Buy Dog Man: Mothering Heights (Book 10) by Dav Pilkey in paperback online at the lowest price on TheBookX.in. A supa-emotional, supa-funny entry in the #1 bestselling series. A paperback delivered securely via Delhivery and Indian Post, with Cash on Delivery, free shipping and easy 7-day returns across India.",
+  "bk-853":
+    "Buy the Dog Man paperback set of Books 1–3 by Dav Pilkey online at the lowest price on TheBookX.in: Dog Man, Dog Man Unleashed and Dog Man: A Tale of Two Kitties, all in paperback. The first three supa-epic graphic novels from the #1 bestselling series for kids, delivered across India with Cash on Delivery.",
 };

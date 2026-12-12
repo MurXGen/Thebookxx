@@ -33,7 +33,7 @@ export function orderEmailFromRow(row, items) {
     trackVia: isPostTrackingId(row.shippingId || row["Shipping ID"]) ? "Track91" : "India Post",
     orderUrl:
       phone.length === 10
-        ? `https://www.thebookx.in/profile/${phone}/orders/${encodeURIComponent(oid)}`
+        ? `https://thebookx.in/profile/${phone}/orders/${encodeURIComponent(oid)}`
         : "",
     bill: {
       mrp: num(row["Total MRP"]),
@@ -111,6 +111,6 @@ export function reviewBooksFor(items) {
     .filter((b) => b && b.name)
     .map((b) => ({
       name: b.name,
-      url: `https://www.thebookx.in/books/${slugify(b.name)}`,
+      url: `https://thebookx.in/books/${slugify(b.name)}`,
     }));
 }

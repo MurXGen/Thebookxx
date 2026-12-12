@@ -10,7 +10,7 @@ export const metadata = {
   title: "Privacy Policy",
   description:
     "What personal data TheBookX collects, why, who it is shared with, how long we keep it, and how to access, correct or delete it under India's DPDP Act, 2023.",
-  alternates: { canonical: "https://www.thebookx.in/privacy" },
+  alternates: { canonical: "https://thebookx.in/privacy" },
 };
 
 const GLANCE = [

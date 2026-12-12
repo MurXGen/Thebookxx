@@ -6,7 +6,7 @@ import { books } from "@/utils/book";
 import { getReviewsByBook, getAverageRating } from "@/utils/reviews";
 import { BASE_FREE_BOOKMARKS } from "@/utils/orderRewards";
 
-export const SITE = "https://www.thebookx.in";
+export const SITE = "https://thebookx.in";
 export const FREE_DELIVERY_MIN = 249; // mirrors getDeliveryCharge (normal carts)
 
 // Offer deadline for the countdown on book pages. Set a REAL end time here
@@ -78,7 +78,9 @@ export function ratingOf(book) {
 // minus the store boilerplate some descriptions carry.
 export function aboutLine(book) {
   const first = String(book.description || "")
-    .split(/(?<=[.!?])\s+/)
+    // Split on sentence ends, but not after an initial ("H.D. Carlton",
+    // "J.K. Rowling"), which used to cut the line to just "H.D.".
+    .split(/(?<=[^A-Z.][.!?]|[a-z]{2}[.!?])\s+(?=[A-Z0-9"“'(])/)
     .find((s) => !/thebookx|delivers|shipped|grab your copy|₹/i.test(s));
   return first ? first.trim() : "";
 }

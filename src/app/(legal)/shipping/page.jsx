@@ -14,7 +14,7 @@ import { LegalGlance, LegalToc, legalLinks } from "@/components/legal/LegalBits"
 export const metadata = {
   title: "Shipping & Delivery Policy",
   description: `Free delivery on orders from ₹${DELIVERY.freeMin} up to ₹1,000. Thunder 1–2 day delivery in ${THUNDER.citiesText} with a delivery-charge refund if we're late. Standard delivery in ${DELIVERY.standardDays}, Faster in ${DELIVERY.fasterDays}, Cash on Delivery across India.`,
-  alternates: { canonical: "https://www.thebookx.in/shipping" },
+  alternates: { canonical: "https://thebookx.in/shipping" },
 };
 
 const GLANCE = [

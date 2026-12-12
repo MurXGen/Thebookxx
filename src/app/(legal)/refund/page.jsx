@@ -26,7 +26,7 @@ import {
 export const metadata = {
   title: "Refund & Cancellation Policy",
   description: `Free cancellation before dispatch. Damaged, defective or wrong book? Report it within ${RETURNS.reportWindowDays} days and we replace it or refund you based on the actual issue.`,
-  alternates: { canonical: "https://www.thebookx.in/refund" },
+  alternates: { canonical: "https://thebookx.in/refund" },
 };
 
 const GLANCE = [

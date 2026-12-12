@@ -16,7 +16,7 @@ import {
   PackageCheck,
 } from "lucide-react";
 
-const CANONICAL = "https://www.thebookx.in/list-your-books";
+const CANONICAL = "https://thebookx.in/list-your-books";
 
 export const metadata = {
   title:
@@ -35,7 +35,7 @@ export const metadata = {
     type: "website",
     images: [
       {
-        url: "https://www.thebookx.in/og/list-your-books.jpg",
+        url: "https://thebookx.in/og/list-your-books.jpg",
         width: 1200,
         height: 630,
         alt: "List your books on TheBookX",
@@ -129,7 +129,7 @@ export default function ListYourBooksPage() {
     provider: {
       "@type": "Organization",
       name: "TheBookX",
-      url: "https://www.thebookx.in",
+      url: "https://thebookx.in",
     },
     areaServed: "IN",
     description:
@@ -151,7 +151,7 @@ export default function ListYourBooksPage() {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      { name: "Home", item: "https://www.thebookx.in" },
+      { name: "Home", item: "https://thebookx.in" },
       { name: "List Your Books", item: CANONICAL },
     ].map((c, i) => ({
       "@type": "ListItem",

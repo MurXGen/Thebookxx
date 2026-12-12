@@ -18,7 +18,7 @@ export const metadata = {
   },
   description:
     "Book lists, trending reads, reviews and QuickReads from TheBookX — top 10 roundups, self-help, money, romance and more. Curated by Murthy Thevar.",
-  alternates: { canonical: "https://www.thebookx.in/blogs" },
+  alternates: { canonical: "https://thebookx.in/blogs" },
 };
 
 export default function BlogsPage() {

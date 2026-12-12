@@ -113,7 +113,6 @@ const TrendingBooks = lazy(() => import("@/components/TrendingBooks"));
 const UrgencyOffer = lazy(() => import("@/components/UrgencyOffer"));
 // eslint-disable-next-line no-unused-vars
 const IntroVideo = lazy(() => import("@/components/IntroVideo"));
-const UnlockModal = lazy(() => import("@/components/UnlockModal"));
 const InstallPWA = lazy(() => import("@/components/InstallPWA"));
 
 // Loading component with smooth animation
@@ -196,12 +195,6 @@ const RailBlock = (props) => (
 
 export default function HomePage() {
   // Rendered on the server too, so the hero shows before the JavaScript loads.
-  const handleOpenUnlockModal = () => {
-    // Function to open the unlock modal
-    // This should trigger the unlock modal to appear
-    setIsUnlockModalOpen(true); // or however you control the unlock modal
-  };
-
   return (
     <>
       {/* Shared invoice — opens the printed receipt when arriving via

@@ -202,10 +202,10 @@ export default function ReviewGallery() {
     name: "Real photos from TheBookX readers",
     description:
       "Unfiltered photos customers shared after their TheBookX orders arrived: genuine books, sealed packaging and free bookmarks.",
-    url: "https://www.thebookx.in/#reader-photos",
+    url: "https://thebookx.in/#reader-photos",
     image: reviews.map((r) => ({
       "@type": "ImageObject",
-      contentUrl: `https://www.thebookx.in${r.img}`,
+      contentUrl: `https://thebookx.in${r.img}`,
       caption: r.caption || r.text,
       description: r.alt || `Book photo shared by a TheBookX reader${r.city ? ` from ${r.city}` : ""}`,
     })),

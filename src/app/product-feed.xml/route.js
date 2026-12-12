@@ -5,7 +5,7 @@ import { books } from "@/utils/book";
 import { comboFeedItems } from "@/lib/comboFeed";
 import { getHiddenBookIds } from "@/lib/bookVisibility";
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 
 function slugify(text) {
   return text

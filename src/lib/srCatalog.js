@@ -21,7 +21,7 @@ import {
   SUB_YEARLY_ID,
 } from "@/data/quickreadsMeta";
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 // Catalog "created_at" for everything; "updated_at" is the deploy time so a
 // fresh deploy (= possible price/stock change) shows up as an update.
 const CREATED_AT = "2025-01-01T00:00:00+05:30";

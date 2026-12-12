@@ -16,7 +16,7 @@ function slugify(text) {
     .replace(/(^-|-$)/g, "");
 }
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 const PAGE_URL = `${SITE}/quickreads`;
 
 // Aggressive, price + intent-led metadata mirroring the rest of TheBookX.

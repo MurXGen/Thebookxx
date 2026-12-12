@@ -91,10 +91,10 @@ export default function SupportSheet({
   // Link the customer's own order page so support can pull it up instantly:
   // the specific order-detail page when an order is open, otherwise their
   // orders list.
-  const ordersUrl = num ? `https://www.thebookx.in/profile/${num}/orders` : "";
+  const ordersUrl = num ? `https://thebookx.in/profile/${num}/orders` : "";
   const detailUrl =
     num && orderId
-      ? `https://www.thebookx.in/profile/${num}/orders/${orderId}`
+      ? `https://thebookx.in/profile/${num}/orders/${orderId}`
       : "";
   const link = detailUrl || ordersUrl;
   const linkLine = link ? `\n\nMy order page: ${link}` : "";

@@ -140,6 +140,7 @@ export const bookImages = {
   "dog-man-big-jim-believes": `${BOOK_IMAGE_BASE_PATH}/dog-man-big-jim-believes.jpeg`,
   "dog-man-a-sprinkle-in-time": `${BOOK_IMAGE_BASE_PATH}/dog-man-a-sprinkle-in-time.jpeg`,
   "dog-man-complete-set": `${BOOK_IMAGE_BASE_PATH}/dog-man-complete-set.jpeg`,
+  "dog-man-paperback-set-1-3": `${BOOK_IMAGE_BASE_PATH}/dog-man-paperback-set-1-3.jpeg`,
   "meluha-nagas-vayaputra-set": `${BOOK_IMAGE_BASE_PATH}/meluha-nagas-vayaputra-set.png`,
   "chainsawman-set": `${BOOK_IMAGE_BASE_PATH}/chainsawman-set.png`,
   "diary-of-a-whimpy-kid-set": `${BOOK_IMAGE_BASE_PATH}/diary-of-a-whimpy-kid-set.png`,

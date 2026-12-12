@@ -1,6 +1,6 @@
 // Order links for AI assistants (and anyone sharing a ready cart).
 //
-//   https://www.thebookx.in/order?books=bk-005:2,atomic-habits&name=Asha%20Rao
+//   https://thebookx.in/order?books=bk-005:2,atomic-habits&name=Asha%20Rao
 //     &phone=9876543210&pincode=400019&address=Flat%2012%2C%20Green%20Residency…
 //
 // books   comma list of  <book>[:qty]  where <book> is our ID (bk-005), the book
@@ -10,7 +10,7 @@
 // the shopper lands directly on "Choose payment method".
 import { books } from "@/utils/book";
 
-export const SITE = "https://www.thebookx.in";
+export const SITE = "https://thebookx.in";
 export const MAX_QTY = 10;
 
 export const slugify = (t = "") =>

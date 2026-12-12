@@ -48,7 +48,7 @@ export async function generateMetadata({ params }) {
     return { title: "Book Not Found", robots: { index: false } };
   }
   // Canonical points to the primary book URL so ranking is consolidated there.
-  const canonical = `https://www.thebookx.in/books/${bookSlug}`;
+  const canonical = `https://thebookx.in/books/${bookSlug}`;
   const title = `Buy ${book.name} by ${book.author} Online at the Lowest Price | Books Starting at ₹1`;
   const description = `Buy ${book.name} by ${book.author} online at the lowest price on TheBookX. Free delivery from ₹249, Cash on Delivery and 7-day replacement on damaged or wrong books across India.`;
 
@@ -61,7 +61,7 @@ export async function generateMetadata({ params }) {
     openGraph: {
       title,
       description,
-      url: `https://www.thebookx.in/author/${authorSlug}/${bookSlug}`,
+      url: `https://thebookx.in/author/${authorSlug}/${bookSlug}`,
       siteName: "TheBookX",
       locale: "en_IN",
       type: "book",

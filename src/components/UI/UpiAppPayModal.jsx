@@ -102,6 +102,43 @@ export default function UpiAppPayModal({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Phone: if they leave for their UPI app any way (our button, home key,
+  // app switcher) and come back, land on "Verifying payment", not the guide.
+  useEffect(() => {
+    if (!open || stage === "verifying" || isDesktop) return;
+    let leftAt = 0;
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        leftAt = Date.now();
+      } else if (leftAt && Date.now() - leftAt > 2500) {
+        setStage("verifying");
+        setParam("verifying");
+      }
+    };
+    document.addEventListener("visibilitychange", onVis);
+    return () => document.removeEventListener("visibilitychange", onVis);
+  }, [open, stage, isDesktop]);
+
+  // Lock the verifying screen so it isn't lost by accident: the phone's back
+  // button keeps it open (an extra history entry absorbs the back press), so
+  // they can pay in their UPI app and come back to it. Close still closes.
+  const leavingRef = useRef(false);
+  useEffect(() => {
+    if (!open || stage !== "verifying") return;
+    leavingRef.current = false;
+    try {
+      window.history.pushState({ tbxUpiLock: 1 }, "", window.location.href);
+    } catch {}
+    const onPop = () => {
+      if (leavingRef.current) return;
+      try {
+        window.history.pushState({ tbxUpiLock: 1 }, "", window.location.href);
+      } catch {}
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [open, stage]);
+
   // 5-minute verify countdown.
   useEffect(() => {
     if (!open || stage !== "verifying") return;
@@ -152,6 +189,7 @@ export default function UpiAppPayModal({
     setParam("verifying");
   };
   const close = () => {
+    leavingRef.current = true;
     setParam("");
     onClose?.();
   };
@@ -219,7 +257,7 @@ export default function UpiAppPayModal({
       >
         <div className="bill-header">
           <span className="weight-600 font-16">{header}</span>
-          {stage !== "saving" && (
+          {stage !== "saving" && stage !== "verifying" && (
             <span className="cursor-pointer" onClick={close}>
               <X size={18} />
             </span>
@@ -360,6 +398,36 @@ export default function UpiAppPayModal({
                 <span />Confirmed
               </li>
             </ol>
+
+            {/* Always-visible quick actions: copy the UPI ID again or save the QR. */}
+            {upiId && (
+              <div className="upv-quick">
+                <button
+                  type="button"
+                  className={`upv-qbtn${copied ? " on" : ""}`}
+                  onClick={() => {
+                    copyUpiId(upiId);
+                    setCopied(true);
+                    showToast("UPI ID copied", "success");
+                    setTimeout(() => setCopied(false), 1800);
+                  }}
+                  data-no-busy
+                >
+                  {copied ? <Check size={16} strokeWidth={3} /> : <Copy size={16} />}
+                  {copied ? "UPI ID copied" : "Copy UPI ID"}
+                </button>
+                <button
+                  type="button"
+                  className={`upv-qbtn${qrState === "ok" ? " on" : ""}`}
+                  onClick={saveQrAgain}
+                  disabled={qrState === "pending"}
+                  data-no-busy
+                >
+                  {qrState === "ok" ? <Check size={16} strokeWidth={3} /> : <Download size={16} />}
+                  {qrState === "pending" ? "Saving…" : qrState === "ok" ? "QR saved" : "Download QR"}
+                </button>
+              </div>
+            )}
 
             {/* Not paid yet? QR + UPI ID, tucked away until asked for */}
             <details className="upv-qr" ref={qrRef}>

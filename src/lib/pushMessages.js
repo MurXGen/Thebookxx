@@ -8,7 +8,7 @@ import { slugify } from "@/lib/bookSeo";
 import { trackingUrl, isPostTrackingId } from "@/utils/trackingLink";
 import { parseSheetTime } from "@/lib/sheetTime";
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 const byId = new Map(books.map((b) => [String(b.id).toLowerCase(), b]));
 const rupee = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
 const first = (name) => String(name || "").replace(/\(.*?\)/g, "").trim().split(/\s+/)[0] || "";

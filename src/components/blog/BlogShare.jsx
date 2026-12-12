@@ -9,7 +9,7 @@ import { FaWhatsapp } from "react-icons/fa";
 // native share sheet on mobile plus explicit WhatsApp / X / Facebook / copy.
 export default function BlogShare({ title, slug }) {
   const [copied, setCopied] = useState(false);
-  const url = `https://www.thebookx.in/blogs/${slug}`;
+  const url = `https://thebookx.in/blogs/${slug}`;
   const text = `${title} — TheBookX`;
 
   const native = async () => {

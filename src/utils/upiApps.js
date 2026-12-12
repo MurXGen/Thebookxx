@@ -51,6 +51,20 @@ export function copyUpiId(upiId) {
   } catch {}
 }
 
+// Ask the browser for notification permission (once, inside a tap) so the
+// "UPI ID copied" reminder can show while they're in their UPI app. Called when
+// the ID is copied at checkout, before the app opens: a prompt raised as the
+// app launches gets dismissed. Silently does nothing on browsers without it
+// (e.g. iPhone Safari outside the installed app) or once they've answered.
+export function askNotifyPermission() {
+  try {
+    if (typeof window === "undefined" || !("Notification" in window)) return;
+    if (Notification.permission !== "default") return;
+    const r = Notification.requestPermission();
+    if (r && r.catch) r.catch(() => {});
+  } catch {}
+}
+
 // Map a human label ("Paytm" / "PhonePe" / "Google Pay" / "GPay") to its meta.
 export function upiAppByName(name) {
   const n = String(name || "").toLowerCase();
@@ -229,11 +243,10 @@ export const UPI_PAYEE_NAMES = "Uskillbook or Murthy";
 // copied UPI ID, the name to expect and the exact amount while in that app.
 // Only when notifications are already allowed (asking here would stop the
 // app from opening).
-export function notifyUpiPay(upiId, amount) {
+export function notifyUpiPay() {
   try {
     if (typeof window === "undefined" || !("Notification" in window)) return;
     if (Notification.permission !== "granted" || !navigator.serviceWorker) return;
-    const amt = Math.round(Number(amount) || 0);
     // Use the site worker if it's set up; register it if notifications were
     // allowed some other way (e.g. Chrome settings) so this still shows.
     navigator.serviceWorker
@@ -241,10 +254,10 @@ export function notifyUpiPay(upiId, amount) {
       .then((r) => r || navigator.serviceWorker.register("/service-worker.js"))
       .then(() => navigator.serviceWorker.ready)
       .then((reg) =>
-        reg.showNotification(amt > 0 ? `Pay ₹${amt} · UPI ID copied` : "UPI ID copied", {
-          body: `Paste ${upiId} in your UPI app.\nName shown: ${UPI_PAYEE_NAMES}${
-            amt > 0 ? `\nTotal to pay: ₹${amt}` : ""
-          }`,
+        // Plain order wording only: no "Pay ₹…", amount or UPI ID, which
+        // Chrome's on-device check flags as "Possible spam".
+        reg.showNotification("Your TheBookX order", {
+          body: `UPI ID copied. Paste it in your UPI app, it shows as ${UPI_PAYEE_NAMES}. Tap here to return to your order.`,
           icon: "/icon-black-192.png",
           badge: "/icon-black-192.png",
           tag: "tbx-upi-pay",

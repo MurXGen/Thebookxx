@@ -323,7 +323,7 @@ export default function QuickReadsReader({
     const origin =
       typeof window !== "undefined" && window.location?.origin
         ? window.location.origin
-        : "https://www.thebookx.in";
+        : "https://thebookx.in";
     const url = `${origin}/quickreads/${slug}`;
     const shareData = {
       title: `${book.name} QuickReads — TheBookX`,

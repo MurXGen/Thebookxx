@@ -131,7 +131,7 @@ export default function StoreReviews() {
         {/* CTA Button */}
         <div className="reviews-cta">
           <a
-            href="https://www.thebookx.in/review"
+            href="https://thebookx.in/review"
             target="_blank"
             rel="noopener noreferrer"
             className="write-review-btn"

@@ -13,12 +13,12 @@ export const metadata = {
   title: "About TheBookX, India's Friendly Online Bookstore",
   description:
     "TheBookX makes great books affordable for every Indian reader: genuine bestsellers at the lowest prices, free delivery from ₹249, Cash on Delivery, and books starting at ₹1.",
-  alternates: { canonical: "https://www.thebookx.in/about-us" },
+  alternates: { canonical: "https://thebookx.in/about-us" },
   openGraph: {
     title: "About TheBookX, India's Friendly Online Bookstore",
     description:
       "Genuine bestsellers at the lowest prices, free delivery from ₹249, Cash on Delivery, and books starting at ₹1, delivered across India.",
-    url: "https://www.thebookx.in/about-us",
+    url: "https://thebookx.in/about-us",
     type: "website",
   },
 };

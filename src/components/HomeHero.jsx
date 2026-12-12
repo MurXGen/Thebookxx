@@ -113,7 +113,7 @@ export default function HomeHero() {
   ];
 
   // ── Aggressive on-page SEO for the hero + its featured books ──
-  const ORIGIN = "https://www.thebookx.in";
+  const ORIGIN = "https://thebookx.in";
   const absUrl = (img) =>
     !img ? "" : /^https?:\/\//i.test(img) ? img : `${ORIGIN}${img}`;
   const bookUrl = (b) => `${ORIGIN}/books/${slugify(b.name)}`;

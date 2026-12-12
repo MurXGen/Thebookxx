@@ -4,7 +4,7 @@ import CartBar from "@/components/CartBar";
 import CombosClient from "./CombosClient";
 import { combos, clarityCombos, bookPairCombos, getComboBooks, getComboPricing } from "@/utils/combos";
 
-const PAGE_URL = "https://www.thebookx.in/combos";
+const PAGE_URL = "https://thebookx.in/combos";
 
 export async function generateMetadata() {
   // Root layout appends " | TheBookX" via the title template.
@@ -26,7 +26,7 @@ export async function generateMetadata() {
       type: "website",
       images: [
         {
-          url: "https://www.thebookx.in/books/manifest.png",
+          url: "https://thebookx.in/books/manifest.png",
           width: 1200,
           height: 630,
           alt: "TheBookX book combo offers",
@@ -61,7 +61,7 @@ function buildJsonLd() {
         .map((b) => b.image)
         .filter(Boolean)
         .map((src) =>
-          src.startsWith("http") ? src : `https://www.thebookx.in${src}`,
+          src.startsWith("http") ? src : `https://thebookx.in${src}`,
         );
       return {
         "@type": "ListItem",
@@ -132,7 +132,7 @@ function buildJsonLd() {
         "@type": "ListItem",
         position: 1,
         name: "Home",
-        item: "https://www.thebookx.in",
+        item: "https://thebookx.in",
       },
       {
         "@type": "ListItem",

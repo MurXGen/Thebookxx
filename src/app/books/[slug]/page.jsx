@@ -53,7 +53,12 @@ export async function generateMetadata({ params }) {
   const bookUrl = pageUrlOf(book);
   const { seoName, seriesTag } = seoNameOf(book);
   const { price, mrp, pct } = discountOf(book);
-  const by = book.author ? ` by ${book.author}` : "";
+  // Skip " by <author>" when the name already says it (e.g. "Dog Man by Dav
+  // Pilkey (Paperback)"), so the title doesn't repeat the author.
+  const by =
+    book.author && !String(seoName).toLowerCase().includes(String(book.author).toLowerCase())
+      ? ` by ${book.author}`
+      : "";
 
   // Title leads with the book + author (what people search), then the real
   // price and discount, which lifts click-through on price-led searches.

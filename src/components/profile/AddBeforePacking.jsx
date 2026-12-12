@@ -140,7 +140,7 @@ export default function AddBeforePacking({ order, orderId, phone }) {
     const origin =
       typeof window !== "undefined"
         ? window.location.origin
-        : "https://www.thebookx.in";
+        : "https://thebookx.in";
     const payload =
       typeof window !== "undefined"
         ? window.btoa(JSON.stringify(added.map((b) => ({ id: b.id, q: b.qty }))))

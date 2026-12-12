@@ -89,7 +89,8 @@ import UpiPayToCard from "./UpiPayToCard";
 import DeliveryEtaStripe from "@/components/DeliveryEtaStripe";
 import { saveLastOrder } from "@/components/HomeResumeStrip";
 import { trackEvent } from "@/lib/ga";
-import { copyUpiId } from "@/utils/upiApps";
+import { askNotifyPermission, copyUpiId } from "@/utils/upiApps";
+import { savePendingUpi, clearPendingUpi } from "@/utils/pendingUpi";
 import { rewardNote } from "@/utils/orderRewards";
 import { PAYMENT_PENDING_STATUS, markPaymentPending } from "@/lib/paymentPending";
 import { deliveryWindows, isFastRegion, windowText, etaRangeFor, getDeliveryEta, fmtEtaRange } from "@/lib/deliveryEta";
@@ -837,6 +838,7 @@ export default function AddressModal({
   const finishToSuccess = (oidArg, payment, { pending = false } = {}) => {
     if (successHandedRef.current) return;
     successHandedRef.current = true;
+    clearPendingUpi(); // order handed off: nothing to resume after a reload
     const digits = String(phone || "").replace(/\D/g, "").slice(-10);
     const oid = oidArg || placedOrderId || upiOrderRef || "";
     const pay = payment || paySel || "COD";
@@ -925,7 +927,7 @@ export default function AddressModal({
                   : "UPI",
             orderUrl:
               digits.length === 10
-                ? `https://www.thebookx.in/profile/${digits}/orders/${encodeURIComponent(oid)}`
+                ? `https://thebookx.in/profile/${digits}/orders/${encodeURIComponent(oid)}`
                 : "",
             bill: {
               mrp,
@@ -2345,6 +2347,7 @@ export default function AddressModal({
     // Copy the UPI ID inside this tap (clipboard needs a user gesture): the
     // pay guide opens straight away and says it's already copied.
     copyUpiId(UPI_ID);
+    askNotifyPermission();
     try {
       localStorage.setItem("tbx_pref_upi", app);
     } catch {
@@ -2729,6 +2732,30 @@ export default function AddressModal({
   // hand-off, which sends the confirmation email (store inbox CC'd).
   // Verifying screen polls this every 5s: a team / Telegram "Passed" mark
   // jumps to success, a "Failed" mark to the failed screen.
+  // Remember a UPI payment in progress on this device, so if Chrome reloads
+  // the page while the shopper is in their UPI app, the bag can reopen the
+  // "Verifying payment" screen (see UpiResume). Cleared when the UPI screen
+  // closes for real (paid, switched to COD, or closed): not on a reload.
+  const upiWasOpenRef = useRef(false);
+  useEffect(() => {
+    const oid = String(upiOrderRef || "").trim();
+    const ph = String(phone || "").replace(/\D/g, "").slice(-10);
+    if (showUPIPayment && oid && ph.length === 10) {
+      upiWasOpenRef.current = true;
+      savePendingUpi({
+        oid,
+        phone: ph,
+        amount: advanceMode ? codAdvanceAmount : getTotalWithDelivery(fasterDelivery) + addOnsCharge,
+        app: chosenUpiApp || "",
+        advance: !!advanceMode,
+      });
+    } else if (!showUPIPayment && upiWasOpenRef.current) {
+      upiWasOpenRef.current = false;
+      clearPendingUpi();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showUPIPayment, upiOrderRef, chosenUpiApp, advanceMode]);
+
   const pollUpiStatus = async () => {
     const oid = String(upiOrderRef || "").trim();
     if (!oid || successHandedRef.current) return null;

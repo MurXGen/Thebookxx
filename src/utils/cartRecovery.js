@@ -4,7 +4,7 @@
 
 import { books as ALL_BOOKS } from "@/utils/book";
 
-const SITE = "https://www.thebookx.in";
+const SITE = "https://thebookx.in";
 
 // "Name, Other Name x2, …" → [{ id, name, qty }]. Titles can contain commas,
 // so known catalogue titles are matched longest-first.

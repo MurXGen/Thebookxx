@@ -165,6 +165,7 @@ import {
   useSpring,
   useTransform,
   useInView,
+  animate,
 } from "framer-motion";
 import Link from "next/link";
 import BookCoverImg from "@/components/BookCoverImg";
@@ -1516,6 +1517,63 @@ const shortRs = (v) =>
   v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `₹${Math.round(v)}`;
 // Phone Home first screen: one big number you can switch between metrics
 // (tap a pill or swipe the number), with its pace and where it is heading.
+
+// A hero number that counts to its new value when live data changes (a new
+// sale), with a short "+N" bubble. Text values (book names) just swap.
+function LiveNum({ text }) {
+  const m = /^([^\d]*?)([\d,]+(?:\.\d+)?)(.*)$/.exec(String(text));
+  const target = m ? parseFloat(m[2].replace(/,/g, "")) : null;
+  const dec = m && m[2].includes(".") ? 1 : 0;
+  const [anim, setAnim] = useState(null); // value while counting, else null
+  const [bump, setBump] = useState(null);
+  const prev = useRef(target);
+  const prefix = m?.[1] || "";
+  useEffect(() => {
+    const from = prev.current;
+    prev.current = target;
+    if (target == null || from == null || from === target) return undefined;
+    const diff = target - from;
+    const raf = requestAnimationFrame(() =>
+      setBump({ id: Date.now(), up: diff > 0, txt: `${diff > 0 ? "+" : "−"}${prefix.includes("₹") ? "₹" : ""}${Math.abs(diff).toLocaleString("en-IN", { maximumFractionDigits: dec })}` }),
+    );
+    const c = animate(from, target, {
+      duration: 1.2,
+      ease: [0.22, 1, 0.36, 1],
+      onUpdate: (v) => setAnim(v),
+      onComplete: () => setAnim(null),
+    });
+    const t = setTimeout(() => setBump(null), 2600);
+    return () => {
+      cancelAnimationFrame(raf);
+      c.stop();
+      clearTimeout(t);
+    };
+  }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!m) return text;
+  const n = anim == null ? target : anim;
+  return (
+    <span className={`live-num${bump ? (bump.up ? " is-up" : " is-down") : ""}`}>
+      {m[1]}
+      {n.toLocaleString("en-IN", { minimumFractionDigits: dec, maximumFractionDigits: dec })}
+      {m[3]}
+      <AnimatePresence>
+        {bump && (
+          <motion.em
+            key={bump.id}
+            className={`live-bump ${bump.up ? "up" : "down"}`}
+            initial={{ opacity: 0, y: 8, scale: 0.9 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          >
+            {bump.txt}
+          </motion.em>
+        )}
+      </AnimatePresence>
+    </span>
+  );
+}
+
 const PH_METRICS = [
   { k: "n", label: "Orders", unit: (v) => (v === 1 ? "order" : "orders"), money: false },
   { k: "revenue", label: "Revenue", unit: () => "", money: true },
@@ -1554,7 +1612,7 @@ function PhoneHero({ t, range, waiting, onConfirm }) {
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
             <p className="mh-big">
-              {fmt(v)}
+              <LiveNum text={fmt(v)} />
               {m.unit(v) && <span> {m.unit(v)}</span>}
             </p>
             <p className="mh-sub">
@@ -1625,7 +1683,7 @@ function TabHero({ kicker, range, items, note, label }) {
             transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
           >
             <p className={`mh-big${m.text ? " is-text" : ""}`}>
-              {m.value}
+              {m.text ? m.value : <LiveNum text={m.value} />}
               {m.unit && <span> {m.unit}</span>}
             </p>
             {m.sub && <p className="mh-sub">{m.sub}</p>}

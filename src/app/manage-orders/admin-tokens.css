@@ -9867,3 +9867,37 @@ a.mo-frame-ic.mo-frame-track {
 }
 .my-orders-page.mo-glass .mh-pills::-webkit-scrollbar { display: none; }
 .my-orders-page.mo-glass .mh-pill { white-space: nowrap !important; flex: 0 0 auto !important; }
+
+/* Live hero number: counts to the new value; "+N" bubble on a new sale. */
+.my-orders-page.mo-glass .live-num { position: relative; display: inline-block; font-variant-numeric: tabular-nums; transition: color 0.6s ease; }
+.my-orders-page.mo-glass .live-num.is-up { color: #16a34a; }
+.my-orders-page.mo-glass.mo-dark .live-num.is-up { color: #4ade80; }
+.my-orders-page.mo-glass .live-bump {
+  position: absolute;
+  left: 100%;
+  top: -6px;
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-style: normal;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: #dcfce7;
+  color: #15803d;
+}
+.my-orders-page.mo-glass .live-bump.down { background: #fee2e2; color: #b91c1c; }
+.my-orders-page.mo-glass.mo-dark .live-bump { background: rgba(74, 222, 128, 0.16); color: #4ade80; }
+.my-orders-page.mo-glass.mo-dark .live-bump.down { background: rgba(248, 113, 113, 0.16); color: #f87171; }
+
+/* The live number is a span too: keep it at the big hero size, not the unit size. */
+.my-orders-page.mo-glass .mh-big .live-num.live-num {
+  font-size: 1em !important;
+  font-weight: inherit !important;
+  letter-spacing: inherit !important;
+  color: inherit;
+}
+.my-orders-page.mo-glass .mh-big .live-num.is-up { color: #16a34a !important; }
+.my-orders-page.mo-glass.mo-dark .mh-big .live-num.is-up { color: #4ade80 !important; }

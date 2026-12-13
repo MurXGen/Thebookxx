@@ -3,7 +3,7 @@
 import "./AdminLock.styles.css";
 
 import { useState, useEffect } from "react";
-import { Lock, Eye, EyeOff, ArrowRight, ShieldCheck } from "lucide-react";
+import { Eye, EyeOff } from "lucide-react";
 import { isValidAdminCode, ADMIN_CODE_KEY } from "@/lib/adminCode";
 
 // Client-side gate only. Anyone with DevTools can bypass it.
@@ -123,109 +123,98 @@ export default function AdminLock({ children, pageName = "Admin" }) {
 
   return (
     <main className="admin-lock-page">
-      <div className="admin-lock-glow" aria-hidden="true" />
-      <div
-        key={shake}
-        className={`admin-lock-card${shake ? " shake" : ""}`}
-      >
+      <aside className="admin-lock-side" aria-hidden="true">
         <div className="admin-lock-brand">
-          <img src="/icon-192.png" alt="" width={36} height={36} />
+          <img src="/icon-192.png" alt="" width={28} height={28} />
           <span>TheBookX</span>
-          <em>Admin</em>
+        </div>
+        <p className="admin-lock-side-name">{pageName}</p>
+      </aside>
+
+      <section className="admin-lock-main">
+        <div className="admin-lock-brand admin-lock-brand--top">
+          <img src="/icon-192.png" alt="" width={28} height={28} />
+          <span>TheBookX</span>
         </div>
 
-        <div className="admin-lock-icon" aria-hidden="true">
-          <Lock size={26} strokeWidth={2.2} />
-        </div>
-        <h1 className="admin-lock-title">{pageName}</h1>
-        <p className="admin-lock-subtitle">
-          This area is locked. Enter your access code to continue.
-        </p>
+        <div key={shake} className={`admin-lock-form-wrap${shake ? " shake" : ""}`}>
+          <h1 className="admin-lock-title">Sign in</h1>
+          <p className="admin-lock-subtitle">Enter your access code to open {pageName}.</p>
 
-        <form onSubmit={handleSubmit} className="admin-lock-form">
-          <div className={`admin-lock-field${error ? " err" : ""}`}>
-            <input
-              type={showCode ? "text" : "password"}
-              placeholder="Access code"
-              aria-label="Access code"
-              aria-invalid={!!error}
-              aria-describedby={error ? "admin-lock-error" : undefined}
-              value={code}
-              onChange={(e) => {
-                setCode(e.target.value);
-                if (error) setError("");
-              }}
-              autoFocus
-              autoComplete="current-password"
-              inputMode="numeric"
-              spellCheck={false}
-            />
-            <button
-              type="button"
-              className="admin-lock-eye"
-              onClick={() => setShowCode((s) => !s)}
-              aria-label={showCode ? "Hide code" : "Show code"}
-              aria-pressed={showCode}
-            >
-              {showCode ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
-            </button>
-          </div>
-
-          {/* Remember-me: a switch that reveals a second field for the device code. */}
-          <label className="admin-lock-remember">
-            <span className="admin-lock-remember-txt">
-              <b>Remember this device</b>
-              <small>Stay signed in on this device</small>
-            </span>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={rememberMe}
-              onChange={(e) => {
-                setRememberMe(e.target.checked);
-                setError("");
-                if (!e.target.checked) setRememberCode("");
-              }}
-            />
-            <span className="admin-lock-switch" aria-hidden="true" />
-          </label>
-
-          {rememberMe && (
+          <form onSubmit={handleSubmit} className="admin-lock-form">
             <div className={`admin-lock-field${error ? " err" : ""}`}>
               <input
                 type={showCode ? "text" : "password"}
-                placeholder="Device code"
-                aria-label="Remember code"
-                value={rememberCode}
+                placeholder="Access code"
+                aria-label="Access code"
+                aria-invalid={!!error}
+                aria-describedby={error ? "admin-lock-error" : undefined}
+                value={code}
                 onChange={(e) => {
-                  setRememberCode(e.target.value);
+                  setCode(e.target.value);
                   if (error) setError("");
                 }}
                 autoFocus
-                autoComplete="one-time-code"
+                autoComplete="current-password"
                 inputMode="numeric"
                 spellCheck={false}
               />
+              <button
+                type="button"
+                className="admin-lock-eye"
+                onClick={() => setShowCode((s) => !s)}
+                aria-label={showCode ? "Hide code" : "Show code"}
+                aria-pressed={showCode}
+              >
+                {showCode ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+              </button>
             </div>
-          )}
 
-          {error && (
-            <span className="admin-lock-error" id="admin-lock-error" role="alert">
-              {error}
-              {attempts >= 3 && ". Check with the admin if you forgot it."}
-            </span>
-          )}
+            {rememberMe && (
+              <div className={`admin-lock-field${error ? " err" : ""}`}>
+                <input
+                  type={showCode ? "text" : "password"}
+                  placeholder="Device code"
+                  aria-label="Device code"
+                  value={rememberCode}
+                  onChange={(e) => {
+                    setRememberCode(e.target.value);
+                    if (error) setError("");
+                  }}
+                  autoFocus
+                  autoComplete="one-time-code"
+                  inputMode="numeric"
+                  spellCheck={false}
+                />
+              </div>
+            )}
 
-          <button type="submit" className="admin-lock-btn" disabled={!canSubmit}>
-            Unlock <ArrowRight size={18} aria-hidden="true" />
-          </button>
-        </form>
+            <label className="admin-lock-remember">
+              <input
+                type="checkbox"
+                checked={rememberMe}
+                onChange={(e) => {
+                  setRememberMe(e.target.checked);
+                  setError("");
+                  if (!e.target.checked) setRememberCode("");
+                }}
+              />
+              Keep me signed in on this device
+            </label>
 
-        <p className="admin-lock-foot">
-          <ShieldCheck size={13} aria-hidden="true" />
-          {rememberMe ? "You'll stay signed in on this device" : "Signs out when you close the tab"}
-        </p>
-      </div>
+            {error && (
+              <span className="admin-lock-error" id="admin-lock-error" role="alert">
+                {error}
+                {attempts >= 3 && ". Check with the admin if you forgot it."}
+              </span>
+            )}
+
+            <button type="submit" className="admin-lock-btn" disabled={!canSubmit}>
+              Unlock
+            </button>
+          </form>
+        </div>
+      </section>
     </main>
   );
 }

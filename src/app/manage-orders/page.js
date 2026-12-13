@@ -1254,6 +1254,68 @@ function EdgeSafeTip({ className, x, y, children }) {
 
 // Donut with a centre headline; hovering a slice (or its legend row) shows it
 // in the centre. Slices: [{ label, value, cls }], cls picks the colour token.
+// Part-to-whole card (status, payment, revenue split): headline figure with
+// its change, one stacked bar, then a flat list. Tap a row or slice to focus.
+function SxMix({ title, sub, hero, heroLabel, delta, deltaLabel, slices, fmt = (v) => v.toLocaleString("en-IN"), note }) {
+  const [hi, setHi] = useState(null);
+  const total = slices.reduce((t, x) => t + Math.max(0, x.value), 0);
+  const pct = (v) => (total ? Math.round((Math.max(0, v) / total) * 100) : 0);
+  const pick = (i) => setHi((h) => (h === i ? null : i));
+  return (
+    <section className="sx-card sx-mix">
+      <header className="sx-head">
+        <div className="sx-head-t">
+          <h2>{title}</h2>
+          {sub ? <p>{sub}</p> : null}
+        </div>
+      </header>
+      <div className="sx-mix-hero">
+        <b>{hi != null ? `${pct(slices[hi].value)}%` : hero}</b>
+        <span>{hi != null ? slices[hi].label : heroLabel}</span>
+        {hi == null && delta ? (
+          <small>
+            {delta} {deltaLabel}
+          </small>
+        ) : null}
+      </div>
+      {/* Slice sizes are fixed; the whole bar wipes in left to right once. */}
+      <motion.div
+        className="sx-mix-bar"
+        role="img"
+        aria-label={slices.map((x) => `${x.label} ${pct(x.value)}%`).join(", ")}
+        initial={{ clipPath: "inset(0 100% 0 0 round 6px)" }}
+        whileInView={{ clipPath: "inset(0 0% 0 0 round 6px)" }}
+        viewport={{ once: true }}
+        transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {slices.map((x, i) =>
+          x.value > 0 ? (
+            <i
+              key={x.label}
+              className={`${x.cls}${hi != null && hi !== i ? " dim" : ""}`}
+              style={{ flexGrow: Math.max(0, x.value) }}
+              onClick={() => pick(i)}
+            />
+          ) : null,
+        )}
+      </motion.div>
+      <ul className="sx-mix-list">
+        {slices.map((x, i) => (
+          <li key={x.label}>
+            <button type="button" className={hi === i ? "on" : hi != null ? "dim" : ""} onClick={() => pick(i)} aria-pressed={hi === i}>
+              <i className={x.cls} aria-hidden="true" />
+              <span>{x.label}</span>
+              <b>{fmt(x.value)}</b>
+              <em>{pct(x.value)}%</em>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {note ? <p className="sx-mix-note">{note}</p> : null}
+    </section>
+  );
+}
+
 function An2Donut({ title, sub, center, centerSub, slices, fmt = (v) => v.toLocaleString(), note }) {
   const [hi, setHi] = useState(null);
   const total = slices.reduce((t, s) => t + Math.max(0, s.value), 0);
@@ -1420,9 +1482,9 @@ function An2Group({ step, title, sub, right, range, headless, children }) {
 }
 
 // A titled analytics card. Always open — the view switcher does the hiding.
-function An2Section({ title, sub, right, wide, range, children }) {
+function An2Section({ title, sub, right, wide, range, className = "", children }) {
   return (
-    <section className={`an2-card an2-acc open an3-card${wide ? " wide" : ""}`}>
+    <section className={`an2-card an2-acc open an3-card${wide ? " wide" : ""}${className ? ` ${className}` : ""}`}>
       <div className="an2-acc-head an3-card-head">
         <div className="an2-acc-titles">
           <h3 className="an2-card-title">
@@ -1452,6 +1514,149 @@ const HOUR_TICKS = [0, 3, 6, 9, 12, 15, 18, 21];
 const hourLabel = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`;
 const shortRs = (v) =>
   v >= 100000 ? `₹${(v / 100000).toFixed(1)}L` : v >= 1000 ? `₹${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k` : `₹${Math.round(v)}`;
+// Phone Home first screen: one big number you can switch between metrics
+// (tap a pill or swipe the number), with its pace and where it is heading.
+const PH_METRICS = [
+  { k: "n", label: "Orders", unit: (v) => (v === 1 ? "order" : "orders"), money: false },
+  { k: "revenue", label: "Revenue", unit: () => "", money: true },
+  { k: "profit", label: "Profit", unit: () => "", money: true },
+  { k: "books", label: "Books", unit: (v) => (v === 1 ? "book" : "books"), money: false },
+];
+function PhoneHero({ t, range, waiting, onConfirm }) {
+  const [i, setI] = useState(0);
+  const m = PH_METRICS[i];
+  const v = Math.round(t.today[m.k] || 0);
+  const per = t.perDay?.[m.k] || 0;
+  const proj = Math.round(t.projected?.[m.k] || 0);
+  const fmt = (x) => (m.money ? `₹${Math.round(x).toLocaleString("en-IN")}` : Math.round(x).toLocaleString("en-IN"));
+  const h = new Date().getHours();
+  const greet = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const step = (d) => setI((x) => (x + d + PH_METRICS.length) % PH_METRICS.length);
+  return (
+    <section className="mh-hero" aria-label="Summary">
+      <div className="mh-hero-in">
+        <p className="mh-greet">{greet}</p>
+        <p className="mh-range">{range}</p>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={m.k}
+            className="mh-num"
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.35}
+            onDragEnd={(e, info) => {
+              if (info.offset.x < -40) step(1);
+              else if (info.offset.x > 40) step(-1);
+            }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <p className="mh-big">
+              {fmt(v)}
+              {m.unit(v) && <span> {m.unit(v)}</span>}
+            </p>
+            <p className="mh-sub">
+              {fmt(per)} a day
+              {proj > v && <> · on course for <b>{fmt(proj)}</b></>}
+            </p>
+          </motion.div>
+        </AnimatePresence>
+        <div className="mh-pills" role="tablist" aria-label="Metric">
+          {PH_METRICS.map((x, j) => (
+            <button
+              key={x.k}
+              type="button"
+              role="tab"
+              aria-selected={j === i}
+              className={`mh-pill${j === i ? " on" : ""}`}
+              onClick={() => setI(j)}
+            >
+              {j === i && <motion.span layoutId="mh-pill-bg" className="mh-pill-bg" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+              <span>{x.label}</span>
+            </button>
+          ))}
+        </div>
+        {waiting > 0 && (
+          <button type="button" className="mh-chip" onClick={onConfirm}>
+            <i aria-hidden="true" />
+            {waiting} waiting to confirm
+            <ChevronRight size={15} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      <span className="mh-scroll" aria-hidden="true">
+        Scroll for details
+        <ChevronDown size={16} />
+      </span>
+    </section>
+  );
+}
+
+
+// Same calm first screen as PhoneHero, for any tab: a kicker, the range and
+// a few swipeable key numbers, each with a one-line takeaway.
+function TabHero({ kicker, range, items, note, label }) {
+  const [i, setI] = useState(0);
+  const list = items.filter(Boolean);
+  if (!list.length) return null;
+  const m = list[Math.min(i, list.length - 1)];
+  const step = (d) => setI((x) => (x + d + list.length) % list.length);
+  return (
+    <section className="mh-hero tab-hero" aria-label={label || kicker}>
+      <div className="mh-hero-in">
+        <p className="mh-greet">{kicker}</p>
+        <p className="mh-range">{range}</p>
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div
+            key={m.label}
+            className="mh-num"
+            drag="x"
+            dragConstraints={{ left: 0, right: 0 }}
+            dragElastic={0.35}
+            onDragEnd={(e, info) => {
+              if (info.offset.x < -40) step(1);
+              else if (info.offset.x > 40) step(-1);
+            }}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <p className={`mh-big${m.text ? " is-text" : ""}`}>
+              {m.value}
+              {m.unit && <span> {m.unit}</span>}
+            </p>
+            {m.sub && <p className="mh-sub">{m.sub}</p>}
+            {m.delta && <p className={`tab-hero-delta ${m.delta.tone}`}>{m.delta.text}</p>}
+          </motion.div>
+        </AnimatePresence>
+        <div className="mh-pills" role="tablist" aria-label="Metric">
+          {list.map((x, j) => (
+            <button
+              key={x.label}
+              type="button"
+              role="tab"
+              aria-selected={j === i}
+              className={`mh-pill${j === i ? " on" : ""}`}
+              onClick={() => setI(j)}
+            >
+              {j === i && <motion.span layoutId={`th-pill-${kicker}`} className="mh-pill-bg" transition={{ type: "spring", stiffness: 500, damping: 38 }} />}
+              <span>{x.label}</span>
+            </button>
+          ))}
+        </div>
+        {note && <p className="tab-hero-note">{note}</p>}
+      </div>
+      <span className="mh-scroll" aria-hidden="true">
+        Scroll for details
+        <ChevronDown size={16} />
+      </span>
+    </section>
+  );
+}
+
 function HourPanel({ hours, hoursRev, usual, isToday, hourNow, minNow, label, visitorDays }) {
   const [tab, setTab] = useState(() => {
     try {
@@ -1678,7 +1883,10 @@ function PaceCard({ pace: p, revenue, orders, range }) {
 }
 
 // Key–value list that fades rows in one by one when it scrolls into view.
-function SxKvList({ title, info, rows }) {
+function SxKvList({ title, info, rows, loading = false }) {
+  const ref = useRef(null);
+  const seen = useInView(ref, { once: true, margin: "0px 0px -15% 0px" });
+  const ready = seen && !loading && rows?.length > 0;
   return (
     <div className="sx-card sx-list sx-kv">
       <header className="sx-head">
@@ -1693,29 +1901,42 @@ function SxKvList({ title, info, rows }) {
           </h2>
         </div>
       </header>
-      <motion.ul
-        initial="hide"
-        whileInView="show"
-        viewport={{ once: true, amount: 0.2 }}
-        variants={{ show: { transition: { staggerChildren: 0.07 } } }}
-      >
-        {rows.map((r) => (
-          <motion.li
-            key={r.k}
-            className={r.hi ? "hi" : ""}
-            variants={{
-              hide: { opacity: 0, y: 10 },
-              show: { opacity: 1, y: 0, transition: { duration: 0.4, ease: [0.22, 1, 0.36, 1] } },
-            }}
+      {/* Placeholder rows until the card is on screen and its data is in. */}
+      <div ref={ref}>
+        {!ready ? (
+          <ul className="sx-kv-skel" aria-busy="true" aria-label="Loading">
+            {[0, 1, 2, 3].map((n) => (
+              <li key={n} style={{ "--i": n }}>
+                <i />
+                <i />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <motion.ul
+            initial="hide"
+            animate="show"
+            variants={{ show: { transition: { staggerChildren: 0.06 } } }}
           >
-            <span>{r.k}</span>
-            <b>
-              {r.v}
-              {r.sub ? <small>{r.sub}</small> : null}
-            </b>
-          </motion.li>
-        ))}
-      </motion.ul>
+            {rows.map((r) => (
+              <motion.li
+                key={r.k}
+                className={r.hi ? "hi" : ""}
+                variants={{
+                  hide: { opacity: 0, y: 8 },
+                  show: { opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.22, 1, 0.36, 1] } },
+                }}
+              >
+                <span>{r.k}</span>
+                <b>
+                  {r.v}
+                  {r.sub ? <small>{r.sub}</small> : null}
+                </b>
+              </motion.li>
+            ))}
+          </motion.ul>
+        )}
+      </div>
     </div>
   );
 }
@@ -5112,40 +5333,28 @@ export default function ManageOrdersPage() {
       return "1";
     }
   });
-  // Tabs jump to the section; a scroll spy keeps the active tab in sync.
+  const rupee = (x) => `₹${Math.round(x || 0).toLocaleString("en-IN")}`;
+  // Change vs the same point last period, for the tab heroes. `lowerGood`
+  // flips the colour (cost, cancellations); `pts` compares percentages.
+  const heroDelta = (cur, prev, lowerGood = false, pts = false) => {
+    if (prev == null || !prevOverview) return null;
+    const d = pts ? Math.round(cur - prev) : prev ? Math.round(((cur - prev) / Math.abs(prev)) * 100) : null;
+    if (d == null) return null;
+    const good = lowerGood ? d < 0 : d > 0;
+    return {
+      tone: d === 0 ? "flat" : good ? "up" : "down",
+      text: `${d > 0 ? "↑" : d < 0 ? "↓" : "•"} ${Math.abs(d)}${pts ? " pts" : "%"} ${prevOverview.label}`,
+    };
+  };
+  // Tabs switch views; only the open view is rendered (see the anView checks).
   const pickAnView = (id) => {
     setAnView(id);
     try {
       localStorage.setItem("mo_an_view", id);
     } catch {}
-    const el = document.getElementById(`an-sec-${id}`);
-    if (el) {
-      const y = el.getBoundingClientRect().top + window.scrollY - 150;
-      window.scrollTo({ top: Math.max(0, y), behavior: "smooth" });
-    }
+    // Each tab is its own page: start it from the top.
+    window.scrollTo({ top: 0, behavior: "instant" });
   };
-  useEffect(() => {
-    let raf = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => {
-        const secs = [...document.querySelectorAll("[data-an-step]:not([data-an-step=\"0\"])")];
-        if (!secs.length) return;
-        let cur = secs[0].getAttribute("data-an-step");
-        secs.forEach((el) => {
-          if (el.getBoundingClientRect().top < 170) cur = el.getAttribute("data-an-step");
-        });
-        setAnView((v) => (v === cur ? v : cur));
-      });
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    const t0 = setTimeout(onScroll, 600);
-    return () => {
-      clearTimeout(t0);
-      window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(raf);
-    };
-  }, []);
   // First-visit lead-capture rows (phone + source), for the conversion section.
   const [leads, setLeads] = useState([]);
   const [leadsLoading, setLeadsLoading] = useState(true);
@@ -5210,6 +5419,16 @@ export default function ManageOrdersPage() {
   // customer was last reminded (localStorage, so a double nudge is visible).
   const [umRemind, setUmRemind] = useState(null); // phone | null
   const [stQuery, setStQuery] = useState(""); // Settings search
+  // Settings taps on this device, so the most-used entries rise to the top.
+  const [stUse, setStUse] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("mo_st_use") || "{}") || {}; } catch { return {}; }
+  });
+  const bumpStUse = (k) =>
+    setStUse((u) => {
+      const next = { ...u, [k]: (u[k] || 0) + 1 };
+      try { localStorage.setItem("mo_st_use", JSON.stringify(next)); } catch {}
+      return next;
+    });
   const [umTpl, setUmTpl] = useState({}); // phone -> template key
   const [umReminded, setUmReminded] = useState(() => {
     if (typeof window === "undefined") return {};
@@ -6092,6 +6311,25 @@ export default function ManageOrdersPage() {
   const setVisibleCount = () => setOrdersPage(0);
   // Pick-bar filter: "" (all) | "ready" | "partial" | "none" (by books picked).
   const [packFilter, setPackFilter] = useState("");
+  // Status pills scroll sideways: keep the selected one in view.
+  useEffect(() => {
+    // Runs now and once more shortly after, since the row may not be drawn yet.
+    const fit = () => {
+      const nav = document.querySelector(".mo-phases");
+      const on = nav?.querySelector(".mo-phase.on");
+      if (!nav || !on) return;
+      const left = on.offsetLeft - nav.offsetLeft;
+      // 64px leaves the selected pill clear of the row's right-edge fade.
+      if (left < nav.scrollLeft || left + on.offsetWidth > nav.scrollLeft + nav.clientWidth - 64)
+        nav.scrollTo({ left: Math.max(0, left - 48), behavior: "smooth" });
+    };
+    const id = requestAnimationFrame(fit);
+    const t = setTimeout(fit, 700);
+    return () => {
+      cancelAnimationFrame(id);
+      clearTimeout(t);
+    };
+  }, [statusFilter, loading]);
   // Packing row (Ready / Partly / To pick) shown above the phone search bar.
   const [packOpen, setPackOpen] = useState(() => {
     if (typeof window === "undefined") return false;
@@ -11430,7 +11668,9 @@ export default function ManageOrdersPage() {
         const name = String(b.name || "").replace(/\s+/g, " ").trim();
         if (!name || Number(b.price) <= 1) return;
         const q = Number(b.quantity) || 1;
-        const r = map.get(name.toLowerCase()) || { name, d7: 0, p7: 0, d30: 0, last: 0, rev: 0 };
+        const r = map.get(name.toLowerCase()) || { name, d7: 0, p7: 0, d30: 0, last: 0, rev: 0, days: Array(14).fill(0) };
+        // Daily copies for the last 14 days (index 13 = today).
+        if (age < 14) r.days[13 - Math.floor(age)] += q;
         if (age <= 7) r.d7 += q;
         else if (age <= 14) r.p7 += q;
         r.d30 += q;
@@ -11444,7 +11684,18 @@ export default function ManageOrdersPage() {
         const perDay = 0.65 * (r.d7 / 7) + 0.35 * (r.d30 / 30);
         const next7 = perDay * 7;
         const trend = r.p7 ? (r.d7 - r.p7) / r.p7 : r.d7 ? 1 : 0;
-        return { ...r, next7, trend };
+        const activeDays = r.days.slice(7).filter((n) => n > 0).length;
+        const idle = Math.floor((now - r.last) / DAY);
+        // Plain-language reason behind the forecast.
+        const why =
+          !r.p7 && r.d7 ? "New this week"
+          : trend > 0.25 ? `Up ${Math.round(trend * 100)}% on the week before`
+          : trend < -0.25 ? `Down ${Math.round(-trend * 100)}% on the week before`
+          : activeDays >= 5 ? `Sold on ${activeDays} of the last 7 days`
+          : idle >= 4 ? `Quiet for ${idle} days, carried by its 30-day pace`
+          : "Steady over the last two weeks";
+        const tone = !r.p7 && r.d7 ? "new" : trend > 0.25 ? "up" : trend < -0.25 || idle >= 4 ? "down" : "flat";
+        return { ...r, next7, trend, why, tone, rev7: r.d30 ? (r.rev / r.d30) * next7 : 0 };
       })
       .filter((r) => r.next7 >= 0.5)
       .sort((a, b) => b.next7 - a.next7)
@@ -17879,17 +18130,14 @@ export default function ManageOrdersPage() {
         title: "Orders & shipping",
         items: [
           { k: "dispatch", Icon: Package, tone: "or", title: "Dispatch", sub: "Queue, scan, paste and labels", count: dispatchIds.length, go: () => goToTab("book", "queue") },
-          { k: "ip", Icon: Truck, tone: "bl", title: "India Post booking", sub: "Bulk book shipments", count: gettingShippedCount, go: () => setShowIndiaPost(true) },
           { k: "postbook", Icon: Truck, tone: "or", title: "Post bookings", sub: "India Post charges, cities and weights", go: () => goToTab("postbook") },
           { k: "batch", Icon: Printer, tone: "sl", title: "Batch labels", sub: "Labels for a pasted list of order IDs", go: () => goToTab("batch") },
-          { k: "new", Icon: Bell, tone: "or", title: "New orders", sub: "Since you last checked", count: newOrderCount, go: () => setShowNewModal(true) },
         ],
       },
       {
         title: "Tracking & follow-ups",
         items: [
           { k: "live", Icon: Radar, tone: "bl", title: "Live status", sub: "India Post status for shipped orders", go: () => goToTab("live") },
-          { k: "paid", Icon: IndianRupee, tone: "gr", title: "Mark paid", sub: "COD orders that have paid", go: () => goToTab("paid") },
           { k: "deliv", Icon: CheckCircle, tone: "gr", title: "Mark delivered", sub: "Close out delivered orders", go: () => goToTab("deliv") },
           { k: "carts", Icon: ShoppingBag, tone: "or", title: "Abandoned carts", sub: "Bags left behind, nudge on WhatsApp", go: () => goToTab("carts") },
           { k: "tnotes", Icon: StickyNote, tone: "ye", title: "Team notes", sub: "Notes saved to the sheet", go: () => goToTab("notes") },
@@ -17918,12 +18166,23 @@ export default function ManageOrdersPage() {
         items: [
           { k: "notes", Icon: StickyNote, tone: "ye", title: "Quick notes", sub: "Notes on this device", count: notes.length, go: () => setShowNotes(true) },
           { k: "calc", Icon: Calculator, tone: "sl", title: "Calculator", sub: "Quick sums and margins", go: () => setShowCalc(true) },
-          { k: "party", Icon: Gift, tone: "pk", title: "Celebrate", sub: "Confetti for a good day", go: () => fireConfetti() },
         ],
       },
     ];
     const q = stQuery.trim().toLowerCase();
-    const shown = groups
+    // "Most used": the four entries tapped most on this device (not while searching).
+    const top = q
+      ? []
+      : groups
+          .flatMap((g) => g.items)
+          .filter((it) => (stUse[it.k] || 0) > 0)
+          .sort((a, b) => (stUse[b.k] || 0) - (stUse[a.k] || 0))
+          .slice(0, 4);
+    const topKeys = new Set(top.map((it) => it.k));
+    const shown = [
+      ...(top.length ? [{ title: "Most used", items: top }] : []),
+      ...groups.map((g) => ({ ...g, items: g.items.filter((it) => !topKeys.has(it.k)) })),
+    ]
       .map((g) => ({ ...g, items: g.items.filter((it) => !q || `${it.title} ${it.sub}`.toLowerCase().includes(q)) }))
       .filter((g) => g.items.length);
     return (
@@ -17962,11 +18221,11 @@ export default function ManageOrdersPage() {
                   </>
                 );
                 return it.href ? (
-                  <Link key={it.k} href={it.href} className="st-row">
+                  <Link key={it.k} href={it.href} className="st-row" onClick={() => bumpStUse(it.k)}>
                     {inner}
                   </Link>
                 ) : (
-                  <button key={it.k} type="button" className="st-row" onClick={it.go}>
+                  <button key={it.k} type="button" className="st-row" onClick={() => { bumpStUse(it.k); it.go(); }}>
                     {inner}
                   </button>
                 );
@@ -18453,27 +18712,29 @@ export default function ManageOrdersPage() {
       <div className={`mo-shell${railCollapsed ? " is-collapsed" : ""}`}>
         {/* ===== Left navigation rail (desktop) ===== */}
         <aside className="mo-rail" aria-label="Dashboard sections">
-          {/* Brand: logo tile + name; the store link sits on the right. */}
-          <div className="mo-rail-brand rv-brand">
-            <span className="rv-logo" aria-hidden="true">
-              TB
-            </span>
+          {/* Top row: name + sidebar toggle (collapsed: toggle only). */}
+          <div className="mo-rail-brand rv-brand cs-top">
             <span className="mo-rail-brand-text">
               <span className="mo-rail-title">TheBookX</span>
-              <span className="mo-rail-sub">Admin console</span>
             </span>
-            <Link href="/" className="rv-store" title="Open the store" aria-label="Open the store">
-              <ExternalLink size={15} />
-            </Link>
+            <button
+              type="button"
+              className="cs-toggle"
+              onClick={toggleRail}
+              aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              title={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            >
+              {railCollapsed ? <PanelLeft size={18} /> : <PanelLeftClose size={18} />}
+            </button>
           </div>
 
           <div className="mo-rail-scroll rv-scroll">
             {[
-              { label: "Daily", keys: MAIN_TABS },
+              { label: "", keys: MAIN_TABS },
               { label: "More", keys: ["settings"] },
             ].map((g) => (
-              <div className="rv-group" key={g.label}>
-                <div className="mo-rail-label rv-label">{g.label}</div>
+              <div className="rv-group" key={g.label || "main"}>
+                {g.label && <div className="mo-rail-label rv-label">{g.label}</div>}
                 {g.keys.map((key) => {
                   const t = SECTION_TABS.find((x) => x.key === key);
                   if (!t) return null;
@@ -18517,48 +18778,43 @@ export default function ManageOrdersPage() {
             ))}
           </div>
 
-          {/* Footer: sync status, theme, collapse. */}
-          <div className="mo-rail-foot rv-foot">
+          {/* Footer: store link, then sync status with the theme switch. */}
+          <div className="mo-rail-foot rv-foot cs-foot">
+            <Link href="/" className="mo-nav-item rv-item cs-store" data-tip="Open store">
+              <span className="rv-ico"><ExternalLink size={16} /></span>
+              <span>Open store</span>
+            </Link>
             {(() => {
               const mins = ordersFetchedAt ? Math.max(0, Math.round((Date.now() - ordersFetchedAt) / 60000)) : null;
               return (
-                <div className="rv-sync" title="Orders last loaded from the sheet">
-                  <i className={`rv-dot${mins !== null && mins < 10 ? " live" : ""}`} />
-                  <span>{mins === null ? "Loading…" : mins === 0 ? "Synced just now" : `Synced ${mins} min ago`}</span>
+                <div className="cs-acct">
+                  <span className="cs-avatar" aria-hidden="true">TB</span>
+                  <span className="cs-acct-txt">
+                    <b>Admin</b>
+                    <small title="Orders last loaded from the sheet">
+                      <i className={`rv-dot${mins !== null && mins < 10 ? " live" : ""}`} />
+                      {mins === null ? "Loading…" : mins === 0 ? "Synced just now" : `Synced ${mins} min ago`}
+                    </small>
+                  </span>
+                  <button
+                    type="button"
+                    className="cs-theme"
+                    onClick={toggleDark}
+                    title={darkMode ? "Light mode" : "Dark mode"}
+                    aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+                  >
+                    {darkMode ? <Sun size={16} /> : <Moon size={16} />}
+                  </button>
                 </div>
               );
             })()}
-            <div className="rv-foot-row">
-              <button
-                type="button"
-                className="rv-foot-btn"
-                onClick={toggleDark}
-                title={darkMode ? "Light mode" : "Dark mode"}
-                aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-              >
-                {darkMode ? <Sun size={16} /> : <Moon size={16} />}
-                <span>{darkMode ? "Light" : "Dark"}</span>
-              </button>
-            </div>
           </div>
         </aside>
-
-        {/* Edge handle: centred on the sidebar's right edge, collapses /
-            expands it. Lives outside the rail so the rail can clip. */}
-        <button
-          type="button"
-          className="rv-edge"
-          onClick={toggleRail}
-          aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          title={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-        >
-          <ChevronLeft size={15} className="rv-edge-ico" />
-        </button>
 
         {/* ===== Main column ===== */}
         <div className="mo-main">
           {/* Sticky glass topbar */}
-          <header className="mo-topbar">
+          <header className={`mo-topbar${MAIN_TABS.includes(activeTab) ? "" : " has-back"}`}>
             {!MAIN_TABS.includes(activeTab) && (
               <button
                 type="button"
@@ -18703,22 +18959,6 @@ export default function ManageOrdersPage() {
             >
               {darkMode ? <Sun size={20} /> : <Moon size={20} />}
             </button>
-            {/* Settings — every other page, tool and preference. */}
-            <button
-              type="button"
-              className={`mo-bell mo-gear${activeTab === "settings" ? " on" : ""}`}
-              onClick={() => (activeTab === "settings" ? goBack() : goToTab("settings"))}
-              aria-label="Settings"
-              title="Settings"
-              aria-current={activeTab === "settings" ? "page" : undefined}
-            >
-              <Settings size={19} />
-              {notes.length > 0 && (
-                <span className="mo-bell-badge notes">
-                  {notes.length > 99 ? "99+" : notes.length}
-                </span>
-              )}
-            </button>
           </div>
 
           {/* Period/timeline nav + calendar, now inline in the glass topbar */}
@@ -18854,7 +19094,14 @@ export default function ManageOrdersPage() {
             <AnViewCtx.Provider value={anView}>
             <AnRangeCtx.Provider value={periodRangeText}>
 
+            {/* Phone only: a calm first screen with the few numbers that
+                matter; the detailed cards follow as you scroll. */}
+            {anView === "1" && (
+              <PhoneHero t={todayInsights} range={periodRangeText} waiting={cqSorted.length} onConfirm={() => goToTab("confirm")} />
+            )}
+
             {/* ===== Today: live totals and predictions ===== */}
+            {anView === "1" && (<>
             {(() => {
               const t = todayInsights;
               const rs = (v) => `₹${Math.round(v).toLocaleString("en-IN")}`;
@@ -19066,6 +19313,7 @@ export default function ManageOrdersPage() {
                       visitorDays={!W || W.current ? t.N : 0}
                     />
                     <SxKvList
+                      loading={loading && !orders.length}
                       title={t.isToday ? "Forecast" : "Compared"}
                       info="Predicted from this period's pace blended with the last 14 days"
                       rows={
@@ -19177,6 +19425,7 @@ export default function ManageOrdersPage() {
               {/* Monthly run rate — one line per month, plotted by day-of-month */}
               <An2Section
                 wide
+                className="rr-card"
                 range={`Jan – Dec ${monthlyRunRate.year} · by month`}
                 title={`Live month · run rate ${monthlyRunRate.year}`}
                 sub={`Cumulative ${
@@ -19936,12 +20185,14 @@ export default function ManageOrdersPage() {
               </div>
 
               {/* Mix at a glance — status, payment, and where revenue goes. */}
-              <div className="an2-donuts">
-                <An2Donut
+              <div className="an2-donuts sx-mixes">
+                <SxMix
                   title="Order status"
-                  sub={`${overview.n} orders`}
-                  center={`${overview.successRate}%`}
-                  centerSub="delivery success"
+                  sub={`${overview.n.toLocaleString("en-IN")} orders · ${periodRangeText}`}
+                  hero={`${overview.successRate}%`}
+                  heroLabel="of finished orders delivered"
+                  delta={kpiDelta(overview.successRate, prevOverview?.successRate, { unit: "pts" })}
+                  deltaLabel={prevOverview?.label}
                   slices={[
                     { label: "Delivered", value: overview.delivered, cls: "s-good" },
                     { label: "In progress", value: overview.openN, cls: "s-open" },
@@ -19951,31 +20202,35 @@ export default function ManageOrdersPage() {
                       : []),
                   ]}
                 />
-                <An2Donut
+                <SxMix
                   title="Payment mix"
                   sub="How customers paid"
-                  center={`${overview.prepaidRate}%`}
-                  centerSub="prepaid"
+                  hero={`${overview.prepaidRate}%`}
+                  heroLabel="paid something upfront"
+                  delta={kpiDelta(overview.prepaidRate, prevOverview?.prepaidRate, { unit: "pts" })}
+                  deltaLabel={prevOverview?.label}
                   slices={[
-                    { label: "UPI · paid online", value: overview.upiN, cls: "c1" },
-                    { label: "COD + ₹99 advance", value: overview.advN, cls: "c2" },
-                    { label: "Cash on delivery", value: overview.codN - overview.advN, cls: "c3" },
+                    { label: "Paid online", value: overview.upiN, cls: "p-upi" },
+                    { label: "COD + ₹99 advance", value: overview.advN, cls: "p-adv" },
+                    { label: "Cash on delivery", value: overview.codN - overview.advN, cls: "p-cod" },
                   ]}
                 />
-                <An2Donut
+                <SxMix
                   title="Where revenue goes"
-                  sub={`₹${overview.revenue.toLocaleString()} revenue`}
-                  center={`${overview.margin}%`}
-                  centerSub="margin"
-                  fmt={(v) => `₹${Math.round(v).toLocaleString()}`}
+                  sub={`₹${overview.revenue.toLocaleString("en-IN")} revenue`}
+                  hero={`${overview.margin}%`}
+                  heroLabel="kept as profit"
+                  delta={kpiDelta(overview.margin, prevOverview?.margin, { unit: "pts" })}
+                  deltaLabel={prevOverview?.label}
+                  fmt={(v) => `₹${Math.round(v).toLocaleString("en-IN")}`}
                   slices={[
-                    { label: "Books & packing", value: Math.max(0, overview.cost - overview.delivery), cls: "c1" },
-                    { label: "Postage", value: overview.delivery, cls: "c2" },
-                    { label: "Profit", value: Math.max(0, overview.profit), cls: "c3" },
+                    { label: "Books & packing", value: Math.max(0, overview.cost - overview.delivery), cls: "c-cost" },
+                    { label: "Postage", value: overview.delivery, cls: "c-post" },
+                    { label: "Profit", value: Math.max(0, overview.profit), cls: "s-good" },
                   ]}
                   note={
                     overview.profit < 0
-                      ? `Running at a loss of ₹${Math.abs(overview.profit).toLocaleString()} — costs exceed revenue.`
+                      ? `Running at a loss of ₹${Math.abs(overview.profit).toLocaleString("en-IN")}: costs are more than revenue.`
                       : null
                   }
                 />
@@ -19999,49 +20254,93 @@ export default function ManageOrdersPage() {
                   .filter((o) => isLostStatus(o["Order Status"]) || isPreCancelStatus(o["Order Status"]))
                   .sort((a, b) => (getOrderDate(b)?.getTime() || 0) - (getOrderDate(a)?.getTime() || 0));
                 const lostV = lost.reduce((s, o) => s + rev(o), 0);
-                const tone = (st) =>
-                  /cancel|return|rto|lost|fail/i.test(st) ? "#b91c1c" : /refund/i.test(st) ? "#0f766e" : "#a16207";
+                // Tone per status: red = lost, teal = refund, amber = waiting.
+                const toneCls = (st) =>
+                  /cancel|return|rto|lost|fail/i.test(st) ? "o-bad" : /refund/i.test(st) ? "o-ref" : "o-wait";
+                const outV = out.reduce((s, o) => s + rev(o), 0);
+                const nTotal = out.length;
+                const openStatus = (st) => {
+                  setStatusFilter([st]);
+                  if (periodWindow.start && periodWindow.end) {
+                    const endD = new Date(Math.min(periodWindow.end.getTime() - 1, Date.now()));
+                    setDateFrom(dayKey(periodWindow.start));
+                    setDateTo(dayKey(endD));
+                  } else {
+                    setDateFrom("");
+                    setDateTo("");
+                  }
+                  setSelectedDate("");
+                  goToTab("orders");
+                };
                 return out.length ? (
                   <An2Section
                     wide
+                    className="rr-card ox-card"
                     title="Other orders & cancellations"
-                    sub={`${out.length} of ${withId.length} orders not counted above (${realN} real) · ₹${Math.round(out.reduce((s, o) => s + rev(o), 0)).toLocaleString("en-IN")}`}
+                    sub="Orders whose status keeps them out of the totals above. Tap a status to see them."
                   >
-                    {gList.length > 0 && (
-                      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-                        {gList.map(([st, g]) => (
-                          <span key={st} style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 9px", borderRadius: 999, background: "var(--g-surface, #fff)", border: "1px solid var(--g-hairline, #e5e7eb)", fontSize: 12, fontWeight: 700, color: tone(st) }}>
-                            {st}
-                            <b style={{ color: "var(--g-ink, #111)" }}>{g.n}</b>
-                            <span style={{ fontWeight: 600, color: "var(--g-ink-3, #71717a)" }}>₹{Math.round(g.v).toLocaleString("en-IN")}</span>
-                          </span>
+                    <div className="sx-mix-hero">
+                      <b>{nTotal.toLocaleString("en-IN")}</b>
+                      <span>
+                        orders not counted · ₹{Math.round(outV).toLocaleString("en-IN")}
+                      </span>
+                      <small>
+                        {realN.toLocaleString("en-IN")} of {withId.length.toLocaleString("en-IN")} orders are in the totals
+                        {lost.length ? ` · ₹${Math.round(lostV).toLocaleString("en-IN")} lost to cancellations` : ""}
+                      </small>
+                    </div>
+                    <div className="sx-mix-bar" aria-hidden="true">
+                      {/* Grouped by tone so each colour is one run: waiting, refunds, lost. */}
+                      {[...gList]
+                        .sort(([a], [b]) => ["o-wait", "o-ref", "o-bad"].indexOf(toneCls(a)) - ["o-wait", "o-ref", "o-bad"].indexOf(toneCls(b)))
+                        .map(([st, g]) => (
+                          <i key={st} className={toneCls(st)} style={{ flexGrow: g.n }} />
                         ))}
-                      </div>
-                    )}
+                    </div>
+                    <ul className="sx-mix-list ox-list">
+                      {gList.map(([st, g]) => (
+                        <li key={st}>
+                          <button type="button" onClick={() => openStatus(st)}>
+                            <i className={toneCls(st)} aria-hidden="true" />
+                            <span>{st}</span>
+                            <b>{g.n}</b>
+                            <em>₹{Math.round(g.v).toLocaleString("en-IN")}</em>
+                            <ChevronRight size={15} className="ox-go" aria-hidden="true" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
                     {lost.length > 0 && (
-                      <details style={{ marginTop: 12 }}>
-                        <summary style={{ cursor: "pointer", fontSize: 12.5, fontWeight: 800, color: "#b91c1c" }}>
-                          Cancellation details · {lost.length} order{lost.length === 1 ? "" : "s"} · ₹{Math.round(lostV).toLocaleString("en-IN")} lost
+                      <details className="ox-lost">
+                        <summary>
+                          <span>Cancellation details</span>
+                          <em>
+                            {lost.length} order{lost.length === 1 ? "" : "s"} · ₹{Math.round(lostV).toLocaleString("en-IN")}
+                          </em>
+                          <ChevronDown size={15} aria-hidden="true" />
                         </summary>
-                        <div style={{ marginTop: 6, maxHeight: 320, overflowY: "auto", borderRadius: 10, background: "var(--g-surface, #fff)", border: "1px solid var(--g-hairline, #e5e7eb)" }}>
+                        <ul>
                           {lost.map((o) => {
                             const d = getOrderDate(o);
                             const why = String(o["Comment"] || o["Order Comment"] || "").trim();
                             return (
-                              <div key={o["Order ID"]} style={{ display: "grid", gridTemplateColumns: "minmax(0,1.4fr) auto auto", gap: "2px 12px", padding: "8px 12px", borderTop: "1px solid var(--g-hairline, #eef0f3)", fontSize: 12.5, alignItems: "baseline" }}>
-                                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                              <li key={o["Order ID"]}>
+                                <span className="ox-who">
                                   <b>{o["Customer Name"] || "—"}</b>
-                                  <span style={{ color: "var(--g-ink-3, #71717a)" }}> · {o["Order ID"]}{d ? ` · ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}</span>
+                                  <small>
+                                    {o["Order ID"]}
+                                    {d ? ` · ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` : ""}
+                                  </small>
                                 </span>
-                                <span style={{ fontWeight: 700, color: tone(o["Order Status"]) }}>{o["Order Status"]}</span>
-                                <span style={{ fontWeight: 800, textAlign: "right" }}>₹{Math.round(rev(o)).toLocaleString("en-IN")}</span>
-                                {why && (
-                                  <span style={{ gridColumn: "1 / -1", fontSize: 11.5, color: "var(--g-ink-3, #71717a)" }}>{why}</span>
-                                )}
-                              </div>
+                                <span className="ox-amt">
+                                  <b>₹{Math.round(rev(o)).toLocaleString("en-IN")}</b>
+                                  <small className={toneCls(o["Order Status"])}>{o["Order Status"]}</small>
+                                </span>
+                                {why && <p className="ox-why">{why}</p>}
+                              </li>
                             );
                           })}
-                        </div>
+                        </ul>
                       </details>
                     )}
                   </An2Section>
@@ -20050,7 +20349,20 @@ export default function ManageOrdersPage() {
 
 
             </An2Group>
+            </>)}
 
+            {/* Only the open tab is built, so the others cost nothing. */}
+            {anView === "2" && (<>
+              <TabHero
+                kicker="Sales & profit"
+                range={periodRangeText}
+                items={[
+                  { label: "Revenue", value: rupee(overview.revenue), sub: `${overview.n.toLocaleString("en-IN")} orders · ₹${overview.aov.toLocaleString("en-IN")} each`, delta: heroDelta(overview.revenue, prevOverview?.revenue) },
+                  { label: "Profit", value: rupee(overview.profit), sub: `${overview.margin}% of revenue kept`, delta: heroDelta(overview.profit, prevOverview?.profit) },
+                  { label: "Avg", value: rupee(overview.aov), sub: `${overview.unitsPerOrder} books per order`, delta: heroDelta(overview.aov, prevOverview?.aov) },
+                  { label: "Cost", value: rupee(overview.cost), sub: `incl. ${rupee(overview.delivery)} postage`, delta: heroDelta(overview.cost, prevOverview?.cost, true) },
+                ]}
+              />
             <An2Group
               step="2"
               title="Sales & profit"
@@ -20243,7 +20555,20 @@ export default function ManageOrdersPage() {
 
 
             </An2Group>
+            </>)}
 
+            {/* Only the open tab is built, so the others cost nothing. */}
+            {anView === "3" && (<>
+              <TabHero
+                kicker="Fulfilment & delivery"
+                range={periodRangeText}
+                items={[
+                  { label: "Delivered", value: `${overview.successRate}%`, unit: "success", sub: `${overview.delivered.toLocaleString("en-IN")} delivered of finished orders`, delta: heroDelta(overview.successRate, prevOverview?.successRate, false, true) },
+                  { label: "Open", value: overview.openN.toLocaleString("en-IN"), unit: overview.openN === 1 ? "order" : "orders", sub: `${overview.n ? Math.round((overview.openN / overview.n) * 100) : 0}% of this period still open` },
+                  { label: "Cancelled", value: `${overview.cancelRate}%`, sub: `${overview.cancelled.toLocaleString("en-IN")} cancelled or returned`, delta: heroDelta(overview.cancelRate, prevOverview?.cancelRate, true, true) },
+                  { label: "Prepaid", value: `${overview.prepaidRate}%`, sub: "paid online or ₹99 upfront", delta: heroDelta(overview.prepaidRate, prevOverview?.prepaidRate, false, true) },
+                ]}
+              />
             <An2Group
               step="3"
               title="Fulfilment & delivery"
@@ -20529,7 +20854,20 @@ export default function ManageOrdersPage() {
                 />
               </An2Section>
             </An2Group>
+            </>)}
 
+            {/* Only the open tab is built, so the others cost nothing. */}
+            {anView === "4" && (<>
+              <TabHero
+                kicker="Products & basket"
+                range={periodRangeText}
+                items={[
+                  { label: "Sold", value: overview.units.toLocaleString("en-IN"), unit: "books", sub: `${overview.unitsPerOrder} per order`, delta: heroDelta(overview.units, prevOverview?.units) },
+                  insights.topBooks[0] && { label: "Top book", value: insights.topBooks[0].name, text: true, sub: `${insights.topBooks[0].units} copies this period` },
+                  insights.topCats[0] && { label: "Category", value: insights.topCats[0].c.replace(/(^|[\s-])\w/g, (x) => x.toUpperCase()), text: true, sub: `${rupee(insights.topCats[0].rev)} revenue` },
+                  bookForecast.length > 0 && { label: "Next 7d", value: `~${Math.round(bookForecast.reduce((t, x) => t + x.next7, 0)).toLocaleString("en-IN")}`, unit: "copies", sub: `${bookForecast.filter((x) => x.tone === "up" || x.tone === "new").length} books rising · led by ${bookForecast[0].name}` },
+                ]}
+              />
             <An2Group
               step="4"
               title="Products & basket"
@@ -20740,41 +21078,86 @@ export default function ManageOrdersPage() {
                 range={`${fmtSpan(new Date(Date.now() - 29 * 86400000), new Date())} → next 7 days`}
                 sub="Forecast for the next 7 days from the last 7 and 30 days of sales · ₹1 books left out"
               >
-                {bookForecast.length ? (
-                  <div className="bf-list">
-                    {bookForecast.map((b, i) => {
-                      const img = getBookImage(b.name);
-                      const tr = Math.round(b.trend * 100);
-                      return (
-                        <div className="bf-row" key={b.name}>
-                          <span className="bf-rank">{i + 1}</span>
-                          <span className="bf-cover">
-                            {img ? <img src={img} alt="" loading="lazy" /> : <BookOpen size={16} />}
-                          </span>
-                          <span className="bf-main">
-                            <b>{b.name}</b>
-                            <em>
-                              {b.d7} sold last 7 days · {b.d30} in 30 days · last sold{" "}
-                              {new Date(b.last).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
-                            </em>
-                          </span>
-                          <span className={`bf-trend ${tr > 5 ? "up" : tr < -5 ? "down" : "flat"}`}>
-                            {tr > 5 ? "▲" : tr < -5 ? "▼" : "•"} {Math.abs(tr)}%
-                          </span>
-                          <span className="bf-next">
-                            <b>~{Math.max(1, Math.round(b.next7))}</b>
-                            <em>next 7 days</em>
-                          </span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
+                {bookForecast.length ? (() => {
+                  const totalNext = bookForecast.reduce((t, x) => t + x.next7, 0);
+                  const totalRev = bookForecast.reduce((t, x) => t + x.rev7, 0);
+                  const rising = bookForecast.filter((x) => x.tone === "up" || x.tone === "new").length;
+                  const cooling = bookForecast.filter((x) => x.tone === "down").length;
+                  const peak = Math.max(1, ...bookForecast.flatMap((x) => x.days));
+                  return (
+                    <>
+                      <div className="sx-mix-hero bf2-hero">
+                        <b>~{Math.round(totalNext).toLocaleString("en-IN")}</b>
+                        <span>copies expected next 7 days · ~₹{Math.round(totalRev).toLocaleString("en-IN")}</span>
+                        <small>
+                          From the top {bookForecast.length} books · {rising} rising · {cooling} cooling
+                        </small>
+                      </div>
+                      <ol className="bf2-list">
+                        {bookForecast.map((b, i) => {
+                          const img = getBookImage(b.name);
+                          const tr = Math.round(b.trend * 100);
+                          const share = totalNext ? Math.round((b.next7 / totalNext) * 100) : 0;
+                          return (
+                            <li key={b.name} className={`bf2-row t-${b.tone}`}>
+                              <span className="bf2-cover">
+                                {img ? <img src={img} alt="" loading="lazy" /> : <BookOpen size={16} />}
+                                <i>{i + 1}</i>
+                              </span>
+                              <span className="bf2-main">
+                                <b>{b.name}</b>
+                                <small>{b.why}</small>
+                                <span
+                                  className="bf2-spark"
+                                  role="img"
+                                  aria-label={`Copies per day, last 14 days: ${b.days.join(", ")}`}
+                                >
+                                  {b.days.map((n, k) => (
+                                    <i
+                                      key={k}
+                                      className={k >= 7 ? "wk" : ""}
+                                      style={{ height: n ? `${Math.max(18, (n / peak) * 100)}%` : undefined }}
+                                      title={`${n} cop${n === 1 ? "y" : "ies"} · ${13 - k === 0 ? "today" : `${13 - k}d ago`}`}
+                                    />
+                                  ))}
+                                </span>
+                                <em>
+                                  {b.d7} this week · {b.p7} week before · {b.d30} in 30d
+                                </em>
+                              </span>
+                              <span className="bf2-next">
+                                <b>~{Math.max(1, Math.round(b.next7))}</b>
+                                <small>next 7 days</small>
+                                <em className={`bf2-tr ${tr > 5 ? "up" : tr < -5 ? "down" : "flat"}`}>
+                                  {b.tone === "new" ? "new" : `${tr > 5 ? "↑" : tr < -5 ? "↓" : "•"} ${Math.abs(tr)}%`}
+                                </em>
+                                <small>{share}% of demand</small>
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ol>
+                    </>
+                  );
+                })() : (
                   <p className="an2-bp-empty">Not enough recent sales to forecast yet.</p>
                 )}
               </An2Section>
             </An2Group>
+            </>)}
 
+            {/* Only the open tab is built, so the others cost nothing. */}
+            {anView === "5" && (<>
+              <TabHero
+                kicker="Customers & demand"
+                range={periodRangeText}
+                items={[
+                  { label: "Customers", value: insights.uniqueCustomers.toLocaleString("en-IN"), unit: "people", sub: `${insights.repeat.toLocaleString("en-IN")} ordered more than once` },
+                  { label: "Repeat", value: `${insights.repeatPct}%`, sub: "of customers came back" },
+                  topCustomers.totalCustomers > 0 && { label: "Loyalty", value: `${topCustomers.repeatRevPct}%`, sub: `of all-time revenue from ${topCustomers.repeatCount.toLocaleString("en-IN")} repeat buyers` },
+                  insights.topPins[0] && { label: "Pincode", value: insights.topPins[0].p, sub: `${insights.topPins[0].c} orders this period` },
+                ]}
+              />
             <An2Group
               step="5"
               title="Customers & demand"
@@ -20994,6 +21377,7 @@ export default function ManageOrdersPage() {
               </An2Section>
               </div>
             </An2Group>
+            </>)}
             </AnRangeCtx.Provider>
             </AnViewCtx.Provider>
           </div>
@@ -29569,6 +29953,7 @@ export default function ManageOrdersPage() {
                 type="button"
                 className={`mo-nav-item${isActive ? " active" : ""}`}
                 onClick={() => goToTab(t.key)}
+                aria-label={t.label}
                 aria-current={isActive ? "page" : undefined}
               >
                 {isActive && (

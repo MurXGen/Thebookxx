@@ -9924,3 +9924,42 @@ a.mo-frame-ic.mo-frame-track {
     justify-content: center !important;
   }
 }
+
+/* Wallet refund dialog: purpose, book picker, then tell the customer. */
+.wr-sheet.wr-sheet { --wr-ink: #1c1917; --wr-ink-2: #57534e; --wr-line: rgba(28, 25, 23, 0.12); --wr-fill: #f5f4f0; --wr-card: #fff; background: var(--wr-card) !important; color: var(--wr-ink); border: 0 !important; }
+.mo-dark .wr-sheet.wr-sheet { --wr-ink: #faf9f5; --wr-ink-2: #b8b5ab; --wr-line: rgba(250, 249, 245, 0.14); --wr-fill: #34332f; --wr-card: #262523; }
+.wr-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.wr-head h3 { margin: 0; font-size: 18px; font-weight: 700; color: var(--wr-ink); }
+.wr-head p { margin: 2px 0 0; font-size: 13px; color: var(--wr-ink-2); }
+.wr-x { display: grid; place-items: center; width: 40px; height: 40px; margin: -6px -8px 0 0; border: 0; border-radius: 50%; background: none; color: var(--wr-ink-2); cursor: pointer; }
+.wr-bal { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 14px; padding: 12px 0; border-block: 1px solid var(--wr-line); font-size: 14px; color: var(--wr-ink-2); }
+.wr-bal b { font-size: 20px; color: var(--wr-ink); font-variant-numeric: tabular-nums; }
+.wr-lbl { display: block; margin: 16px 0 8px; font-size: 13px; font-weight: 600; color: var(--wr-ink-2); }
+.wr-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.wr-chip { min-height: 36px; padding: 0 13px; border: 1px solid var(--wr-line); border-radius: 10px; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--wr-ink); cursor: pointer; }
+.wr-chip.on { background: var(--wr-ink); border-color: var(--wr-ink); color: var(--wr-card); }
+.wr-sheet .wm-input.wm-input { background: var(--wr-card) !important; color: var(--wr-ink) !important; border: 1px solid var(--wr-line) !important; font-size: 16px; font-weight: 500; }
+.wr-sheet .wm-input.wr-msg { height: auto; min-height: 176px; font-size: 14px; line-height: 1.5; font-weight: 400; resize: vertical; }
+.wr-books { list-style: none; margin: 0; padding: 0; }
+.wr-books li { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 4px 0; font-size: 14px; color: var(--wr-ink); }
+.wr-books li + li { border-top: 1px solid var(--wr-line); }
+.wr-books label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; min-height: 38px; cursor: pointer; }
+.wr-books label span { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.wr-books small { display: block; font-size: 12px; color: #b45309; }
+.mo-dark .wr-books small { color: #fbbf24; }
+.wr-books input { flex: none; width: 18px; height: 18px; accent-color: #ea580c; }
+.wr-books b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.wr-step { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; white-space: nowrap; color: var(--wr-ink-2); }
+.wr-step button { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: var(--wr-fill); color: var(--wr-ink); cursor: pointer; }
+.wr-step button:disabled { opacity: 0.4; }
+.wr-hint { margin: 8px 0 0; font-size: 13px; line-height: 1.45; color: var(--wr-ink-2); }
+.wr-hint.is-warn { color: #b45309; }
+.mo-dark .wr-hint.is-warn { color: #fbbf24; }
+.wr-foot { display: flex; gap: 10px; margin-top: 18px; }
+.wr-btn { display: inline-flex; flex: 1; align-items: center; justify-content: center; gap: 8px; min-height: 46px; padding: 0 14px; border: 1px solid var(--wr-line); border-radius: 12px; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--wr-ink); cursor: pointer; white-space: nowrap; }
+.wr-btn.is-wa { flex: 2; }
+.wr-btn.is-add, .wr-btn.is-wa { background: #15803d; border-color: #15803d; color: #fff; }
+.wr-btn.is-deduct { color: #b91c1c; }
+.mo-dark .wr-btn.is-deduct { color: #f87171; }
+.wr-btn:disabled, .wr-set:disabled { opacity: 0.45; cursor: not-allowed; }
+.wr-set { width: 100%; min-height: 42px; margin-top: 6px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--wr-ink-2); cursor: pointer; }

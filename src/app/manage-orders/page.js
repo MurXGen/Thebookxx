@@ -184,6 +184,7 @@ import {
 } from "@/utils/giftOrder";
 import { getBookCost } from "@/data/bookCosts";
 import { creditWalletReward, appendWalletTx, fetchWalletBalance } from "@/utils/googleFormOrder";
+import WalletModal, { postWalletRow } from "@/components/manage-orders/WalletModal";
 import { showToast } from "@/context/ToastContext";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 import { isThunderPincode, thunderCity, thunderFee, thunderEta, thunderDeliveryType } from "@/lib/thunderDelivery";
@@ -2444,113 +2445,6 @@ function CartHourList({ carts, h, days, hl, onClose }) {
 const MO_PORTAL_ID = "mo-portal-host";
 const moPortalTarget = () =>
   document.getElementById(MO_PORTAL_ID) || document.body;
-
-// Wallet adjust modal for the Users tab. Admin enters an amount, then Adds,
-// Deducts, or Sets the balance — written to the sheet by the parent.
-const WALLET_REASON_PRESETS = [
-  "Goodwill credit",
-  "Refund",
-  "Compensation for delay",
-  "Order cancelled",
-  "Correction",
-];
-
-function WalletModal({ user, busy, onClose, onApply }) {
-  const [amount, setAmount] = useState("");
-  const [reason, setReason] = useState("");
-  const cur = user.wallet || 0;
-  const delta = Math.abs(parseFloat(amount) || 0);
-  if (typeof document === "undefined") return null;
-  return createPortal(
-    <div className="bill-modal-overlay wm-overlay" onClick={onClose}>
-      <div
-        className="bill-modal wm-sheet"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="bill-header">
-          <div className="flex flex-col">
-            <span className="weight-700 font-16">Adjust wallet</span>
-            <span className="font-12 gray-500">
-              {user.name || "Customer"} · +91 {user.phone}
-            </span>
-          </div>
-          <span className="cursor-pointer" onClick={onClose}>
-            <X size={18} />
-          </span>
-        </div>
-
-        <div className="wm-cur">
-          <span className="wm-cur-l">Current balance</span>
-          <strong className="wm-cur-v">₹{cur.toLocaleString()}</strong>
-        </div>
-
-        <label className="wm-lbl">Amount (₹)</label>
-        <input
-          className="wm-input"
-          type="number"
-          inputMode="numeric"
-          placeholder="e.g. 100"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-        />
-
-        <label className="wm-lbl">Reason (saved to the Wallet sheet)</label>
-        <input
-          className="wm-input"
-          type="text"
-          placeholder="e.g. Refund for cancelled order"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-        />
-        <div className="wm-reasons">
-          {WALLET_REASON_PRESETS.map((r) => (
-            <button
-              key={r}
-              type="button"
-              className={`wm-reason-chip${reason === r ? " on" : ""}`}
-              onClick={() => setReason(r)}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
-
-        <div className="wm-actions">
-          <button
-            type="button"
-            className="wm-btn wm-deduct"
-            disabled={busy || !delta}
-            onClick={() => onApply(user, cur - delta, reason, -delta)}
-          >
-            − Deduct ₹{delta || 0}
-          </button>
-          <button
-            type="button"
-            className="wm-btn wm-add"
-            disabled={busy || !delta}
-            onClick={() => onApply(user, cur + delta, reason, delta)}
-          >
-            + Add ₹{delta || 0}
-          </button>
-        </div>
-        <button
-          type="button"
-          className="wm-set"
-          disabled={busy || amount === ""}
-          onClick={() => onApply(user, delta, reason)}
-        >
-          Set balance to ₹{delta.toLocaleString()}
-        </button>
-        <p className="wm-note">
-          {busy
-            ? "Saving to the Wallet sheet…"
-            : "Adds a signed transaction (+ credit / − deduct) to the Wallet tab with your reason. Balance can't go below ₹0."}
-        </p>
-      </div>
-    </div>,
-    moPortalTarget(),
-  );
-}
 
 // "All done" feedback: a short vibration + a two-note chime (Web Audio, no file).
 function doneBuzz(ok = true) {
@@ -9945,6 +9839,8 @@ export default function ManageOrdersPage() {
       const iAmt = idx("Amount");
       const iType = idx("Type");
       const iTs = idx("Timestamp");
+      const iReason = idx("Reason");
+      const iOid = idx("Order ID");
       const map = {};
       (data.table.rows || []).forEach((row) => {
         const cells = row.c || [];
@@ -9962,8 +9858,11 @@ export default function ManageOrdersPage() {
         if (amt > 0 && type.startsWith("deb")) amt = -amt;
         const tsRaw = val(iTs);
         const t = tsRaw ? new Date(tsRaw).getTime() : 0;
-        if (!map[ph]) map[ph] = { balance: 0, firstCreditT: Infinity };
+        if (!map[ph]) map[ph] = { balance: 0, firstCreditT: Infinity, credits: [] };
         map[ph].balance += amt;
+        // Kept so the refund dialog can flag a book that was already refunded.
+        if (amt > 0)
+          map[ph].credits.push({ amount: amt, reason: String(val(iReason) || ""), orderId: String(val(iOid) || "").trim() });
         if (amt > 0 && t > 0 && t < map[ph].firstCreditT) map[ph].firstCreditT = t;
       });
       setWalletMap(map);
@@ -12647,6 +12546,7 @@ export default function ManageOrdersPage() {
     newBalance,
     reason = "",
     directDelta = null,
+    { orderId = "", keepOpen = false, at = null } = {},
   ) => {
     // Add / Deduct pass the exact signed amount to move (directDelta), so the
     // write never depends on a possibly-stale current balance (that bug made
@@ -12662,37 +12562,44 @@ export default function ManageOrdersPage() {
     }
     if (delta === 0) {
       setWalletModal(null);
-      return;
+      return false;
     }
     setWalletBusy(true);
     try {
       // Signed transaction to the Wallet tab: +delta credits, −delta deducts.
-      const res = await appendWalletTx(user.phone, {
-        amount: delta,
-        type: delta >= 0 ? "Credit" : "Debit",
-        reason:
-          String(reason || "").trim() ||
-          (delta >= 0 ? "Manual credit by admin" : "Manual deduction by admin"),
-      });
-      if (!res || !res.success) throw new Error("Ledger append failed");
+      const finalReason =
+        String(reason || "").trim() ||
+        (delta >= 0 ? "Manual credit by admin" : "Manual deduction by admin");
+      const ok = await postWalletRow(user.phone, { amount: delta, reason: finalReason, orderId, at });
+      if (!ok) throw new Error("Ledger append failed");
+      invalidateCache("wallet");
       // Optimistically reflect the new balance in the Wallet map so the Users
       // tab updates immediately, then re-read the Wallet tab to confirm.
       setWalletMap((prev) => {
         const cur2 = prev[user.phone] || { balance: 0, firstCreditT: Infinity };
         const firstCreditT =
           delta > 0
-            ? Math.min(cur2.firstCreditT, Date.now())
+            ? Math.min(cur2.firstCreditT, at ? at.getTime() : Date.now())
             : cur2.firstCreditT;
         return {
           ...prev,
-          [user.phone]: { balance: cur2.balance + delta, firstCreditT },
+          [user.phone]: {
+            balance: cur2.balance + delta,
+            firstCreditT,
+            credits:
+              delta > 0
+                ? [...(cur2.credits || []), { amount: delta, reason: finalReason, orderId: String(orderId) }]
+                : cur2.credits || [],
+          },
         };
       });
-      setWalletModal(null);
+      if (!keepOpen) setWalletModal(null);
       setTimeout(() => fetchWalletSheet({ force: true }), 1800);
+      return true;
     } catch (e) {
       console.error("Wallet update failed:", e);
-      alert("Could not update wallet. Please try again.");
+      showToast("The wallet was not confirmed as saved. Check the Wallet sheet before trying again.", "error");
+      return false;
     } finally {
       setWalletBusy(false);
     }
@@ -24608,9 +24515,18 @@ export default function ManageOrdersPage() {
             {walletModal && (
               <WalletModal
                 user={walletModal}
+                orders={sortByDate(
+                  orders.filter(
+                    (o) => hasOrderId(o) && String(o["Phone Number"] || "").replace(/\D/g, "").slice(-10) === walletModal.phone,
+                  ),
+                )}
+                credits={walletMap[walletModal.phone]?.credits || []}
                 busy={walletBusy}
                 onClose={() => setWalletModal(null)}
                 onApply={applyWalletChange}
+                getOrderDate={getOrderDate}
+                openWhatsApp={openWhatsApp}
+                portalTarget={moPortalTarget}
               />
             )}
           </div>

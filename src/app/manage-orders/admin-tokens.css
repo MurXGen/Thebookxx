@@ -9963,3 +9963,161 @@ a.mo-frame-ic.mo-frame-track {
 .mo-dark .wr-btn.is-deduct { color: #f87171; }
 .wr-btn:disabled, .wr-set:disabled { opacity: 0.45; cursor: not-allowed; }
 .wr-set { width: 100%; min-height: 42px; margin-top: 6px; border: 0; background: none; font: inherit; font-size: 13px; color: var(--wr-ink-2); cursor: pointer; }
+
+/* One palette for the sidebar and everything to its right. */
+.my-orders-page.mo-glass {
+  --adm-ink-1: #1c1917; --adm-ink-2: #57534e; --adm-ink-3: #6b6560;
+  --adm-surface-2: #f3f1ec; --adm-hairline: rgba(28, 25, 23, 0.08);
+  --adm-bg: #f7f6f3;
+}
+.my-orders-page.mo-glass.mo-dark {
+  --adm-ink-1: #f5f5f4; --adm-ink-2: #c4c0bb; --adm-ink-3: #a09b94;
+  --adm-surface: #282725; --adm-surface-2: #32312e; --adm-hairline: rgba(255, 255, 255, 0.07);
+  --adm-glass: #1f1e1d; --adm-glass-strong: #1f1e1d;
+  --adm-bg: #1f1e1d;
+  --cs-card: #282725;
+}
+body:has(.my-orders-page.mo-glass) { background: #f7f6f3; }
+body:has(.my-orders-page.mo-glass.mo-dark) { background: #1f1e1d; }
+.my-orders-page.mo-glass header.mo-topbar.mo-topbar { background: var(--cs-bg) !important; border-bottom-color: var(--cs-line) !important; box-shadow: none !important; }
+.my-orders-page.mo-glass .mo-head-actions .mo-cache-pick select { background-color: transparent !important; color: var(--cs-ink) !important; }
+.my-orders-page.mo-glass .mo-head-actions .mo-cache-pick option { background: var(--adm-surface); color: var(--adm-ink-1); }
+
+/* Track orders: paste area */
+.my-orders-page.mo-glass .mo-paste-dash.mo-paste-dash { background: var(--cs-card) !important; border: 1px dashed var(--adm-ink-3) !important; box-shadow: none !important; }
+.my-orders-page.mo-glass .mo-paste-dash.mo-paste-dash:hover { background: var(--adm-surface-2) !important; }
+.my-orders-page.mo-glass .mo-paste-dash .mo-paste-dash-t { color: var(--adm-ink-1) !important; }
+.my-orders-page.mo-glass .mo-paste-dash .mo-paste-dash-s { color: var(--adm-ink-2) !important; }
+
+/* Confirm orders: compact cards */
+.my-orders-page.mo-glass .cq-page.as-tab { max-width: 860px; margin-inline: auto; }
+.my-orders-page.mo-glass .cq-page.as-tab .cq-body { max-width: none; padding: 0 0 12px; }
+.my-orders-page.mo-glass .cq-page .cq-chipbtn { min-height: 36px; padding: 0 12px; border: 1px solid var(--cs-line); border-radius: 10px; background: none; color: var(--cs-ink-2); font-size: 13px; font-weight: 500; }
+.my-orders-page.mo-glass .cq-page .cq-chipbtn:hover { background: var(--cs-hover); color: var(--cs-ink); border-color: var(--cs-line); }
+.my-orders-page.mo-glass .cq-page .cq-chipbtn b { font-weight: 600; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .cq-page .cq-keys-btn { border: 0; background: none; color: var(--cs-ink-2); font-weight: 500; }
+.my-orders-page.mo-glass .cq-day .cq-day-h { display: flex; align-items: baseline; gap: 6px; margin: 14px 0 8px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .cq-day .cq-day-h span { min-width: 0; height: auto; padding: 0; background: none; font-size: 13px; font-weight: 500; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .cq-day .cq-swipe { margin-bottom: 8px; border-radius: 12px; }
+.my-orders-page.mo-glass .cq-day .cq-swipe > .cq-card { padding: 12px 14px 10px; border: 1px solid var(--cs-line); border-radius: 12px; background: var(--cs-card); box-shadow: none; }
+.my-orders-page.mo-glass .cq-day .cq-swipe > .cq-card.is-sel { border-color: #22c55e; }
+.cfo-head { display: flex; align-items: flex-start; gap: 10px; }
+.cfo-pick { display: grid; place-items: center; flex: none; width: 24px; height: 24px; cursor: pointer; }
+.my-orders-page.mo-glass .cfo-pick input { width: 17px; height: 17px; margin: 0; accent-color: #16a34a; cursor: pointer; }
+.cfo-who { flex: 1; min-width: 0; }
+.cfo-who > b { display: block; font-size: 15px; font-weight: 600; line-height: 24px; color: var(--adm-ink-1); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfo-who > span { display: block; font-size: 12.5px; line-height: 1.45; color: var(--adm-ink-3); }
+.cfo-wait { font-style: normal; font-weight: 500; color: var(--adm-ink-2); }
+.cfo-wait.is-late { color: var(--adm-bad-ink); }
+.cfo-amt { flex: none; text-align: right; }
+.cfo-amt b { display: block; font-size: 15px; font-weight: 600; line-height: 24px; color: var(--adm-ink-1); font-variant-numeric: tabular-nums; }
+.cfo-amt span { font-size: 12.5px; font-weight: 500; color: var(--adm-ink-3); }
+.cfo-amt .is-paid { color: var(--adm-good-ink); }
+.cfo-amt .is-advance { color: #1d4ed8; }
+.mo-dark .cfo-amt .is-advance { color: #93c5fd; }
+.my-orders-page.mo-glass .cfo-books { margin: 6px 0 0 34px; font-size: 13.5px; line-height: 1.45; color: var(--adm-ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.cfo-hist { margin: 2px 0 0 34px; font-size: 12.5px; }
+.cfo-hist summary { display: flex; align-items: center; gap: 6px; min-height: 28px; list-style: none; cursor: pointer; color: var(--adm-ink-3); }
+.cfo-hist summary::-webkit-details-marker { display: none; }
+.cfo-hist summary b { font-weight: 600; color: var(--adm-ink-2); }
+.cfo-hist.is-good summary b { color: var(--adm-good-ink); }
+.cfo-hist.is-bad summary b { color: var(--adm-bad-ink); }
+.cfo-hist.is-warn summary b { color: #b45309; }
+.mo-dark .cfo-hist.is-warn summary b { color: #fbbf24; }
+.cfo-hist[open] summary svg { transform: rotate(180deg); }
+.cfo-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 0 26px; }
+.cfo-tools { display: flex; align-items: center; gap: 2px; }
+.my-orders-page.mo-glass .cfo-tools > * { position: relative; display: grid; place-items: center; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 9px; background: none; color: var(--adm-ink-2); cursor: pointer; }
+.my-orders-page.mo-glass .cfo-tools > *:hover { background: var(--cs-hover); }
+.my-orders-page.mo-glass .cfo-tools > .is-wa, .my-orders-page.mo-glass .cfo-tools > .is-done { color: var(--adm-good-ink); }
+.my-orders-page.mo-glass .cfo-tools > .is-del:hover { color: var(--adm-bad-ink); }
+.my-orders-page.mo-glass .cfo-tools > :disabled { opacity: 0.4; cursor: not-allowed; }
+.my-orders-page.mo-glass .cfo-more select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+.cfo-more:focus-within { outline: 2px solid var(--adm-accent); }
+.cfo-acts { display: flex; gap: 6px; }
+.my-orders-page.mo-glass .cfo-acts button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 1px solid var(--cs-line); border-radius: 9px; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--adm-ink-1); cursor: pointer; }
+.my-orders-page.mo-glass .cfo-acts button:hover { background: var(--cs-hover); }
+.my-orders-page.mo-glass .cfo-acts .is-reject { color: var(--adm-bad-ink); }
+.my-orders-page.mo-glass .cfo-acts .is-accept, .my-orders-page.mo-glass .cfo-acts .is-accept:hover { background: #15803d; border-color: #15803d; color: #fff; }
+.my-orders-page.mo-glass .cfo-acts button:disabled { opacity: 0.6; cursor: wait; }
+.my-orders-page.mo-glass .cq-page .cq-mail, .my-orders-page.mo-glass .cq-page .cq-mail.on { margin-top: 14px; padding: 8px 0; border: 0; background: none; color: var(--adm-ink-2); font-size: 13px; font-weight: 500; }
+.my-orders-page.mo-glass .cq-page .cq-foot { margin: 0; text-align: left; color: var(--adm-ink-3); }
+
+/* Recent changes with Undo */
+.my-orders-page.mo-glass .cq-page .cq-undo { margin: 12px 0 24px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--cs-line); border-radius: 0; background: none; box-shadow: none; max-width: none; }
+.my-orders-page.mo-glass .cq-page .cq-undo-list { padding: 0; gap: 0; }
+.my-orders-page.mo-glass .cq-page .cq-undo-list .cq-rv { padding: 8px 0; border: 0; border-radius: 0; background: none; }
+.my-orders-page.mo-glass .cq-page .cq-undo-list .cq-rv + .cq-rv { border-top: 1px solid var(--cs-line); }
+.my-orders-page.mo-glass .cq-page .cq-rv .cq-rv-act { background: none; padding: 0; min-width: 96px; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .cq-page .cq-rv-accept .cq-rv-act { color: var(--adm-good-ink); }
+.my-orders-page.mo-glass .cq-page .cq-rv-delete .cq-rv-act, .my-orders-page.mo-glass .cq-page .cq-rv-reject .cq-rv-act { color: var(--adm-bad-ink); }
+.my-orders-page.mo-glass .cq-page .cq-rv-delete .cq-rv-who b { text-decoration: line-through; text-decoration-color: var(--adm-ink-3); }
+
+@media (max-width: 640px) {
+  .my-orders-page.mo-glass .cq-page .cq-selbar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .my-orders-page.mo-glass .cq-page .cq-chipbtn { flex: none; min-height: 40px; }
+  .cfo-foot { flex-wrap: wrap; margin-left: 0; }
+  .cfo-tools { width: 100%; justify-content: space-between; padding: 0 4px 0 26px; }
+  .my-orders-page.mo-glass .cfo-tools > * { width: 44px; height: 40px; }
+  .cfo-acts { width: 100%; }
+  .my-orders-page.mo-glass .cfo-acts button { flex: 1; min-height: 44px; }
+  .my-orders-page.mo-glass .cfo-acts .is-accept { flex: 1.5; }
+}
+.my-orders-page.mo-glass .cq-day .cq-day-h { justify-content: flex-start; }
+.my-orders-page.mo-glass .cq-day .cq-day-h span { margin-left: 0; }
+
+/* Cold blue-black surfaces left over in older sheets → the sidebar's warm set. */
+.my-orders-page.mo-glass.mo-dark .admin-order-card.mo-card.mo-card.mo-card { background: var(--adm-surface) !important; }
+.my-orders-page.mo-glass.mo-dark :is(.mo-compact-card, .mo-loadmore, .mo-statcell, .mo-ov, .mo-ov2-tile, .mo-editbill, .mo-tools-box, .admin-filter-panel, .admin-filter-foot, .mo-deliv-month-h, .mo-dq-card, .merge-side) { background: var(--adm-surface) !important; }
+.my-orders-page.mo-glass.mo-dark :is(.mo-compact-cover-ph, .mo-compact-more, .dq-view-pill, .merge-cover-img) { background: var(--adm-surface-2) !important; }
+.my-orders-page.mo-glass.mo-dark :is(.mo-status-filter, .mo-chip) { background-color: var(--adm-surface-2); }
+.my-orders-page.mo-glass.mo-dark .mo-shell.is-collapsed .rv-count { box-shadow: 0 0 0 2px #1f1e1d; }
+.my-orders-page.mo-glass .cq-page ~ .cq-bulk, .my-orders-page.mo-glass .cq-bulk { background: #1c1b1a; border: 1px solid rgba(255, 255, 255, 0.12); }
+.my-orders-page.mo-glass .cq-bulk .cq-bulk-sel { background: #32312e; border-color: rgba(255, 255, 255, 0.18); }
+@media (max-width: 640px) {
+  .my-orders-page.mo-glass .cq-page .cq-rv .cq-rv-act { min-width: 0; }
+}
+.cfo-wide { font-style: normal; }
+
+/* Phones: an even 16px gutter on every page, so nothing touches the edges. */
+@media (max-width: 1023px) {
+  .my-orders-page.mo-glass .mo-main.mo-main { --mo-main-px: 16px; padding-left: 16px !important; padding-right: 16px !important; }
+  .my-orders-page.mo-glass header.mo-topbar.mo-topbar { padding-left: 16px !important; padding-right: 16px !important; }
+}
+@media (max-width: 640px) {
+  .cfo-wide { display: none; }
+  .my-orders-page.mo-glass .cq-page .cq-selbar { margin: 0 -16px 4px; padding: 0 16px; gap: 8px; }
+  .my-orders-page.mo-glass .cq-page .cq-selbar-l, .my-orders-page.mo-glass .cq-page .cq-keys-btn, .my-orders-page.mo-glass .cq-page .cq-keys { display: none; }
+  .my-orders-page.mo-glass .cq-day .cq-swipe { margin-bottom: 10px; border-radius: 14px; }
+  .my-orders-page.mo-glass .cq-day .cq-swipe > .cq-card { padding: 14px; border-radius: 14px; }
+  .cfo-who > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .my-orders-page.mo-glass .cfo-books { margin-top: 4px; }
+  .cfo-foot { gap: 6px; margin-top: 4px; }
+  .cfo-tools { justify-content: flex-start; gap: 6px; padding: 0 0 0 24px; }
+  .cfo-tools > .cfo-more { margin-left: auto; margin-right: -10px; }
+  .my-orders-page.mo-glass .cfo-acts button { min-height: 42px; padding: 0 8px; border-radius: 11px; }
+}
+@media (max-width: 640px) {
+  .my-orders-page.mo-glass .cq-page.as-tab { margin-top: -10px; }
+}
+/* The filter row scrolls; it must never widen the page. */
+.my-orders-page.mo-glass .cq-page.as-tab { min-width: 0; width: 100%; max-width: min(860px, 100%); }
+@media (max-width: 640px) {
+  .my-orders-page.mo-glass .cq-page.as-tab { display: grid; grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 360px) {
+  .cfo-who > span { white-space: normal; }
+}
+@media (max-width: 1023px) {
+  .my-orders-page.mo-glass .admin-order-card.mo-card .mo2-status-wrap .mo2-status.mo2-status { padding-right: 24px !important; }
+  .my-orders-page.mo-glass .admin-order-card.mo-card .mo2-place { white-space: normal !important; overflow: visible !important; max-width: none !important; }
+}
+@media (max-width: 1023px) {
+  .my-orders-page.mo-glass .admin-order-card.mo-card .mo2-place { display: block !important; line-height: 1.45 !important; }
+  .my-orders-page.mo-glass .admin-order-card.mo-card .mo2-place > * { display: inline !important; white-space: normal !important; }
+  .my-orders-page.mo-glass .admin-order-card.mo-card .mo2-place svg { display: inline-block !important; vertical-align: -2px; margin-right: 4px; }
+}
+@media (max-width: 340px) {
+  .my-orders-page.mo-glass .mo-bottomnav.mo-bottomnav { padding-left: 6px !important; padding-right: 6px !important; gap: 0 !important; }
+  .my-orders-page.mo-glass .mo-bottomnav .mo-nav-item.mo-nav-item { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; padding-left: 0 !important; padding-right: 0 !important; }
+}

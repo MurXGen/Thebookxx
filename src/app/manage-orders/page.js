@@ -109,6 +109,7 @@ import {
   Activity,
   AreaChart,
   MessageCircle,
+  MoreHorizontal,
   StickyNote,
   Send,
   Share2,
@@ -966,6 +967,22 @@ const cqPay = (o) => {
     : k === "advance"
       ? { k, t: "₹99 advance" }
       : { k: "paid", t: "Paid online" };
+};
+
+// A parsed order back to plain sheet columns, for re-adding a deleted row.
+// gviz dates ("Date(2026,11,16,9,6,3)") go back to dd/mm/yyyy hh:mm:ss.
+const ORDER_DERIVED = new Set(["_rowIndex", "shippingId", "status", "revenue", "booksCost", "weight", "deliveryCost", "totalCost", "pnl"]);
+const sheetRowFrom = (row) => {
+  const p2 = (n) => String(n || 0).padStart(2, "0");
+  const out = {};
+  Object.entries(row || {}).forEach(([k, v]) => {
+    if (ORDER_DERIVED.has(k) || v === "" || v == null) return;
+    const m = /^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/.exec(String(v));
+    out[k] = m
+      ? `${p2(m[3])}/${p2(Number(m[2]) + 1)}/${m[1]}${m[4] != null ? ` ${p2(m[4])}:${p2(m[5])}:${p2(m[6])}` : ""}`
+      : v;
+  });
+  return out;
 };
 
 // Parses every timestamp format we receive from Google Sheets
@@ -14209,7 +14226,7 @@ export default function ManageOrdersPage() {
   // ── Confirm queue: every Accept / Reject / status change is written to the
   // sheet straight away. Each one is kept in an "undo" list (localStorage, so
   // a refresh keeps it) until you undo it or confirm to keep it for good.
-  // Delete asks first and can't be undone.
+  // Delete keeps the whole row in the list, so Undo can add it back.
   const CQ_KEY = "mo_cq_done";
   const [cqStaged, setCqStaged] = useState(() => {
     if (typeof window === "undefined") return [];
@@ -14342,23 +14359,27 @@ export default function ManageOrdersPage() {
     if (!oid || cqBusy[oid]) return false;
     const nm = String(order["Customer Name"] || oid).replace(/\s*\(unconfirmed\)\s*/i, "");
     if (act === "delete") {
-      if (
-        !opts.bulk &&
-        !window.confirm(
-          `Delete ${nm}'s order ${oid} permanently from the sheet?\n\nThis can't be undone.`,
-        )
-      )
-        return false;
+      const gone = {
+        oid,
+        act,
+        status: "Deleted",
+        prev: String(order["Order Status"] || order.status || "Unconfirmed"),
+        ts: Date.now(),
+        row: cqRowOf(order),
+      };
       setBusy(oid, true);
+      // Save the row first: if the tab closes mid-delete, Undo still has it.
+      writeCq((l) => [...l.filter((x) => x.oid !== oid), gone]);
       try {
         const ok = await deleteOrderRequest(oid);
         if (!ok) throw new Error("delete failed");
         setOrders((prev) => prev.filter((o) => String(o["Order ID"]) !== oid));
-        if (!opts.bulk) showToast(`Deleted ${oid} ✓`, "success");
+        if (!opts.bulk) showToast(`Deleted ${nm}'s order. Undo is below the list.`, "success");
         return true;
       } catch (e) {
         console.error("Delete failed for", oid, e);
-        if (!opts.bulk) showToast("Couldn't delete — try again.", "error");
+        writeCq((l) => l.filter((x) => x.oid !== oid));
+        if (!opts.bulk) showToast("Couldn't delete. Try again.", "error");
         return false;
       } finally {
         setBusy(oid, false);
@@ -14392,9 +14413,56 @@ export default function ManageOrdersPage() {
   const rejectOrder = (order) => doCq(order, "reject");
   const deleteQueuedOrder = (order) => doCq(order, "delete");
   const setQueuedStatus = (order, st) => st && doCq(order, "status", st);
+  // Is this order's row on the sheet right now? (never from the cache)
+  const orderOnSheet = async (oid) => {
+    const { text } = await cachedText("orders", SHEET_API_URL, { force: true });
+    if (!text || text.length < 200) throw new Error("Couldn't read the sheet");
+    return text.includes(`"${oid}"`);
+  };
+  // Undo a delete: add the saved row back as it was.
+  const restoreDeleted = async (x) => {
+    setBusy(x.oid, true);
+    try {
+      await deleteChain.current; // let a delete that is still running finish
+      // If the delete never reached the sheet the row is still there, and adding
+      // it again would make a copy. The sheet can lag, so look more than once.
+      let there = await orderOnSheet(x.oid);
+      for (let i = 0; there && i < 3; i++) {
+        // eslint-disable-next-line no-await-in-loop
+        await new Promise((r) => setTimeout(r, 2500));
+        // eslint-disable-next-line no-await-in-loop
+        there = await orderOnSheet(x.oid);
+      }
+      if (!there) {
+        const res = await fetch("/api/order-write", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "append", data: sheetRowFrom(x.row) }),
+        });
+        const json = await res.json().catch(() => null);
+        if (!res.ok || json?.success !== true) throw new Error("restore failed");
+        invalidateCache("orders", "wallet");
+        setOrders((prev) =>
+          prev.some((o) => String(o["Order ID"]) === x.oid)
+            ? prev
+            : sortByDateDesc([...prev, { ...x.row, parsedBooks: parseBooksList(x.row["Books List"]) }]),
+        );
+      } else {
+        fetchOrders({ silent: true, force: true });
+      }
+      writeCq((l) => l.filter((y) => y.oid !== x.oid));
+      showToast("Order restored ✓", "success");
+    } catch (e) {
+      console.error("Restore failed for", x.oid, e);
+      showToast("Couldn't restore it. The order is still saved here, so try Undo again.", "error");
+    } finally {
+      setBusy(x.oid, false);
+    }
+  };
   // Put the previous status back on the sheet.
   const undoCq = async (x) => {
     if (cqBusy[x.oid]) return;
+    if (x.act === "delete") return restoreDeleted(x);
     setBusy(x.oid, true);
     try {
       await updateOrderRow(x.oid, { "Order Status": x.prev });
@@ -14415,10 +14483,13 @@ export default function ManageOrdersPage() {
   // Drop the undo option for good (asks first).
   const keepCq = (list) => {
     if (!list.length) return;
+    const dels = list.filter((x) => x.act === "delete").length;
     const msg =
       list.length === 1
-        ? `Keep this change permanently?\n\n${list[0].oid} → ${list[0].status}\n\nYou won't be able to undo it from here.`
-        : `Keep all ${list.length} changes permanently?\n\nYou won't be able to undo them from here.`;
+        ? dels
+          ? `Remove ${list[0].oid} from this list?\n\nIt is already deleted from the sheet, and you won't be able to undo it.`
+          : `Keep this change permanently?\n\n${list[0].oid} → ${list[0].status}\n\nYou won't be able to undo it from here.`
+        : `Keep all ${list.length} changes permanently?\n\nYou won't be able to undo them from here${dels ? `, including ${dels} deleted` : ""}.`;
     if (!window.confirm(msg)) return;
     const ids = new Set(list.map((x) => x.oid));
     writeCq((l) => l.filter((x) => !ids.has(x.oid)));
@@ -15310,7 +15381,7 @@ export default function ManageOrdersPage() {
   const unconfirmedOrders = orders.filter(
     (o) => o["Order ID"] && (isUnconfirmedOrder(o) || phaseOf(o) === "confirm"),
   );
-  // Oldest first (longest wait on top), grouped by day for the queue page.
+  // Newest first, grouped by day for the queue page.
   // Orders with a staged decision drop out of the queue until applied/undone.
   const cqStagedIds = new Set(cqStaged.map((x) => x.oid));
   // Customer history for the Confirm cards: every other order from the same
@@ -15397,7 +15468,7 @@ export default function ManageOrdersPage() {
   };
   const cqSorted = sortByDate(
     unconfirmedOrders.filter((o) => !cqStagedIds.has(String(o["Order ID"]))),
-    "asc",
+    "desc",
   );
   const cqGroups = (() => {
     const today = new Date(liveNow);
@@ -15430,8 +15501,7 @@ export default function ManageOrdersPage() {
       }
       byKey[key].list.push(o);
     });
-    // Newest day first; oldest order first inside each day.
-    return out.reverse();
+    return out;
   })();
 
   // ── Confirm: multi-select + bulk status, and desktop keyboard shortcuts ──
@@ -15456,9 +15526,9 @@ export default function ManageOrdersPage() {
         .join("\n");
       if (
         !window.confirm(
-          `Delete ${list.length} order${list.length === 1 ? "" : "s"} permanently from the sheet?\n\n${names}` +
+          `Delete ${list.length} order${list.length === 1 ? "" : "s"} from the sheet?\n\n${names}` +
             (list.length > 8 ? `\n…and ${list.length - 8} more` : "") +
-            "\n\nThis can't be undone.",
+            "\n\nYou can undo each one from the list below.",
         )
       )
         return;
@@ -27975,7 +28045,7 @@ export default function ManageOrdersPage() {
                 <h2>Confirm orders</h2>
                 <span>
                   {cqSorted.length
-                    ? `${cqSorted.length} waiting · by day, longest wait first`
+                    ? `${cqSorted.length} waiting · newest first`
                     : "All caught up"}
                 </span>
               </div>
@@ -28009,16 +28079,15 @@ export default function ManageOrdersPage() {
                   ["adv", "₹99 advance", cqFlat.filter((o) => cqPay(o).k === "advance").map((o) => String(o["Order ID"])), null],
                   ["cod", "COD", cqFlat.filter((o) => cqPay(o).k === "cod").map((o) => String(o["Order ID"])), null],
                   ["trusted", "Trusted", cqFlat.filter((o) => customerRisk(o).tone === "good").map((o) => String(o["Order ID"])), null],
-                ].map(([k, label, ids, key]) => (
+                ].filter(([, , ids]) => ids.length).map(([k, label, ids, key]) => (
                   <button
                     key={k}
                     type="button"
                     className="cq-chipbtn"
-                    disabled={!ids.length}
+                    title={key ? `Shortcut: ${key}` : undefined}
                     onClick={() => setCqSel(ids)}
                   >
                     {label} <b>{ids.length}</b>
-                    {key && <kbd>{key}</kbd>}
                   </button>
                 ))}
                 <button
@@ -28048,8 +28117,7 @@ export default function ManageOrdersPage() {
                 cqGroups.map((g) => (
                   <section key={g.key} className="cq-day">
                     <h3 className="cq-day-h">
-                      <Calendar size={14} /> {g.label}
-                      <span>{g.list.length}</span>
+                      {g.label} <span>{g.list.length}</span>
                     </h3>
                     <AnimatePresence initial={false}>
                       {g.list.map((o) => {
@@ -28108,51 +28176,8 @@ export default function ManageOrdersPage() {
                               else if (x < -110 || (fast && x < 0)) setQueuedStatus(o, "On hold");
                             }}
                           >
-                            <div className="cq-card-top">
-                              <label className="cq-pick" title="Select (X)">
-                                <input
-                                  type="checkbox"
-                                  checked={cqSelLive.includes(String(oid))}
-                                  onChange={() => toggleCqSel(String(oid))}
-                                  aria-label={`Select order ${oid}`}
-                                />
-                              </label>
-                              <span className={`cq-chip cq-${cqTone(ms)}`}>
-                                <Clock size={12} />
-                                {d ? `Waiting ${cqElapsed(ms)}` : "No time"}
-                              </span>
-                              <span className="cq-time">
-                                {d
-                                  ? d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
-                                  : ""}
-                              </span>
-                              <button
-                                type="button"
-                                className="cq-del"
-                                title="Delete this order permanently (asks first)"
-                                aria-label="Delete order"
-                                disabled={busy}
-                                onClick={() => deleteQueuedOrder(o)}
-                              >
-                                <Trash2 size={15} />
-                              </button>
-                            </div>
-
-                            <div className="cq-who">
-                              <div className="cq-who-l">
-                                <b>{String(o["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "")}</b>
-                                <span>
-                                  {oid}
-                                  {place ? ` · ${place}` : ""}
-                                </span>
-                              </div>
-                              <div className="cq-who-r">
-                                <b>₹{Math.round(amt).toLocaleString("en-IN")}</b>
-                                <span className={`cq-pay cq-pay-${pay.k}`}>{pay.t}</span>
-                              </div>
-                            </div>
-
                             {(() => {
+                              const nm = String(o["Customer Name"] || "—").replace(/\s*\(unconfirmed\)\s*/i, "");
                               const r = customerRisk(o);
                               const parts = [
                                 r.delivered && `${r.delivered} delivered`,
@@ -28162,146 +28187,150 @@ export default function ManageOrdersPage() {
                                 r.open && `${r.open} in progress`,
                                 r.unconfirmed && `${r.unconfirmed} unconfirmed`,
                               ].filter(Boolean);
+                              const mailed = emailSentAt(o, "confirm");
                               return (
-                                <details className={`cq-risk cq-risk-${r.tone}`}>
-                                  <summary>
-                                    <span className="cq-risk-tag">
-                                      {r.tone === "good" ? (
-                                        <ShieldCheck size={13} />
-                                      ) : r.tone === "bad" ? (
-                                        <AlertTriangle size={13} />
-                                      ) : r.tone === "new" ? (
-                                        <Sparkles size={13} />
-                                      ) : (
-                                        <Clock size={13} />
-                                      )}
-                                      {r.label}
-                                    </span>
-                                    <span className="cq-risk-sum">
-                                      {r.total
-                                        ? `${r.total} past order${r.total === 1 ? "" : "s"}${parts.length ? ` · ${parts.join(" · ")}` : ""}`
-                                        : "No past orders on this phone or email"}
-                                    </span>
-                                    {r.total > 0 && <ChevronDown size={14} className="cq-risk-chev" aria-hidden="true" />}
-                                  </summary>
-                                  {r.total > 0 && (
-                                    <ul className="cq-risk-list">
-                                      {r.rows.slice(0, 8).map((x) => (
-                                        <li key={x.id} className={`cq-risk-row k-${x.k}`}>
-                                          <span className="cq-risk-d">
-                                            {x.d ? x.d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : "—"}
-                                          </span>
-                                          <span className="cq-risk-st">
-                                            {x.k === "refused" ? "Refused COD" : x.k === "returned" ? "Returned" : x.st}
-                                          </span>
-                                          <span className="cq-risk-amt">
-                                            ₹{Math.round(x.amt).toLocaleString("en-IN")}
-                                            {x.cod ? " · COD" : ""}
-                                          </span>
-                                        </li>
-                                      ))}
-                                      {r.rows.length > 8 && <li className="cq-risk-more">+{r.rows.length - 8} older</li>}
-                                      {r.spent > 0 && (
-                                        <li className="cq-risk-more">
-                                          Received ₹{Math.round(r.spent).toLocaleString("en-IN")} worth so far
-                                        </li>
-                                      )}
-                                    </ul>
+                                <>
+                                  <div className="cfo-head">
+                                    <label className="cfo-pick" title="Select (X)">
+                                      <input
+                                        type="checkbox"
+                                        checked={cqSelLive.includes(String(oid))}
+                                        onChange={() => toggleCqSel(String(oid))}
+                                        aria-label={`Select ${nm}'s order ${oid}`}
+                                      />
+                                    </label>
+                                    <div className="cfo-who">
+                                      <b>{nm}</b>
+                                      <span>
+                                        <em className={`cfo-wait is-${cqTone(ms)}`} title={`Order ${oid}`}>
+                                          {d ? (ms < 60000 ? "Just now" : `${cqElapsed(ms)} ago`) : "No time"}
+                                        </em>
+                                        {place ? ` · ${o["City"] || place}` : ""}
+                                        {o["City"] && o["State"] ? <i className="cfo-wide">, {o["State"]}</i> : null}
+                                        {r.tone === "new" ? <> · New<i className="cfo-wide"> customer</i></> : null}
+                                      </span>
+                                    </div>
+                                    <div className="cfo-amt">
+                                      <b>₹{Math.round(amt).toLocaleString("en-IN")}</b>
+                                      <span className={`is-${pay.k}`}>{pay.t}</span>
+                                    </div>
+                                  </div>
+
+                                  {books.length > 0 && (
+                                    <p className="cfo-books">
+                                      {books
+                                        .map((b) => `${b.name}${b.quantity > 1 ? ` ×${b.quantity}` : ""}`)
+                                        .join(", ")}
+                                    </p>
                                   )}
-                                </details>
+
+                                  {r.total > 0 && (
+                                    <details className={`cfo-hist is-${r.tone}`}>
+                                      <summary>
+                                        <b>{r.label}</b>
+                                        {parts.length > 0 && <span>{parts.join(" · ")}</span>}
+                                        <ChevronDown size={14} aria-hidden="true" />
+                                      </summary>
+                                      <ul className="cq-risk-list">
+                                        {r.rows.slice(0, 8).map((x) => (
+                                          <li key={x.id} className={`cq-risk-row k-${x.k}`}>
+                                            <span className="cq-risk-d">
+                                              {x.d ? x.d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : "—"}
+                                            </span>
+                                            <span className="cq-risk-st">
+                                              {x.k === "refused" ? "Refused COD" : x.k === "returned" ? "Returned" : x.st}
+                                            </span>
+                                            <span className="cq-risk-amt">
+                                              ₹{Math.round(x.amt).toLocaleString("en-IN")}
+                                              {x.cod ? " · COD" : ""}
+                                            </span>
+                                          </li>
+                                        ))}
+                                        {r.rows.length > 8 && <li className="cq-risk-more">+{r.rows.length - 8} older</li>}
+                                        {r.spent > 0 && (
+                                          <li className="cq-risk-more">
+                                            Received ₹{Math.round(r.spent).toLocaleString("en-IN")} worth so far
+                                          </li>
+                                        )}
+                                      </ul>
+                                    </details>
+                                  )}
+
+                                  <div className="cfo-foot">
+                                    <div className="cfo-tools">
+                                      <button
+                                        type="button"
+                                        className="is-wa"
+                                        title="WhatsApp"
+                                        aria-label={`WhatsApp ${nm}`}
+                                        onClick={() => {
+                                          const msg = waMessages(o).find((m) => m.key === "confirm");
+                                          if (msg) openWhatsApp(o["Phone Number"], msg.text);
+                                        }}
+                                      >
+                                        <FaWhatsapp size={17} />
+                                      </button>
+                                      {ph && (
+                                        <a href={`tel:+91${ph}`} title="Call" aria-label={`Call ${nm}`}>
+                                          <Phone size={16} />
+                                        </a>
+                                      )}
+                                      <button
+                                        type="button"
+                                        className={mailed ? "is-done" : ""}
+                                        disabled={!email || emailingOrder !== ""}
+                                        title={!email ? "No email on this order" : mailed ? "Emailed already" : `Email a confirm nudge to ${email}`}
+                                        aria-label={mailed ? `${nm} was emailed` : `Email ${nm}`}
+                                        onClick={() => {
+                                          const tpl = emailStatusTemplates(o).find((t) => t.key === "confirm");
+                                          if (tpl) sendStatusEmailTemplate(o, tpl, { once: true });
+                                        }}
+                                      >
+                                        {mailed ? <MailCheck size={16} /> : <Mail size={16} />}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className="is-del"
+                                        title="Delete (you can undo it below)"
+                                        aria-label={`Delete ${nm}'s order`}
+                                        disabled={busy}
+                                        onClick={() => deleteQueuedOrder(o)}
+                                      >
+                                        <Trash2 size={16} />
+                                      </button>
+                                      <span className="cfo-more" title="Set another status">
+                                        <MoreHorizontal size={17} aria-hidden="true" />
+                                        <select
+                                          value=""
+                                          disabled={busy}
+                                          aria-label={`Set another status for ${nm}'s order`}
+                                          onChange={(e) => setQueuedStatus(o, e.target.value)}
+                                        >
+                                          <option value="">Set another status…</option>
+                                          {TRACK_STATUS_OPTIONS.filter((s) => s !== "Unconfirmed").map((s) => (
+                                            <option key={s} value={s}>
+                                              {s}
+                                            </option>
+                                          ))}
+                                        </select>
+                                      </span>
+                                    </div>
+                                    <div className="cfo-acts">
+                                      <button type="button" className="is-reject" disabled={busy} title="Reject (R)" onClick={() => rejectOrder(o)}>
+                                        Reject
+                                      </button>
+                                      <button type="button" disabled={busy} title="Hold (H)" onClick={() => setQueuedStatus(o, "On hold")}>
+                                        Hold
+                                      </button>
+                                      <button type="button" className="is-accept" disabled={busy} title="Accept (A)" onClick={() => acceptOrder(o)}>
+                                        {busy ? <Loader2 size={16} className="mo-spin" /> : <Check size={16} />}
+                                        Accept
+                                      </button>
+                                    </div>
+                                  </div>
+                                </>
                               );
                             })()}
-
-                            {books.length > 0 && (
-                              <ul className="cq-books">
-                                {books.slice(0, 4).map((b, i) => (
-                                  <li key={i}>
-                                    <span>{b.name}</span>
-                                    <em>
-                                      {b.quantity > 1 ? `×${b.quantity} · ` : ""}₹{b.total || b.price || 0}
-                                    </em>
-                                  </li>
-                                ))}
-                                {books.length > 4 && (
-                                  <li className="cq-more">+{books.length - 4} more</li>
-                                )}
-                              </ul>
-                            )}
-
-                            <div className="cq-contact">
-                              <button
-                                type="button"
-                                className="cq-ct cq-ct-wa"
-                                onClick={() => {
-                                  const msg = waMessages(o).find((m) => m.key === "confirm");
-                                  if (msg) openWhatsApp(o["Phone Number"], msg.text);
-                                }}
-                              >
-                                <FaWhatsapp size={15} /> WhatsApp
-                              </button>
-                              {ph && (
-                                <a className="cq-ct" href={`tel:+91${ph}`}>
-                                  <Phone size={14} /> Call
-                                </a>
-                              )}
-                              <button
-                                type="button"
-                                className="cq-ct"
-                                disabled={!email || emailingOrder !== ""}
-                                title={email ? `Email a confirm nudge to ${email}` : "No email on this order"}
-                                onClick={() => {
-                                  const tpl = emailStatusTemplates(o).find((t) => t.key === "confirm");
-                                  if (tpl) sendStatusEmailTemplate(o, tpl, { once: true });
-                                }}
-                              >
-                                {emailSentAt(o, "confirm") ? <MailCheck size={14} /> : <Mail size={14} />}
-                                {emailSentAt(o, "confirm") ? "Emailed" : "Email"}
-                              </button>
-                            </div>
-
-                            <div className="cq-actions">
-                              <button
-                                type="button"
-                                className="cq-reject"
-                                disabled={busy}
-                                onClick={() => rejectOrder(o)}
-                              >
-                                <X size={17} /> Reject <kbd>R</kbd>
-                              </button>
-                              <button
-                                type="button"
-                                className="cq-hold"
-                                disabled={busy}
-                                onClick={() => setQueuedStatus(o, "On hold")}
-                              >
-                                <Pause size={16} /> Hold <kbd>H</kbd>
-                              </button>
-                              <button
-                                type="button"
-                                className="cq-accept"
-                                disabled={busy}
-                                onClick={() => acceptOrder(o)}
-                              >
-                                {busy ? <Loader2 size={17} className="mo-spin" /> : <Check size={17} />}
-                                Accept <kbd>A</kbd>
-                              </button>
-                            </div>
-                            <label className="cq-status">
-                              <span>Or set status</span>
-                              <select
-                                value=""
-                                disabled={busy}
-                                aria-label={`Set another status for order ${oid}`}
-                                onChange={(e) => setQueuedStatus(o, e.target.value)}
-                              >
-                                <option value="">Choose…</option>
-                                {TRACK_STATUS_OPTIONS.filter((s) => s !== "Unconfirmed").map((s) => (
-                                  <option key={s} value={s}>
-                                    {s}
-                                  </option>
-                                ))}
-                              </select>
-                            </label>
                           </motion.article>
                           </motion.div>
                         );
@@ -28353,8 +28382,7 @@ export default function ManageOrdersPage() {
                 Email the customer when I accept / reject
               </label>
               <p className="cq-foot">
-                Swipe right → Processing (emails the customer) · swipe left → On hold ·
-                Reject → Cancelled · every change saves to the sheet right away, with Undo below.
+                Swipe right to accept, left to hold. Changes save to the sheet right away.
               </p>
             </div>
 
@@ -28410,8 +28438,8 @@ export default function ManageOrdersPage() {
               <section className="cq-undo" aria-label="Recent changes you can undo">
                 <div className="cq-undo-h">
                   <span>
-                    <b>Saved to the sheet</b>
-                    <small>Undo puts the old status back · ✕ keeps it for good</small>
+                    <b>Recent changes</b>
+                    <small>Undo puts the order back as it was</small>
                   </span>
                   {cqStaged.length > 1 && (
                     <button type="button" className="cq-undo-keepall" onClick={() => keepCq(cqStaged)}>
@@ -28435,7 +28463,7 @@ export default function ManageOrdersPage() {
                           className={`cq-rv cq-rv-${x.act}`}
                         >
                           <span className="cq-rv-act">
-                            {x.act === "accept" ? <Check size={13} /> : x.act === "reject" ? <X size={13} /> : <ChevronRight size={13} />}
+                            {x.act === "accept" ? <Check size={13} /> : x.act === "reject" ? <X size={13} /> : x.act === "delete" ? <Trash2 size={13} /> : <ChevronRight size={13} />}
                             {x.status}
                           </span>
                           <span className="cq-rv-who">
@@ -28451,7 +28479,7 @@ export default function ManageOrdersPage() {
                             className="cq-rv-undo"
                             disabled={busy}
                             onClick={() => undoCq(x)}
-                            aria-label={`Undo ${nm}: back to ${x.prev}`}
+                            aria-label={x.act === "delete" ? `Undo delete: restore ${nm}'s order` : `Undo ${nm}: back to ${x.prev}`}
                           >
                             {busy ? <Loader2 size={13} className="mo-spin" /> : <RotateCcw size={13} />} Undo
                           </button>

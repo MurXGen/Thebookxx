@@ -10893,6 +10893,12 @@ export default function ManageOrdersPage() {
                     returnsByOrder[String(order["Order ID"] || "").trim()];
                   return !!req && !req.moneyReleased;
                 }
+                if (f === "refunds-done") {
+                  // Money sent back: the status, or a paid-out return request.
+                  const req =
+                    returnsByOrder[String(order["Order ID"] || "").trim()];
+                  return isRefundDone(s) || !!req?.moneyReleased;
+                }
                 if (f === "returns") {
                   // Orders with a return request still awaiting refund — shown
                   // regardless of their delivery status.
@@ -10998,6 +11004,7 @@ export default function ManageOrdersPage() {
     const c = Object.fromEntries(ORDER_PHASES.map((p) => [p.key, 0]));
     c.active = 0;
     c.refunds = 0;
+    c.refundsDone = 0;
     // The day tabs (dateFrom / dateTo) narrow the tab counts too.
     const lo = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
     const hi = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
@@ -11014,6 +11021,7 @@ export default function ManageOrdersPage() {
       const req = returnsByOrder[oid];
       if (isRefundInProcess(o["Order Status"]) || (req && !req.moneyReleased))
         c.refunds += 1;
+      if (isRefundDone(o["Order Status"]) || req?.moneyReleased) c.refundsDone += 1;
     });
     return c;
   }, [orders, returnsByOrder, dateFrom, dateTo]);
@@ -21581,6 +21589,30 @@ export default function ManageOrdersPage() {
               );
             })()}
             {(() => {
+              // "Refund done" — money already sent back to the customer.
+              const on =
+                !logOpen &&
+                Array.isArray(statusFilter) &&
+                statusFilter.length === 1 &&
+                statusFilter[0] === "refunds-done";
+              return (
+                <button
+                  type="button"
+                  className={`mo-phase mo-phase-all is-refunds-done${on ? " on" : ""}${phaseCounts.refundsDone ? "" : " empty"}`}
+                  onClick={() => setStatusFilter(on ? ["active"] : ["refunds-done"])}
+                  aria-pressed={on}
+                  title="Refunds already sent to the customer"
+                >
+                  <span className="mo-phase-top">
+                    <span className="mo-phase-step">✓</span>
+                    <span className="mo-phase-n">{phaseCounts.refundsDone.toLocaleString()}</span>
+                  </span>
+                  <span className="mo-phase-label">Refund done</span>
+                  <span className="mo-phase-hint">Money sent back</span>
+                </button>
+              );
+            })()}
+            {(() => {
               // "Active" — the default working view (confirmed, not yet shipped).
               const on =
                 !logOpen &&
@@ -21748,6 +21780,8 @@ export default function ManageOrdersPage() {
                     ? "Active"
                     : v === "refunds"
                       ? "Refund in process"
+                    : v === "refunds-done"
+                      ? "Refund done"
                     : v === "intransit-notrack"
                       ? "In Transit · no tracking"
                       : String(v).startsWith("phase:")

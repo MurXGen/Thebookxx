@@ -29,6 +29,8 @@ import {
   tripShare,
 } from "@/lib/parcelPlace";
 import { trackingUrl } from "@/utils/trackingLink";
+import { RefundStrip } from "./RefundSheet";
+import { isRefundDone, isRefundInProcess, isRefundStatus } from "@/lib/refundStatus";
 import BookCoverImg from "@/components/BookCoverImg";
 import ParcelInsights, { ParcelFigures, codOf } from "./ParcelInsights";
 import { parseBookingReportFile } from "@/utils/indiaPostBulk";
@@ -96,7 +98,7 @@ const TABS = [
 
 const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
-export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, statusColor, bookImage, showToast, openWhatsApp, onApply }) {
+export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, statusColor, bookImage, onRefund, showToast, openWhatsApp, onApply }) {
   const [file, setFile] = useState(null); // { name, at, rows }
   const [busy, setBusy] = useState("");
   const [drag, setDrag] = useState(false);
@@ -252,7 +254,9 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, 
 
   // What each order will be: your pick, else what the file says, else no change.
   const sheetOf = (it) => String(it.order["Order Status"] || "").trim();
-  const statusOf = (it) => staged[it.oid] || it.to || sheetOf(it);
+  // A waiting "in process" pick is spent once the refund is saved as done.
+  const pickOf = (it) => (isRefundDone(sheetOf(it)) && isRefundInProcess(staged[it.oid]) ? "" : staged[it.oid]);
+  const statusOf = (it) => pickOf(it) || it.to || sheetOf(it);
   // Differs from the file. "Money received" already means it was delivered.
   const differs = (it) => !!it.says && !same(statusOf(it), it.says) && !(it.says === "Delivered" && same(statusOf(it), "Money received"));
   const odd = items.filter(differs);
@@ -422,6 +426,7 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, 
                   status={statusOf(it)}
                   excel={differs(it) ? it.says : ""}
                   bookImage={bookImage}
+                  onRefund={onRefund}
                   options={statusOptions}
                   color={statusColor}
                   onStatus={(v) => stage((p) => ({ ...p, [it.oid]: v }))}
@@ -586,7 +591,7 @@ function Books({ list, image }) {
   );
 }
 
-function ParcelCard({ it, place, sentAt, sheet, status, excel, bookImage, options, color, onStatus, onFix, onSend, onShare }) {
+function ParcelCard({ it, place, sentAt, sheet, status, excel, bookImage, onRefund, options, color, onStatus, onFix, onSend, onShare }) {
   const { order, row, kind, back, oid } = it;
   const [draft, setDraft] = useState(null); // edited message
   const [open, setOpen] = useState(false); // message editor
@@ -707,6 +712,8 @@ function ParcelCard({ it, place, sentAt, sheet, status, excel, bookImage, option
       )}
 
       <Books list={order.parsedBooks} image={bookImage} />
+
+      {isRefundStatus(status) && <RefundStrip order={order} onOpen={onRefund} />}
 
       <div className="pu-acts">
         <button type="button" className={`pu-btn is-wa${sentAt ? " again" : ""}`} disabled={!ready} onClick={() => onSend(text)}>

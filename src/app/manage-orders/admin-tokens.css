@@ -10128,3 +10128,11 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #1f1e1d; }
   .my-orders-page.mo-glass .mo-topbar.has-back .mo-topbar-heading h1 { font-size: 16px !important; }
   .my-orders-page.mo-glass .mo-topbar.has-back .mo-head-actions { flex-wrap: nowrap !important; justify-content: flex-end; gap: 6px !important; }
 }
+
+/* Refund line on order and parcel cards. */
+.rf-strip { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 8px 8px 8px 14px; border-radius: 10px; background: rgba(217, 119, 6, 0.1); font-size: 13.5px; color: var(--adm-ink-2); }
+.rf-strip b { margin-left: 4px; font-weight: 600; color: var(--adm-ink-1); font-variant-numeric: tabular-nums; }
+.rf-strip button { min-height: 36px; padding: 0 16px; border: 0; border-radius: 8px; background: #15803d; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+.rf-strip.is-done { background: var(--cs-active); }
+.rf-strip.is-done button { border: 1px solid var(--cs-line); background: none; color: var(--adm-ink-1); }
+@media (max-width: 1023px) { .rf-strip button { min-height: 42px; } }

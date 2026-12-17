@@ -190,6 +190,7 @@ import {
 import { getBookCost } from "@/data/bookCosts";
 import { creditWalletReward, appendWalletTx, fetchWalletBalance } from "@/utils/googleFormOrder";
 import WalletModal, { postWalletRow } from "@/components/manage-orders/WalletModal";
+import RefundSheet, { RefundStrip, refundDue } from "@/components/manage-orders/RefundSheet";
 import { showToast } from "@/context/ToastContext";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 import { isThunderPincode, thunderCity, thunderFee, thunderEta, thunderDeliveryType } from "@/lib/thunderDelivery";
@@ -199,6 +200,7 @@ import {
   REFUND_DONE,
   isRefundInProcess,
   isRefundDone,
+  isRefundStatus,
 } from "@/lib/refundStatus";
 import { fmtTs } from "@/lib/sheetTime";
 import {
@@ -14595,30 +14597,49 @@ export default function ManageOrdersPage() {
 
   const openPayRefund = (order) => {
     const st = String(order?.["Order Status"] || "");
-    const paid = String(order?.["Refund Amount"] || order?.["Total Amount"] || "").replace(/[^\d.]/g, "");
-    setRefundAmt(paid);
-    setRefundFlow({ order, step: isRefundInProcess(st) ? "done" : "start" });
+    setRefundAmt(String(refundDue(order).amount || ""));
+    setRefundFlow({ order, step: isRefundStatus(st) ? "done" : "start" });
+  };
+  // Refund sheet: credit the wallet, then save the status it was given.
+  const creditRefund = (order, phone, amount) => {
+    const p = { phone, wallet: walletMap[phone]?.balance || 0 };
+    return applyWalletChange(p, p.wallet + amount, `Refund for order ${order["Order ID"]}`, amount, {
+      orderId: String(order["Order ID"]),
+      keepOpen: true,
+    });
+  };
+  const saveRefundStatus = async (order, status, amount) => {
+    const data = { "Order Status": status, "Refund Amount": String(amount) };
+    setPayRefundBusy(true);
+    try {
+      await updateOrderRow(order["Order ID"], data);
+      patchLocalOrder(order["Order ID"], { ...data, status });
+      showToast(`Saved as ${status}`, "success");
+      setTimeout(fetchOrders, 1300);
+      return true;
+    } catch (e) {
+      console.error("Refund status update failed:", e);
+      showToast("The refund went through, but the status wasn't saved. Please try again.", "error");
+      return false;
+    } finally {
+      setPayRefundBusy(false);
+    }
   };
   const submitPayRefund = async () => {
     const order = refundFlow?.order;
     const orderId = order?.["Order ID"];
     if (!orderId) return;
-    const status = refundFlow.step === "start" ? REFUND_IN_PROCESS : REFUND_DONE;
+    const status = REFUND_IN_PROCESS;
     const amt = String(refundAmt || "").replace(/[^\d.]/g, "");
     const data = { "Order Status": status };
-    if (refundFlow.step === "start") {
-      if (amt) data["Refund Amount"] = amt;
-      // The customer page offers WhatsApp if it's still not done 72 h later.
-      data["Refund Started At"] = fmtTs(new Date());
-    }
+    if (amt) data["Refund Amount"] = amt;
+    // The customer page offers WhatsApp if it's still not done 72 h later.
+    data["Refund Started At"] = fmtTs(new Date());
     setPayRefundBusy(true);
     try {
       await updateOrderRow(orderId, data);
       patchLocalOrder(orderId, { ...data, status });
-      showToast(
-        refundFlow.step === "start" ? "Refund started — customer sees “Refund processing”" : "Marked as refunded",
-        "success",
-      );
+      showToast("Refund started — customer sees “Refund processing”", "success");
       setRefundFlow(null);
       setTimeout(fetchOrders, 1300);
     } catch (e) {
@@ -16641,6 +16662,11 @@ export default function ManageOrdersPage() {
 
                             <div className="mo2-div mo2-push" />
 
+                            {/* Refund in process → refund now; done → message again */}
+                            {isRefundStatus(order["Order Status"]) && (
+                              <RefundStrip order={order} onOpen={openPayRefund} />
+                            )}
+
                             {/* Return/refund request for this order, if any */}
                             {returnsByOrder[orderId] && (
                               <div
@@ -17186,31 +17212,29 @@ export default function ManageOrdersPage() {
                                         <Minus size={14} /> Remove a book
                                       </button>
                                       <div className="mo-kebab-group">Refund</div>
-                                      {isRefundDone(order["Order Status"]) ? (
-                                        <span className="mo-kebab-item mo-kebab-note">
-                                          <CheckCircle size={14} /> Refund done
-                                        </span>
-                                      ) : (
-                                        <button
-                                          type="button"
-                                          role="menuitem"
-                                          className="mo-kebab-item"
-                                          onClick={() => {
-                                            openPayRefund(order);
-                                            setCardMenuId(null);
-                                          }}
-                                        >
-                                          {isRefundInProcess(order["Order Status"]) ? (
-                                            <>
-                                              <CheckCircle size={14} /> Mark refund done
-                                            </>
-                                          ) : (
-                                            <>
-                                              <RotateCcw size={14} /> Process refund
-                                            </>
-                                          )}
-                                        </button>
-                                      )}
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mo-kebab-item"
+                                        onClick={() => {
+                                          openPayRefund(order);
+                                          setCardMenuId(null);
+                                        }}
+                                      >
+                                        {isRefundDone(order["Order Status"]) ? (
+                                          <>
+                                            <CheckCircle size={14} /> Refund done · message
+                                          </>
+                                        ) : isRefundInProcess(order["Order Status"]) ? (
+                                          <>
+                                            <Wallet size={14} /> Refund now
+                                          </>
+                                        ) : (
+                                          <>
+                                            <RotateCcw size={14} /> Process refund
+                                          </>
+                                        )}
+                                      </button>
                                       <div className="mo-kebab-group">Shipping label</div>
                                       {[false, true].map((mono) => (
                                         <button
@@ -24721,6 +24745,7 @@ export default function ManageOrdersPage() {
             statusOptions={TRACK_STATUS_OPTIONS}
             statusColor={moStatusColor}
             bookImage={getBookImage}
+            onRefund={(order) => setRefundFlow({ order, step: "done" })}
             showToast={showToast}
             openWhatsApp={openWhatsApp}
             onApply={applyParcelStatuses}
@@ -31245,9 +31270,24 @@ export default function ManageOrdersPage() {
         )}
       </AnimatePresence>
 
-      {/* ===== Refund — start (Refund in process) → finish (Refund done) ===== */}
+      {/* ===== Refund — finish: wallet credit, message, status ===== */}
+      {refundFlow?.step === "done" && (
+        <RefundSheet
+          key={refundFlow.order["Order ID"]}
+          order={refundFlow.order}
+          credits={walletMap[String(refundFlow.order["Phone Number"] || "").replace(/\D/g, "").slice(-10)]?.credits || []}
+          busy={walletBusy || payRefundBusy}
+          onClose={() => setRefundFlow(null)}
+          onCredit={creditRefund}
+          onStatus={saveRefundStatus}
+          openWhatsApp={openWhatsApp}
+          portalTarget={moPortalTarget}
+        />
+      )}
+
+      {/* ===== Refund — start (Refund in process) ===== */}
       <AnimatePresence>
-        {refundFlow && (
+        {refundFlow?.step === "start" && (
           <motion.div
             className="bill-modal-overlay"
             initial={{ opacity: 0 }}
@@ -31269,15 +31309,7 @@ export default function ManageOrdersPage() {
               <div className="bill-header">
                 <div className="flex flex-col">
                   <span id="mo-refund-h" className="weight-600 font-16 flex items-center gap-8">
-                    {refundFlow.step === "start" ? (
-                      <>
-                        <RotateCcw size={16} /> Process refund
-                      </>
-                    ) : (
-                      <>
-                        <CheckCircle size={16} /> Mark refund as done
-                      </>
-                    )}
+                    <RotateCcw size={16} /> Process refund
                   </span>
                   <span className="font-12 gray-500">
                     {refundFlow.order["Order ID"]} · {refundFlow.order["Customer Name"] || "—"} ·{" "}
@@ -31294,12 +31326,11 @@ export default function ManageOrdersPage() {
                 <li className="on">
                   <span>1</span> Refund in process
                 </li>
-                <li className={refundFlow.step === "done" ? "on" : ""}>
+                <li>
                   <span>2</span> Refund done
                 </li>
               </ol>
 
-              {refundFlow.step === "start" ? (
                 <label className="mo-refund-amt">
                   <span>Refund amount</span>
                   <span className="mo-refund-amt-in">
@@ -31312,26 +31343,11 @@ export default function ManageOrdersPage() {
                     />
                   </span>
                 </label>
-              ) : (
-                <p className="mo-refund-sum">
-                  Refunding <b>₹{refundFlow.order["Refund Amount"] || refundFlow.order["Total Amount"] || "—"}</b>. Send it
-                  from your payment app first, then mark it done here.
-                </p>
-              )}
 
               <div className="mo-refund-preview">
                 <span className="mo-refund-preview-k">Customer&apos;s order page will show</span>
-                {refundFlow.step === "start" ? (
-                  <>
-                    <b>Refund processing</b>
-                    <span>It will be credited to your original payment source within the next 48–72 hours.</span>
-                  </>
-                ) : (
-                  <>
-                    <b>Refund sent successfully</b>
-                    <span>The refund has been sent to your original payment source.</span>
-                  </>
-                )}
+                <b>Refund processing</b>
+                <span>It will be credited to your original payment source within the next 48–72 hours.</span>
               </div>
 
               <div className="mo-refund-acts">
@@ -31341,10 +31357,8 @@ export default function ManageOrdersPage() {
                 <button type="button" className="mo-refund-go" disabled={payRefundBusy} onClick={submitPayRefund}>
                   {payRefundBusy ? (
                     <Loader2 size={15} className="animate-spin" />
-                  ) : refundFlow.step === "start" ? (
-                    "Start refund"
                   ) : (
-                    "Mark refund done"
+                    "Start refund"
                   )}
                 </button>
               </div>

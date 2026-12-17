@@ -81,7 +81,9 @@ export function JourneyProgress({ d, showSteps = true }) {
         <div className="tk-bar-meta">
           <span>{d.totalKm ? `${d.totalKm.toLocaleString("en-IN")} km` : ""}</span>
           <span>
-            {moving && lastReached
+            {d.real
+              ? `Last seen at ${d.real.place.split(",")[0]}`
+              : moving && lastReached
               ? next
                 ? `Last at ${lastReached.name} · next ${next.name}`
                 : `Near ${lastReached.name}`
@@ -133,6 +135,8 @@ export function JourneyTimeline({ d }) {
                 : stage === "out"
                   ? `Out for delivery in ${s.name}`
                   : `Arriving in ${s.name}`
+              : s.real
+                ? `Reached ${s.name}`
               : s.reached
                 ? `Passed through ${s.name}`
                 : `Will pass ${s.name}`;
@@ -174,6 +178,7 @@ export function parcelPoint(d) {
   const route = (d.route || []).filter((s) => Number.isFinite(s.lat) && Number.isFinite(s.lng));
   if (!route.length) return null;
   const stage = d.order?.stage;
+  if (d.real) return { lat: d.real.lat, lng: d.real.lng, near: d.real.place };
   if (stage === "delivered") return { ...route[route.length - 1], near: route[route.length - 1].name };
   const p = ["transit", "out"].includes(stage) ? d.progress || 0 : 0;
   if (p <= 0) return { ...route[0], near: route[0].name };
@@ -251,11 +256,17 @@ export function JourneyMap({ d }) {
           iconSize: [34, 34],
           iconAnchor: [17, 17],
         });
-        L.marker([here.lat, here.lng], { icon, zIndexOffset: 1000 })
-          .bindPopup(d.order.stage === "delivered" ? `Delivered in ${here.near}` : `Around ${here.near}`)
-          .addTo(map);
-      }
-      map.fitBounds(L.latLngBounds(pts).pad(0.18));
+        const mk = L.marker([here.lat, here.lng], { icon, zIndexOffset: 1000 }).addTo(map);
+        if (d.real) {
+          pts.push([here.lat, here.lng]);
+          const when = d.real.at ? `<br>${fmtTime(d.real.at)}` : "";
+          const name = document.createElement("i");
+          name.textContent = here.near; // from the link, so never as HTML
+          mk.bindPopup(`<b>${name.innerHTML}</b>${when}`, { closeButton: false, autoPan: false, offset: [0, -10] });
+        } else mk.bindPopup(d.order.stage === "delivered" ? `Delivered in ${here.near}` : `Around ${here.near}`);
+        map.fitBounds(L.latLngBounds(pts).pad(d.real ? 0.3 : 0.18), { maxZoom: 11 });
+        if (d.real) mk.openPopup();
+      } else map.fitBounds(L.latLngBounds(pts).pad(0.18));
     });
     return () => {
       dead = true;
@@ -266,8 +277,10 @@ export function JourneyMap({ d }) {
     <>
       <div ref={el} className="tk-map" role="img" aria-label="Approximate route map of your parcel" />
       <p className="tk-map-note">
-        <Info size={13} /> This map is only an approximate view of the route. It isn&apos;t the exact or live location of your
-        parcel.
+        <Info size={13} />{" "}
+        {d.real
+          ? `The pin is the last place India Post scanned your parcel${d.real.at ? `, ${fmtTime(d.real.at)}` : ""}. The line is only the rough direction.`
+          : "This map is only an approximate view of the route. It isn't the exact or live location of your parcel."}
       </p>
     </>
   );

@@ -981,6 +981,12 @@ export async function parseBookingReportFile(file) {
   const iArt = idx("article-number", "article-no", "article", "tracking-id");
   const iStat = idx("event-description", "status", "current-status");
   const iRcv = idx("receiver-name", "receiver");
+  const iOffice = idx("event-office-name", "event-office");
+  const iAt = idx("event-date-time", "event-date");
+  const iReason = idx("non-delivery-reason-description", "non-delivery-reason");
+  const iDestPin = idx("destination-pin");
+  const iDestOffice = idx("destination-office-name");
+  const cellText = (row, i) => (i >= 0 ? String(row[i] ?? "").trim() : "");
   if (iArt < 0 && iOrder < 0)
     throw new Error(
       "File needs an 'article-number' or 'customer-bulk-reference' column (India Post booking report export).",
@@ -1002,6 +1008,11 @@ export async function parseBookingReportFile(file) {
       article,
       status,
       receiver: iRcv >= 0 ? String(row[iRcv] ?? "").trim() : "",
+      office: cellText(row, iOffice),
+      at: iAt >= 0 ? cellDateMs(row[iAt]) : 0,
+      reason: cellText(row, iReason),
+      destPin: cellText(row, iDestPin),
+      destOffice: cellText(row, iDestOffice),
     });
   }
   return out;

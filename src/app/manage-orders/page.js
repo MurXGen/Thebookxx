@@ -63,6 +63,7 @@ import {
 import {
   Search,
   Download,
+  History,
   UploadCloud,
   Camera,
   Plus,
@@ -172,6 +173,9 @@ import Link from "next/link";
 import BookCoverImg from "@/components/BookCoverImg";
 import BarcodeScanner from "@/components/UI/BarcodeScanner";
 import AdminSheet from "@/components/manage-orders/AdminSheet";
+import ParcelUpdatesPanel from "@/components/manage-orders/ParcelUpdatesPanel";
+import StatusLogPanel, { StatusHistoryButton, StatusHistorySheet } from "@/components/manage-orders/StatusLogPanel";
+import { recordStatusChange } from "@/components/manage-orders/statusLog";
 import IpSheetButtons from "@/components/manage-orders/IpSheetButtons";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { bookImages } from "@/utils/bookImages";
@@ -2510,6 +2514,7 @@ const SECTION_TABS = [
   { key: "carts", view: "abandoned-carts", label: "Abandoned carts", short: "Carts", Icon: ShoppingBag },
   { key: "notes", view: "notes", label: "Team notes", short: "Notes", Icon: StickyNote },
   { key: "postbook", view: "post-bookings", label: "Post bookings", short: "Bookings", Icon: Truck },
+  { key: "parcel", view: "parcel-updates", label: "Parcel updates", short: "Parcels", Icon: MapPin },
   { key: "collect", view: "collections", label: "Collections", short: "Money", Icon: Wallet },
   { key: "product", view: "create-product", label: "Create product", short: "Product", Icon: ShoppingBag },
   { key: "utm", view: "utm-links", label: "UTM links", short: "UTM", Icon: ExternalLink },
@@ -5430,6 +5435,10 @@ export default function ManageOrdersPage() {
   // default combined view), "all" (everything), and "intransit-notrack"
   // (In Transit orders that have no tracking/Shipping ID). Otherwise an exact
   // Order Status string.
+  // Orders → Log tab. Holds the status filter it was opened from, so picking
+  // any other tab or filter (from anywhere) closes it.
+  const [logFor, setLogFor] = useState(null);
+  const [historyOrder, setHistoryOrder] = useState(null); // order whose history is open
   const [statusFilter, setStatusFilter] = useState(["active"]);
   const toggleStatusFilter = (val) => {
     setStatusFilter((prev) => {
@@ -9576,6 +9585,7 @@ export default function ManageOrdersPage() {
   });
 
   // Fetch orders from Google Sheet
+  const sheetStatusRef = useRef(new Map()); // order ID → status on the sheet
   const fetchOrders = useCallback(async (opts) => {
     // `silent` refreshes in place (analytics live mode) without the
     // full-page loader.
@@ -9678,6 +9688,9 @@ export default function ManageOrdersPage() {
       // current sortOrder, so this is just a placeholder.
       const sorted = sortByDateDesc(named);
 
+      sheetStatusRef.current = new Map(
+        sorted.filter((o) => o["Order ID"]).map((o) => [String(o["Order ID"]), String(o["Order Status"] || "").trim()]),
+      );
       setOrders(sorted);
       setOrdersFetchedAt(fetchedAt);
       fetchedRef.current = true;
@@ -10407,8 +10420,10 @@ export default function ManageOrdersPage() {
 
   // Phone bottom search: Orders searches every order, Dispatch searches the
   // queue. null on other tabs (no bar).
-  const bottomSearch =
-    activeTab === "orders"
+  const logOpen = activeTab === "orders" && logFor === statusFilter;
+  const bottomSearch = logOpen
+    ? null
+    : activeTab === "orders"
       ? {
           value: searchQuery,
           set: setSearchQuery,
@@ -12778,6 +12793,18 @@ export default function ManageOrdersPage() {
     orderPushTimer.current = setTimeout(flushOrderPushes, 1500);
   };
 
+  // Status log (this browser): every status write passes through here. The old
+  // status comes from the last sheet read or our own last write, because the
+  // screen is often updated before the write is sent.
+  const logStatus = (orderId, to, name) => {
+    const oid = String(orderId || "");
+    const next = String(to || "").trim();
+    if (!oid || !next) return;
+    const known = sheetStatusRef.current.get(oid);
+    const ord = orders.find((o) => String(o["Order ID"]) === oid);
+    sheetStatusRef.current.set(oid, next);
+    recordStatusChange({ oid, name: name || ord?.["Customer Name"], from: known || "", to: next });
+  };
   const updateOrderRow = async (orderId, fields) => {
     const body = new URLSearchParams({
       action: "update",
@@ -12790,6 +12817,7 @@ export default function ManageOrdersPage() {
       mode: "no-cors",
       body,
     });
+    if (fields?.["Order Status"]) logStatus(orderId, fields["Order Status"]);
     queueOrderPush(orderId, fields);
     // Trigger a referral payout check when this write marks the order Delivered.
     if (/deliver/i.test(String(fields?.["Order Status"] || ""))) {
@@ -12837,6 +12865,28 @@ export default function ManageOrdersPage() {
         }
       })
       .finally(() => emailInFlight.current.delete(flightKey));
+  };
+
+  // Parcel updates page: status + India Post's live status for each order,
+  // in small batches. Returns how many couldn't be sent.
+  const applyParcelStatuses = async (list) => {
+    const now = new Date().toISOString();
+    let failed = 0;
+    for (let i = 0; i < list.length; i += 8) {
+      await Promise.all(
+        list.slice(i, i + 8).map(async ({ oid, status, event }) => {
+          const fields = { "Order Status": status, "Tracking detail": `${event}||${now}` };
+          try {
+            await updateOrderRow(oid, fields);
+            patchLocalOrder(oid, { ...fields, status });
+          } catch (e) {
+            failed += 1;
+            console.error("Parcel status update failed for", oid, e);
+          }
+        }),
+      );
+    }
+    return failed;
   };
 
   // Open the weight & sizes sheet for an order, prefilling saved values.
@@ -14211,6 +14261,7 @@ export default function ManageOrdersPage() {
           mode: "no-cors",
           body,
         });
+        logStatus(orderId, "Deleted");
         await new Promise((r) => setTimeout(r, 600));
         return true;
       } catch (e) {
@@ -14441,6 +14492,7 @@ export default function ManageOrdersPage() {
         });
         const json = await res.json().catch(() => null);
         if (!res.ok || json?.success !== true) throw new Error("restore failed");
+        logStatus(x.oid, x.prev, x.row?.["Customer Name"]);
         invalidateCache("orders", "wallet");
         setOrders((prev) =>
           prev.some((o) => String(o["Order ID"]) === x.oid)
@@ -16434,6 +16486,7 @@ export default function ManageOrdersPage() {
                                         </span>
                                       );
                                     })()}
+                                  <StatusHistoryButton oid={orderId} onOpen={() => setHistoryOrder(order)} />
                                 </div>
                               </div>
                             </div>
@@ -17075,6 +17128,17 @@ export default function ManageOrdersPage() {
                                         }}
                                       >
                                         <Send size={14} /> Send tracking link
+                                      </button>
+                                      <button
+                                        type="button"
+                                        role="menuitem"
+                                        className="mo-kebab-item"
+                                        onClick={() => {
+                                          setHistoryOrder(order);
+                                          setCardMenuId(null);
+                                        }}
+                                      >
+                                        <History size={14} /> Status history
                                       </button>
                                       <button
                                         type="button"
@@ -18172,6 +18236,7 @@ export default function ManageOrdersPage() {
       {
         title: "Tracking & follow-ups",
         items: [
+          { k: "parcel", Icon: MapPin, tone: "or", title: "Parcel updates", sub: "Tell customers where their parcel has reached", go: () => goToTab("parcel") },
           { k: "live", Icon: Radar, tone: "bl", title: "Live status", sub: "India Post status for shipped orders", go: () => goToTab("live") },
           { k: "deliv", Icon: CheckCircle, tone: "gr", title: "Mark delivered", sub: "Close out delivered orders", go: () => goToTab("deliv") },
           { k: "carts", Icon: ShoppingBag, tone: "or", title: "Abandoned carts", sub: "Bags left behind, nudge on WhatsApp", go: () => goToTab("carts") },
@@ -18902,6 +18967,8 @@ export default function ManageOrdersPage() {
                                 ? "Labels for a list of order IDs"
                                 : activeTab === "postbook"
                                 ? "What India Post charged, by day, city and weight"
+                                : activeTab === "parcel"
+                                ? "Where each parcel has reached, with a WhatsApp update"
                                 : activeTab === "collect"
                                 ? "Money received, COD due and cheques"
                                 : activeTab === "product"
@@ -21442,6 +21509,7 @@ export default function ManageOrdersPage() {
             {(() => {
               // "All" — every order across the flow; tap again for Active.
               const on =
+                !logOpen &&
                 Array.isArray(statusFilter) &&
                 statusFilter.length === 1 &&
                 statusFilter[0] === "all";
@@ -21466,6 +21534,7 @@ export default function ManageOrdersPage() {
             {(() => {
               // "Refunds" — refund in process (status or unpaid return request).
               const on =
+                !logOpen &&
                 Array.isArray(statusFilter) &&
                 statusFilter.length === 1 &&
                 statusFilter[0] === "refunds";
@@ -21489,6 +21558,7 @@ export default function ManageOrdersPage() {
             {(() => {
               // "Active" — the default working view (confirmed, not yet shipped).
               const on =
+                !logOpen &&
                 Array.isArray(statusFilter) &&
                 statusFilter.length === 1 &&
                 statusFilter[0] === "active";
@@ -21509,9 +21579,28 @@ export default function ManageOrdersPage() {
                 </button>
               );
             })()}
+            <button
+              type="button"
+              className={`mo-phase mo-phase-all mo-phase-log${logOpen ? " on" : ""}`}
+              onClick={() => {
+                setCardSelectMode(false);
+                setLogFor(statusFilter);
+              }}
+              aria-pressed={logOpen}
+              title="Every status change made on this device"
+            >
+              <span className="mo-phase-top">
+                <span className="mo-phase-step">
+                  <History size={13} aria-hidden="true" />
+                </span>
+              </span>
+              <span className="mo-phase-label">Log</span>
+              <span className="mo-phase-hint">Status changes</span>
+            </button>
             {ORDER_PHASES.map((p, i) => {
               const val = `phase:${p.key}`;
               const on =
+                !logOpen &&
                 Array.isArray(statusFilter) &&
                 statusFilter.length === 1 &&
                 statusFilter[0] === val;
@@ -21562,6 +21651,7 @@ export default function ManageOrdersPage() {
               setDateTo(t.to);
               setVisibleCount();
             };
+            if (logOpen) return null; // the log has its own date filter
             return (
               <div className="mo-dayctl">
                 <div className="mo-daytabs" role="group" aria-label="Orders by date">
@@ -21605,7 +21695,21 @@ export default function ManageOrdersPage() {
         )}
 
         {/* Search + Filter row — inside the Orders tab only */}
-        {activeTab === "orders" && (
+        {logOpen && (
+          <StatusLogPanel
+            showToast={showToast}
+            onOpenOrder={(oid) => {
+              setDateFrom("");
+              setDateTo("");
+              setSelectedDate("");
+              setPaymentFilter("all");
+              setSearchQuery(oid);
+              setStatusFilter(["all"]);
+            }}
+          />
+        )}
+        {historyOrder && <StatusHistorySheet order={historyOrder} onClose={() => setHistoryOrder(null)} />}
+        {activeTab === "orders" && !logOpen && (
           <div className="admin-search mo-tools-card">
             {(() => {
               const chips = [];
@@ -24608,6 +24712,17 @@ export default function ManageOrdersPage() {
         {/* ===== Post bookings: India Post charges per parcel ===== */}
         {activeTab === "postbook" && <PostBookingsPanel orders={orders} showToast={showToast} />}
 
+        {/* ===== Parcel updates: India Post scans → map link on WhatsApp ===== */}
+        {activeTab === "parcel" && (
+          <ParcelUpdatesPanel
+            orders={orders}
+            holdStatus={HOLD_STATUS}
+            showToast={showToast}
+            openWhatsApp={openWhatsApp}
+            onApply={applyParcelStatuses}
+          />
+        )}
+
         {/* ===== Collections: money by status, COD due, cheques ===== */}
         {activeTab === "collect" && <CollectionsPanel orders={orders} showToast={showToast} />}
 
@@ -26993,7 +27108,7 @@ export default function ManageOrdersPage() {
           </div>
         )}
 
-        {activeTab === "orders" && (
+        {activeTab === "orders" && !logOpen && (
           <>
               {filteredOrders.length > 0 ? (
                 <div className="flex flex-col gap-12">

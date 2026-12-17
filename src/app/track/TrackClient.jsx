@@ -30,14 +30,20 @@ export default function TrackClient() {
   const params = useSearchParams();
   const router = useRouter();
   const initial = (params.get("id") || params.get("orderId") || params.get("order") || "").trim();
+  const placeKey = ["at", "ll", "ev", "t"].map((k) => params.get(k) || "").join("|");
   const [q, setQ] = useState(initial);
   // Result for the ID in the URL; "loading" = the result is for an older ID.
   const [res, setRes] = useState({ id: "", data: null, error: "" });
 
   useEffect(() => {
     if (!initial) return;
+    const [at, ll, ev, t] = placeKey.split("|");
+    const place = { at, ll, ev, t };
     let live = true;
-    fetch(`/api/track?id=${encodeURIComponent(initial)}`)
+    // Place parameters on the link only describe the order the link is for.
+    const ask = new URLSearchParams({ id: initial });
+    ["at", "ll", "ev", "t"].forEach((k) => place[k] && ask.set(k, place[k]));
+    fetch(`/api/track?${ask}`)
       .then((r) => r.json())
       .then((d) => {
         if (!live) return;
@@ -48,7 +54,7 @@ export default function TrackClient() {
     return () => {
       live = false;
     };
-  }, [initial]);
+  }, [initial, placeKey]);
 
   const submit = (e) => {
     e.preventDefault();
@@ -117,8 +123,13 @@ export default function TrackClient() {
 function Tracking({ d }) {
   const o = d.order;
   const stage = o.stage;
-  const [title, sub] = HEAD[stage] || HEAD.placed;
+  let [title, sub] = HEAD[stage] || HEAD.placed;
   const bad = stage === "hold" || stage === "cancelled";
+  if (d.real && stage === "transit") {
+    const left = d.real.kind === "left";
+    title = `${left ? "Left" : "Reached"} ${d.real.place.split(",")[0]}`;
+    sub = left ? `Your parcel is on its way to ${o.city}.` : `Your parcel was last scanned here and is on its way to ${o.city}.`;
+  } else if (d.real && stage === "hold") sub = `Your parcel is waiting at ${d.real.place}. Message us and we'll sort it out.`;
 
   return (
     <>
@@ -160,9 +171,9 @@ function Tracking({ d }) {
         <JourneyProgress d={d} />
       </section>
 
-      {!bad && (
+      {(!bad || d.real) && (
         <section className="tk-card tk-map-card">
-          <h2>Route map</h2>
+          <h2>{d.real ? "Where your parcel is" : "Route map"}</h2>
           <JourneyMap d={d} />
         </section>
       )}

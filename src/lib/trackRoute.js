@@ -146,6 +146,13 @@ export function findHub(name) {
   return HUBS.find((h) => norm(h.name) === n) || null;
 }
 
+// A hub city named anywhere in a longer office name ("Butibori Nagpur").
+export function hubInside(name) {
+  const n = ` ${norm(name)} `;
+  if (n.includes(" mumbai ") && !n.includes(" navi ")) return ORIGIN;
+  return findHub(name) || HUBS.find((h) => n.includes(` ${norm(h.name)} `)) || null;
+}
+
 export function stateFallback(state) {
   return findHub(STATE_HUB[norm(state)] || "") || null;
 }
@@ -195,6 +202,19 @@ export function buildRoute(dest) {
       .sort((a, b) => a.t - b.t)
       .forEach((h) => stops.push({ name: h.name, state: h.state, lat: h.lat, lng: h.lng, t: h.t, km: Math.round(total * h.t) }));
   }
+  stops.push({ ...dest, t: 1, km: Math.round(total), kind: "dest" });
+  return { stops, totalKm: Math.round(total) };
+}
+
+// The route when India Post told us where the parcel is: only real stops
+// (Mumbai → that place → the customer's city), no guessed hubs.
+export function buildRealRoute(dest, place) {
+  const a = km(ORIGIN, place);
+  const b = km(place, dest);
+  const total = a + b;
+  const stops = [{ ...ORIGIN, t: 0, km: 0, kind: "origin" }];
+  // Still in Mumbai → nothing between the two ends.
+  if (a > 25) stops.push({ ...place, t: Math.max(0.06, Math.min(0.96, a / (total || 1))), km: Math.round(a), real: true });
   stops.push({ ...dest, t: 1, km: Math.round(total), kind: "dest" });
   return { stops, totalKm: Math.round(total) };
 }

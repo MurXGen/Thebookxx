@@ -1,0 +1,61 @@
+/* Colours come from the admin tokens; the sheet renders in <body>, so each
+   value has a fallback there. */
+.sl-panel { padding: 4px 0 24px; color: var(--adm-ink-1); }
+.sl-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sl-head h2 { margin: 0; font-size: 17px; font-weight: 600; color: var(--adm-ink-1); }
+.sl-sub { margin: 2px 0 0; font-size: 13px; color: var(--adm-ink-3, #78716c); }
+.sl-io { display: flex; gap: 8px; }
+.sl-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 14px; border: 1px solid var(--cs-line); border-radius: 10px; background: none; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--adm-ink-1); cursor: pointer; white-space: nowrap; }
+.sl-btn:hover { background: var(--cs-hover); }
+.sl-btn.is-main { background: var(--adm-ink-1); border-color: var(--adm-ink-1); color: var(--cs-bg); }
+.sl-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.sl-more { width: 100%; margin-top: 12px; }
+.sl-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+.sl-search { display: flex; align-items: center; gap: 8px; flex: 1 1 200px; min-width: 0; height: 40px; padding: 0 12px; border: 1px solid var(--cs-line); border-radius: 10px; background: var(--cs-card); color: var(--adm-ink-3); }
+.my-orders-page .sl-search input[type="search"] { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; background: none; font: inherit; font-size: 14px; color: var(--adm-ink-1); }
+.sl-search:focus-within { border-color: var(--adm-accent); }
+.sl-filters select { height: 40px; padding: 0 10px; border: 1px solid var(--cs-line); border-radius: 10px; background: var(--cs-card); font: inherit; font-size: 13.5px; color: var(--adm-ink-1); }
+.sl-view { display: flex; padding: 3px; border-radius: 10px; background: var(--cs-active); }
+.sl-view button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--adm-ink-2); cursor: pointer; white-space: nowrap; }
+.sl-view button[aria-pressed="true"] { background: var(--cs-card); color: var(--adm-ink-1); font-weight: 600; }
+.sl-list, .sl-changes { list-style: none; margin: 0; padding: 0; }
+.sl-list > li { border-bottom: 1px solid var(--cs-line); }
+.sl-list summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 2px; list-style: none; cursor: pointer; }
+.sl-list summary::-webkit-details-marker { display: none; }
+.sl-who { flex: 1; min-width: 0; }
+.sl-who b, .sl-last b { display: block; font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sl-last { flex: none; max-width: 46%; text-align: right; }
+.sl-last b { font-size: 13.5px; }
+.sl-list small, .sl-changes small { display: block; font-size: 12.5px; color: var(--adm-ink-3, #78716c); overflow-wrap: anywhere; }
+.sl-chev { flex: none; color: var(--adm-ink-3); }
+.sl-list details[open] .sl-chev { transform: rotate(180deg); }
+.sl-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #3b82f6; }
+.sl-dot.is-good { background: #16a34a; }
+.sl-dot.is-warn { background: #d97706; }
+.sl-dot.is-bad { background: #dc2626; }
+.sl-change { display: flex; gap: 12px; padding: 9px 2px; }
+.sl-change .sl-dot { margin-top: 7px; }
+.sl-change > div { min-width: 0; flex: 1; }
+.sl-move { display: block; font-size: 14px; line-height: 1.45; }
+.sl-move b { font-weight: 600; }
+.sl-list .sl-changes { padding: 0 0 4px 20px; }
+.sl-changes.is-flat .sl-change { border-bottom: 1px solid var(--cs-line); }
+.sl-order { display: block; max-width: 100%; padding: 0; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 600; color: inherit; text-align: left; cursor: pointer; }
+.sl-order:hover, .sl-find:hover { text-decoration: underline; }
+.sl-find { min-height: 40px; margin: 0 0 6px 20px; padding: 0 2px; border: 0; background: none; font: inherit; font-size: 13px; font-weight: 600; color: var(--adm-accent-ink); cursor: pointer; }
+.sl-empty { margin: 0; padding: 36px 12px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--adm-ink-3, #78716c); }
+.sl-sheet .sl-empty { padding: 24px 0; }
+.sl-sheet .sl-changes { margin-top: 8px; }
+.sl-device { display: flex; align-items: center; gap: 8px; margin-top: 20px; font-size: 13px; color: var(--adm-ink-3); }
+.sl-device input { width: 170px; height: 36px; padding: 0 10px; border: 1px solid var(--cs-line); border-radius: 9px; background: none; font: inherit; color: var(--adm-ink-1); }
+.sl-cardbtn { display: inline-flex; align-items: center; gap: 4px; min-height: 28px; padding: 0 6px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--adm-ink-3); cursor: pointer; }
+.sl-cardbtn:hover { background: var(--cs-hover); color: var(--adm-ink-1); }
+@media (max-width: 640px) {
+  .sl-io { width: 100%; }
+  .sl-io .sl-btn { flex: 1; min-height: 44px; }
+  .sl-search { flex-basis: 100%; height: 44px; }
+  .my-orders-page .sl-search input[type="search"], .sl-device input { font-size: 16px; }
+  .sl-filters select { flex: 1; min-width: 0; height: 44px; font-size: 16px; }
+  .sl-view { width: 100%; }
+  .sl-view button { flex: 1; min-height: 38px; }
+}

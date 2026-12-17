@@ -7,7 +7,8 @@
 
 import { gvizQuery, tableToObjects, findColumn } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
-import { ORIGIN, buildRoute, curve, findHub, stateFallback } from "@/lib/trackRoute";
+import { ORIGIN, buildRealRoute, buildRoute, curve, findHub, stateFallback } from "@/lib/trackRoute";
+import { readPlaceParams } from "@/lib/parcelPlace";
 import { orderEtaWindow, addrFromOrder, placedFromOrderId } from "@/lib/deliveryEta";
 
 const geoCache = new Map(); // "pin|city|state" -> {lat,lng} | null
@@ -117,18 +118,29 @@ export async function GET(request) {
 
     const status = String(o["Order Status"] || "");
     if (/unconfirmed/i.test(status)) return Response.json({ found: false });
-    const stage = stageOf(status);
+    let stage = stageOf(status);
+    // The place India Post last scanned the parcel, when the link carries it
+    // (?at=&ll=&ev=&t=, sent from Manage Orders → Parcel updates). It replaces
+    // the simulated hubs. Once the order is delivered or closed it's old news.
+    const told = ["delivered", "cancelled"].includes(stage) ? null : readPlaceParams((k) => searchParams.get(k));
+    const real = told && told.lat != null && told.kind !== "delivered" ? told : null;
+    // A scan proves it left us, even if the sheet hasn't been updated yet.
+    if (real && ["placed", "packed", "booked"].includes(stage) && real.kind !== "hold") stage = real.kind === "out" ? "out" : "transit";
     const express = /^e/i.test(String(o["Shipping ID"] || "").trim()) || /faster|express/i.test(o["Delivery Type"] || "");
     // No sheet timestamp → the checkout time inside the Order ID.
     const idMs = placedFromOrderId(o["Order ID"]);
     const placed = parseSheetDate(o["Timestamp (D)"] || o["Timestamp"] || o["Timestamp(D)"]) || (idMs ? new Date(idMs) : null);
 
     const dest = await destinationOf(o);
-    const { stops, totalKm } = buildRoute(dest);
+    const [placeName, ...placeRest] = real ? real.at.split(",") : [];
+    const { stops, totalKm } = real
+      ? buildRealRoute(dest, { name: placeName.trim(), state: placeRest.join(",").trim(), lat: real.lat, lng: real.lng })
+      : buildRoute(dest);
+    const realStop = real ? stops.find((s) => s.real) : null;
     const cv = curve(express);
     const days = placed ? (Date.now() - placed.getTime()) / 86400000 : 0;
     const progress =
-      stage === "delivered" ? 1 : stage === "out" ? 0.985 : stage === "transit" ? cv.at(days) : 0;
+      real ? realStop?.t || 0 : stage === "delivered" ? 1 : stage === "out" ? 0.985 : stage === "transit" ? cv.at(days) : 0;
     const start = placed ? placed.getTime() : Date.now();
     const nowMs = Date.now();
     const DAY = 86400000;
@@ -143,13 +155,13 @@ export async function GET(request) {
     // rest are spread evenly from now to the window's end date, the last stop
     // landing exactly on it.
     const reachedOf = (s, i) =>
-      stage === "delivered" || (i === 0 ? ["transit", "out"].includes(stage) : progress >= s.t);
+      real ? i === 0 || !!s.real : stage === "delivered" || (i === 0 ? ["transit", "out"].includes(stage) : progress >= s.t);
     // City-level points (rounded) for the approximate route map.
     const pt = (s) => ({ lat: Math.round(s.lat * 100) / 100, lng: Math.round(s.lng * 100) / 100 });
     let prevAt = start;
     const route = stops.map((s, i) => {
       const reached = reachedOf(s, i);
-      if (!reached) return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: null, expect: null, kind: s.kind || "hub", ...pt(s) };
+      if (!reached) return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: null, expect: null, kind: s.kind || "hub", real: !!s.real, ...pt(s) };
       let when =
         i === 0
           ? start + 18 * HR
@@ -159,9 +171,11 @@ export async function GET(request) {
               ? start + cv.daysFor(s.t) * DAY
               : prevAt + 6 * HR;
       if (when < prevAt) when = prevAt + HR;
+      if (s.real && real.when) when = real.when;
+      else if (real?.when) when = Math.min(when, real.when - HR);
       when = Math.min(when, nowMs);
       prevAt = when;
-      return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: when, expect: null, kind: s.kind || "hub", ...pt(s) };
+      return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: when, expect: null, kind: s.kind || "hub", real: !!s.real, ...pt(s) };
     });
     const pending = route.filter((r) => !r.reached);
     if (pending.length && etaMs && !late) {
@@ -234,6 +248,8 @@ export async function GET(request) {
         achieved,
         progress,
         totalKm,
+        // Where India Post last scanned it (null = the simulated journey).
+        real: real ? { place: real.at, kind: real.kind, at: real.when, lat: real.lat, lng: real.lng } : null,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

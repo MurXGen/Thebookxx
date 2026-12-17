@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { trackingUrl } from "@/utils/trackingLink";
 import { JourneyProgress, JourneyTimeline, JourneyMap, fmtDay } from "@/components/TrackJourney";
 import {
   Package,
@@ -184,7 +185,7 @@ function Tracking({ d }) {
         {o.shippingId && (
           <a
             className="tk-ip"
-            href={`https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx`}
+            href={trackingUrl(o.shippingId)}
             target="_blank"
             rel="noreferrer"
           >

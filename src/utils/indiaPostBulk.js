@@ -981,6 +981,8 @@ export async function parseBookingReportFile(file) {
   const iArt = idx("article-number", "article-no", "article", "tracking-id");
   const iStat = idx("event-description", "status", "current-status");
   const iRcv = idx("receiver-name", "receiver");
+  const iBooked = idx("booking-date-time", "booking-date");
+  const iType = idx("article-type");
   const iOffice = idx("event-office-name", "event-office");
   const iAt = idx("event-date-time", "event-date");
   const iReason = idx("non-delivery-reason-description", "non-delivery-reason");
@@ -1008,6 +1010,8 @@ export async function parseBookingReportFile(file) {
       article,
       status,
       receiver: iRcv >= 0 ? String(row[iRcv] ?? "").trim() : "",
+      bookedAt: iBooked >= 0 ? cellDateMs(row[iBooked]) : 0,
+      service: cellText(row, iType),
       office: cellText(row, iOffice),
       at: iAt >= 0 ? cellDateMs(row[iAt]) : 0,
       reason: cellText(row, iReason),

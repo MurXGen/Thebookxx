@@ -10121,3 +10121,10 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #1f1e1d; }
   .my-orders-page.mo-glass .mo-bottomnav.mo-bottomnav { padding-left: 6px !important; padding-right: 6px !important; gap: 0 !important; }
   .my-orders-page.mo-glass .mo-bottomnav .mo-nav-item.mo-nav-item { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; padding-left: 0 !important; padding-right: 0 !important; }
 }
+
+/* Inner pages on phones: keep the top buttons side by side, title centred. */
+@media (max-width: 1023px) {
+  .my-orders-page.mo-glass .mo-topbar.has-back { grid-template-columns: 88px minmax(0, 1fr) 88px !important; }
+  .my-orders-page.mo-glass .mo-topbar.has-back .mo-topbar-heading h1 { font-size: 16px !important; }
+  .my-orders-page.mo-glass .mo-topbar.has-back .mo-head-actions { flex-wrap: nowrap !important; justify-content: flex-end; gap: 6px !important; }
+}

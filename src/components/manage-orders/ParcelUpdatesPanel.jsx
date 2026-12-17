@@ -8,11 +8,13 @@
 // Update, and nothing is sent until you press Send in WhatsApp.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, FileSpreadsheet, MapPin, MessageCircle, Share2, UploadCloud } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, FileSpreadsheet, MessageCircle, Pencil, Search, Share2, Truck, Undo2, UploadCloud } from "lucide-react";
 import { idbGet, idbSet } from "@/lib/idbCache";
 import { km } from "@/lib/trackRoute";
 import {
   eventKind,
+  excelStatus,
+  isClosedStatus,
   isComingBack,
   isSortingOffice,
   knownPlace,
@@ -24,13 +26,18 @@ import {
   roughDest,
   saidKind,
   trackingLink,
+  tripShare,
 } from "@/lib/parcelPlace";
+import { trackingUrl } from "@/utils/trackingLink";
+import BookCoverImg from "@/components/BookCoverImg";
+import ParcelInsights, { ParcelFigures, codOf } from "./ParcelInsights";
 import { parseBookingReportFile } from "@/utils/indiaPostBulk";
 import "./ParcelUpdatesPanel.css";
 
 const FILE_KEY = "parcel-updates";
 const SENT_KEY = "mo_parcel_sent";
 const PLACE_KEY = "mo_parcel_places";
+const STAGED_KEY = "mo_parcel_staged"; // statuses picked here, not pushed yet
 const PAGE = 24;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const load = (k) => {
@@ -82,15 +89,21 @@ const TABS = [
   ["way", "On the way"],
   ["look", "Needs a look"],
   ["done", "Delivered"],
+  ["odd", "Mismatch"],
+  ["push", "To push"],
+  ["nums", "Numbers"],
 ];
 
-export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, openWhatsApp, onApply }) {
+const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
+
+export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, statusColor, bookImage, showToast, openWhatsApp, onApply }) {
   const [file, setFile] = useState(null); // { name, at, rows }
   const [busy, setBusy] = useState("");
   const [drag, setDrag] = useState(false);
   const [places, setPlaces] = useState(() => load(PLACE_KEY));
   const [sent, setSent] = useState(() => load(SENT_KEY));
-  const [off, setOff] = useState(() => new Set()); // unticked status changes
+  const [staged, setStaged] = useState(() => load(STAGED_KEY)); // order ID → picked status
+  const [q, setQ] = useState("");
   const [tab, setTab] = useState("way");
   const [shown, setShown] = useState(PAGE);
   const [asking, setAsking] = useState(false);
@@ -104,6 +117,14 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
     };
   }, []);
 
+  const stage = useCallback((fn) => {
+    setStaged((prev) => {
+      const next = fn(prev);
+      save(STAGED_KEY, next);
+      return next;
+    });
+  }, []);
+
   const read = useCallback(
     async (f) => {
       if (!f) return;
@@ -113,7 +134,7 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
         if (!rows.length) throw new Error("No parcels found in that file.");
         const next = { name: f.name, at: Date.now(), rows };
         setFile(next);
-        setOff(new Set());
+        stage(() => ({}));
         setShown(PAGE);
         setTab("way");
         setAsking(false);
@@ -125,7 +146,7 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
         if (input.current) input.current.value = "";
       }
     },
-    [showToast],
+    [showToast, stage],
   );
   // Copy the file in Finder / Explorer, then paste it here.
   useEffect(() => {
@@ -165,6 +186,7 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
         back,
         key: `${row.article}|${row.at}|${row.status}`,
         placeKey: isSortingOffice(row.office) ? `hub|${cleanOffice(row.office)}` : `${row.office}|${row.destPin}`,
+        says: excelStatus(kind, holdStatus),
         to: nextStatus(kind, back, order["Order Status"], holdStatus),
         tab: back || kind === "hold" ? "look" : kind === "delivered" ? "done" : "way",
       });
@@ -228,29 +250,51 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
       return next;
     });
 
-  const changes = items.filter((it) => it.to);
-  const picked = changes.filter((it) => !off.has(it.oid));
+  // What each order will be: your pick, else what the file says, else no change.
+  const sheetOf = (it) => String(it.order["Order Status"] || "").trim();
+  const statusOf = (it) => staged[it.oid] || it.to || sheetOf(it);
+  // Differs from the file. "Money received" already means it was delivered.
+  const differs = (it) => !!it.says && !same(statusOf(it), it.says) && !(it.says === "Delivered" && same(statusOf(it), "Money received"));
+  const odd = items.filter(differs);
+  // Cancelled / refunded orders are matched one by one, never in bulk.
+  const oddOpen = odd.filter((it) => !isClosedStatus(statusOf(it)));
+  const changes = items.filter((it) => !same(statusOf(it), sheetOf(it)));
   const summary = Object.entries(
-    picked.reduce((m, it) => {
-      m[it.to] = (m[it.to] || 0) + 1;
+    changes.reduce((m, it) => {
+      m[statusOf(it)] = (m[statusOf(it)] || 0) + 1;
       return m;
     }, {}),
   );
   const apply = async () => {
     setBusy("apply");
     try {
-      const failed = await onApply(picked.map((it) => ({ oid: it.oid, status: it.to, event: it.row.status })));
-      showToast(
-        failed ? `${picked.length - failed} updated · ${failed} failed, try again` : `${picked.length} order${picked.length === 1 ? "" : "s"} updated`,
-        failed ? "error" : "success",
+      const failed = await onApply(
+        // India Post's own wording goes along only when the status agrees with it.
+        changes.map((it) => ({ oid: it.oid, status: statusOf(it), event: same(statusOf(it), it.says) ? it.row.status : "" })),
       );
+      const bad = new Set(failed);
+      const done = changes.filter((it) => !bad.has(it.oid)).map((it) => it.oid);
+      stage((p) => Object.fromEntries(Object.entries(p).filter(([oid]) => !done.includes(oid))));
+      showToast(
+        bad.size ? `${done.length} pushed · ${bad.size} failed, try again` : `${done.length} order${done.length === 1 ? "" : "s"} pushed to the sheet`,
+        bad.size ? "error" : "success",
+      );
+      if (tab === "push" && !bad.size) setTab("way");
     } finally {
       setBusy("");
       setAsking(false);
     }
   };
 
-  const list = items.filter((it) => it.tab === tab).sort((a, b) => (sent[a.key] ? 1 : 0) - (sent[b.key] ? 1 : 0) || b.row.at - a.row.at);
+  const inTab = (k) => (k === "push" ? changes : k === "odd" ? odd : items.filter((it) => it.tab === k));
+  const find = q.trim().toLowerCase();
+  const hit = (it) =>
+    [it.oid, it.row.article, it.order["Customer Name"], it.order["Phone Number"], it.order["City"], ...(it.order.parsedBooks || []).map((b) => b.name)]
+      .join(" ")
+      .toLowerCase()
+      .includes(find);
+  // A search looks through every parcel, whichever tab is open.
+  const list = (find ? items.filter(hit) : [...inTab(tab)]).sort((a, b) => (sent[a.key] ? 1 : 0) - (sent[b.key] ? 1 : 0) || b.row.at - a.row.at);
 
   return (
     <section className="pu" aria-label="Parcel updates">
@@ -282,50 +326,75 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
         </button>
       </div>
 
-      {file && changes.length > 0 && (
-        <div className="pu-status">
-          <div>
-            <b>
-              {changes.length} order{changes.length === 1 ? " has" : "s have"} an old status
-            </b>
-            <small>{summary.length ? summary.map(([s, n]) => `${n} to ${s}`).join(" · ") : "None ticked"}</small>
-            <small>Update these before messaging, so the tracking page says the same thing.</small>
-          </div>
-          {asking ? (
-            <span className="pu-ask">
-              <button type="button" className="pu-btn" disabled={busy === "apply"} onClick={() => setAsking(false)}>
-                Cancel
-              </button>
-              <button type="button" className="pu-btn is-main" disabled={busy === "apply"} onClick={apply}>
-                {busy === "apply" ? "Updating…" : `Yes, update ${picked.length}`}
-              </button>
-            </span>
-          ) : (
-            <button type="button" className="pu-btn is-main" disabled={!picked.length} onClick={() => setAsking(true)}>
-              Update {picked.length} in the sheet
-            </button>
-          )}
-        </div>
-      )}
-
       {file && (
         <>
+          <ParcelFigures
+            items={items}
+            onOpen={() => {
+              setQ("");
+              setTab("nums");
+            }}
+          />
+          <div className="pu-bar">
+          <label className="pu-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              placeholder="Search name, order, tracking ID or book"
+              aria-label="Search parcels"
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setShown(PAGE);
+              }}
+            />
+          </label>
           <div className="pu-tabs" role="tablist" aria-label="Parcels">
             {TABS.map(([k, l]) => (
               <button
                 key={k}
                 type="button"
                 role="tab"
-                aria-selected={tab === k}
+                aria-selected={!find && tab === k}
                 onClick={() => {
+                  setQ("");
                   setTab(k);
                   setShown(PAGE);
                 }}
               >
-                {l} <small>{items.filter((it) => it.tab === k).length}</small>
+                {l} {k !== "nums" && <small>{inTab(k).length}</small>}
               </button>
             ))}
           </div>
+          </div>
+          {odd.length > 0 && (
+            <div className="pu-odd">
+              <p>
+                <b>
+                  {odd.length} order{odd.length === 1 ? " doesn't" : "s don't"} match the Excel.
+                </b>{" "}
+                {oddOpen.length < odd.length && `${odd.length - oddOpen.length} cancelled or refunded, so check ${odd.length - oddOpen.length === 1 ? "it" : "them"} one by one.`}
+              </p>
+              {(tab !== "odd" || find) && (
+                <button
+                  type="button"
+                  className="pu-btn"
+                  onClick={() => {
+                    setQ("");
+                    setTab("odd");
+                    setShown(PAGE);
+                  }}
+                >
+                  Show
+                </button>
+              )}
+              {oddOpen.length > 0 && (
+                <button type="button" className="pu-btn" onClick={() => stage((p) => ({ ...p, ...Object.fromEntries(oddOpen.map((it) => [it.oid, it.says])) }))}>
+                  Match {oddOpen.length === odd.length ? "all" : oddOpen.length}
+                </button>
+              )}
+            </div>
+          )}
           {looking && (
             <p className="pu-note" role="status">
               Finding {todo.length} place{todo.length === 1 ? "" : "s"} on the map…
@@ -339,7 +408,9 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
               {unmatched.join(", ")}
             </details>
           )}
-          {list.length ? (
+          {tab === "nums" && !find ? (
+            <ParcelInsights items={items} />
+          ) : list.length ? (
             <ul className="pu-list">
               {list.slice(0, shown).map((it) => (
                 <ParcelCard
@@ -347,14 +418,13 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
                   it={it}
                   place={placeOf(it)}
                   sentAt={sent[it.key]}
-                  ticked={!off.has(it.oid)}
-                  onTick={() =>
-                    setOff((p) => {
-                      const n = new Set(p);
-                      if (!n.delete(it.oid)) n.add(it.oid);
-                      return n;
-                    })
-                  }
+                  sheet={sheetOf(it)}
+                  status={statusOf(it)}
+                  excel={differs(it) ? it.says : ""}
+                  bookImage={bookImage}
+                  options={statusOptions}
+                  color={statusColor}
+                  onStatus={(v) => stage((p) => ({ ...p, [it.oid]: v }))}
                   onFix={(t) => fixPlace(it, t)}
                   onSend={(text) => {
                     openWhatsApp(it.order["Phone Number"], text);
@@ -375,12 +445,52 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, showToast, open
               ))}
             </ul>
           ) : (
-            <p className="pu-empty">No parcels here.</p>
+            <p className="pu-empty">{find ? "No parcels match that search." : tab === "odd" ? "Every status matches the Excel." : tab === "push" ? "Nothing to push. Every status matches the sheet." : "No parcels here."}</p>
           )}
           {list.length > shown && (
             <button type="button" className="pu-btn pu-more" onClick={() => setShown((n) => n + PAGE)}>
               Show more ({list.length - shown} left)
             </button>
+          )}
+          {changes.length > 0 && (
+            <div className="pu-push" role="region" aria-label="Status changes">
+              <div>
+                <b>
+                  {asking ? `Push ${changes.length} to the sheet?` : `${changes.length} status change${changes.length === 1 ? "" : "s"} not pushed`}
+                </b>
+                <small>{summary.map(([st, n]) => `${n} to ${st}`).join(" · ")}</small>
+              </div>
+              {asking ? (
+                <>
+                  <button type="button" className="pu-btn" disabled={busy === "apply"} onClick={() => setAsking(false)}>
+                    Cancel
+                  </button>
+                  <button type="button" className="pu-btn is-main" disabled={busy === "apply"} onClick={apply}>
+                    {busy === "apply" ? "Pushing…" : "Yes, push"}
+                  </button>
+                </>
+              ) : (
+                <>
+                  {tab !== "push" && (
+                    <button
+                      type="button"
+                      className="pu-btn"
+                      onClick={() => {
+                        setQ("");
+                        setTab("push");
+                        setShown(PAGE);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                    >
+                      Review
+                    </button>
+                  )}
+                  <button type="button" className="pu-btn is-main" onClick={() => setAsking(true)}>
+                    Push all
+                  </button>
+                </>
+              )}
+            </div>
           )}
         </>
       )}
@@ -398,111 +508,232 @@ const HEAD = {
   returned: () => "Returned to us",
 };
 
-function ParcelCard({ it, place, sentAt, ticked, onTick, onFix, onSend, onShare }) {
-  const { order, row, kind, back, oid, to } = it;
+// Mumbai → customer's city, filling up to where the parcel is once on screen.
+function TripBar({ share, finding, bad, warn, done, from, to }) {
+  const ref = useRef(null);
+  const [seen, setSeen] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setSeen(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.6 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  const pct = Math.round(share * 100);
+  return (
+    <div
+      ref={ref}
+      className={`pu-trip${finding ? " finding" : ""}${bad ? " bad" : warn ? " warn" : done ? " done" : ""}`}
+      style={{ "--go": `${seen ? pct : 0}%` }}
+    >
+      <div className="pu-line" role="img" aria-label={finding ? "Finding the place" : `About ${pct}% of the way from ${from} to ${to}`}>
+        <i className="pu-fill" />
+        <i className="pu-end" />
+        <span className="pu-go">
+          <em>{done ? <Check size={14} strokeWidth={3} /> : bad ? <Undo2 size={14} /> : <Truck size={14} />}</em>
+        </span>
+      </div>
+      <div className="pu-ends">
+        <span>{from}</span>
+        <span>{to}</span>
+      </div>
+    </div>
+  );
+}
+
+function Books({ list, image }) {
+  const [open, setOpen] = useState(false);
+  if (!list?.length) return null;
+  const cover = (b, i) => (
+    <i key={i} aria-hidden="true">
+      <BookCoverImg thumb src={image(b.name)} name={b.name} />
+    </i>
+  );
+  const qty = (b) => (b.quantity > 1 ? ` ×${b.quantity}` : "");
+  if (open)
+    return (
+      <div className="pu-books is-open">
+        <ul>
+          {list.map((b, i) => (
+            <li key={i}>
+              {cover(b, i)}
+              <span>
+                {b.name}
+                {qty(b)}
+              </span>
+            </li>
+          ))}
+        </ul>
+        <button type="button" className="pu-link" onClick={() => setOpen(false)}>
+          Show less
+        </button>
+      </div>
+    );
+  return (
+    <button type="button" className="pu-books" onClick={() => setOpen(true)} aria-expanded={false} title="Show all books">
+      <span className="pu-covers">{list.slice(0, 3).map(cover)}</span>
+      <span className="pu-names">{list.map((b) => b.name + qty(b)).join(", ")}</span>
+      <ChevronDown size={15} aria-hidden="true" />
+    </button>
+  );
+}
+
+function ParcelCard({ it, place, sentAt, sheet, status, excel, bookImage, options, color, onStatus, onFix, onSend, onShare }) {
+  const { order, row, kind, back, oid } = it;
   const [draft, setDraft] = useState(null); // edited message
+  const [open, setOpen] = useState(false); // message editor
   const [fixing, setFixing] = useState(false);
   const [name, setName] = useState("");
   const [finding, setFinding] = useState(false);
-  const ready = !!place && !place.missing;
-  // Delivered / coming back: the plain tracking page, no place to pin.
+  const ready = back || (!!place && !place.missing);
   const said = saidKind(kind, row, place);
+  // Coming back: the plain tracking page, no place to pin.
   const link = trackingLink(oid, { kind: back ? "" : said, place: back ? null : place, at: row.at });
   const auto = parcelMessage({ order, row, kind, back, place, link });
   const text = draft ?? auto;
-  const cur = String(order["Order Status"] || "").trim() || "No status";
-  const books = (order.parsedBooks || []).reduce((t, b) => t + (Number(b.quantity) || 1), 0);
+  const money = codOf(order);
+  const payKind = !money.cod ? "paid" : money.advance ? "part" : "cod";
+  const dirty = !same(status, sheet);
+  const choices = options.some((o) => o === status) ? options : [status, ...options].filter(Boolean);
+  const city = [order["City"], order["State"]].map((x) => String(x || "").trim()).filter(Boolean).join(", ") || "Customer";
 
   return (
-    <li className={`pu-card${back ? " is-bad" : kind === "hold" ? " is-warn" : ""}`}>
+    <li className={`pu-card is-${payKind}`}>
       <div className="pu-top">
         <div>
           <b>{String(order["Customer Name"] || "Customer").replace(/\s*\(unconfirmed\)\s*/i, "")}</b>
-          <small>
-            {oid} · {[order["City"], order["State"]].filter(Boolean).join(", ")}
-            {books ? ` · ${books} book${books === 1 ? "" : "s"}` : ""}
+          <small>{oid}</small>
+          {row.article && <small>{row.article}</small>}
+          <small className="pu-pay">
+            <b className={payKind}>{{ paid: "Fully paid", part: `COD · ₹${money.advance} paid`, cod: "Cash on delivery" }[payKind]}</b>
+            {money.cod && ` · collect ₹${Math.round(money.due).toLocaleString("en-IN")}`}
           </small>
         </div>
-        {sentAt && (
-          <span className="pu-sent">
-            <Check size={13} aria-hidden="true" /> Sent {when(sentAt)}
-          </span>
-        )}
+        <div className="pu-stat">
+          <label style={{ "--st": color(status) }} className={dirty ? "dirty" : ""}>
+            <i aria-hidden="true" />
+            <span aria-hidden="true">{status || "No status"}</span>
+            <select aria-label="Order status" value={status} onChange={(e) => onStatus(e.target.value)}>
+              {choices.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={14} aria-hidden="true" />
+          </label>
+          {dirty && (
+            <small>
+              was {sheet || "empty"} ·{" "}
+              <button type="button" className="pu-link" onClick={() => onStatus(sheet)}>
+                Undo
+              </button>
+            </small>
+          )}
+          {excel && (
+            <small>
+              Excel says {excel} ·{" "}
+              <button type="button" className="pu-link" onClick={() => onStatus(excel)}>
+                Match
+              </button>
+            </small>
+          )}
+        </div>
       </div>
 
-      <div className="pu-where">
-        <MapPin size={17} aria-hidden="true" />
-        <div>
-          <b>{back ? "Couldn't be delivered, likely coming back" : place ? HEAD[said](placeLabel(place)) : "Finding the place…"}</b>
-          <small>
-            {[when(row.at), row.status, kind !== "delivered" && row.reason, row.office].filter(Boolean).join(" · ")}
-          </small>
-          {!back && place?.missing && <small className="pu-warn">Not found on the map. Type the town to fix it.</small>}
-          {!back && place?.rough && <small>Pin shows the customer&apos;s area, as this office isn&apos;t on the map.</small>}
-          {!back && kind !== "delivered" && place && !fixing && (
-            <button
-              type="button"
-              className="pu-link"
-              onClick={() => {
-                setName(place.name);
-                setFixing(true);
-              }}
-            >
-              Change place
+      <p className="pu-now">
+        <b>{back ? "Likely coming back to us" : place ? HEAD[said](placeLabel(place)) : "Finding the place…"}</b>
+        <small>{[when(row.at), row.status, kind !== "delivered" && row.reason].filter(Boolean).join(" · ")}</small>
+      </p>
+      <TripBar
+        share={back ? 0.93 : place ? tripShare(said, place, order) : 0}
+        finding={!back && !place}
+        bad={back}
+        warn={kind === "hold"}
+        done={said === "delivered"}
+        from="Mumbai"
+        to={city}
+      />
+
+      {!back && kind !== "delivered" && place && !fixing && (
+        <p className={`pu-place${place.missing ? " pu-warn" : ""}`}>
+          {place.missing ? "Not found on the map." : place.rough ? "Pin is on the customer's area." : row.office || "Mumbai"}{" "}
+          <button
+            type="button"
+            className="pu-link"
+            onClick={() => {
+              setName(place.name);
+              setFixing(true);
+            }}
+          >
+            {place.missing ? "Type the town" : "Change place"}
+          </button>
+        </p>
+      )}
+      {fixing && (
+        <form
+          className="pu-fix"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!name.trim()) return;
+            setFinding(true);
+            if (await onFix(name.trim())) setFixing(false);
+            setFinding(false);
+          }}
+        >
+          <input aria-label="Place name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+          <button type="submit" className="pu-btn" disabled={finding}>
+            {finding ? "Finding…" : "Find"}
+          </button>
+        </form>
+      )}
+      {open && (
+        <div className="pu-msg">
+          <textarea aria-label="WhatsApp message" rows={6} value={text} onChange={(e) => setDraft(e.target.value)} />
+          {draft != null && (
+            <button type="button" className="pu-link" onClick={() => setDraft(null)}>
+              Reset message
             </button>
           )}
-          {fixing && (
-            <form
-              className="pu-fix"
-              onSubmit={async (e) => {
-                e.preventDefault();
-                if (!name.trim()) return;
-                setFinding(true);
-                if (await onFix(name.trim())) setFixing(false);
-                setFinding(false);
-              }}
-            >
-              <input aria-label="Place name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-              <button type="submit" className="pu-btn" disabled={finding}>
-                {finding ? "Finding…" : "Find"}
-              </button>
-            </form>
-          )}
         </div>
-      </div>
-
-      {to ? (
-        <label className="pu-change">
-          <input type="checkbox" checked={ticked} onChange={onTick} />
-          <span>
-            {cur} → <b>{to}</b>
-          </span>
-        </label>
-      ) : (
-        <p className="pu-change is-same">Sheet says {cur}</p>
       )}
 
-      <details className="pu-msg">
-        <summary>Message</summary>
-        <textarea aria-label="WhatsApp message" rows={6} value={text} onChange={(e) => setDraft(e.target.value)} />
-        {draft != null && (
-          <button type="button" className="pu-link" onClick={() => setDraft(null)}>
-            Reset message
-          </button>
-        )}
-      </details>
+      <Books list={order.parsedBooks} image={bookImage} />
 
       <div className="pu-acts">
-        <button type="button" className="pu-btn is-wa" disabled={!ready && !back} onClick={() => onSend(text)}>
-          <MessageCircle size={16} aria-hidden="true" /> {sentAt ? "Send again" : "Send on WhatsApp"}
+        <button type="button" className={`pu-btn is-wa${sentAt ? " again" : ""}`} disabled={!ready} onClick={() => onSend(text)}>
+          <MessageCircle size={16} aria-hidden="true" /> {sentAt ? "Send again" : "WhatsApp"}
         </button>
-        <button type="button" className="pu-btn is-icon" disabled={!ready && !back} aria-label="Share message and link" title="Share in another app" onClick={() => onShare(text)}>
-          <Share2 size={16} aria-hidden="true" />
+        {row.article && (
+          <a className="pu-btn" href={trackingUrl(row.article)} target="_blank" rel="noopener noreferrer" title={`India Post tracking for ${row.article}`}>
+            <Truck size={16} aria-hidden="true" /> India Post
+          </a>
+        )}
+      </div>
+      <div className="pu-links">
+        <button type="button" aria-expanded={open} disabled={!ready} onClick={() => setOpen((v) => !v)}>
+          <Pencil size={14} aria-hidden="true" /> {open ? "Close message" : "Edit message"}
         </button>
-        <a className="pu-link" href={link} target="_blank" rel="noopener noreferrer">
-          See the page
+        <button type="button" disabled={!ready} onClick={() => onShare(text)}>
+          <Share2 size={14} aria-hidden="true" /> Share
+        </button>
+        <a href={link} target="_blank" rel="noopener noreferrer" title="The page the customer opens">
+          <ExternalLink size={14} aria-hidden="true" /> Customer page
         </a>
       </div>
+      {sentAt && (
+        <small className="pu-sent">
+          <Check size={13} aria-hidden="true" /> Sent {when(sentAt)}
+        </small>
+      )}
     </li>
   );
 }

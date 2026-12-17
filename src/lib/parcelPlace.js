@@ -47,13 +47,16 @@ export function eventKind(event) {
 export const isComingBack = (kind, reason) =>
   kind === "returned" || (kind === "transit" && /refus|no such person|insufficient|unclaimed|left without|moved|deceased|address/i.test(String(reason || "")));
 
-// Where an order's status should be, given the event. null = leave it alone.
+// The order status that the file's event stands for.
+export const excelStatus = (kind, holdStatus) =>
+  ({ booked: "In Transit", transit: "In Transit", out: "Out for Delivery", hold: holdStatus, delivered: "Delivered", returned: "Cancelled" })[kind] || "";
+export const isClosedStatus = (s) => /cancel|return|refund|money received/i.test(String(s || ""));
+
+// The change to suggest by itself. null = leave it for a person to decide.
 export function nextStatus(kind, back, current, holdStatus) {
   const cur = String(current || "").trim();
-  const closed = /cancel|return|refund|money received/i.test(cur);
-  if (closed) return null;
-  let to = { booked: "In Transit", transit: "In Transit", out: "Out for Delivery", hold: holdStatus, delivered: "Delivered" }[kind];
-  if (back) to = null; // a person decides
+  if (back || isClosedStatus(cur)) return null;
+  const to = excelStatus(kind, holdStatus);
   // The sheet already says it arrived: never pull it back from here.
   if (!to || /^delivered/i.test(cur) || cur.toLowerCase() === to.toLowerCase()) return null;
   return to;
@@ -96,6 +99,21 @@ const oneName = (s) => {
   const t = String(s || "").trim().toLowerCase();
   return ALIAS[t] || t;
 };
+
+// Rough share of the trip done (0..1), for the progress bar on the cards.
+export function tripShare(said, place, order) {
+  if (said === "delivered") return 1;
+  if (said === "booked") return 0.03;
+  if (said === "left") return 0.12;
+  if (said === "out" || said === "hold") return 0.93;
+  if (!Number.isFinite(place?.lat)) return 0;
+  const same = (a, b) => oneName(a) && oneName(a) === oneName(b);
+  if (same(place.name, order["City"])) return 0.88;
+  const dest = findHub(order["City"]) || stateFallback(order["State"]);
+  const a = km(ORIGIN, place);
+  const share = dest ? a / (a + km(place, dest) || 1) : 0.6;
+  return Math.max(same(place.state, order["State"]) ? 0.62 : 0.15, Math.min(0.85, share));
+}
 
 /* ── Link parameters ── */
 const KINDS = ["booked", "left", "transit", "out", "hold", "delivered"];

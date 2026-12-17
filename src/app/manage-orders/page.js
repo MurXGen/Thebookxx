@@ -12868,19 +12868,20 @@ export default function ManageOrdersPage() {
   };
 
   // Parcel updates page: status + India Post's live status for each order,
-  // in small batches. Returns how many couldn't be sent.
+  // in small batches. Returns the order IDs that couldn't be sent.
+  // event "" clears the live status, so it can't contradict a hand-picked one.
   const applyParcelStatuses = async (list) => {
     const now = new Date().toISOString();
-    let failed = 0;
+    const failed = [];
     for (let i = 0; i < list.length; i += 8) {
       await Promise.all(
         list.slice(i, i + 8).map(async ({ oid, status, event }) => {
-          const fields = { "Order Status": status, "Tracking detail": `${event}||${now}` };
+          const fields = { "Order Status": status, "Tracking detail": event ? `${event}||${now}` : "" };
           try {
             await updateOrderRow(oid, fields);
             patchLocalOrder(oid, { ...fields, status });
           } catch (e) {
-            failed += 1;
+            failed.push(oid);
             console.error("Parcel status update failed for", oid, e);
           }
         }),
@@ -24717,6 +24718,9 @@ export default function ManageOrdersPage() {
           <ParcelUpdatesPanel
             orders={orders}
             holdStatus={HOLD_STATUS}
+            statusOptions={TRACK_STATUS_OPTIONS}
+            statusColor={moStatusColor}
+            bookImage={getBookImage}
             showToast={showToast}
             openWhatsApp={openWhatsApp}
             onApply={applyParcelStatuses}

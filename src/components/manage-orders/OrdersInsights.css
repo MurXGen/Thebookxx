@@ -1,0 +1,78 @@
+/* Orders → Insights: progress-bar analytics. Admin tokens (--adm-*). */
+.oi { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; font-variant-numeric: tabular-nums; }
+
+.oi-kpis { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--adm-hairline); border-radius: 16px; background: var(--adm-surface); overflow: hidden; }
+.oi-kpi { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; min-width: 0; }
+.oi-kpi + .oi-kpi { border-left: 1px solid var(--adm-hairline); }
+.oi-kpi span { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: var(--adm-ink-3); }
+.oi-kpi b { font-size: 19px; line-height: 1.15; color: var(--adm-ink-1); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.oi-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.oi-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: var(--adm-surface); border: 1px solid var(--adm-hairline); min-width: 0; }
+.oi-card.wide { grid-column: 1 / -1; }
+.oi-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.oi-head b { font-size: 14px; color: var(--adm-ink-1); }
+.oi-ic { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--adm-accent-soft); color: var(--adm-accent); flex: none; }
+.oi-note { margin-left: auto; font-size: 12px; color: var(--adm-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.oi-stack { display: flex; gap: 2px; height: 10px; border-radius: 999px; overflow: hidden; background: var(--adm-hairline); }
+.oi-stack i { display: block; height: 100%; min-width: 4px; }
+.oi-stack i.online { background: #16a34a; }
+.oi-stack i.adv { background: #2563eb; }
+.oi-stack i.cod { background: #a8a29e; }
+
+.oi-row { display: flex; flex-direction: column; gap: 5px; width: 100%; padding: 4px 6px; margin: 0 -6px; border: 0; border-radius: 10px; background: none; text-align: left; font: inherit; color: inherit; box-sizing: content-box; }
+.oi-row.tap { cursor: pointer; }
+.oi-row.tap:hover { background: var(--adm-surface-2); }
+.oi-row.on { background: var(--adm-accent-soft); }
+.oi-row:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 1px; }
+.oi-row-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.oi-row-l { flex: 1; min-width: 0; font-size: 13px; color: var(--adm-ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oi-row-r { display: inline-flex; align-items: baseline; gap: 6px; flex: none; }
+.oi-row-r b { font-size: 13.5px; color: var(--adm-ink-1); }
+.oi-row-r em { font-style: normal; font-size: 11.5px; color: var(--adm-ink-3); min-width: 30px; text-align: right; }
+.oi-row-r small { font-size: 11.5px; color: var(--adm-ink-3); }
+.oi-track { display: block; height: 6px; border-radius: 999px; background: var(--adm-hairline); overflow: hidden; }
+.oi-track i { display: block; height: 100%; border-radius: 999px; }
+.oi-track i.accent { background: var(--adm-accent); }
+.oi-track i.good { background: #16a34a; }
+.oi-track i.blue { background: #2563eb; }
+.oi-track i.warn { background: #d97706; }
+.oi-track i.bad { background: #dc2626; }
+.oi-track i.grey { background: #a8a29e; }
+
+.oi-cities { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; row-gap: 6px; padding-top: 6px; border-top: 1px solid var(--adm-hairline); }
+.oi-cities .oi-row { width: calc(100% - 12px); }
+.oi-more, .oi-clear { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid var(--adm-hairline); background: var(--adm-surface-2); color: var(--adm-ink-2); font: 600 12.5px inherit; cursor: pointer; }
+.oi-clear { background: var(--adm-accent); border-color: var(--adm-accent); color: #fff; }
+.oi-empty { margin: 0; font-size: 13px; color: var(--adm-ink-3); }
+
+.oi-tabs { display: none; }
+
+/* Phones: one wrapped card — KPIs on top, a tab row, then one section. */
+@media (max-width: 760px) {
+  .oi {
+    gap: 0; margin-top: 10px; border: 1px solid var(--adm-hairline); border-radius: 16px;
+    background: var(--adm-surface); overflow: hidden;
+  }
+  .oi-kpis { grid-template-columns: repeat(2, 1fr); border: 0; border-radius: 0; border-bottom: 1px solid var(--adm-hairline); }
+  .oi-kpi { padding: 11px 14px; }
+  .oi-kpi b { font-size: 18px; }
+  .oi-kpi:nth-child(3) { border-left: 0; }
+  .oi-kpi:nth-child(n + 3) { border-top: 1px solid var(--adm-hairline); }
+  .oi-tabs {
+    display: flex; gap: 2px; padding: 0 8px; overflow-x: auto; scrollbar-width: none;
+    border-bottom: 1px solid var(--adm-hairline);
+  }
+  .oi-tabs::-webkit-scrollbar { display: none; }
+  .oi-tabs button {
+    position: relative; flex: none; height: 42px; padding: 0 10px; border: 0; background: none; cursor: pointer;
+    font: 500 13px inherit; color: var(--adm-ink-3);
+  }
+  .oi-tabs button.on { color: var(--adm-ink-1); font-weight: 700; }
+  .oi-tabs button.on::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px; border-radius: 2px 2px 0 0; background: var(--adm-accent); }
+  .oi-grid { display: block; }
+  .oi-card { display: none; border: 0; border-radius: 0; padding: 14px; }
+  .oi-card.on { display: flex; }
+  .oi-cities { grid-template-columns: minmax(0, 1fr); }
+}

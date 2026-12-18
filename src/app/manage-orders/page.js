@@ -37,6 +37,14 @@ const DispatchSwipe = dynamic(
   withReload(() => import("@/components/manage-orders/DispatchSwipe")),
   { ssr: false, loading: () => <PageLoader /> },
 );
+const OrdersInsights = dynamic(
+  withReload(() => import("@/components/manage-orders/OrdersInsights")),
+  { ssr: false, loading: () => <PageLoader /> },
+);
+const OrdersSwipe = dynamic(
+  withReload(() => import("@/components/manage-orders/OrdersSwipe")),
+  { ssr: false, loading: () => <PageLoader /> },
+);
 import {
   useState,
   useEffect,
@@ -1966,12 +1974,15 @@ function PaceCard({ pace: p, revenue, orders, range }) {
 }
 
 // Key–value list that fades rows in one by one when it scrolls into view.
-function SxKvList({ title, info, rows, loading = false }) {
+function SxKvList({ title, info, rows, loading = false, bars = false, sub = "" }) {
   const ref = useRef(null);
+  // bars: each row gets a progress bar sized against the biggest row
+  // (r.bar = a number), or r.pct (0–100) when it is already a share.
+  const maxBar = bars ? Math.max(1, ...(rows || []).map((r) => Number(r.bar) || 0)) : 1;
   const seen = useInView(ref, { once: true, margin: "0px 0px -15% 0px" });
   const ready = seen && !loading && rows?.length > 0;
   return (
-    <div className="sx-card sx-list sx-kv">
+    <div className={`sx-card sx-list sx-kv${bars ? " sx-kv-bars" : ""}`}>
       <header className="sx-head">
         <div className="sx-head-t">
           <h2>
@@ -1982,6 +1993,7 @@ function SxKvList({ title, info, rows, loading = false }) {
               </span>
             ) : null}
           </h2>
+          {sub ? <p>{sub}</p> : null}
         </div>
       </header>
       {/* Placeholder rows until the card is on screen and its data is in. */}
@@ -2015,6 +2027,15 @@ function SxKvList({ title, info, rows, loading = false }) {
                   {r.v}
                   {r.sub ? <small>{r.sub}</small> : null}
                 </b>
+                {bars && (r.bar != null || r.pct != null) ? (
+                  <i className="sx-kv-track" aria-hidden="true">
+                    <motion.i
+                      initial={{ width: 0 }}
+                      animate={{ width: `${Math.min(100, r.pct != null ? r.pct : ((Number(r.bar) || 0) / maxBar) * 100)}%` }}
+                      transition={{ duration: 0.6, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  </i>
+                ) : null}
               </motion.li>
             ))}
           </motion.ul>
@@ -6342,6 +6363,21 @@ export default function ManageOrdersPage() {
     setCompactCardsRaw(v);
     try {
       localStorage.setItem("mo_compact_cards", v ? "1" : "0");
+    } catch {}
+  };
+  // Orders → Swipe: one card at a time (right = select, left = skip).
+  const [swipeOrders, setSwipeOrdersRaw] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("mo_swipe_orders") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const setSwipeOrders = (v) => {
+    setSwipeOrdersRaw(v);
+    try {
+      localStorage.setItem("mo_swipe_orders", v ? "1" : "0");
     } catch {}
   };
   // Pinned order cards stay at the top of the list (kept in this browser).
@@ -19015,7 +19051,7 @@ export default function ManageOrdersPage() {
               </h1>
               <span className="mo-topbar-sub">
                 {activeTab === "analytics"
-                  ? periodWindow?.label || "All time"
+                  ? periodRangeText || periodWindow?.label || "All time"
                   : activeTab === "book"
                     ? `${dispatchIds.length} in the dispatch queue`
                     : activeTab === "users"
@@ -19143,43 +19179,48 @@ export default function ManageOrdersPage() {
           {/* Period/timeline nav + calendar, now inline in the glass topbar */}
           <div className="mo-tabs-right">
             {activeTab === "analytics" && (
-              <div className="an-nav an-nav-inline tb-date">
-                {/* Range: every analytics card below follows this. */}
-                <label className="tb-date-sel">
+              // Same control as the "This month so far" card: ‹ Month ›.
+              // It drives every Home section.
+              <div className="sx-period tb-period" role="group" aria-label="Date range">
+                {analyticsPeriod !== "all" && (
+                  <button
+                    type="button"
+                    className="sx-arrow"
+                    onClick={() => setPeriodOffset((o) => o - 1)}
+                    aria-label={`Previous ${analyticsPeriod}`}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                )}
+                <label className="sx-sel">
                   <select
                     value={analyticsPeriod}
                     onChange={(e) => selectPeriod(e.target.value)}
-                    aria-label="Date range"
+                    aria-label="Period"
                   >
                     <option value="day">Day</option>
                     <option value="week">Week</option>
                     <option value="month">Month</option>
                     <option value="year">Year</option>
-                    <option value="all">All time</option>
+                    <option value="all">All</option>
                   </select>
-                  <ChevronDown size={13} />
+                  <ChevronDown size={14} aria-hidden="true" />
                 </label>
                 {analyticsPeriod !== "all" && (
-                <>
-                <button
-                  type="button"
-                  className="an-nav-btn"
-                  onClick={() => setPeriodOffset((o) => o - 1)}
-                  aria-label={`Previous ${analyticsPeriod}`}
-                >
-                  <ChevronLeft size={16} />
-                </button>
-                <span className="an-nav-label">{periodWindow.label}</span>
-                <button
-                  type="button"
-                  className="an-nav-btn"
-                  onClick={() => setPeriodOffset((o) => Math.min(0, o + 1))}
-                  disabled={!periodWindow.canNext}
-                  aria-label={`Next ${analyticsPeriod}`}
-                >
-                  <ChevronRight size={16} />
-                </button>
-                </>
+                  <button
+                    type="button"
+                    className="sx-arrow"
+                    onClick={() => setPeriodOffset((o) => Math.min(0, o + 1))}
+                    disabled={!periodWindow.canNext}
+                    aria-label={`Next ${analyticsPeriod}`}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                )}
+                {periodOffset !== 0 && (
+                  <button type="button" className="sx-now" onClick={() => setPeriodOffset(0)}>
+                    Now
+                  </button>
                 )}
               </div>
             )}
@@ -19472,7 +19513,7 @@ export default function ManageOrdersPage() {
                       onClose={() => setProfitOpen(false)}
                     />
                   )}
-                  <div className="sx-pair">
+                  <div className="sx-pair sx-pair-stack">
                     <HourPanel
                       hours={t.hours}
                       hoursRev={t.hoursRev}
@@ -19495,24 +19536,26 @@ export default function ManageOrdersPage() {
                       loading={loading && !orders.length}
                       title={t.isToday ? "Forecast" : "Compared"}
                       info="Predicted from this period's pace blended with the last 14 days"
+                      bars
+                      sub={t.isToday ? "Today against the usual day" : `Revenue · bars sized to the biggest`}
                       rows={
                         t.isToday
                           ? [
-                              { k: "Today, by midnight", v: `${t.projected.n} orders`, sub: rs(t.projected.revenue), hi: true },
-                              { k: "Tomorrow", v: `${t.tomorrow.n} orders`, sub: rs(t.tomorrow.revenue) },
-                              { k: "Day so far", v: `${Math.round(t.share * 100)}%`, sub: "of usual orders are in" },
+                              { k: "Today, by midnight", v: `${t.projected.n} orders`, sub: rs(t.projected.revenue), hi: true, bar: t.projected.revenue },
+                              { k: "Tomorrow", v: `${t.tomorrow.n} orders`, sub: rs(t.tomorrow.revenue), bar: t.tomorrow.revenue },
+                              { k: "Day so far", v: `${Math.round(t.share * 100)}%`, sub: "of usual orders are in", pct: Math.round(t.share * 100) },
                               ...(t.best.date
-                                ? [{ k: t.best.inWindow ? "Best day this period" : "Best day (30 days)", v: rs(t.best.revenue), sub: `${t.best.n} orders · ${t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` }]
+                                ? [{ k: t.best.inWindow ? "Best day this period" : "Best day (30 days)", v: rs(t.best.revenue), sub: `${t.best.n} orders · ${t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`, bar: t.best.revenue }]
                                 : []),
                             ]
                           : [
-                              { k: W ? (W.kind === "day" ? head : W.current ? `This ${kindWord} so far` : W.label) : `Last ${t.N} days`, v: rs(t.today.revenue), sub: `${t.today.n} orders`, hi: true },
-                              { k: cmpName, v: rs(t.yesterday.revenue), sub: `${t.yesterday.n} orders` },
-                              ...(t.N > 1 ? [{ k: "Per day", v: rs(t.perDay.revenue), sub: `${t.perDay.n.toFixed(1)} orders` }] : []),
-                              ...(t.landing ? [{ k: `By end of ${kindWord}`, v: rs(t.landing.revenue), sub: `${t.landing.n} orders at this pace` }] : []),
-                              ...(!W || W.current ? [{ k: "Tomorrow (forecast)", v: rs(t.tomorrow.revenue), sub: `${t.tomorrow.n} orders` }] : []),
+                              { k: W ? (W.kind === "day" ? head : W.current ? `This ${kindWord} so far` : W.label) : `Last ${t.N} days`, v: rs(t.today.revenue), sub: `${t.today.n} orders`, hi: true, bar: t.today.revenue },
+                              { k: cmpName, v: rs(t.yesterday.revenue), sub: `${t.yesterday.n} orders`, bar: t.yesterday.revenue },
+                              ...(t.N > 1 ? [{ k: "Per day", v: rs(t.perDay.revenue), sub: `${t.perDay.n.toFixed(1)} orders`, bar: t.perDay.revenue }] : []),
+                              ...(t.landing ? [{ k: `By end of ${kindWord}`, v: rs(t.landing.revenue), sub: `${t.landing.n} orders at this pace`, bar: t.landing.revenue }] : []),
+                              ...(!W || W.current ? [{ k: "Tomorrow (forecast)", v: rs(t.tomorrow.revenue), sub: `${t.tomorrow.n} orders`, bar: t.tomorrow.revenue }] : []),
                               ...(t.best.date
-                                ? [{ k: t.best.inWindow ? (W?.current ? `Best day this ${kindWord}` : `Best day in ${W?.label || "range"}`) : "Best day (30 days)", v: rs(t.best.revenue), sub: `${t.best.n} orders · ${t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}` }]
+                                ? [{ k: t.best.inWindow ? (W?.current ? `Best day this ${kindWord}` : `Best day in ${W?.label || "range"}`) : "Best day (30 days)", v: rs(t.best.revenue), sub: `${t.best.n} orders · ${t.best.date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`, bar: t.best.revenue }]
                                 : []),
                             ]
                       }
@@ -22060,21 +22103,7 @@ export default function ManageOrdersPage() {
 
                   {insightsOpen && (
                   <div className="mo-insights">
-                  <section className={`mo-ovcard${ovOpen ? " open" : ""}`} aria-label="Overview">
-                  <button
-                    type="button"
-                    className={`mo-ovacc-head mo-ovcard-head${ovOpen ? " open" : ""}`}
-                    aria-expanded={ovOpen}
-                    onClick={toggleOvOpen}
-                  >
-                    <BarChart3 size={16} className="mo-ovcard-ic" aria-hidden="true" />
-                    <b>Analytics</b>
-                    <span className="mo-ovcard-sub">Days & payments</span>
-                    <span className="mo-ovcard-toggle">
-                      {ovOpen ? "Hide" : "Show"}
-                      <ChevronDown size={15} className="mo-ovacc-chev" aria-hidden="true" />
-                    </span>
-                  </button>
+                  <section className="mo-ovcard open mo-ovcard-lean" aria-label="Last 14 days">
                   <div className="mo-ovcard-days">
                   {/* Last 14 days at a glance for the current filters, stacked
                       by payment type. Tap a day to filter the list to it; tap
@@ -22500,69 +22529,18 @@ export default function ManageOrdersPage() {
                     );
                   })()}
                   </div>
-                  {ovOpen && (
-                  <div className="mo-ovacc-body mo-ovcard-body">
-                  {/* Row 3 — the current view: three headline numbers, the
-                      payment split as one bar, and anything needing attention.
-                      On phones (search lives in the bottom bar) the Filters
-                      and Select buttons sit here instead of on their own row. */}
-                  {(() => {
-                    const n = realOrders.length;
-                    const pay = [
-                      { k: "upi", label: "Online", v: fUpi },
-                      { k: "adv", label: "₹99 advance", v: fPrepaid },
-                      { k: "cod", label: "COD", v: fCod },
-                    ];
-                    const alerts = [
-                      dismissedIds.length > 0 && (
-                        <button
-                          key="hid"
-                          type="button"
-                          className="mo-vs2-alert"
-                          onClick={reloadCards}
-                        >
-                          <RefreshCw size={14} />
-                          <b>{dismissedIds.length}</b> hidden · show
-                        </button>
-                      ),
-                    ].filter(Boolean);
-                    return (
-                      <div className="mo-vs2">
-                        {n > 0 && (
-                          <div className="mo-vs2-pay">
-                            <div className="mo-vs2-paybar" role="img" aria-label={pay.map((p) => `${p.label} ${p.v}`).join(", ")}>
-                              {pay.map((p) =>
-                                p.v > 0 ? (
-                                  <i key={p.k} className={p.k} style={{ flexGrow: p.v }} />
-                                ) : null,
-                              )}
-                            </div>
-                            <div className="mo-vs2-paylegend">
-                              {pay.map((p) => (
-                                <span key={p.k}>
-                                  <i className={p.k} />
-                                  {p.label} <b>{p.v}</b>
-                                  <em>{Math.round((p.v / n) * 100)}%</em>
-                                </span>
-                              ))}
-                            </div>
-                          </div>
-                        )}
-                        {alerts.length > 0 && (
-                          <div className="mo-vs2-alerts">{alerts}</div>
-                        )}
-                      </div>
-                    );
-                  })()}
-
-                  </div>
-                  )}
                   </section>
-
-                  {/* Order map — its own section. */}
-                  <section className="mo-sec mo-sec-map" aria-label="Order map">
-                    <OrdersMap orders={filteredOrders} dateOf={getOrderDate} onOpenOrder={setBillOrderId} />
-                  </section>
+                  <OrdersInsights
+                    orders={filteredOrders}
+                    placeOrders={placeBase}
+                    getDate={getOrderDate}
+                    placeOf={placeOf}
+                    placeFilter={placeFilter}
+                    setPlaceFilter={(v) => {
+                      setPlaceFilter(v);
+                      setOrdersPage(0);
+                    }}
+                  />
                   </div>
                   )}
 
@@ -28078,10 +28056,11 @@ export default function ManageOrdersPage() {
                         <div className="mo-viewbar-seg mo-viewbar-ic" role="group" aria-label="Card size">
                           <button
                             type="button"
-                            aria-pressed={compactCards}
-                            className={compactCards ? "on" : ""}
+                            aria-pressed={compactCards && !swipeOrders}
+                            className={compactCards && !swipeOrders ? "on" : ""}
                             onClick={() => {
                               setCompactCards(true);
+                              setSwipeOrders(false);
                               setOpenCardId(null);
                             }}
                             aria-label="Collapse all cards"
@@ -28091,13 +28070,26 @@ export default function ManageOrdersPage() {
                           </button>
                           <button
                             type="button"
-                            aria-pressed={!compactCards}
-                            className={!compactCards ? "on" : ""}
-                            onClick={() => setCompactCards(false)}
+                            aria-pressed={!compactCards && !swipeOrders}
+                            className={!compactCards && !swipeOrders ? "on" : ""}
+                            onClick={() => {
+                              setCompactCards(false);
+                              setSwipeOrders(false);
+                            }}
                             aria-label="Expand all cards"
                             title="Expand all"
                           >
                             <LayoutGrid size={15} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-pressed={swipeOrders}
+                            className={swipeOrders ? "on" : ""}
+                            onClick={() => setSwipeOrders(true)}
+                            aria-label="Swipe through orders one by one"
+                            title="Swipe"
+                          >
+                            <Layers size={15} />
                           </button>
                         </div>
                         </div>
@@ -28113,6 +28105,20 @@ export default function ManageOrdersPage() {
                           onClose={() => setPlaceOpen(false)}
                         />
                       )}
+                      {swipeOrders ? (
+                        <OrdersSwipe
+                          orders={visibleOrders}
+                          getDate={getOrderDate}
+                          renderCard={(order, idx) => renderOrderCard(order, idx)}
+                          selectedIds={selectedIds}
+                          setSelectedIds={(fn) => {
+                            setCardSelectMode(true);
+                            setSelectedIds(fn);
+                          }}
+                          onListView={() => setSwipeOrders(false)}
+                        />
+                      ) : (
+                        <>
                       <div
                         className={`admin-orders-grid${compactCards ? " mo-compact-grid" : ""}`}
                       >
@@ -28123,6 +28129,8 @@ export default function ManageOrdersPage() {
                         )}
                       </div>
                       {ordersPager}
+                        </>
+                      )}
                     </>
                   ) : (
                     <div className="mo-table-wrap">

@@ -1,0 +1,92 @@
+/* Orders → Paste order sheet. Rendered in the themed portal host, so the
+   --adm-* tokens follow light and dark mode. */
+.po-back {
+  position: fixed; inset: 0; z-index: 9100; display: flex; align-items: center; justify-content: center;
+  padding: 16px; background: rgba(15, 23, 42, 0.45);
+}
+.po-sheet {
+  width: min(640px, 100%); max-height: min(92svh, 860px); display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 18px; background: var(--adm-surface, #fff); color: var(--adm-ink-1);
+  border: 1px solid var(--adm-hairline); box-shadow: 0 24px 60px -20px rgba(15, 23, 42, 0.45);
+}
+.po-head { display: flex; align-items: flex-start; gap: 12px; padding: 16px 18px 12px; border-bottom: 1px solid var(--adm-hairline); }
+.po-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.po-head b { font-size: 17px; }
+.po-head span { font-size: 13px; color: var(--adm-ink-3); }
+.po-x {
+  flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--adm-hairline); background: var(--adm-surface); color: var(--adm-ink-2);
+}
+.po-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 18px; display: flex; flex-direction: column; gap: 14px; }
+.po-paste { display: flex; flex-direction: column; gap: 10px; }
+.po-paste textarea {
+  width: 100%; box-sizing: border-box; resize: vertical; min-height: 200px; padding: 12px; border-radius: 12px;
+  font: 13.5px/1.5 inherit; color: var(--adm-ink-1); background: var(--adm-surface-2); border: 1px solid var(--adm-hairline);
+}
+.po-paste textarea:focus, .po-f input:focus, .po-f select:focus, .po-f textarea:focus, .po-item input:focus, .po-tot input:focus {
+  outline: 2px solid color-mix(in srgb, var(--adm-accent) 45%, transparent); outline-offset: 0; border-color: var(--adm-accent);
+}
+.po-alert { margin: 0; display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.4; }
+.po-alert svg { flex: none; margin-top: 1px; }
+.po-alert.ok { background: rgba(22, 163, 74, 0.1); color: var(--adm-good-ink, #15803d); }
+.po-alert.warn { background: rgba(217, 119, 6, 0.12); color: var(--adm-warn-ink, #b45309); }
+.po-alert.bad { background: rgba(220, 38, 38, 0.1); color: var(--adm-bad-ink, #b91c1c); }
+
+.po-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.po-f { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.po-f.wide { grid-column: 1 / -1; }
+.po-f > span { font-size: 11.5px; font-weight: 600; letter-spacing: 0.2px; color: var(--adm-ink-3); text-transform: uppercase; }
+.po-f input, .po-f select, .po-f textarea {
+  width: 100%; box-sizing: border-box; height: 38px; padding: 0 10px; border-radius: 10px;
+  font: 14px inherit; color: var(--adm-ink-1); background: var(--adm-surface); border: 1px solid var(--adm-hairline);
+}
+.po-f textarea { height: auto; padding: 8px 10px; resize: vertical; line-height: 1.4; }
+
+.po-sec { display: flex; flex-direction: column; gap: 8px; }
+.po-sec-head { display: flex; align-items: center; justify-content: space-between; }
+.po-sec-head b { font-size: 14px; }
+.po-link { display: inline-flex; align-items: center; gap: 4px; border: 0; background: none; cursor: pointer; font: 600 13px inherit; color: var(--adm-accent); }
+.po-items { display: flex; flex-direction: column; border: 1px solid var(--adm-hairline); border-radius: 12px; overflow: hidden; }
+.po-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: var(--adm-surface); }
+.po-item + .po-item { border-top: 1px solid var(--adm-hairline); }
+.po-item input { height: 34px; box-sizing: border-box; padding: 0 8px; border-radius: 8px; font: 14px inherit; color: var(--adm-ink-1); background: transparent; border: 1px solid transparent; }
+.po-item input:hover { border-color: var(--adm-hairline); }
+.po-item .nm { flex: 1; min-width: 0; font-weight: 600; }
+.po-item label { display: inline-flex; align-items: center; gap: 2px; font-size: 13px; color: var(--adm-ink-3); }
+.po-item label input { width: 56px; text-align: right; font-variant-numeric: tabular-nums; }
+.po-del { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; cursor: pointer; color: var(--adm-ink-3); }
+.po-del:hover { color: var(--adm-bad-ink, #b91c1c); background: rgba(220, 38, 38, 0.08); }
+
+.po-seg { display: flex; padding: 3px; gap: 3px; border-radius: 12px; background: var(--adm-surface-2); border: 1px solid var(--adm-hairline); }
+.po-seg button { flex: 1; min-height: 34px; border: 0; border-radius: 9px; cursor: pointer; background: none; font: 600 13px inherit; color: var(--adm-ink-2); }
+.po-seg button.on { background: var(--adm-surface); color: var(--adm-ink-1); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12); }
+.po-bill {
+  display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; padding: 12px 14px; border-radius: 12px;
+  background: var(--adm-surface-2); border: 1px solid var(--adm-hairline); font-size: 13.5px; font-variant-numeric: tabular-nums;
+}
+.po-bill > span { color: var(--adm-ink-3); }
+.po-bill > b { text-align: right; font-weight: 600; }
+.po-bill em { font-style: normal; font-weight: 500; color: var(--adm-warn-ink, #b45309); }
+.po-tot { display: contents; }
+.po-tot span { color: var(--adm-ink-1); font-weight: 700; }
+.po-tot input {
+  justify-self: end; width: 110px; height: 34px; box-sizing: border-box; padding: 0 10px; border-radius: 9px; text-align: right;
+  font: 700 15px inherit; color: var(--adm-ink-1); background: var(--adm-surface); border: 1px solid var(--adm-hairline);
+}
+.po-bill .po-collect { color: var(--adm-accent-ink, var(--adm-accent)); font-weight: 700; }
+
+.po-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 18px; border-top: 1px solid var(--adm-hairline); }
+.po-hint { font-size: 12.5px; color: var(--adm-ink-3); }
+.po-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 11px; cursor: pointer;
+  font: 600 14px inherit; color: var(--adm-ink-1); background: var(--adm-surface); border: 1px solid var(--adm-hairline);
+}
+.po-btn.primary { background: var(--adm-accent); border-color: var(--adm-accent); color: #fff; margin-left: auto; }
+.po-btn:disabled { opacity: 0.5; cursor: default; }
+
+@media (max-width: 640px) {
+  .po-back { align-items: flex-end; padding: 0; }
+  .po-sheet { width: 100%; max-height: 94svh; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .po-grid { grid-template-columns: 1fr; }
+  .po-seg button { font-size: 12px; }
+}

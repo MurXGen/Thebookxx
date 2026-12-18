@@ -45,6 +45,10 @@ const OrdersSwipe = dynamic(
   withReload(() => import("@/components/manage-orders/OrdersSwipe")),
   { ssr: false, loading: () => <PageLoader /> },
 );
+const PasteOrder = dynamic(
+  withReload(() => import("@/components/manage-orders/PasteOrder")),
+  { ssr: false },
+);
 import {
   useState,
   useEffect,
@@ -160,6 +164,7 @@ import {
   Settings,
   ClipboardCheck,
   LogOut,
+  ClipboardPaste,
   Layers,
   Bookmark,
   ScanLine,
@@ -5258,6 +5263,7 @@ export default function ManageOrdersPage() {
   const [placeFilter, setPlaceFilter] = useState({ state: "", city: "" });
   const [placeBase, setPlaceBase] = useState([]);
   const [placeOpen, setPlaceOpen] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false); // Orders → Paste order
   const [loading, setLoading] = useState(true);
   const [refreshBusy, setRefreshBusy] = useState(false);
   // Email sheet: which template is expanded (null = the first suggestion).
@@ -14508,6 +14514,34 @@ export default function ManageOrdersPage() {
     const { text } = await cachedText("orders", SHEET_API_URL, { force: true });
     if (!text || text.length < 200) throw new Error("Couldn't read the sheet");
     return text.includes(`"${oid}"`);
+  };
+  // Orders → Paste order: add a row read from a pasted order message. Checks
+  // the live sheet first so the same order is never added twice.
+  const addPastedOrder = async (row) => {
+    const oid = String(row["Order ID"] || "");
+    const name = row["Customer Name"] || oid;
+    if (await orderOnSheet(oid)) {
+      fetchOrders({ silent: true, force: true });
+      throw new Error(`${oid} is already on the sheet, so it wasn't added again. The list is refreshing.`);
+    }
+    const res = await fetch("/api/order-write", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "append", data: row }),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok || json?.success !== true) throw new Error("The sheet didn't take it. Try again.");
+    logStatus(oid, row["Order Status"], name);
+    invalidateCache("orders", "wallet");
+    setOrders((prev) =>
+      prev.some((o) => String(o["Order ID"]) === oid)
+        ? prev
+        : sortByDateDesc([
+            ...prev,
+            { ...row, status: row["Order Status"], parsedBooks: parseBooksList(row["Books List"]) },
+          ]),
+    );
+    showToast(`${name} added to orders ✓`, "success");
   };
   // Undo a delete: add the saved row back as it was.
   const restoreDeleted = async (x) => {
@@ -28219,6 +28253,16 @@ export default function ManageOrdersPage() {
                         )}
                         <button
                           type="button"
+                          className="mo-place-btn"
+                          onClick={() => setPasteOpen(true)}
+                          aria-label="Paste an order message to add it"
+                          title="Paste order"
+                        >
+                          <ClipboardPaste size={15} />
+                          <span>Paste</span>
+                        </button>
+                        <button
+                          type="button"
                           className={`mo-place-btn${placeFilter.state || placeFilter.city ? " on" : ""}`}
                           onClick={() => setPlaceOpen(true)}
                           aria-label="Filter by state and city"
@@ -28268,6 +28312,15 @@ export default function ManageOrdersPage() {
                         </div>
                         </div>
                       </div>
+                      {pasteOpen && (
+                        <PasteOrder
+                          open
+                          onClose={() => setPasteOpen(false)}
+                          existingIds={new Set(orders.map((o) => String(o["Order ID"]).toUpperCase()))}
+                          onAdd={addPastedOrder}
+                          portalTarget={moPortalTarget}
+                        />
+                      )}
                       {placeOpen && (
                         <PlaceFilterSheet
                           orders={placeBase}

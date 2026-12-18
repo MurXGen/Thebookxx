@@ -9,6 +9,7 @@
 // Choices are kept for this tab only (sessionStorage).
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AnimatePresence,
   animate,
@@ -18,7 +19,7 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { Check, X, RotateCcw, Clock, IndianRupee, Wallet, ArrowDownUp, Hourglass, Layers } from "lucide-react";
+import { Check, X, RotateCcw, IndianRupee, Wallet, ArrowDownUp, Hourglass } from "lucide-react";
 import "./OrdersSwipe.css";
 
 const STORE = "mo_orders_swipe_v1";
@@ -115,7 +116,7 @@ function TopCard({ order, children, onDecide, flyRef, reduce }) {
   );
 }
 
-export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, selectedIds, setSelectedIds, onListView }) {
+export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, portalTarget, selectedIds, setSelectedIds, onListView }) {
   const reduce = useReducedMotion();
   const [decided, setDecided] = useState(readDecided); // oid → "right" | "left"
   const [history, setHistory] = useState([]);
@@ -250,49 +251,76 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, se
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  const behind = deck.slice(1, 3);
+  // Full screen: lock the page behind it; Escape goes back to the cards.
+  const closeRef = useRef(onListView);
+  useEffect(() => {
+    closeRef.current = onListView;
+  });
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onEsc = (e) => {
+      if (e.key === "Escape" && !document.querySelector("[role='dialog'][aria-modal='true']")) closeRef.current?.();
+    };
+    window.addEventListener("keydown", onEsc);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener("keydown", onEsc);
+    };
+  }, []);
 
-  return (
-    <section className="os-wrap" aria-label="Swipe through orders">
-      <div className="os-stats" aria-label="Swipe progress">
-        <div className="os-tiles">
-          <div className={`os-tile yes${yesN ? "" : " zero"}`}>
-            <span className="os-tile-ic"><Check size={15} /></span>
-            <b>{yesN}</b>
-            <em>Selected</em>
+  const behind = deck.slice(1, 3);
+  const skipN = doneN - yesN;
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <motion.section
+      className="os-full"
+      role="dialog"
+      aria-label="Swipe through orders"
+      initial={reduce ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {/* Top: close · where you are · selected, then progress and chips */}
+      <header className="os-top">
+        <div className="os-top-row">
+          <button type="button" className="os-close" onClick={onListView} aria-label="Back to cards" title="Back to cards (Esc)">
+            <X size={18} />
+          </button>
+          <div className="os-title">
+            <b>Swipe orders</b>
+            <span>
+              {top ? (
+                <>
+                  Card <b>{doneN + 1}</b> of {ids.length}
+                </>
+              ) : (
+                <>
+                  <b>{ids.length}</b> of {ids.length} done
+                </>
+              )}
+              {view.show !== "all" && <> · from {allOrders.length}</>}
+            </span>
           </div>
-          <div className={`os-tile no${doneN - yesN ? "" : " zero"}`}>
-            <span className="os-tile-ic"><X size={15} /></span>
-            <b>{doneN - yesN}</b>
-            <em>Skipped</em>
-          </div>
-          <div className={`os-tile left${ids.length - doneN ? "" : " zero"}`}>
-            <span className="os-tile-ic"><Layers size={15} /></span>
-            <b>{ids.length - doneN}</b>
-            <em>Left</em>
-          </div>
+          <span className="os-tally" aria-label={`${yesN} selected, ${skipN} skipped`}>
+            <span className="yes">
+              <Check size={13} /> {yesN}
+            </span>
+            <span className="no">
+              <X size={13} /> {skipN}
+            </span>
+          </span>
         </div>
         <div className="os-meter" aria-hidden="true">
           <motion.i className="yes" initial={false} animate={{ width: `${ids.length ? (yesN / ids.length) * 100 : 0}%` }} transition={{ duration: 0.3 }} />
-          <motion.i className="no" initial={false} animate={{ width: `${ids.length ? ((doneN - yesN) / ids.length) * 100 : 0}%` }} transition={{ duration: 0.3 }} />
+          <motion.i className="no" initial={false} animate={{ width: `${ids.length ? (skipN / ids.length) * 100 : 0}%` }} transition={{ duration: 0.3 }} />
         </div>
-        <p className="os-pos">
-          {top ? (
-            <>
-              Card <b>{doneN + 1}</b> of {ids.length}
-            </>
-          ) : (
-            <>
-              <b>{ids.length}</b> of {ids.length} done
-            </>
-          )}
-          {view.show !== "all" && <span> · filtered from {allOrders.length}</span>}
-        </p>
-        <div className="os-chips" role="group" aria-label="Show">
+        <div className="os-chips" role="group" aria-label="Show and sort">
           {[
             ["all", "All", allOrders.length, null, ""],
-            ["late", "7+ days old", stats.late, Hourglass, stats.late ? "late" : ""],
-            ["cod", `COD · collect ${inr(stats.collect)}`, stats.cod, IndianRupee, "cod"],
+            ["late", "7+ days", stats.late, Hourglass, stats.late ? "late" : ""],
+            ["cod", "COD", stats.cod, IndianRupee, "cod"],
             ["paid", "Prepaid", stats.paid, Wallet, "paid"],
           ].map(([k, l, n, Ic, cls]) => (
             <button
@@ -303,87 +331,84 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, se
               disabled={!n && k !== "all"}
               onClick={() => setView({ show: view.show === k ? "all" : k })}
             >
-              {Ic && <Ic size={12} />} <b>{n}</b> {l}
+              {Ic && <Ic size={12} />} {l} <b>{n}</b>
             </button>
           ))}
+          <span className="os-chips-sep" aria-hidden="true" />
+          <label className="os-sort">
+            <ArrowDownUp size={12} aria-hidden="true" />
+            <select value={view.sort} onChange={(e) => setView({ sort: e.target.value })} aria-label="Sort">
+              <option value="list">As listed</option>
+              <option value="oldest">{`Oldest first${stats.oldest != null ? ` · ${stats.oldest === 0 ? "today" : `${stats.oldest}d`}` : ""}`}</option>
+              <option value="newest">Newest first</option>
+              <option value="value">{`Highest ₹ · ${inr(stats.top)}`}</option>
+            </select>
+          </label>
         </div>
-        <div className="os-chips sort" role="group" aria-label="Sort">
-          <span className="os-chips-l">
-            <ArrowDownUp size={12} /> Sort
-          </span>
-          {[
-            ["list", "As listed", null],
-            ["oldest", stats.oldest != null ? `Oldest first · ${stats.oldest === 0 ? "today" : `${stats.oldest}d`}` : "Oldest first", Clock],
-            ["newest", "Newest first", null],
-            ["value", `Highest ₹ · ${inr(stats.top)}`, IndianRupee],
-          ].map(([k, l, Ic]) => (
-            <button
-              key={k}
-              type="button"
-              className={`os-chip${view.sort === k ? " on" : ""}${k === "oldest" && (stats.oldest ?? 0) >= 7 ? " late" : ""}`}
-              aria-pressed={view.sort === k}
-              onClick={() => setView({ sort: k })}
-            >
-              {Ic && <Ic size={12} />} {l}
-            </button>
-          ))}
-        </div>
-      </div>
+        {view.show === "cod" && stats.cod > 0 && <p className="os-note">COD to collect: <b>{inr(stats.collect)}</b></p>}
+      </header>
 
+      {/* Middle: the card stack; the top card scrolls on its own */}
       <div className="os-stage">
-        {behind
-          .map((o, i) => (
-            <motion.div
-              key={`b-${o["Order ID"]}`}
-              className="os-card ghost"
-              style={{ zIndex: 9 - i }}
-              animate={{ scale: 1 - (i + 1) * 0.04, y: (i + 1) * 12, opacity: 1 - (i + 1) * 0.25 }}
-              transition={{ type: "spring", stiffness: 380, damping: 32 }}
-              aria-hidden="true"
-            />
-          ))
-          .reverse()}
-        <AnimatePresence initial={false} mode="popLayout">
-          {top ? (
-            <TopCard key={`${top["Order ID"]}:${rev[String(top["Order ID"])] || 0}`} order={top} onDecide={decide} flyRef={flyRef} reduce={reduce}>
-              {renderCard(top, doneN)}
-            </TopCard>
-          ) : (
-            <motion.div key="done" className="os-done" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}>
-              <span className="os-done-ic">{ids.length ? "🎉" : "🔍"}</span>
-              <h3>{ids.length ? "All done" : "No orders here"}</h3>
-              <p>{ids.length ? `${yesN} selected · ${doneN - yesN} skipped` : "Change the filters or search to see orders."}</p>
-              <div className="os-done-row">
-                {ids.length > 0 && (
-                  <button type="button" className="os-btn" onClick={restart}>
-                    <RotateCcw size={15} /> Go through again
-                  </button>
-                )}
-                {yesN > 0 && (
+        <div className="os-stack">
+          {behind
+            .map((o, i) => (
+              <motion.div
+                key={`b-${o["Order ID"]}`}
+                className="os-card ghost"
+                style={{ zIndex: 9 - i }}
+                animate={{ scale: 1 - (i + 1) * 0.04, y: (i + 1) * 10, opacity: 1 - (i + 1) * 0.3 }}
+                transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                aria-hidden="true"
+              />
+            ))
+            .reverse()}
+          <AnimatePresence initial={false} mode="popLayout">
+            {top ? (
+              <TopCard key={`${top["Order ID"]}:${rev[String(top["Order ID"])] || 0}`} order={top} onDecide={decide} flyRef={flyRef} reduce={reduce}>
+                {renderCard(top, doneN)}
+              </TopCard>
+            ) : (
+              <motion.div key="done" className="os-done" initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }}>
+                <span className="os-done-ic">{ids.length ? "🎉" : "🔍"}</span>
+                <h3>{ids.length ? "All done" : "No orders here"}</h3>
+                <p>{ids.length ? `${yesN} selected · ${skipN} skipped` : "Change the filters or search to see orders."}</p>
+                <div className="os-done-row">
+                  {ids.length > 0 && (
+                    <button type="button" className="os-btn" onClick={restart}>
+                      <RotateCcw size={15} /> Go through again
+                    </button>
+                  )}
                   <button type="button" className="os-btn primary" onClick={onListView}>
-                    See {yesN} selected in cards
+                    {yesN > 0 ? `See ${yesN} selected in cards` : "Back to cards"}
                   </button>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
-      {top && (
-        <div className="os-acts">
-          <motion.button whileTap={{ scale: 0.88 }} type="button" className="os-act no" onClick={() => tap("left")} aria-label="Skip" title="Skip (←)">
-            <X size={22} strokeWidth={2.8} />
-          </motion.button>
-          <motion.button whileTap={{ scale: 0.88 }} type="button" className="os-act undo" onClick={undo} disabled={!history.length} aria-label="Back one" title="Back (Backspace)">
-            <RotateCcw size={16} />
-          </motion.button>
-          <motion.button whileTap={{ scale: 0.88 }} type="button" className="os-act yes" onClick={() => tap("right")} aria-label="Select" title="Select (→)">
-            <Check size={24} strokeWidth={3} />
-          </motion.button>
-        </div>
-      )}
-      {top && <p className="os-hint">Swipe right to select · left to skip</p>}
-    </section>
+      {/* Bottom: skip · back · select */}
+      <footer className="os-bottom">
+        {top ? (
+          <>
+            <div className="os-acts">
+              <motion.button whileTap={{ scale: 0.88 }} type="button" className="os-act no" onClick={() => tap("left")} aria-label="Skip" title="Skip (←)">
+                <X size={22} strokeWidth={2.8} />
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.88 }} type="button" className="os-act undo" onClick={undo} disabled={!history.length} aria-label="Back one" title="Back (Backspace)">
+                <RotateCcw size={16} />
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.88 }} type="button" className="os-act yes" onClick={() => tap("right")} aria-label="Select" title="Select (→)">
+                <Check size={24} strokeWidth={3} />
+              </motion.button>
+            </div>
+            <p className="os-hint">Swipe right to select · left to skip</p>
+          </>
+        ) : null}
+      </footer>
+    </motion.section>,
+    portalTarget ? portalTarget() : document.body,
   );
 }

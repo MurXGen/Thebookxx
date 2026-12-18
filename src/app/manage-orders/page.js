@@ -6365,21 +6365,9 @@ export default function ManageOrdersPage() {
       localStorage.setItem("mo_compact_cards", v ? "1" : "0");
     } catch {}
   };
-  // Orders → Swipe: one card at a time (right = select, left = skip).
-  const [swipeOrders, setSwipeOrdersRaw] = useState(() => {
-    if (typeof window === "undefined") return false;
-    try {
-      return localStorage.getItem("mo_swipe_orders") === "1";
-    } catch {
-      return false;
-    }
-  });
-  const setSwipeOrders = (v) => {
-    setSwipeOrdersRaw(v);
-    try {
-      localStorage.setItem("mo_swipe_orders", v ? "1" : "0");
-    } catch {}
-  };
+  // Orders → Swipe: a full-screen card stack (right = select, left = skip).
+  // Opened from the view buttons; not remembered, so the page opens on cards.
+  const [swipeOrders, setSwipeOrders] = useState(false);
   // Pinned order cards stay at the top of the list (kept in this browser).
   const [pinnedIds, setPinnedIds] = useState(() => {
     if (typeof window === "undefined") return [];
@@ -6546,6 +6534,7 @@ export default function ManageOrdersPage() {
   const [noteComposerOpen, setNoteComposerOpen] = useState(false);
   const [noteFilter, setNoteFilter] = useState("open"); // open | done | all
   const [noteSearch, setNoteSearch] = useState("");
+  const [noteTag, setNoteTag] = useState(""); // "" | "cat:<name>" | "kind:<key>"
   const [noteExpanded, setNoteExpanded] = useState({});
   const loadNotes = async () => {
     setNotesLoading(true);
@@ -25148,28 +25137,111 @@ export default function ManageOrdersPage() {
                 const NOTE_CATS = ["General", "Reminder", "Order", "Supplier", "Finance", "Follow-up"];
                 const isDone = (n) => /done/i.test(n.status);
                 const q = noteSearch.trim().toLowerCase();
+                // Read a note into parts: dispatch-list links, order-page links,
+                // India Post tracking IDs, other links and the plain text left.
+                const parseNote = (n) => {
+                  let rest = String(n.note || "");
+                  const dispatch = [];
+                  const orderLinks = [];
+                  const links = [];
+                  for (const u of rest.match(/https?:\/\/\S+/g) || []) {
+                    let url = null;
+                    try {
+                      url = new URL(u);
+                    } catch {}
+                    const ids = url?.searchParams.get("dispatch");
+                    const om = u.match(/\/orders\/(ORD\d+)/i);
+                    if (ids) {
+                      const list = ids.split(",").map((s) => s.trim()).filter(Boolean);
+                      dispatch.push({ href: `/manage-orders?dispatch=${encodeURIComponent(list.join(","))}`, n: list.length });
+                      rest = rest.replace(u, " ");
+                    } else if (om) {
+                      orderLinks.push({ id: om[1].toUpperCase(), href: u });
+                      rest = rest.replace(u, " ");
+                    } else {
+                      links.push(u);
+                    }
+                  }
+                  const tids = [...new Set((rest.match(/\b[A-Z]{2}\d{9}IN\b/g) || []))];
+                  if (tids.length >= 2) for (const id of tids) rest = rest.split(id).join(" ");
+                  rest = rest.replace(/[ \t]{2,}/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+                  const kinds = [];
+                  if (tids.length) kinds.push("tracking");
+                  if (dispatch.length) kinds.push("dispatch");
+                  if (orderLinks.length || n.orderId) kinds.push("order");
+                  if (links.length) kinds.push("link");
+                  return { rest, dispatch, orderLinks, links, tids, kinds };
+                };
+                const KINDS = {
+                  tracking: { label: "Tracking IDs", Icon: Truck },
+                  dispatch: { label: "Dispatch lists", Icon: Package },
+                  order: { label: "Order links", Icon: ShoppingBag },
+                  link: { label: "Links", Icon: ExternalLink },
+                };
+                const parsed = new Map(notesList.map((n) => [n, parseNote(n)]));
+                const catOf = (n) => String(n.category || "General").trim() || "General";
+                const inStatus = notesList.filter(
+                  (n) => noteFilter === "all" || (noteFilter === "done") === isDone(n),
+                );
+                // Badges: every category in use (fixed or typed), then the
+                // auto-detected kinds — each with a count for the current tab.
+                const catCounts = {};
+                const kindCounts = {};
+                for (const n of inStatus) {
+                  catCounts[catOf(n)] = (catCounts[catOf(n)] || 0) + 1;
+                  for (const k of parsed.get(n).kinds) kindCounts[k] = (kindCounts[k] || 0) + 1;
+                }
+                const catOrder = [
+                  ...NOTE_CATS.filter((c) => catCounts[c]),
+                  ...Object.keys(catCounts).filter((c) => !NOTE_CATS.includes(c)).sort(),
+                ];
+                const allCats = [...new Set([...NOTE_CATS, ...notesList.map(catOf)])];
                 const counts = {
                   open: notesList.filter((n) => !isDone(n)).length,
                   done: notesList.filter(isDone).length,
                   all: notesList.length,
                 };
-                const shown = notesList.filter(
+                const tagOk = (n) => {
+                  if (!noteTag) return true;
+                  if (noteTag.startsWith("cat:")) return catOf(n) === noteTag.slice(4);
+                  return parsed.get(n).kinds.includes(noteTag.slice(5));
+                };
+                const shown = inStatus.filter(
                   (n) =>
-                    (noteFilter === "all" || (noteFilter === "done") === isDone(n)) &&
+                    tagOk(n) &&
                     (!q ||
                       [n.title, n.note, n.category, n.orderId]
                         .join(" ")
                         .toLowerCase()
                         .includes(q)),
                 );
-                // Clickable links inside note text (URLs break anywhere).
+                // Same colour for a category everywhere; typed ones get a
+                // stable colour from their name.
+                const TONES = ["blue", "violet", "green", "amber", "rose", "teal", "slate"];
+                const FIXED_TONE = { General: "slate", Reminder: "amber", Order: "blue", Supplier: "violet", Finance: "green", "Follow-up": "rose" };
+                const toneOf = (c) => {
+                  if (FIXED_TONE[c]) return FIXED_TONE[c];
+                  let h = 0;
+                  for (const ch of c) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+                  return TONES[h % TONES.length];
+                };
+                // Clickable links inside note text, shown short (host + path).
+                const shortUrl = (u) => {
+                  try {
+                    const x = new URL(u);
+                    const s = x.host.replace(/^www\./, "") + x.pathname.replace(/\/$/, "");
+                    return s.length > 48 ? s.slice(0, 46) + "…" : s;
+                  } catch {
+                    return u.length > 48 ? u.slice(0, 46) + "…" : u;
+                  }
+                };
                 const linkify = (text) =>
                   String(text)
                     .split(/(https?:\/\/\S+)/g)
                     .map((part, i) =>
                       /^https?:\/\//.test(part) ? (
-                        <a key={i} href={part} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
-                          {part}
+                        <a key={i} href={part} title={part} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()}>
+                          {shortUrl(part)}
                         </a>
                       ) : (
                         part
@@ -25219,7 +25291,7 @@ export default function ManageOrdersPage() {
                         />
                         <div className="mo-note-composer-row">
                           <div className="mo-seg wrap" role="group" aria-label="Category">
-                            {NOTE_CATS.map((c) => (
+                            {allCats.map((c) => (
                               <button
                                 key={c}
                                 type="button"
@@ -25230,6 +25302,14 @@ export default function ManageOrdersPage() {
                               </button>
                             ))}
                           </div>
+                          <input
+                            className="mo-note-in-cat"
+                            placeholder="New badge…"
+                            aria-label="Custom badge"
+                            maxLength={24}
+                            value={allCats.includes(noteCategory) ? "" : noteCategory}
+                            onChange={(e) => setNoteCategory(e.target.value || "General")}
+                          />
                           <input
                             className="mo-note-in-oid"
                             placeholder="Order ID (optional)"
@@ -25293,6 +25373,44 @@ export default function ManageOrdersPage() {
                       </button>
                     </div>
 
+                    {notesList.length > 0 && (
+                      <div className="mo-note-tags" role="group" aria-label="Filter by badge">
+                        <button
+                          type="button"
+                          className={`mo-note-tag${!noteTag ? " on" : ""}`}
+                          aria-pressed={!noteTag}
+                          onClick={() => setNoteTag("")}
+                        >
+                          All <b>{inStatus.length}</b>
+                        </button>
+                        {catOrder.map((c) => (
+                          <button
+                            key={c}
+                            type="button"
+                            className={`mo-note-tag tone-${toneOf(c)}${noteTag === `cat:${c}` ? " on" : ""}`}
+                            aria-pressed={noteTag === `cat:${c}`}
+                            onClick={() => setNoteTag(noteTag === `cat:${c}` ? "" : `cat:${c}`)}
+                          >
+                            <i aria-hidden="true" /> {c} <b>{catCounts[c]}</b>
+                          </button>
+                        ))}
+                        {Object.keys(kindCounts).length > 0 && <span className="mo-note-tags-sep" aria-hidden="true" />}
+                        {Object.entries(KINDS)
+                          .filter(([k]) => kindCounts[k])
+                          .map(([k, { label, Icon: KI }]) => (
+                            <button
+                              key={k}
+                              type="button"
+                              className={`mo-note-tag kind${noteTag === `kind:${k}` ? " on" : ""}`}
+                              aria-pressed={noteTag === `kind:${k}`}
+                              onClick={() => setNoteTag(noteTag === `kind:${k}` ? "" : `kind:${k}`)}
+                            >
+                              <KI size={12} /> {label} <b>{kindCounts[k]}</b>
+                            </button>
+                          ))}
+                      </div>
+                    )}
+
                     <div className="mo-notes-list">
                       {notesLoading && !notesList.length ? (
                         Array.from({ length: 3 }).map((_, i) => (
@@ -25312,9 +25430,9 @@ export default function ManageOrdersPage() {
                               <b>No notes yet</b>
                               <span>Tap “New note…” above — notes save to the Notes sheet and the whole team sees them.</span>
                             </>
-                          ) : q ? (
+                          ) : q || noteTag ? (
                             <>
-                              <b>Nothing matches “{noteSearch}”</b>
+                              <b>{q ? <>Nothing matches “{noteSearch}”</> : "No notes with this badge here"}</b>
                               <span>Try another word, or clear the search.</span>
                             </>
                           ) : (
@@ -25328,13 +25446,17 @@ export default function ManageOrdersPage() {
                         shown.map((n) => {
                           const done = isDone(n);
                           const key = n.id || n.timestamp + n.title;
-                          const long = String(n.note || "").length > 220;
+                          const p = parsed.get(n);
+                          const long = p.rest.length > 220;
                           const open = !!noteExpanded[key];
-                          const linked = n.orderId
-                            ? orders.find((o) => String(o["Order ID"]) === String(n.orderId).trim())
-                            : null;
+                          const cat = catOf(n);
+                          const TID_MAX = 12;
+                          const tidsShown = open ? p.tids : p.tids.slice(0, TID_MAX);
+                          const findOrder = (id) =>
+                            orders.find((o) => String(o["Order ID"]).toUpperCase() === String(id).trim().toUpperCase());
+                          const linked = n.orderId ? findOrder(n.orderId) : null;
                           return (
-                            <div key={key} className={`mo-note-card${done ? " done" : ""}`}>
+                            <div key={key} className={`mo-note-card tone-${toneOf(cat)}${done ? " done" : ""}`}>
                               <button
                                 type="button"
                                 className={`mo-note-check${done ? " on" : ""}`}
@@ -25347,20 +25469,72 @@ export default function ManageOrdersPage() {
                               <div className="mo-note-body">
                                 <div className="mo-note-top">
                                   {n.title && <span className="mo-note-title">{n.title}</span>}
-                                  {n.category && <span className="mo-note-cat">{n.category}</span>}
+                                  <button
+                                    type="button"
+                                    className={`mo-note-cat tone-${toneOf(cat)}`}
+                                    title={`Show only ${cat}`}
+                                    onClick={() => setNoteTag(`cat:${cat}`)}
+                                  >
+                                    {cat}
+                                  </button>
                                 </div>
-                                {n.note && (
+                                {p.rest && (
                                   <p className={`mo-note-text${long && !open ? " clamp" : ""}`}>
-                                    {linkify(n.note)}
+                                    {linkify(p.rest)}
                                   </p>
                                 )}
-                                {long && (
+                                {(p.dispatch.length > 0 || p.orderLinks.length > 0) && (
+                                  <div className="mo-note-smart">
+                                    {p.dispatch.map((d, i) => (
+                                      <a key={`d${i}`} className="mo-note-pill dispatch" href={d.href} target="_blank" rel="noopener noreferrer">
+                                        <Package size={13} /> Dispatch list · <b>{d.n}</b> order{d.n === 1 ? "" : "s"}
+                                        <ExternalLink size={12} />
+                                      </a>
+                                    ))}
+                                    {p.orderLinks.map((ol) => {
+                                      const o = findOrder(ol.id);
+                                      return o ? (
+                                        <button key={ol.id} type="button" className="mo-note-pill order" onClick={() => setDetailOrder(o)} title="Open this order">
+                                          <ShoppingBag size={13} /> {o["Customer Name"] || "Order"} · <b>{ol.id}</b>
+                                        </button>
+                                      ) : (
+                                        <a key={ol.id} className="mo-note-pill order" href={ol.href} target="_blank" rel="noopener noreferrer">
+                                          <ShoppingBag size={13} /> <b>{ol.id}</b> <ExternalLink size={12} />
+                                        </a>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                                {p.tids.length > 0 && (
+                                  <div className="mo-note-tids">
+                                    <div className="mo-note-tids-head">
+                                      <span>
+                                        <Truck size={13} /> <b>{p.tids.length}</b> tracking ID{p.tids.length === 1 ? "" : "s"}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="mo-note-tids-copy"
+                                        onClick={() => copyNoteField(p.tids.join("\n"), `${p.tids.length} tracking IDs`)}
+                                      >
+                                        <Copy size={12} /> Copy all
+                                      </button>
+                                    </div>
+                                    <div className="mo-note-tids-grid">
+                                      {tidsShown.map((id) => (
+                                        <a key={id} href={trackingUrl(id)} target="_blank" rel="noopener noreferrer" title={`Track ${id}`}>
+                                          {id}
+                                        </a>
+                                      ))}
+                                    </div>
+                                  </div>
+                                )}
+                                {(long || p.tids.length > TID_MAX) && (
                                   <button
                                     type="button"
                                     className="mo-note-more"
-                                    onClick={() => setNoteExpanded((p) => ({ ...p, [key]: !open }))}
+                                    onClick={() => setNoteExpanded((prev) => ({ ...prev, [key]: !open }))}
                                   >
-                                    {open ? "Show less" : "Show more"}
+                                    {open ? "Show less" : p.tids.length > TID_MAX && !long ? `Show all ${p.tids.length}` : "Show more"}
                                   </button>
                                 )}
                                 <div className="mo-note-meta">
@@ -28105,10 +28279,11 @@ export default function ManageOrdersPage() {
                           onClose={() => setPlaceOpen(false)}
                         />
                       )}
-                      {swipeOrders ? (
+                      {swipeOrders && (
                         <OrdersSwipe
                           orders={visibleOrders}
                           getDate={getOrderDate}
+                          portalTarget={moPortalTarget}
                           renderCard={(order, idx) => renderOrderCard(order, idx)}
                           selectedIds={selectedIds}
                           setSelectedIds={(fn) => {
@@ -28117,8 +28292,7 @@ export default function ManageOrdersPage() {
                           }}
                           onListView={() => setSwipeOrders(false)}
                         />
-                      ) : (
-                        <>
+                      )}
                       <div
                         className={`admin-orders-grid${compactCards ? " mo-compact-grid" : ""}`}
                       >
@@ -28129,8 +28303,6 @@ export default function ManageOrdersPage() {
                         )}
                       </div>
                       {ordersPager}
-                        </>
-                      )}
                     </>
                   ) : (
                     <div className="mo-table-wrap">

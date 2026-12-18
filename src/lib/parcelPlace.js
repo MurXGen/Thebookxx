@@ -63,6 +63,16 @@ export function nextStatus(kind, back, current, holdStatus) {
 }
 
 /* ── Finding the place ── */
+// One India Post export has no scan office, time or reason. Then the only place
+// we know is the destination post office, once the parcel has got there.
+export const lacksScans = (rows) => rows.length > 0 && rows.every((r) => !r.office && !r.at);
+export function fillOffice(row) {
+  const kind = eventKind(row.status);
+  const there = kind === "out" || kind === "hold" || /at destination/i.test(row.status);
+  return { ...row, noScan: true, office: there ? row.destOffice || "" : "" };
+}
+export const placeUnknown = (row, kind) => !!row.noScan && !row.office && kind !== "booked";
+
 // Straight to a point when the office is in a city we know; otherwise the
 // search to run. Returns { name, state, lat, lng } or { name, search: [...] }.
 export function knownPlace(row, order) {
@@ -170,11 +180,12 @@ export function parcelMessage({ order, row, kind, back, place, link }) {
         ? `the postman left a delivery notice for your TheBookX order ${id}. It's waiting at ${office}. Reply here if you need help getting it.`
         : `your TheBookX order ${id} is waiting at ${office}. Reply here if you need help getting it.`;
   else if (kind === "booked") body = `your TheBookX order ${id} has been handed to India Post in ${where} 📦`;
+  else if (place?.unknown) body = `your TheBookX order ${id} is on its way${city ? ` to ${city}` : ""} 🚚`;
   else if (saidKind(kind, row, place) === "left")
     body = `your TheBookX order ${id} has left ${where} 🚚${city ? ` It's on its way to ${city}.` : ""}`;
   else {
     const sameCity = city && oneName(place?.name).includes(oneName(city));
     body = `your TheBookX order ${id} has reached ${where} 📍${sameCity || !city ? " It will be with you soon." : ` Next stop: ${city}.`}`;
   }
-  return `Hi ${first}, ${body}\n\n${back || kind === "delivered" ? "Order details" : "See it on the map"}: ${link}`;
+  return `Hi ${first}, ${body}\n\n${back || kind === "delivered" || place?.unknown ? "Order details" : "See it on the map"}: ${link}`;
 }

@@ -98,6 +98,24 @@ function stageOf(st) {
   return "placed";
 }
 
+// A closed order: what the customer should see instead of the delivery route.
+// returned = back with us; returning = cancelled after a parcel was made;
+// cancelled = never posted; refunding / refunded = the money side.
+function closedOf(o, status) {
+  const refundAmount = Math.round(num(o["Refund Amount"]));
+  const started = parseSheetDate(o["Refund Started At"]);
+  const kind = /refund/i.test(status)
+    ? /done|complete|refunded/i.test(status) ? "refunded" : "refunding"
+    : /return/i.test(status) ? "returned"
+    : String(o["Shipping ID"] || "").trim() ? "returning" : "cancelled";
+  return {
+    kind,
+    refundAmount,
+    refundAt: started ? started.getTime() : null,
+    advance: /^\s*yes/i.test(String(o["Advance Paid"] || "")) ? Math.round(num(o["Advance Amount"])) : 0,
+  };
+}
+
 export async function GET(request) {
   const rl = rateLimit(`track:${clientIp(request)}`, { limit: 30, windowMs: 60000 });
   if (!rl.allowed) return tooMany(rl.retryAfter);
@@ -242,6 +260,7 @@ export async function GET(request) {
           payment: isCOD ? "COD" : "Prepaid",
           codDue: Math.round(cod),
           shippingId: String(o["Shipping ID"] || "").trim(),
+          closed: stage === "cancelled" ? closedOf(o, status) : null,
         },
         route,
         steps,

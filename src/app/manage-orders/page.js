@@ -191,6 +191,7 @@ import { getBookCost } from "@/data/bookCosts";
 import { creditWalletReward, appendWalletTx, fetchWalletBalance } from "@/utils/googleFormOrder";
 import WalletModal, { postWalletRow } from "@/components/manage-orders/WalletModal";
 import RefundSheet, { RefundStrip, refundDue } from "@/components/manage-orders/RefundSheet";
+import WalletUseSheet, { WalletStrip, walletBill } from "@/components/manage-orders/WalletUse";
 import { showToast } from "@/context/ToastContext";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 import { isThunderPincode, thunderCity, thunderFee, thunderEta, thunderDeliveryType } from "@/lib/thunderDelivery";
@@ -5693,6 +5694,8 @@ export default function ManageOrdersPage() {
   // Refund flow: { order, step: "start" | "done" } — More → Process refund /
   // Mark refund done. Sets the status the customer's order page reads.
   const [refundFlow, setRefundFlow] = useState(null);
+  const [walletUse, setWalletUse] = useState(null); // { order, balance }
+  const [walletUseBusy, setWalletUseBusy] = useState(false);
   const [payRefundBusy, setPayRefundBusy] = useState(false);
   const [refundAmt, setRefundAmt] = useState("");
   const [cancelBusy, setCancelBusy] = useState(false);
@@ -14603,6 +14606,40 @@ export default function ManageOrdersPage() {
     }
   };
 
+  // Pay part of an order from the wallet: debit the Wallet tab first (that
+  // write is confirmed), then lower the order's total and amount to collect.
+  const applyWalletUse = async (order, use) => {
+    const bill = walletBill(order);
+    const amt = Math.round(Number(use) || 0);
+    if (!bill || amt <= 0 || amt > bill.toPay) return false;
+    const oid = String(order["Order ID"]);
+    const phone = String(order["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+    setWalletUseBusy(true);
+    try {
+      const p = { phone, wallet: walletMap[phone]?.balance || 0 };
+      const ok = await applyWalletChange(p, p.wallet - amt, `Used on order ${oid}`, -amt, { orderId: oid, keepOpen: true });
+      if (!ok) return false;
+      const fields = {
+        "Total Amount": String(Math.max(0, bill.total - amt)),
+        "Wallet Applied": String(bill.used + amt),
+      };
+      if (bill.cod) fields["COD Collectible"] = String(Math.max(0, bill.toPay - amt));
+      patchLocalOrder(oid, { ...fields, revenue: Math.max(0, bill.total - amt) });
+      try {
+        await updateOrderRow(oid, fields);
+      } catch (e) {
+        console.error("Wallet use: order update failed", e);
+        showToast(`₹${amt} was taken from the wallet, but the order total wasn't saved. Set it to ₹${bill.total - amt} by hand.`, "error");
+        return true;
+      }
+      showToast(`₹${amt} used from wallet · new total ₹${bill.total - amt}`, "success");
+      setTimeout(fetchOrders, 1300);
+      return true;
+    } finally {
+      setWalletUseBusy(false);
+    }
+  };
+
   const openPayRefund = (order) => {
     const st = String(order?.["Order Status"] || "");
     setRefundAmt(String(refundDue(order).amount || ""));
@@ -16674,6 +16711,13 @@ export default function ManageOrdersPage() {
                             {isRefundStatus(order["Order Status"]) && (
                               <RefundStrip order={order} onOpen={openPayRefund} />
                             )}
+
+                            {/* Pay part of it from their wallet (balance read on click) */}
+                            <WalletStrip
+                              key={`${orderId}-${order["Wallet Applied"] || 0}`}
+                              order={order}
+                              onOpen={(o, balance) => setWalletUse({ order: o, balance })}
+                            />
 
                             {/* Return/refund request for this order, if any */}
                             {returnsByOrder[orderId] && (
@@ -24779,6 +24823,7 @@ export default function ManageOrdersPage() {
             statusOptions={TRACK_STATUS_OPTIONS}
             statusColor={moStatusColor}
             bookImage={getBookImage}
+            orderDate={getOrderDate}
             onRefund={(order) => setRefundFlow({ order, step: "done" })}
             showToast={showToast}
             openWhatsApp={openWhatsApp}
@@ -31303,6 +31348,20 @@ export default function ManageOrdersPage() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* ===== Use wallet on an order ===== */}
+      {walletUse && (
+        <WalletUseSheet
+          key={walletUse.order["Order ID"]}
+          order={walletUse.order}
+          balance={walletUse.balance}
+          busy={walletUseBusy || walletBusy}
+          onClose={() => setWalletUse(null)}
+          onApply={applyWalletUse}
+          openWhatsApp={openWhatsApp}
+          portalTarget={moPortalTarget}
+        />
+      )}
 
       {/* ===== Refund — finish: wallet credit, message, status ===== */}
       {refundFlow?.step === "done" && (

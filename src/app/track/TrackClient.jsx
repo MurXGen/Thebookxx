@@ -12,6 +12,9 @@ import {
   Zap,
   AlertTriangle,
   MessageCircle,
+  Check,
+  Undo2,
+  X,
 } from "lucide-react";
 
 const HEAD = {
@@ -121,8 +124,105 @@ export default function TrackClient() {
   );
 }
 
+// Cancelled, returned and refunded orders. No delivery route here: the parcel
+// isn't coming, so show what happened and where the money stands.
+function ClosedOrder({ d }) {
+  const o = d.order;
+  const c = o.closed;
+  const amount = c.refundAmount > 0 ? inr(c.refundAmount) : "";
+  const V = {
+    cancelled: ["Order cancelled", "This order was cancelled, so nothing is being delivered."],
+    returning: ["Order cancelled", "Your parcel won't be delivered. It goes back to our Mumbai hub."],
+    returned: ["Returned to us", "Your parcel came back to our Mumbai hub."],
+    refunding: ["Refund in process", `We're working on your refund${amount ? ` of ${amount}` : ""}.`],
+    refunded: ["Refund done", amount ? `We've refunded ${amount} for this order.` : "We've refunded this order."],
+  }[c.kind];
+  const money = c.kind === "refunding" || c.kind === "refunded";
+  const back = c.kind === "returning" || c.kind === "returned";
+  const steps = [
+    { label: "Ordered", at: o.placedAt, on: true },
+    ...(money
+      ? [
+          { label: "Refund started", at: c.refundAt, on: true },
+          { label: "Refund done", on: c.kind === "refunded" },
+        ]
+      : c.kind === "returned"
+        ? [{ label: "Sent back", on: true }, { label: "Back with us", on: true }]
+        : c.kind === "returning"
+          ? [{ label: "Cancelled", on: true, bad: true }, { label: "Back with us" }]
+          : [{ label: "Cancelled", on: true, bad: true }]),
+  ];
+  const paid = o.payment === "COD" ? c.advance : 0;
+  const note = money
+    ? ""
+    : o.payment !== "COD"
+      ? "If you already paid for this order, message us and we'll help."
+      : paid > 0
+        ? `You paid ${inr(paid)} in advance. Message us if you have a question about it.`
+        : "You don't have to pay anything for this order.";
+  const ask = `Hi TheBookX, I need help with my order ${o.id}.`;
+
+  return (
+    <section className={`tk-card tk-hero tk-closed is-${c.kind}`}>
+      <div className="tk-hero-top">
+        <span className="tk-oid">Order #{o.id}</span>
+        <span className="tk-status">{o.status}</span>
+      </div>
+      <h1>{V[0]}</h1>
+      <p>{o.firstName ? `Hi ${o.firstName}. ${V[1]}` : V[1]}</p>
+
+      {back && (
+        <div className="tk-back">
+          <div className="tk-ends">
+            <span>
+              <small>Back to</small>
+              Mumbai
+            </span>
+            <span className="r">
+              <small>Was going to</small>
+              {o.city}
+            </span>
+          </div>
+          <div className="tk-back-line" aria-hidden="true">
+            <i className="home" />
+            <span>
+              {c.kind === "returned" ? <Check size={16} strokeWidth={3} /> : <Undo2 size={16} />}
+            </span>
+            <i />
+          </div>
+        </div>
+      )}
+
+      <ol className="tk-closed-steps">
+        {steps.map((s) => (
+          <li key={s.label} className={`${s.on ? "on" : ""}${s.bad ? " bad" : ""}`}>
+            <i aria-hidden="true">{s.bad ? <X size={12} strokeWidth={3.5} /> : s.on ? <Check size={12} strokeWidth={3.5} /> : null}</i>
+            <b>{s.label}</b>
+            {s.at && <small>{fmtDay(s.at)}</small>}
+          </li>
+        ))}
+      </ol>
+
+      {note && <p className="tk-closed-note">{note}</p>}
+
+      <div className="tk-closed-acts">
+        <a className="main" href={`https://wa.me/917710892108?text=${encodeURIComponent(ask)}`} target="_blank" rel="noreferrer">
+          <MessageCircle size={16} aria-hidden="true" /> Message us
+        </a>
+        <a href="https://thebookx.in">Browse books</a>
+      </div>
+      {back && o.shippingId && (
+        <a className="tk-ip" href={trackingUrl(o.shippingId)} target="_blank" rel="noreferrer">
+          India Post tracking no. <b>{o.shippingId}</b>
+        </a>
+      )}
+    </section>
+  );
+}
+
 function Tracking({ d }) {
   const o = d.order;
+  const closed = o.closed;
   const stage = o.stage;
   let [title, sub] = HEAD[stage] || HEAD.placed;
   const bad = stage === "hold" || stage === "cancelled";
@@ -134,6 +234,8 @@ function Tracking({ d }) {
 
   return (
     <>
+      {closed && <ClosedOrder d={d} />}
+      {!closed && (
       <section className={`tk-card tk-hero${bad ? " bad" : ""}${stage === "delivered" ? " done" : ""}`}>
         <div className="tk-hero-top">
           <span className="tk-oid">Order #{o.id}</span>
@@ -171,6 +273,7 @@ function Tracking({ d }) {
         {/* Mumbai → customer progress bar + the 5 steps (shared with the order page). */}
         <JourneyProgress d={d} />
       </section>
+      )}
 
       {(!bad || d.real) && (
         <section className="tk-card tk-map-card">
@@ -179,6 +282,7 @@ function Tracking({ d }) {
         </section>
       )}
 
+      {!closed && (
       <section className="tk-card">
         <h2>Journey</h2>
         <JourneyTimeline d={d} />
@@ -193,6 +297,7 @@ function Tracking({ d }) {
           </a>
         )}
       </section>
+      )}
 
       <section className="tk-card">
         <h2>Order details</h2>
@@ -222,13 +327,22 @@ function Tracking({ d }) {
             <span>Order total</span>
             <span>{inr(o.total)}</span>
           </div>
-          <div className={`pay${o.payment === "COD" ? " cod" : ""}`}>
-            <span>{o.payment === "COD" ? "Pay at delivery" : "Payment"}</span>
-            <span>{o.payment === "COD" ? inr(o.codDue) : "Paid online ✓"}</span>
-          </div>
+          {closed ? (
+            closed.refundAmount > 0 && (
+              <div className="pay">
+                <span>{closed.kind === "refunded" ? "Refunded" : "Refund"}</span>
+                <span>{inr(closed.refundAmount)}</span>
+              </div>
+            )
+          ) : (
+            <div className={`pay${o.payment === "COD" ? " cod" : ""}`}>
+              <span>{o.payment === "COD" ? "Pay at delivery" : "Payment"}</span>
+              <span>{o.payment === "COD" ? inr(o.codDue) : "Paid online ✓"}</span>
+            </div>
+          )}
         </div>
         <div className="tk-addr">
-          <MapPin size={14} /> Delivering to {o.city}
+          <MapPin size={14} /> {closed ? "Ordered to" : "Delivering to"} {o.city}
           {o.state && o.state !== o.city ? `, ${o.state}` : ""}
           {o.pincode ? ` · ${o.pincode}` : ""}
         </div>

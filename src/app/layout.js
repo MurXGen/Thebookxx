@@ -296,7 +296,7 @@ export default function RootLayout({ children }) {
               {/* Installed app (store only): ask for order alerts. */}
               {process.env.SITE_ROLE !== "admin" && <PwaPushAsk />}
               {/* First visit (home / book page): free delivery + bookmarks gift */}
-              <GiftOfferPrompt />
+              {process.env.SITE_ROLE !== "admin" && <GiftOfferPrompt />}
               <AnalyticsTracker />
               {/* Monsoon rain effect — temporarily disabled. Re-enable by
                   uncommenting the line below. */}

@@ -8,12 +8,15 @@
 // Update, and nothing is sent until you press Send in WhatsApp.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ExternalLink, FileSpreadsheet, MessageCircle, Pencil, Search, Share2, Truck, Undo2, UploadCloud } from "lucide-react";
+import { Check, ChevronDown, ExternalLink, FileSpreadsheet, MapPin, MessageCircle, MoreHorizontal, Search, Share2, Truck, Undo2, UploadCloud, X } from "lucide-react";
 import { idbGet, idbSet } from "@/lib/idbCache";
 import { km } from "@/lib/trackRoute";
 import {
   eventKind,
   excelStatus,
+  fillOffice,
+  lacksScans,
+  placeUnknown,
   isClosedStatus,
   isComingBack,
   isSortingOffice,
@@ -58,6 +61,12 @@ const up = (s) => String(s || "").trim().toUpperCase();
 const when = (ms) =>
   ms ? new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true }) : "";
 
+// Order IDs hold the time they were made (ORD + ms), for rows with no date.
+const idDate = (oid) => {
+  const ms = Number(/^\D+(\d{13})$/.exec(oid)?.[1]);
+  return ms > Date.UTC(2024, 0, 1) && ms <= Date.now() ? new Date(ms) : null;
+};
+
 // OpenStreetMap asks for at most one search a second, so they go one by one.
 let last = 0;
 async function geocode(q) {
@@ -98,7 +107,7 @@ const TABS = [
 
 const same = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
 
-export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, statusColor, bookImage, onRefund, showToast, openWhatsApp, onApply }) {
+export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, statusColor, bookImage, orderDate, onRefund, showToast, openWhatsApp, onApply }) {
   const [file, setFile] = useState(null); // { name, at, rows }
   const [busy, setBusy] = useState("");
   const [drag, setDrag] = useState(false);
@@ -172,12 +181,15 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, 
     });
     const best = new Map();
     const miss = [];
-    (file?.rows || []).forEach((row) => {
+    const rows = file?.rows || [];
+    const bare = lacksScans(rows);
+    rows.forEach((raw) => {
+      const row = bare ? fillOffice(raw) : raw;
       const order = byId.get(row.orderId) || byShip.get(up(row.article));
       if (!order) return miss.push(row.orderId || row.article);
       const oid = String(order["Order ID"]);
       const was = best.get(oid);
-      if (was && was.row.at >= row.at) return undefined;
+      if (was && (was.row.at || was.row.bookedAt || 0) >= (row.at || row.bookedAt || 0)) return undefined;
       const kind = eventKind(row.status);
       const back = isComingBack(kind, row.reason);
       best.set(oid, {
@@ -194,11 +206,12 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, 
       });
       return undefined;
     });
-    return { items: [...best.values()].sort((a, b) => b.row.at - a.row.at), unmatched: miss };
+    return { items: [...best.values()].sort((a, b) => (b.row.at || b.row.bookedAt || 0) - (a.row.at || a.row.bookedAt || 0)), unmatched: miss };
   }, [file, orders, holdStatus]);
 
   const placeOf = (it) => {
     if (it.kind === "delivered") return { name: String(it.order["City"] || "").trim() || "your address", state: String(it.order["State"] || "").trim() };
+    if (placeUnknown(it.row, it.kind)) return places[it.placeKey] || { unknown: true };
     const k = knownPlace(it.row, it.order);
     return places[it.placeKey] || (Number.isFinite(k.lat) ? k : null);
   };
@@ -339,6 +352,11 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, 
               setTab("nums");
             }}
           />
+          {lacksScans(file.rows) && (
+            <p className="pu-note">
+              This India Post report has no scan place or time. For the exact place, export the report that has the event-office-name column.
+            </p>
+          )}
           <div className="pu-bar">
           <label className="pu-search">
             <Search size={16} aria-hidden="true" />
@@ -427,6 +445,7 @@ export default function ParcelUpdatesPanel({ orders, holdStatus, statusOptions, 
                   excel={differs(it) ? it.says : ""}
                   bookImage={bookImage}
                   onRefund={onRefund}
+                  ordered={orderDate(it.order) || idDate(it.oid)}
                   options={statusOptions}
                   color={statusColor}
                   onStatus={(v) => stage((p) => ({ ...p, [it.oid]: v }))}
@@ -591,7 +610,7 @@ function Books({ list, image }) {
   );
 }
 
-function ParcelCard({ it, place, sentAt, sheet, status, excel, bookImage, onRefund, options, color, onStatus, onFix, onSend, onShare }) {
+function ParcelCard({ it, place, sentAt, sheet, status, excel, bookImage, ordered, onRefund, options, color, onStatus, onFix, onSend, onShare }) {
   const { order, row, kind, back, oid } = it;
   const [draft, setDraft] = useState(null); // edited message
   const [open, setOpen] = useState(false); // message editor
@@ -601,7 +620,8 @@ function ParcelCard({ it, place, sentAt, sheet, status, excel, bookImage, onRefu
   const ready = back || (!!place && !place.missing);
   const said = saidKind(kind, row, place);
   // Coming back: the plain tracking page, no place to pin.
-  const link = trackingLink(oid, { kind: back ? "" : said, place: back ? null : place, at: row.at });
+  const lost = !!place?.unknown; // the report doesn't say where it is
+  const link = trackingLink(oid, { kind: back || lost ? "" : said, place: back || lost ? null : place, at: row.at });
   const auto = parcelMessage({ order, row, kind, back, place, link });
   const text = draft ?? auto;
   const money = codOf(order);
@@ -610,137 +630,145 @@ function ParcelCard({ it, place, sentAt, sheet, status, excel, bookImage, onRefu
   const choices = options.some((o) => o === status) ? options : [status, ...options].filter(Boolean);
   const city = [order["City"], order["State"]].map((x) => String(x || "").trim()).filter(Boolean).join(", ") || "Customer";
 
+  const startFix = () => {
+    setName(place?.name || "");
+    setFixing(true);
+  };
+  const statusRow = (note, label, to) => (
+    <div className="pu-diff">
+      <span>{note}</span>
+      <button type="button" className="pu-link" onClick={() => onStatus(to)}>
+        {label}
+      </button>
+    </div>
+  );
+
   return (
     <li className={`pu-card is-${payKind}`}>
       <div className="pu-top">
-        <div>
-          <b>{String(order["Customer Name"] || "Customer").replace(/\s*\(unconfirmed\)\s*/i, "")}</b>
-          <small>{oid}</small>
-          {row.article && <small>{row.article}</small>}
-          <small className="pu-pay">
-            <b className={payKind}>{{ paid: "Fully paid", part: `COD · ₹${money.advance} paid`, cod: "Cash on delivery" }[payKind]}</b>
-            {money.cod && ` · collect ₹${Math.round(money.due).toLocaleString("en-IN")}`}
-          </small>
-        </div>
-        <div className="pu-stat">
-          <label style={{ "--st": color(status) }} className={dirty ? "dirty" : ""}>
-            <i aria-hidden="true" />
-            <span aria-hidden="true">{status || "No status"}</span>
-            <select aria-label="Order status" value={status} onChange={(e) => onStatus(e.target.value)}>
-              {choices.map((o) => (
-                <option key={o} value={o}>
-                  {o}
-                </option>
-              ))}
-            </select>
-            <ChevronDown size={14} aria-hidden="true" />
-          </label>
-          {dirty && (
-            <small>
-              was {sheet || "empty"} ·{" "}
-              <button type="button" className="pu-link" onClick={() => onStatus(sheet)}>
-                Undo
-              </button>
-            </small>
-          )}
-          {excel && (
-            <small>
-              Excel says {excel} ·{" "}
-              <button type="button" className="pu-link" onClick={() => onStatus(excel)}>
-                Match
-              </button>
-            </small>
-          )}
-        </div>
+        <b>{String(order["Customer Name"] || "Customer").replace(/\s*\(unconfirmed\)\s*/i, "")}</b>
+        <label style={{ "--st": color(status) }} className={`pu-stat${dirty ? " dirty" : ""}`}>
+          <i aria-hidden="true" />
+          <span aria-hidden="true">{status || "No status"}</span>
+          <select aria-label="Order status" value={status} onChange={(e) => onStatus(e.target.value)}>
+            {choices.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+          <ChevronDown size={14} aria-hidden="true" />
+        </label>
       </div>
+      {dirty && statusRow(`Was ${sheet || "empty"}, not pushed yet`, "Undo", sheet)}
+      {excel && !(dirty && same(sheet, excel)) && statusRow(`Excel says ${excel}`, "Match", excel)}
 
-      <p className="pu-now">
-        <b>{back ? "Likely coming back to us" : place ? HEAD[said](placeLabel(place)) : "Finding the place…"}</b>
-        <small>{[when(row.at), row.status, kind !== "delivered" && row.reason].filter(Boolean).join(" · ")}</small>
-      </p>
-      <TripBar
-        share={back ? 0.93 : place ? tripShare(said, place, order) : 0}
-        finding={!back && !place}
-        bad={back}
-        warn={kind === "hold"}
-        done={said === "delivered"}
-        from="Mumbai"
-        to={city}
-      />
-
-      {!back && kind !== "delivered" && place && !fixing && (
-        <p className={`pu-place${place.missing ? " pu-warn" : ""}`}>
-          {place.missing ? "Not found on the map." : place.rough ? "Pin is on the customer's area." : row.office || "Mumbai"}{" "}
-          <button
-            type="button"
-            className="pu-link"
-            onClick={() => {
-              setName(place.name);
-              setFixing(true);
+      <div className="pu-trek">
+        <p className="pu-now">
+          <b>{back ? (kind === "returned" ? "Returned to us" : "Likely coming back to us") : lost ? "On the way" : place ? HEAD[said](placeLabel(place)) : "Finding the place…"}</b>
+          <small>{[row.at ? when(row.at) : row.bookedAt && kind !== "delivered" ? `Booked ${when(row.bookedAt)}` : "", row.status, kind !== "delivered" && row.reason].filter(Boolean).join(" · ")}</small>
+        </p>
+        {!(lost && !back) && (
+          <TripBar
+            share={back ? 0.93 : place ? tripShare(said, place, order) : 0}
+            finding={!back && !place}
+            bad={back}
+            warn={kind === "hold"}
+            done={said === "delivered"}
+            from="Mumbai"
+            to={city}
+          />
+        )}
+        {(lost || place?.missing) && !back && kind !== "delivered" && !fixing && (
+          <p className="pu-place">
+            {lost ? `Going to ${city}. Place not in this report.` : "Not found on the map."}{" "}
+            <button type="button" className="pu-link" onClick={startFix}>
+              {lost ? "Add place" : "Type the town"}
+            </button>
+          </p>
+        )}
+        {fixing && (
+          <form
+            className="pu-fix"
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!name.trim()) return;
+              setFinding(true);
+              if (await onFix(name.trim())) setFixing(false);
+              setFinding(false);
             }}
           >
-            {place.missing ? "Type the town" : "Change place"}
-          </button>
-        </p>
-      )}
-      {fixing && (
-        <form
-          className="pu-fix"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!name.trim()) return;
-            setFinding(true);
-            if (await onFix(name.trim())) setFixing(false);
-            setFinding(false);
-          }}
-        >
-          <input aria-label="Place name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
-          <button type="submit" className="pu-btn" disabled={finding}>
-            {finding ? "Finding…" : "Find"}
-          </button>
-        </form>
-      )}
-      {open && (
-        <div className="pu-msg">
-          <textarea aria-label="WhatsApp message" rows={6} value={text} onChange={(e) => setDraft(e.target.value)} />
-          {draft != null && (
-            <button type="button" className="pu-link" onClick={() => setDraft(null)}>
-              Reset message
+            <input aria-label="Place name" value={name} onChange={(e) => setName(e.target.value)} autoFocus />
+            <button type="submit" className="pu-btn" disabled={finding}>
+              {finding ? "Finding…" : "Find"}
             </button>
-          )}
+          </form>
+        )}
+      </div>
+
+      <dl className="pu-cells">
+        <div>
+          <dt>{money.cod ? "To collect" : "Payment"}</dt>
+          <dd>
+            {money.cod ? `₹${Math.round(money.due).toLocaleString("en-IN")}` : <span className="paid">Fully paid</span>}
+            {money.cod && <span className={payKind}>{money.advance ? `₹${money.advance} paid` : "COD"}</span>}
+          </dd>
         </div>
-      )}
+        <div>
+          <dt>Ordered</dt>
+          <dd>{ordered ? when(ordered.getTime()) : "No date"}</dd>
+        </div>
+        <div>
+          <dt>Order ID</dt>
+          <dd>{oid}</dd>
+        </div>
+        <div>
+          <dt>Tracking ID</dt>
+          <dd>{row.article || "None"}</dd>
+        </div>
+      </dl>
 
       <Books list={order.parsedBooks} image={bookImage} />
 
       {isRefundStatus(status) && <RefundStrip order={order} onOpen={onRefund} />}
 
+      {open && (
+        <div className="pu-msg">
+          <textarea aria-label="WhatsApp message" rows={6} value={text} disabled={!ready} onChange={(e) => setDraft(e.target.value)} />
+          <div className="pu-links">
+            {draft != null && (
+              <button type="button" onClick={() => setDraft(null)}>
+                Reset
+              </button>
+            )}
+            <button type="button" disabled={!ready} onClick={() => onShare(text)}>
+              <Share2 size={14} aria-hidden="true" /> Share
+            </button>
+            <a href={link} target="_blank" rel="noopener noreferrer" title="The page the customer opens">
+              <ExternalLink size={14} aria-hidden="true" /> Customer page
+            </a>
+            {!back && kind !== "delivered" && place && (
+              <button type="button" onClick={startFix}>
+                <MapPin size={14} aria-hidden="true" /> Change place
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="pu-acts">
-        <button type="button" className={`pu-btn is-wa${sentAt ? " again" : ""}`} disabled={!ready} onClick={() => onSend(text)}>
-          <MessageCircle size={16} aria-hidden="true" /> {sentAt ? "Send again" : "WhatsApp"}
+        <button type="button" className="is-wa" disabled={!ready} title={sentAt ? `Sent ${when(sentAt)}` : undefined} onClick={() => onSend(text)}>
+          {sentAt ? <Check size={16} aria-hidden="true" /> : <MessageCircle size={16} aria-hidden="true" />} {sentAt ? "Send again" : "WhatsApp"}
         </button>
         {row.article && (
-          <a className="pu-btn" href={trackingUrl(row.article)} target="_blank" rel="noopener noreferrer" title={`India Post tracking for ${row.article}`}>
+          <a href={trackingUrl(row.article)} target="_blank" rel="noopener noreferrer" title={`India Post tracking for ${row.article}`}>
             <Truck size={16} aria-hidden="true" /> India Post
           </a>
         )}
-      </div>
-      <div className="pu-links">
-        <button type="button" aria-expanded={open} disabled={!ready} onClick={() => setOpen((v) => !v)}>
-          <Pencil size={14} aria-hidden="true" /> {open ? "Close message" : "Edit message"}
+        <button type="button" className="is-more" aria-label="Message and more" title="Edit message, share, customer page" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? <X size={17} aria-hidden="true" /> : <MoreHorizontal size={18} aria-hidden="true" />}
         </button>
-        <button type="button" disabled={!ready} onClick={() => onShare(text)}>
-          <Share2 size={14} aria-hidden="true" /> Share
-        </button>
-        <a href={link} target="_blank" rel="noopener noreferrer" title="The page the customer opens">
-          <ExternalLink size={14} aria-hidden="true" /> Customer page
-        </a>
       </div>
-      {sentAt && (
-        <small className="pu-sent">
-          <Check size={13} aria-hidden="true" /> Sent {when(sentAt)}
-        </small>
-      )}
     </li>
   );
 }

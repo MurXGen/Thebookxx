@@ -10136,3 +10136,38 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #1f1e1d; }
 .rf-strip.is-done { background: var(--cs-active); }
 .rf-strip.is-done button { border: 1px solid var(--cs-line); background: none; color: var(--adm-ink-1); }
 @media (max-width: 1023px) { .rf-strip button { min-height: 42px; } }
+
+/* Use wallet on an order: card strip + sheet. */
+.wu-strip { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding: 6px 6px 6px 12px; border: 1px solid var(--cs-line); border-radius: 10px; font-size: 13.5px; color: var(--adm-ink-2); }
+.wu-strip > svg { flex: none; color: var(--adm-ink-3); }
+.wu-strip > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wu-strip b { font-weight: 600; color: var(--adm-ink-1); font-variant-numeric: tabular-nums; }
+.wu-strip em { font-style: normal; color: var(--adm-ink-3); }
+.wu-strip button { display: inline-flex; flex: none; align-items: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 8px; background: #15803d; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.wu-strip button.wu-ghost { border: 1px solid var(--cs-line); background: none; color: var(--adm-ink-1); }
+.wu-strip button.wu-ghost:hover:not(:disabled) { background: var(--cs-hover); }
+.wu-strip button:disabled { opacity: 0.6; cursor: progress; }
+.wu-spin { animation: wu-spin 0.8s linear infinite; }
+@keyframes wu-spin { to { transform: rotate(360deg); } }
+.wu-amt { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 14px; }
+.wu-amt .wm-input { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wu-amt input[type="range"] { width: 100%; height: 6px; margin: 0; border-radius: 99px; background: linear-gradient(90deg, #15803d var(--p), var(--wr-line, #e5e5e5) var(--p)); accent-color: #15803d; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.wu-amt input[type="range"]::-webkit-slider-thumb { width: 24px; height: 24px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.3); -webkit-appearance: none; }
+.wu-amt input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.3); }
+.wu-sheet .wr-chips { margin-top: 10px; }
+.wu-bill { margin: 16px 0 0; border: 1px solid var(--wr-line, var(--cs-line)); border-radius: 12px; overflow: hidden; }
+.wu-bill > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 14px; font-size: 14px; }
+.wu-bill > div + div { border-top: 1px solid var(--wr-line, var(--cs-line)); }
+.wu-bill dt { color: var(--wr-ink-2, var(--adm-ink-2)); }
+.wu-bill dd { margin: 0; font-weight: 600; color: var(--wr-ink, var(--adm-ink-1)); font-variant-numeric: tabular-nums; }
+.wu-bill dd.muted { font-weight: 500; color: var(--wr-ink-2, var(--adm-ink-2)); }
+.wu-bill .wal dd { color: #15803d; }
+.mo-dark .wu-bill .wal dd { color: #4ade80; }
+.wu-bill .tot { background: var(--cs-active); }
+.wu-bill .tot dt, .wu-bill .tot dd { font-size: 15px; font-weight: 700; color: var(--wr-ink, var(--adm-ink-1)); }
+@media (max-width: 640px) {
+  .wu-amt { grid-template-columns: 90px 1fr; }
+  .wu-strip button { min-height: 40px; }
+  .wu-amt .wm-input { font-size: 18px; }
+}
+@media (prefers-reduced-motion: reduce) { .wu-spin { animation: none; } }

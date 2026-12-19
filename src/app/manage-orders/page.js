@@ -210,7 +210,7 @@ import { creditWalletReward, appendWalletTx, fetchWalletBalance } from "@/utils/
 import WalletModal, { postWalletRow } from "@/components/manage-orders/WalletModal";
 import { parseSheetTime } from "@/lib/sheetTime";
 import RefundSheet, { RefundStrip, refundDue } from "@/components/manage-orders/RefundSheet";
-import WalletUseSheet, { WalletStrip, walletBill } from "@/components/manage-orders/WalletUse";
+import WalletUseSheet, { walletBill, readWalletBalance } from "@/components/manage-orders/WalletUse";
 import { showToast } from "@/context/ToastContext";
 import { ADMIN_CODE_KEY } from "@/lib/adminCode";
 import { isThunderPincode, thunderCity, thunderFee, thunderEta, thunderDeliveryType } from "@/lib/thunderDelivery";
@@ -16966,11 +16966,7 @@ export default function ManageOrdersPage() {
                             )}
 
                             {/* Pay part of it from their wallet (balance read on click) */}
-                            <WalletStrip
-                              key={`${orderId}-${order["Wallet Applied"] || 0}`}
-                              order={order}
-                              onOpen={(o, balance) => setWalletUse({ order: o, balance })}
-                            />
+                            {/* Wallet balance moved to the card's ⋮ menu. */}
 
                             {/* Return/refund request for this order, if any */}
                             {returnsByOrder[orderId] && (
@@ -17430,6 +17426,27 @@ export default function ManageOrdersPage() {
                                       role="menu"
                                       onClick={(e) => e.stopPropagation()}
                                     >
+                                      {walletBill(order) && (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="mo-kebab-item"
+                                          onClick={async () => {
+                                            setCardMenuId(null);
+                                            const ph = String(order["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+                                            showToast("Fetching wallet balance…", "info");
+                                            try {
+                                              const bal = await readWalletBalance(ph);
+                                              if (bal > 0) setWalletUse({ order, balance: bal });
+                                              else showToast("Wallet is empty for this customer", "info");
+                                            } catch {
+                                              showToast("Couldn't read the wallet, try again", "error");
+                                            }
+                                          }}
+                                        >
+                                          <Wallet size={14} /> Wallet balance · use on this order
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
                                         role="menuitem"

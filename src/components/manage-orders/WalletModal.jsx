@@ -7,7 +7,7 @@ import { MessageCircle, Minus, Plus, X } from "lucide-react";
 // Wallet modal for the Customers tab. Admin picks what the credit is for (a
 // book refund picks books from one of the customer's orders), saves it to the
 // Wallet sheet, then can tell the customer on WhatsApp.
-const WALLET_URL = "https://thebookx.in/wallet";
+import { goWallet } from "@/lib/goLinks";
 const WALLET_PURPOSES = [
   { k: "book", label: "Refund for a book" },
   { k: "cancel", label: "Order cancelled", reason: "Refund for cancelled order", why: "for your cancelled order" },
@@ -119,7 +119,7 @@ export default function WalletModal({ user, orders = [], credits = [], busy, onC
     } else {
       line = `we've added ₹${delta.toLocaleString("en-IN")} to your TheBookX wallet${P.why ? ` ${P.why}` : ""}.`;
     }
-    return `${hi} ${line}\n\nYou can use it on your next order. See your wallet here:\n${WALLET_URL}`;
+    return `${hi} ${line}\n\nYou can use it on your next order. See your wallet here:\n${goWallet(delta)}`;
   };
   const credit = async () => {
     const text = buildMsg();

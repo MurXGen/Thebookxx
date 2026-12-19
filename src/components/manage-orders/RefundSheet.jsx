@@ -9,7 +9,7 @@ import { computeWalletLedger } from "@/utils/walletLedger";
 import { REFUND_DONE, REFUND_IN_PROCESS, isRefundDone } from "@/lib/refundStatus";
 import { codOf } from "./ParcelInsights";
 
-const WALLET_URL = "https://thebookx.in/wallet";
+import { goWallet } from "@/lib/goLinks";
 const num = (v) => Math.round(parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0);
 const inr = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const day = (t) => (t ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "");
@@ -86,7 +86,7 @@ export default function RefundSheet({ order, credits = [], busy, onClose, onCred
   const first = name.split(/\s+/)[0] || "there";
   const auto = sent
     ? sent.via === "wallet"
-      ? `Hi ${first}, we've refunded ${inr(sent.amount)} to your TheBookX wallet for order ${oid}.\n\nYou can use it on your next order. See your wallet here:\n${WALLET_URL}`
+      ? `Hi ${first}, we've refunded ${inr(sent.amount)} to your TheBookX wallet for order ${oid}.\n\nYou can use it on your next order. See your wallet here:\n${goWallet(sent.amount)}`
       : `Hi ${first}, we've sent your refund of ${inr(sent.amount)} for order ${oid} to your original payment method. It can take a little while to show in your account.\n\nIf you don't see it, just reply here.`
     : "";
   const msg = draft ?? auto;

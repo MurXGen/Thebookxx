@@ -3,8 +3,8 @@
 // catalogue books, and build the WhatsApp recovery message + link.
 
 import { books as ALL_BOOKS } from "@/utils/book";
-
-const SITE = "https://thebookx.in";
+// Links go through tracking.thebookx.in/go so they share with a TheBookX card.
+import { goOrder, goBag } from "@/lib/goLinks";
 
 // "Name, Other Name x2, …" → [{ id, name, qty }]. Titles can contain commas,
 // so known catalogue titles are matched longest-first.
@@ -52,14 +52,14 @@ export function cartWhatsApp(c) {
   if (converted && c?.orderId) {
     msg =
       `Hi ${first} 👋 Thanks for ordering from TheBookX! 📚\n\n` +
-      `Track your order here:\n${SITE}/profile/${phone}/orders/${encodeURIComponent(c.orderId)}\n\n` +
+      `Track your order here:\n${goOrder(c.orderId, phone)}\n\n` +
       `Happy reading! 💛\n— Team TheBookX`;
   } else {
     const picks = parseCartBooks(c?.books);
     const known = picks.filter((p) => p.id);
-    const link = known.length
-      ? `${SITE}/bag?shared=${known.map((p) => `${p.id}:${p.qty}`).join(",")}`
-      : `${SITE}/bag`;
+    const value0 = Number(c?.cartValue) || 0;
+    const n0 = picks.reduce((s, p) => s + (p.qty || 1), 0) || Number(c?.itemCount) || 0;
+    const link = goBag(known.map((p) => `${p.id}:${p.qty}`).join(","), { count: n0, total: value0 });
     const list = picks
       .slice(0, 6)
       .map((p, i) => `${i + 1}. *${p.name}*${p.qty > 1 ? ` ×${p.qty}` : ""}`)

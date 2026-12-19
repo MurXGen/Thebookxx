@@ -9,7 +9,7 @@ import { MessageCircle, Wallet, X, RefreshCw } from "lucide-react";
 import { computeWalletLedger } from "@/utils/walletLedger";
 import { codOf } from "./ParcelInsights";
 
-const WALLET_URL = "https://thebookx.in/wallet";
+import { goWallet } from "@/lib/goLinks";
 const num = (v) => Math.round(parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0);
 const inr = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const phoneOf = (o) => String(o?.["Phone Number"] || "").replace(/\D/g, "").slice(-10);
@@ -118,7 +118,7 @@ export default function WalletUseSheet({ order, balance, busy, onClose, onApply,
             ? `You now pay only ${inr(done.toPay)} at delivery.`
             : `You now pay only ${inr(done.toPay)}.`
           : "Nothing more to pay on this order.") +
-        `\n\nSee your wallet here:\n${WALLET_URL}`
+        `\n\nSee your wallet here:\n${goWallet()}`
       : "");
 
   const close = () => !busy && onClose();

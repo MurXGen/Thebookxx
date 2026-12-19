@@ -224,6 +224,7 @@ import {
 } from "@/utils/orderEmail";
 import { getDeliveryCharge, isCareFeeBand } from "@/utils/cartOffers";
 import { trackingUrl } from "@/utils/trackingLink";
+import { goOrder, GO_PROFILE, GO_REVIEW, GO_STORE } from "@/lib/goLinks";
 import {
   classifyOrderProduct,
   productFromTracking,
@@ -355,7 +356,9 @@ const downloadCsv = (filename, headers, rows) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-const PROFILE_URL = "https://www.thebookx.in/profile";
+// Customer links in messages go through tracking.thebookx.in/go so they share
+// with a TheBookX preview card (src/lib/goLinks.js), then open the store page.
+const PROFILE_URL = GO_PROFILE;
 
 // Speed Post or not: a booked tracking ID decides (E… Speed, C… Contractual);
 // without one, the customer's Faster/Express choice does.
@@ -412,7 +415,7 @@ const isSpeedShip = (order, tracking) => {
   return /faster|express/i.test(String(order?.["Delivery Type"] || ""));
 };
 
-const REVIEW_URL = "https://www.thebookx.in/review";
+const REVIEW_URL = GO_REVIEW;
 
 // Polite "some books are out of stock" WhatsApp message listing the specific
 // unpicked titles, offering a swap or refund.
@@ -423,10 +426,7 @@ const booksUnavailableMessage = (order, names) => {
   const ph10 = String(order["Phone Number"] || "")
     .replace(/\D/g, "")
     .slice(-10);
-  const orderDetailUrl =
-    oid && ph10
-      ? `https://www.thebookx.in/profile/${ph10}/orders/${encodeURIComponent(oid)}`
-      : PROFILE_URL;
+  const orderDetailUrl = goOrder(oid, ph10);
   return [
     `📦 *A quick update on your order*`,
     "",
@@ -509,10 +509,7 @@ const waMessages = (order) => {
   const phone10 = String(order?.["Phone Number"] || "")
     .replace(/\D/g, "")
     .slice(-10);
-  const orderDetailUrl =
-    orderId && phone10
-      ? `https://www.thebookx.in/profile/${phone10}/orders/${encodeURIComponent(orderId)}`
-      : PROFILE_URL;
+  const orderDetailUrl = goOrder(orderId, phone10);
   const linkBlock =
     `\n\n━━━━━━━━━━━━━━` +
     (orderId ? `\n📦 *Order ID:* ${orderId}` : "") +
@@ -565,7 +562,7 @@ const waMessages = (order) => {
         `⚠️ *Payment not received*\n\n${hi}\n` +
         `Your order currently shows as *paid*, but we haven't actually received the payment — so your order is *not confirmed* yet.\n\n` +
         `Please complete the payment using the link below. Once you pay, it's *verified and your order is confirmed automatically*. 🙏\n\n` +
-        `Pay here 👉 ${orderDetailUrl}?pay=online\n` +
+        `Pay here 👉 ${goOrder(orderId, phone10, { pay: true })}\n` +
         (grandTotal ? `*Amount to pay: ₹${grandTotal}*` : "") +
         linkBlock,
     },
@@ -682,10 +679,7 @@ const emailMessages = (order) => {
   const phone10 = String(order?.["Phone Number"] || "")
     .replace(/\D/g, "")
     .slice(-10);
-  const orderDetailUrl =
-    orderId && phone10
-      ? `https://www.thebookx.in/profile/${phone10}/orders/${encodeURIComponent(orderId)}`
-      : PROFILE_URL;
+  const orderDetailUrl = goOrder(orderId, phone10);
 
   const parsedBooks = Array.isArray(order?.parsedBooks) ? order.parsedBooks : [];
   const bookLines = parsedBooks
@@ -758,7 +752,7 @@ const emailMessages = (order) => {
         `Hi ${first},\n\n` +
         `Your order currently shows as paid, but we haven't actually received the payment — so it isn't confirmed yet.\n\n` +
         `Please complete the payment using the secure link below. Once you pay, it's verified and your order is confirmed automatically.\n\n` +
-        `Pay here: ${orderDetailUrl}?pay=online\n` +
+        `Pay here: ${goOrder(orderId, phone10, { pay: true })}\n` +
         (grandTotal ? `Amount to pay: ₹${grandTotal}` : "") +
         footer,
     },
@@ -6302,19 +6296,42 @@ export default function ManageOrdersPage() {
   };
   // Floating "back to top" arrow once the page is scrolled down.
   const [showToTop, setShowToTop] = useState(false);
+  // Orders list: which card is at the top of the screen while scrolling
+  // ("Order 12 of 118"), shown in a pill that fades out when scrolling stops.
+  const [scrollAt, setScrollAt] = useState(null);
+  const [scrollActive, setScrollActive] = useState(false);
   useEffect(() => {
     let raf = 0;
+    let idle = 0;
     const onScroll = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
         const on = window.scrollY > 700;
         setShowToTop((v) => (v === on ? v : on));
+        const grid = document.querySelector(".admin-orders-grid.mo-orders-list");
+        const kids = grid ? grid.children : [];
+        let at = null;
+        if (kids.length && window.scrollY > 300) {
+          // First card whose bottom is below the sticky header.
+          const line = 150;
+          for (let i = 0; i < kids.length; i++) {
+            if (kids[i].getBoundingClientRect().bottom > line) {
+              at = i;
+              break;
+            }
+          }
+        }
+        setScrollAt((v) => (v === at ? v : at));
+        setScrollActive(at != null);
+        clearTimeout(idle);
+        idle = setTimeout(() => setScrollActive(false), 1400);
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(raf);
+      clearTimeout(idle);
     };
   }, []);
   // Kept for the many filter handlers that "reset the list".
@@ -14766,7 +14783,7 @@ export default function ManageOrdersPage() {
     };
     const lines = parseBooksList(fd.booksList || "");
     const parsedSubtotal = lines.reduce((s, b) => s + (b.total || 0), 0);
-    const subtotal =
+    const subtotalAuto =
       parsedSubtotal > 0
         ? parsedSubtotal
         : num("Subtotal") || num("Total Amount");
@@ -14777,6 +14794,13 @@ export default function ManageOrdersPage() {
       v === "" || v == null || !Number.isFinite(Number(v))
         ? null
         : Math.max(0, Math.round(Number(v)));
+    // Every bill line can be typed over; blank keeps the saved / automatic value.
+    const over = fd.billOver || {};
+    const pick = (k, auto) => {
+      const v = ovr(over[k]);
+      return v == null ? auto : v;
+    };
+    const subtotal = pick("subtotal", subtotalAuto);
     // Thunder = Standard delivery + the weight-based Speed Post fee.
     const isThunder = isFaster && /thunder/i.test(fd.deliveryType || "");
     const thunderGrams = isThunder ? orderEconomics(lines).weight || lines.reduce((g, b) => g + 250 * (Number(b.quantity) || 1), 0) : 0;
@@ -14792,11 +14816,11 @@ export default function ManageOrdersPage() {
     const giftFee = /^yes/i.test(fd.giftWrap || "")
       ? parseFloat(fd.giftWrapCharge) || 0
       : 0;
-    const bookmarkFee = num("Bookmark Charge");
-    const quickReadsTotal = num("QuickReads Total");
-    const offerDiscount = num("Offer Discount");
-    const couponDiscount = num("Coupon Discount");
-    const walletApplied = num("Wallet Applied");
+    const bookmarkFee = pick("bookmark", num("Bookmark Charge"));
+    const quickReadsTotal = pick("quickreads", num("QuickReads Total"));
+    const offerDiscount = pick("offer", num("Offer Discount"));
+    const couponDiscount = pick("coupon", num("Coupon Discount"));
+    const walletApplied = pick("wallet", num("Wallet Applied"));
     // Mirrors checkout: plain COD pays the COD fee; the ₹99-advance COD
     // pays no fee and collects (total − ₹99) at the door; prepaid collects 0.
     const mode =
@@ -14817,13 +14841,27 @@ export default function ManageOrdersPage() {
     const codFeeOverridden = mode === "cod" && ovr(fd.codFeeOverride) != null;
     const codFee = codFeeOverridden ? ovr(fd.codFeeOverride) : codFeeAuto;
     const total = Math.max(0, Math.round(preCod + codFee));
-    const mrp = num("Total MRP");
+    const mrp = pick("mrp", num("Total MRP"));
     const itemDiscount = mrp > 0 ? Math.max(0, mrp - subtotal) : 0;
-    const advanceAmount = advancePaid ? 99 : 0;
+    const advanceAuto = advancePaid ? num("Advance Amount") || 99 : 0;
+    const advanceAmount = advancePaid ? Math.min(total, pick("advance", advanceAuto)) : 0;
     const codCollectible = isCOD ? Math.max(0, total - advanceAmount) : 0;
     return {
       lines,
       subtotal,
+      subtotalAuto,
+      advanceAuto,
+      autoOf: {
+        subtotal: subtotalAuto,
+        mrp: num("Total MRP"),
+        bookmark: num("Bookmark Charge"),
+        quickreads: num("QuickReads Total"),
+        offer: num("Offer Discount"),
+        coupon: num("Coupon Discount"),
+        wallet: num("Wallet Applied"),
+        advance: advanceAuto,
+      },
+      overridden: (k) => ovr(over[k]) != null,
       isFaster,
       isThunder,
       preCod,
@@ -14920,6 +14958,12 @@ export default function ManageOrdersPage() {
       ...(b.mrp > 0
         ? { "Total MRP": String(b.mrp), "Item Discount": String(b.itemDiscount) }
         : {}),
+      // Lines typed over in the bill: only those are written.
+      ...(b.overridden("bookmark") ? { "Bookmark Charge": String(b.bookmarkFee) } : {}),
+      ...(b.overridden("quickreads") ? { "QuickReads Total": String(b.quickReadsTotal) } : {}),
+      ...(b.overridden("offer") ? { "Offer Discount": String(b.offerDiscount) } : {}),
+      ...(b.overridden("coupon") ? { "Coupon Discount": String(b.couponDiscount) } : {}),
+      ...(b.overridden("wallet") ? { "Wallet Applied": String(b.walletApplied) } : {}),
     };
     try {
       patchLocalOrder(formData.orderId, {
@@ -14962,6 +15006,7 @@ export default function ManageOrdersPage() {
       shippingId: order["Shipping ID"] || "",
       timestamp: order["Timestamp (D)"] || order["Timestamp"] || "",
       payMode: payModeOf(order["Payment Type"], order["Advance Paid"]),
+      billOver: {},
       orderDateLocal: toLocalInput(getOrderDate(order)),
       origDateLocal: toLocalInput(getOrderDate(order)),
     });
@@ -14976,7 +15021,7 @@ export default function ManageOrdersPage() {
         sec.classList.remove("mo-ef-flash");
         void sec.offsetWidth;
         sec.classList.add("mo-ef-flash");
-        sec.querySelector(".mo-editbill-inp input")?.focus({ preventScroll: true });
+        sec.querySelector('input[aria-label="Delivery / handling charge"]')?.focus({ preventScroll: true });
       }, 380);
     }
   };
@@ -18585,6 +18630,81 @@ export default function ManageOrdersPage() {
             ))}
           </ul>
         )}
+        {(() => {
+          // The saved bill, line by line, as the customer was charged.
+          const n = (k) => {
+            const v = parseFloat(String(order[k] ?? "").replace(/[^\d.-]/g, ""));
+            return Number.isFinite(v) ? v : 0;
+          };
+          const booksSum = books.reduce((s, b) => s + (Number(b.total) || (Number(b.price) || 0) * (Number(b.quantity) || 1)), 0);
+          const sub = n("Subtotal") || booksSum;
+          const mrp = n("Total MRP");
+          const itemDisc = n("Item Discount") || (mrp > sub ? mrp - sub : 0);
+          const deliv = n("Delivery Charge");
+          const handling = /handling/i.test(order["Delivery Type"] || "") || n("Handling & Care") > 0;
+          const gift = n("Gift Wrap Charge");
+          const bm = n("Bookmark Charge");
+          const qr = n("QuickReads Total");
+          const offer = n("Offer Discount");
+          const coup = n("Coupon Discount");
+          const wal = n("Wallet Applied");
+          const cfee = n("COD Fee");
+          const total = n("Total Amount") || Number(order.revenue) || 0;
+          const advYes = /^\s*yes/i.test(String(order["Advance Paid"] || ""));
+          const adv = advYes ? n("Advance Amount") || 99 : 0;
+          const cod = /cash on delivery|\bcod\b/i.test(String(order["Payment Type"] || "")) || advYes;
+          const collect = cod ? n("COD Collectible") || Math.max(0, total - adv) : 0;
+          const rows = [
+            mrp > 0 && ["Total MRP", inr(mrp)],
+            itemDisc > 0 && ["Item discount", `−${inr(itemDisc)}`, "minus"],
+            ["Books", inr(sub)],
+            [handling ? "Handling & Care" : "Delivery", deliv > 0 ? `+${inr(deliv)}` : "Free", deliv > 0 ? "" : "free"],
+            gift > 0 && ["Gift wrap", `+${inr(gift)}`],
+            bm > 0 && ["Bookmarks", `+${inr(bm)}`],
+            qr > 0 && ["QuickReads", `+${inr(qr)}`],
+            offer > 0 && ["Offer discount", `−${inr(offer)}`, "minus"],
+            coup > 0 && [`Coupon${order["Coupon"] ? ` · ${order["Coupon"]}` : ""}`, `−${inr(coup)}`, "minus"],
+            wal > 0 && ["Wallet used", `−${inr(wal)}`, "minus"],
+            cfee > 0 && ["COD fee", `+${inr(cfee)}`],
+          ].filter(Boolean);
+          return (
+            <div className="moq-bill">
+              <div className="moq-bill-h">
+                <b>Bill</b>
+                <button type="button" className="moq-bill-edit" onClick={() => openEditModal(order, { focus: "bill" })}>
+                  <Edit size={13} /> Edit bill
+                </button>
+              </div>
+              {rows.map(([l, v, c]) => (
+                <div key={l} className={`moq-bill-row ${c || ""}`}>
+                  <span>{l}</span>
+                  <b>{v}</b>
+                </div>
+              ))}
+              <div className="moq-bill-row total">
+                <span>Total</span>
+                <b>{inr(total)}</b>
+              </div>
+              {adv > 0 && (
+                <div className="moq-bill-row minus">
+                  <span>Paid online (advance)</span>
+                  <b>−{inr(adv)}</b>
+                </div>
+              )}
+              {cod ? (
+                <div className="moq-bill-row collect">
+                  <span>Collect at door</span>
+                  <b>{inr(collect)}</b>
+                </div>
+              ) : (
+                <div className="moq-bill-row paid">
+                  <span>Paid online</span>
+                  <b>{inr(total)}</b>
+                </div>
+              )}
+            </div>
+          );
+        })()}
         <div className="moq-money">
           <span><small>Revenue</small><b>{inr(order.revenue)}</b></span>
           <span><small>Cost</small><b>{inr(order.totalCost)}</b></span>
@@ -24635,11 +24755,11 @@ export default function ManageOrdersPage() {
                           ...(held != null && held >= 15
                             ? [{ k: "nudge", label: `Waiting ${held}d`, text: `${hi} A gentle reminder: your ₹${u.wallet.toLocaleString()} TheBookX wallet credit has been waiting for ${held} days. Pick your next read and use it at checkout: ${PROFILE_URL}` }]
                             : []),
-                          { k: "new", label: "New arrivals", text: `${hi} New books just landed on TheBookX. Your ₹${u.wallet.toLocaleString()} wallet credit works on any of them: https://www.thebookx.in` },
+                          { k: "new", label: "New arrivals", text: `${hi} New books just landed on TheBookX. Your ₹${u.wallet.toLocaleString()} wallet credit works on any of them: ${GO_STORE}` },
                         ]
                       : [
                           { k: "thanks", label: "Thank you", text: `${hi} Thanks for shopping with TheBookX. View your orders & wallet here: ${PROFILE_URL}` },
-                          { k: "back", label: "Come back", text: `${hi} It's been a while. New titles are in at TheBookX, take a look: https://www.thebookx.in` },
+                          { k: "back", label: "Come back", text: `${hi} It's been a while. New titles are in at TheBookX, take a look: ${GO_STORE}` },
                         ];
                   const tpl = tpls.find((t) => t.k === umTpl[u.phone]) || tpls[held != null && held >= 15 ? 1 : 0] || tpls[0];
                   const open = umRemind === u.phone;
@@ -28347,7 +28467,7 @@ export default function ManageOrdersPage() {
                         />
                       )}
                       <div
-                        className={`admin-orders-grid${compactCards ? " mo-compact-grid" : ""}`}
+                        className={`admin-orders-grid mo-orders-list${compactCards ? " mo-compact-grid" : ""}`}
                       >
                         {renderedOrders.map((order, idx) =>
                           compactCards
@@ -30289,6 +30409,43 @@ export default function ManageOrdersPage() {
           })()}
 
         <AnimatePresence>
+          {scrollActive && scrollAt != null && renderedOrders[scrollAt] && (() => {
+            const o = renderedOrders[scrollAt];
+            const n = ordersPageStart + scrollAt + 1;
+            const total = visibleOrders.length;
+            const d = getOrderDate(o);
+            const when =
+              d && !Number.isNaN(d.getTime())
+                ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
+                : "";
+            const first = String(o["Customer Name"] || "").replace(/\(unconfirmed\)/i, "").trim().split(/\s+/)[0];
+            return (
+              <motion.div
+                key="scrollpos"
+                className="mo-scrollpos"
+                role="status"
+                aria-live="off"
+                initial={{ opacity: 0, y: -8, x: "-50%" }}
+                animate={{ opacity: 1, y: 0, x: "-50%" }}
+                exit={{ opacity: 0, y: -8, x: "-50%" }}
+                transition={{ duration: 0.18 }}
+              >
+                <span className="mo-scrollpos-n">
+                  <b>{n}</b> of {total}
+                </span>
+                {(first || when) && (
+                  <span className="mo-scrollpos-m">
+                    {[first, when].filter(Boolean).join(" · ")}
+                  </span>
+                )}
+                <i className="mo-scrollpos-bar" aria-hidden="true">
+                  <i style={{ width: `${Math.min(100, (n / Math.max(1, total)) * 100)}%` }} />
+                </i>
+              </motion.div>
+            );
+          })()}
+        </AnimatePresence>
+        <AnimatePresence>
           {showToTop && (
             <motion.button
               type="button"
@@ -31213,10 +31370,7 @@ export default function ManageOrdersPage() {
                 const phone10 = String(waPickerOrder["Phone Number"] || "")
                   .replace(/\D/g, "")
                   .slice(-10);
-                const detailUrl =
-                  oid && phone10
-                    ? `https://www.thebookx.in/profile/${phone10}/orders/${encodeURIComponent(oid)}`
-                    : PROFILE_URL;
+                const detailUrl = goOrder(oid, phone10);
                 const detailsMsg = `Hi${
                   nm ? " " + nm.split(" ")[0] : ""
                 } 👋 Thanks for shopping with TheBookX!\n\n🔗 Your order details: ${detailUrl}\n👤 All your orders: ${PROFILE_URL}\n\n— Team TheBookX 📚`;
@@ -33002,6 +33156,43 @@ export default function ManageOrdersPage() {
 
               {(() => {
                 const eb = computeEditBreakdown(formData, selectedOrder || {});
+                // One typed-over bill line: blank keeps the saved / automatic value.
+                const ER = (k, label, val, sign = "+", note = "") => (
+                  <div className="mo-editbill-row mo-editbill-edit" key={k}>
+                    <span>
+                      {label}
+                      <small>
+                        {eb.overridden(k) ? `manual · was ₹${(eb.autoOf[k] || 0).toLocaleString()}` : note || "saved"}
+                      </small>
+                    </span>
+                    <span className={`mo-editbill-inp${sign === "−" ? " minus" : ""}`}>
+                      {sign === "−" ? "−₹" : "₹"}
+                      <input
+                        type="number"
+                        min="0"
+                        inputMode="numeric"
+                        aria-label={label}
+                        placeholder={String(Math.round(val || 0))}
+                        value={formData.billOver?.[k] ?? ""}
+                        onChange={(e) =>
+                          setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), [k]: e.target.value } }))
+                        }
+                      />
+                      {eb.overridden(k) && (
+                        <button
+                          type="button"
+                          className="mo-editbill-reset"
+                          onClick={() =>
+                            setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), [k]: "" } }))
+                          }
+                          aria-label={`Use the saved ${label}`}
+                        >
+                          auto
+                        </button>
+                      )}
+                    </span>
+                  </div>
+                );
                 const setField = (key, val) =>
                   setFormData((p) => ({ ...p, [key]: val }));
                 const statusOpts = TRACK_STATUS_OPTIONS.includes(formData.orderStatus)
@@ -33172,7 +33363,7 @@ export default function ManageOrdersPage() {
                           {eb.mode === "cod"
                             ? `Collect ₹${eb.codCollectible.toLocaleString()} at the door · COD fee ₹${eb.codFee}`
                             : eb.mode === "advance"
-                              ? `₹99 paid online · balance ₹${eb.codCollectible.toLocaleString()} · collect ₹${Math.round(eb.codCollectible).toLocaleString()} at the door`
+                              ? `₹${eb.advanceAmount.toLocaleString()} paid online · collect ₹${Math.round(eb.codCollectible).toLocaleString()} at the door`
                               : "Prepaid — nothing to collect at the door"}
                         </em>
                       </div>
@@ -33280,18 +33471,20 @@ export default function ManageOrdersPage() {
                               {eb.isFaster ? "Faster" : "Standard"} · type to change a charge
                             </span>
                           </div>
-                          <div className="mo-editbill-row">
-                            <span>Subtotal</span>
-                            <b>₹{eb.subtotal.toLocaleString()}</b>
-                          </div>
-                          {eb.itemDiscount > 0 && (
-                            <div className="mo-editbill-row">
-                              <span>Item discount</span>
-                              <b className="green">
-                                −₹{eb.itemDiscount.toLocaleString()}
-                              </b>
-                            </div>
-                          )}
+                          {(() => {
+                            return (
+                              <>
+                                {ER("mrp", "Total MRP", eb.autoOf.mrp)}
+                                {ER("subtotal", "Books (subtotal)", eb.subtotalAuto, "+", "from books list")}
+                                {eb.itemDiscount > 0 && (
+                                  <div className="mo-editbill-row">
+                                    <span>Item discount (MRP − books)</span>
+                                    <b className="green">−₹{eb.itemDiscount.toLocaleString()}</b>
+                                  </div>
+                                )}
+                              </>
+                            );
+                          })()}
                           {/* Editable: blank = automatic (store rules) */}
                           <div className="mo-editbill-row mo-editbill-edit">
                             <span>
@@ -33328,46 +33521,21 @@ export default function ManageOrdersPage() {
                           </div>
                           {eb.giftFee > 0 && (
                             <div className="mo-editbill-row">
-                              <span>Gift wrap</span>
+                              <span>Gift wrap (set above)</span>
                               <b>₹{eb.giftFee.toLocaleString()}</b>
                             </div>
                           )}
-                          {eb.bookmarkFee > 0 && (
-                            <div className="mo-editbill-row">
-                              <span>Bookmark</span>
-                              <b>₹{eb.bookmarkFee.toLocaleString()}</b>
-                            </div>
-                          )}
-                          {eb.quickReadsTotal > 0 && (
-                            <div className="mo-editbill-row">
-                              <span>QuickReads</span>
-                              <b>₹{eb.quickReadsTotal.toLocaleString()}</b>
-                            </div>
-                          )}
-                          {eb.offerDiscount > 0 && (
-                            <div className="mo-editbill-row">
-                              <span>Offer discount</span>
-                              <b className="green">
-                                −₹{eb.offerDiscount.toLocaleString()}
-                              </b>
-                            </div>
-                          )}
-                          {eb.couponDiscount > 0 && (
-                            <div className="mo-editbill-row">
-                              <span>Coupon discount</span>
-                              <b className="green">
-                                −₹{eb.couponDiscount.toLocaleString()}
-                              </b>
-                            </div>
-                          )}
-                          {eb.walletApplied > 0 && (
-                            <div className="mo-editbill-row">
-                              <span>Wallet applied</span>
-                              <b className="green">
-                                −₹{eb.walletApplied.toLocaleString()}
-                              </b>
-                            </div>
-                          )}
+                          {(() => {
+                            return (
+                              <>
+                                {ER("bookmark", "Bookmarks", eb.autoOf.bookmark)}
+                                {ER("quickreads", "QuickReads", eb.autoOf.quickreads)}
+                                {ER("offer", "Offer discount", eb.autoOf.offer, "−")}
+                                {ER("coupon", "Coupon discount", eb.autoOf.coupon, "−")}
+                                {ER("wallet", "Wallet used", eb.autoOf.wallet, "−")}
+                              </>
+                            );
+                          })()}
                           {eb.mode === "cod" && (
                             <div className="mo-editbill-row mo-editbill-edit">
                               <span>
@@ -33407,8 +33575,42 @@ export default function ManageOrdersPage() {
                             <span>Total Amount</span>
                             <b>₹{eb.total.toLocaleString()}</b>
                           </div>
+                          {eb.advancePaid && (
+                            <div className="mo-editbill-row mo-editbill-edit">
+                              <span>
+                                Paid online (advance)
+                                <small>
+                                  {eb.overridden("advance") ? `manual · was ₹${eb.advanceAuto}` : "saved"}
+                                </small>
+                              </span>
+                              <span className="mo-editbill-inp minus">
+                                −₹
+                                <input
+                                  type="number"
+                                  min="0"
+                                  inputMode="numeric"
+                                  aria-label="Advance paid online"
+                                  placeholder={String(eb.advanceAuto)}
+                                  value={formData.billOver?.advance ?? ""}
+                                  onChange={(e) =>
+                                    setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), advance: e.target.value } }))
+                                  }
+                                />
+                                {eb.overridden("advance") && (
+                                  <button
+                                    type="button"
+                                    className="mo-editbill-reset"
+                                    onClick={() => setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), advance: "" } }))}
+                                    aria-label="Use the saved advance"
+                                  >
+                                    auto
+                                  </button>
+                                )}
+                              </span>
+                            </div>
+                          )}
                           {eb.isCOD && (
-                            <div className="mo-editbill-row">
+                            <div className="mo-editbill-row total">
                               <span>Collect at door</span>
                               <b>₹{eb.codCollectible.toLocaleString()}</b>
                             </div>
@@ -33481,7 +33683,17 @@ export default function ManageOrdersPage() {
                       <div className="mo-edit-foot-total" aria-live="polite">
                         <small>{fb.isCOD ? "Collect at door" : "Total"}</small>
                         <b>₹{(fb.isCOD ? fb.codCollectible : fb.total).toLocaleString()}</b>
-                        {was > 0 && Math.round(was) !== fb.total && <s>₹{Math.round(was).toLocaleString()}</s>}
+                        {(() => {
+                          // Compare like with like: the old collect amount, or the old total.
+                          const pn = (k) => parseFloat(String(selectedOrder?.[k] ?? "").replace(/[^\d.]/g, "")) || 0;
+                          const oldShown = fb.isCOD
+                            ? pn("COD Collectible") || Math.max(0, was - pn("Advance Amount"))
+                            : was;
+                          const nowShown = fb.isCOD ? fb.codCollectible : fb.total;
+                          return oldShown > 0 && Math.round(oldShown) !== Math.round(nowShown) ? (
+                            <s>₹{Math.round(oldShown).toLocaleString()}</s>
+                          ) : null;
+                        })()}
                       </div>
                     );
                   })()}

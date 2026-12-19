@@ -33,10 +33,11 @@ const ADMIN_REDIRECTS = [
     destination: "/manage-orders",
     permanent: false,
   },
-  // Any page except Manage Orders, tracking, API routes, Next assets and static
-  // files (anything with a dot, e.g. /books/x.jpeg covers) → same path on the store.
+  // Any page except Manage Orders, tracking, /go share links, API routes, Next
+  // assets and static files (anything with a dot, e.g. /books/x.jpeg covers) →
+  // same path on the store.
   {
-    source: "/:path((?!manage-orders|track|api/|_next/|.*\\.).+)",
+    source: "/:path((?!manage-orders|track|go/|api/|_next/|.*\\.).+)",
     destination: `${STORE_URL}/:path`,
     permanent: false,
   },

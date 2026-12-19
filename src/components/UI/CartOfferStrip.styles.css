@@ -11,7 +11,6 @@
   width: 0%;
   background: #000000;
   border-radius: 20px;
-  transition: width 0.03s linear;
 }
 
 .offer-left {
@@ -87,6 +86,7 @@
     0 0 20px rgba(255, 255, 255, 0.8);
 
   pointer-events: none;
+  transition: left 0.4s ease;
 }
 
 .offer-cart {
@@ -163,3 +163,67 @@
 .offer-avail-btn:hover { color: #ffd166; }
 
 .offer-avail-btn:active { transform: scale(0.97); }
+
+/* Slim one-row cart bar */
+.cbar { display: flex; align-items: center; gap: 12px; max-width: 1200px; margin: 0 auto; height: 62px; padding: 6px 12px 0 14px; }
+/* Progress to the next offer, along the top edge */
+.cbar-line { position: absolute; left: 0; right: 0; top: 0; height: 16px; overflow: hidden; border-radius: 16px 16px 0 0; pointer-events: none; }
+.cbar-line::before { content: ""; position: absolute; inset: 0 0 auto; height: 6px; background: #e5e7eb; }
+.cbar-line i { position: absolute; left: 0; top: 0; width: 100%; height: 6px; background: #16a34a; transform-origin: 0 50%; transition: transform .9s cubic-bezier(.22, 1, .36, 1); }
+/* Snowball pointer: only transform / opacity move, so it never repaints */
+.cbar-roll { position: absolute; z-index: 1; left: 14px; right: 14px; top: 3px; height: 0; pointer-events: none; transition: transform .9s cubic-bezier(.22, 1, .36, 1); will-change: transform; }
+.cbar-ball { position: absolute; left: -10px; top: -10px; width: 20px; height: 20px; border-radius: 50%; background: radial-gradient(circle at 35% 28%, #fff 35%, #e3edf8 72%, #bcd0e6); box-shadow: 0 2px 5px rgba(30, 58, 95, .38), 0 0 0 1px rgba(143, 177, 214, .55); transition: transform .9s cubic-bezier(.22, 1, .36, 1); }
+.cbar-ball svg { display: block; width: 100%; height: 100%; animation: cbarRoll 3.2s linear infinite; will-change: transform; }
+.cbar-trail { position: absolute; right: 100%; top: -3px; width: 34px; height: 6px; margin-right: -2px; background: linear-gradient(90deg, rgba(255, 255, 255, 0), #fff); }
+.cbar-puff { position: absolute; left: -13px; top: -2px; width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .5px rgba(143, 177, 214, .7); opacity: 0; animation: cbarPuff 1.6s ease-out infinite; }
+.cbar-puff + .cbar-puff { width: 3px; height: 3px; animation-delay: .8s; }
+@keyframes cbarRoll { to { transform: rotate(360deg); } }
+@keyframes cbarPuff { 0% { opacity: 0; transform: none; } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-13px, -9px) scale(.5); } }
+/* Offer reached: roll to the end → burst → a new ball starts over */
+.cbar.is-hold .cbar-line i, .cbar.is-hold .cbar-roll, .cbar.is-restart .cbar-line i, .cbar.is-restart .cbar-roll, .cbar.is-restart .cbar-ball { transition: none; }
+.cbar.is-fill .cbar-line i, .cbar.is-fill .cbar-roll { transition: transform .52s cubic-bezier(.45, 0, .7, 1); }
+.cbar-ball { transition: transform .5s cubic-bezier(.22, 1, .36, 1), opacity .3s ease; }
+.cbar.is-burst .cbar-ball, .cbar.is-restart .cbar-ball { opacity: 0; }
+.cbar.is-burst .cbar-trail, .cbar.is-burst .cbar-puff, .cbar.is-restart .cbar-puff { visibility: hidden; }
+.cbar-burst { position: absolute; left: 0; top: 0; }
+.cbar-burst::before { content: ""; position: absolute; left: -16px; top: -16px; width: 32px; height: 32px; border-radius: 50%; border: 2px solid #16a34a; animation: cbarRing .6s ease-out both; }
+.cbar-burst i { position: absolute; left: -3px; top: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 .75px rgba(110, 150, 195, .8); animation: cbarFly .72s cubic-bezier(.15, .7, .4, 1) both; }
+.cbar-shine { position: absolute; left: 0; top: 0; width: 45%; height: 6px; background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, .95), rgba(255, 255, 255, 0)); animation: cbarShine .7s ease-out both; }
+.cbar-won { display: inline-flex; align-items: center; gap: 4px; width: fit-content; max-width: 100%; font-size: 12px; font-weight: 800; line-height: 1.35; white-space: nowrap; color: #15803d; animation: cbarWon .45s cubic-bezier(.34, 1.56, .64, 1) both; transform-origin: 0 50%; }
+.cbar-won svg { flex: none; }
+.cbar-pop { position: absolute; left: 0; right: 0; top: 2px; height: 0; pointer-events: none; }
+.cbar-pop i { position: absolute; top: 0; width: 7px; height: 9px; border-radius: 1.5px; box-shadow: 0 0 0 .5px rgba(17, 24, 39, .1); opacity: 0; animation: cbarPop var(--d) linear both; }
+.cbar-pop i.l { left: 4%; }
+.cbar-pop i.r { right: 4%; }
+.cbar-pop i.dot { width: 6px; height: 6px; border-radius: 50%; }
+.cbar-pop i.strip { width: 4px; height: 13px; }
+/* Up fast, hang, then flutter down */
+@keyframes cbarPop {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) scale(.5); animation-timing-function: cubic-bezier(.1, .7, .35, 1); }
+  42% { opacity: 1; transform: translate3d(calc(var(--x) * min(.8vw, 5.5px)), var(--up), 0) rotate(calc(var(--r) * .5)) rotateX(200deg); animation-timing-function: cubic-bezier(.5, 0, .8, .7); }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(calc(var(--x) * min(1vw, 7px)), 34px, 0) rotate(var(--r)) rotateX(620deg); }
+}
+@keyframes cbarRing { from { opacity: .9; transform: scale(.4); } to { opacity: 0; transform: scale(2); } }
+@keyframes cbarFly { 0% { opacity: 1; transform: none; } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--y)) scale(.6); } }
+@keyframes cbarShine { from { transform: translateX(-100%); } to { transform: translateX(230%); } }
+@keyframes cbarWon { from { opacity: 0; transform: translateY(7px) scale(.9); } }
+.cbar-info { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; height: 100%; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.cbar-covers { flex: none; display: flex; }
+.cbar-covers img { width: 27px; height: 38px; object-fit: cover; border-radius: 4px; background: #f3f4f6; box-shadow: 0 0 0 1.5px #fff; animation: cbarIn .28s ease-out both; }
+.cbar-covers img + img { margin-left: -17px; }
+.cbar-txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cbar-total { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; line-height: 1.25; }
+.cbar-total b { font-size: 16px; font-weight: 800; color: #111827; animation: cbarIn .28s ease-out both; }
+.cbar-total small { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: #6b7280; }
+.cbar-total s { font-size: 12px; color: #9ca3af; }
+.cbar-total em { font-size: 12px; font-style: normal; font-weight: 700; color: #15803d; }
+.cbar-offer { position: relative; min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 12px; line-height: 1.35; text-align: left; color: #4b5563; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.cbar-offer b { font-weight: 700; color: #15803d; }
+.cbar-offer.apply { font-weight: 800; color: #c2410c; text-decoration: underline; text-underline-offset: 3px; overflow: visible; }
+.cbar-offer.apply::after { content: ""; position: absolute; inset: -8px -12px -12px; } /* easier to tap */
+.cbar-go { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: #111827; color: #fff; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; transition: transform .12s ease; }
+.cbar-go:active { transform: scale(.97); }
+@keyframes cbarIn { from { opacity: 0; transform: translateY(6px); } }
+@media (max-width: 345px) { .cbar { gap: 8px; } .cbar-covers img + img { display: none; } .cbar-go { padding: 0 12px; } .cbar-go svg { display: none; } }
+@media (prefers-reduced-motion: reduce) { .cbar-pop { display: none; } .cbar *, .cbar-line i, .cbar-roll { animation: none !important; transition: none !important; } }

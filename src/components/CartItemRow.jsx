@@ -44,7 +44,7 @@ export default function CartItemRow({ book, combo = null }) {
   const handlePlus = () => {
     // ₹1 books are limited to a single copy per cart.
     if (isOneRupee) {
-      showToast("Maximum book allotted reached for Rs.1", "info");
+      showToast("Just one copy of a ₹1 book per order 😊", "info");
       return;
     }
     addToCart(book.id);

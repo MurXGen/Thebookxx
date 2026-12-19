@@ -90,7 +90,7 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
       const map = L.map(elRef.current, {
         zoomControl: false,
         attributionControl: true,
-      }).setView(start, initial ? 18 : 5);
+      }).setView(start, initial ? (initial.accuracy > 150 ? 16 : 18) : 5);
       L.control.zoom({ position: "bottomright" }).addTo(map);
       tileRef.current = L.tileLayer(LAYERS.streets.url, {
         maxZoom: 19,
@@ -170,6 +170,11 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
   const canConfirm = ready && !moving && zoom >= MIN_PIN_ZOOM;
   const confirm = () => {
     const map = mapRef.current;
+    // Map couldn't load, but we already have their GPS spot → use that.
+    if (!map && failed && initial) {
+      onConfirm?.({ lat: initial.lat, lng: initial.lng });
+      return;
+    }
     if (!map) return;
     if (map.getZoom() < MIN_PIN_ZOOM) {
       map.setZoom(MIN_PIN_ZOOM);
@@ -220,7 +225,9 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
               )}
               {failed && (
                 <div className="mpp-state">
-                  The map couldn&apos;t load. Your typed address is enough — you can close this.
+                  {initial
+                    ? "The map couldn't load, but we have your location. Tap confirm to use it."
+                    : "The map couldn't load. Your typed address is enough, you can close this."}
                 </div>
               )}
               {ready && (
@@ -275,7 +282,7 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
               className="cdp-save mpp-confirm"
               data-no-busy
               onClick={confirm}
-              disabled={!ready}
+              disabled={!ready && !(failed && initial)}
             >
               {canConfirm || !ready ? (
                 <>

@@ -3810,3 +3810,124 @@ h2.od-reco-title {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* ─── Map / Journey card v2: segmented tabs, plane & train, "where it is" ─── */
+.od-map-card { border: 1px solid #ececf0; border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 8px 24px -16px rgba(15, 23, 42, .18); }
+.od-map-card .od-map-tabs { gap: 4px; margin: 10px 10px 8px; padding: 4px; border-radius: 13px; background: #f2f2f5; }
+.od-map-card .od-map-tab { height: 36px; padding: 0 10px; border-radius: 10px; background: transparent; color: #6b7280; font-size: 13px; box-shadow: none; }
+.od-map-card .od-map-tab.on { background: #fff; color: #111827; box-shadow: 0 1px 2px rgba(15, 23, 42, .08), 0 2px 8px -2px rgba(15, 23, 42, .12); }
+.od-map-card .od-map-stage { overflow: hidden; }
+
+.od-reach { padding: 14px 16px 14px; border-top: 1px solid #f0f0f3; }
+.od-reach .tk-journey { margin-top: 0; }
+.od-reach-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.od-reach-foot .od-journey-more { margin-top: 0; }
+.od-reach .tk-timeline { margin-top: 12px; }
+
+/* Vehicles on the map: rotated to the heading in JS. */
+.leaflet-marker-icon.od-vehicle { background: none; border: 0; }
+.od-vehicle .od-veh-body, .od-vehicle .od-veh-shadow { position: absolute; inset: 0; display: grid; place-items: center; transform-origin: 50% 50%; will-change: transform; }
+.od-veh-plane .od-veh-body svg { filter: drop-shadow(0 1px 1px rgba(15, 23, 42, .35)); }
+.od-veh-shadow { opacity: .28; filter: blur(1.2px); }
+.od-veh-train .od-veh-body svg { filter: drop-shadow(0 2px 2px rgba(15, 23, 42, .35)); }
+/* Cruising: a slow float, the shadow breathing with it. */
+.od-veh-plane.is-cruising .od-veh-body svg { animation: odFloat 3.2s ease-in-out infinite; }
+.od-veh-plane.is-cruising .od-veh-shadow svg { animation: odShadow 3.2s ease-in-out infinite; }
+.od-veh-train.is-rolling .od-veh-body svg { animation: odRumble .5s ease-in-out infinite; }
+@keyframes odFloat { 50% { transform: translateY(-3px) scale(1.03); } }
+@keyframes odShadow { 50% { transform: scale(.92); opacity: .75; } }
+@keyframes odRumble { 50% { transform: translateY(.6px); } }
+@media (prefers-reduced-motion: reduce) {
+  .od-veh-plane.is-cruising .od-veh-body svg, .od-veh-plane.is-cruising .od-veh-shadow svg, .od-veh-train.is-rolling .od-veh-body svg { animation: none; }
+}
+
+/* ═══ Order details v3 — calm grey page, white rounded cards ═══════════════ */
+.od-page.od-page { background: #f3f3f6; }
+.od-page .ord-head { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin: 0 -14px 4px; background: rgba(243, 243, 246, .92); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border: 0; box-shadow: none; }
+.od-page .ord-back { width: 42px; height: 42px; flex: none; border-radius: 50%; border: 0; background: #fff; color: #111827; display: grid; place-items: center; box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 14px -8px rgba(15, 23, 42, .25); }
+.od-page .ord-head-titles h1 { font-size: 17px; font-weight: 800; color: #111827; letter-spacing: -.01em; }
+.od-page .ord-sub { font-size: 12px; color: #6b7280; }
+.od-page .ord-support-btn { margin-left: auto; height: 40px; padding: 0 16px; border-radius: 999px; border: 0; background: #fff; color: #111827; font-weight: 800; font-size: 14px; box-shadow: 0 1px 2px rgba(15, 23, 42, .06), 0 4px 14px -8px rgba(15, 23, 42, .25); }
+
+/* Every card: same white, radius and soft lift. */
+.od-page .od-block, .od-page .od-map-card, .od-page .od-eta-standalone, .od-page .od-profile-card, .od-page .od-deliv-card, .od-page .od-allorders {
+  background: #fff; border: 0; border-radius: 20px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 10px 30px -22px rgba(15, 23, 42, .22);
+}
+/* Sections rise in one after another. */
+@keyframes odRise { from { opacity: 0; transform: translateY(14px); } }
+.od-page > section, .od-page > .od-eta-standalone, .od-page > .od-allorders { animation: odRise .5s cubic-bezier(.22, 1, .36, 1) both; }
+.od-page > .od-map-card { animation-delay: .04s; }
+.od-page > .od-eta-standalone { animation-delay: .1s; }
+.od-page > .od-bk { animation-delay: .16s; }
+.od-page > .od-ct { animation-delay: .22s; }
+.od-page > .od-allorders { animation-delay: .26s; }
+.od-page > .od-deliv-card { animation-delay: .3s; }
+.od-page > .od-price-block { animation-delay: .34s; }
+
+/* Status card: big date tile + title */
+.od-eta-standalone .od-map-eta-row { align-items: center; gap: 14px; }
+.od-eta-tile { flex: none; width: 66px; height: 70px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0; color: #fff; background: linear-gradient(160deg, #fb8500, #ea580c); box-shadow: 0 8px 18px -8px rgba(234, 88, 12, .7), inset 0 -3px 0 rgba(0, 0, 0, .12); animation: odTile .6s cubic-bezier(.34, 1.56, .64, 1) .15s both; }
+.od-eta-tile b { font-size: 26px; line-height: 1; font-weight: 900; letter-spacing: -.02em; }
+.od-eta-tile small { font-size: 11px; font-weight: 800; line-height: 1.25; text-transform: uppercase; letter-spacing: .04em; opacity: .92; }
+.od-eta-tile.done { background: linear-gradient(160deg, #22c55e, #15803d); box-shadow: 0 8px 18px -8px rgba(21, 128, 61, .6), inset 0 -3px 0 rgba(0, 0, 0, .12); }
+.od-eta-tile.off { background: linear-gradient(160deg, #9ca3af, #6b7280); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .12); }
+.od-eta-tile svg + small { margin-top: 3px; }
+@keyframes odTile { from { opacity: 0; transform: scale(.7) rotate(-6deg); } }
+.od-eta-standalone .od-map-eta-txt strong { font-size: 17px; letter-spacing: -.01em; }
+
+/* Books card */
+.od-bk { padding: 0 0 16px; overflow: hidden; }
+.od-bk-rib { display: flex; align-items: center; justify-content: center; gap: 7px; padding: 10px 14px; font-size: 13.5px; font-weight: 900; letter-spacing: .02em; text-transform: uppercase; color: #9a3412; background: linear-gradient(90deg, #fff7ed, #ffedd5 50%, #fff7ed); background-size: 200% 100%; animation: odRib 4s ease-in-out infinite; }
+.od-bk-rib svg { color: #ea580c; }
+@keyframes odRib { 50% { background-position: 100% 0; } }
+.od-bk-head { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px 12px; border: 0; background: none; font: inherit; cursor: pointer; color: #111827; }
+.od-bk-count { font-size: 15.5px; font-weight: 800; }
+.od-bk-toggle { display: inline-flex; align-items: center; gap: 4px; font-size: 13.5px; font-weight: 700; color: #374151; }
+.od-bk-thumbs { display: flex; gap: 10px; padding: 0 16px; overflow-x: auto; scrollbar-width: none; }
+.od-bk-cover { position: relative; flex: none; width: 66px; height: 78px; border-radius: 14px; background: #f4f4f6; display: grid; place-items: center; overflow: hidden; color: #9ca3af; }
+.od-bk-cover img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
+.od-bk-cover i { position: absolute; left: 0; top: 0; padding: 2px 7px; border-radius: 14px 0 10px 0; background: rgba(17, 24, 39, .82); color: #fff; font-style: normal; font-size: 11.5px; font-weight: 800; }
+.od-bk-more { font-weight: 800; color: #374151; font-size: 14px; }
+.od-bk-list { overflow: hidden; padding: 0 16px; }
+.od-bk-row { display: flex; align-items: center; gap: 14px; padding: 6px 0; }
+.od-bk-row .od-bk-cover { width: 62px; height: 62px; }
+.od-bk-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.od-bk-info b { font-size: 14px; font-weight: 700; color: #111827; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.od-bk-info small { font-size: 12.5px; color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.od-bk-amt { flex: none; display: flex; align-items: baseline; gap: 6px; }
+.od-bk-amt s { font-size: 12.5px; color: #9ca3af; }
+.od-bk-amt b { font-size: 15px; font-weight: 800; color: #111827; }
+
+/* Address + contact: icon tiles, dotted divider */
+.od-ct { padding: 4px 16px; }
+.od-ct .od-ct-row { display: flex; align-items: flex-start; gap: 14px; padding: 14px 0; margin: 0; border: 0; }
+.od-ct .od-ct-row + .od-ct-row, .od-ct .od-ct-row + .od-email-row, .od-ct .od-email-row + .od-email-row { border-top: 1.5px dashed #e7e7ec; }
+.od-ct-ic { flex: none; width: 44px; height: 44px; border-radius: 14px; background: #f4f4f6; display: grid; place-items: center; color: #374151; }
+.od-ct-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.od-ct-tx strong { font-size: 15px; font-weight: 800; color: #111827; text-transform: none; }
+.od-ct-tx > span { font-size: 13.5px; color: #4b5563; line-height: 1.45; }
+.od-ct .od-ct-addr { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.od-ct .od-edit-btn { flex: none; align-self: center; }
+.od-ct .od-email-row { padding: 12px 0 12px 58px; margin: 0; position: relative; }
+.od-ct .od-email-row > svg { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); color: #6b7280; }
+.od-ct .od-ready { margin: 4px 0 12px; }
+
+/* Price details: inset grey panel like a receipt */
+/* The white card holds an inset grey receipt panel. */
+.od-page .od-price-block.od-price-block { border: 12px solid #fff !important; border-radius: 26px !important; background: #f5f5f7 !important; padding: 16px 16px 14px; }
+.od-page .od-price-block .od-block-title { margin: 0 0 8px; font-size: 16.5px; font-weight: 800; letter-spacing: 0 !important; text-transform: none; color: #111827; }
+.od-page .od-price-block .od-price-row { padding: 7px 0; font-size: 14px; }
+.od-page .od-paid-row { padding: 14px 16px; border: 1.5px solid #e5e7eb; border-radius: 14px; background: #fff; }
+
+@media (prefers-reduced-motion: reduce) {
+  .od-page > section, .od-page > .od-eta-standalone, .od-page > .od-allorders, .od-eta-tile, .od-bk-rib { animation: none; }
+}
+
+/* Audit: status card first in view, one status signal, bigger covers */
+.od-eta-standalone .od-map-eta-badge { display: none; }
+.od-eta-standalone .od-map-eta-txt strong { line-height: 1.2; }
+.od-bk-thumbs .od-bk-cover { width: 80px; height: 92px; border-radius: 16px; }
+.od-bk-thumbs { gap: 12px; }
+@media (max-width: 480px) {
+  .od-page .od-map-card .od-map-stage { max-height: 300px; }
+}

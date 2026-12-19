@@ -946,7 +946,7 @@ export default function SearchOverlay({
                                         }
                                         onClick={() => {
                                           if (inBag) return;
-                                          addToCart(b.id, "card");
+                                          if (!addToCart(b.id, "card")) return;
                                           showToast(
                                             `Added “${b.name}” to your bag`,
                                             "success",

@@ -114,25 +114,6 @@
   flex: 1;
 }
 
-.ci-login {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.ci-login .customer-info-content {
-  margin-bottom: 2px;
-}
-
-.ci-login-input {
-  margin-top: 2px;
-  background: #fff;
-}
-
-.ci-login-submit {
-  width: 100%;
-}
-
 .ci-skeleton {
   display: block;
   height: 12px;
@@ -1070,32 +1051,6 @@
   color: #fff;
 }
 
-.orders-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 6px;
-  padding: 34px 22px;
-  border: 1px solid #eef0f2;
-  border-radius: 16px;
-  background: #ffffff;
-  box-shadow: 0 2px 12px rgba(17, 24, 39, 0.04);
-}
-
-.orders-empty strong {
-  font-size: var(--px-16);
-  font-weight: 700;
-  color: #111827;
-}
-
-.orders-empty-sub {
-  font-size: var(--px-13);
-  line-height: 1.5;
-  color: #6b7280;
-  max-width: 280px;
-}
-
 .orders-toggle {
   display: flex;
   align-items: center;
@@ -1114,50 +1069,6 @@
 
 .orders-toggle:hover {
   background: #faf7f2;
-}
-
-.orders-toggle-skel {
-  cursor: default;
-  pointer-events: none;
-}
-
-.orders-toggle-skel:hover {
-  background: transparent;
-}
-
-.ot-sk-ic,
-.ot-sk-line,
-.ot-sk-badge {
-  display: block;
-  border-radius: 6px;
-  background: #eef0f2;
-  background-image: linear-gradient(
-    90deg,
-    #eef0f2 0,
-    #f6f7f9 40px,
-    #eef0f2 80px
-  );
-  background-size: 600px 100%;
-  animation: ord-sk-shimmer 1.2s ease-in-out infinite;
-}
-
-.ot-sk-ic {
-  width: 24px;
-  height: 24px;
-  border-radius: 8px;
-  flex-shrink: 0;
-}
-
-.ot-sk-line {
-  height: 12px;
-}
-
-.ot-sk-badge {
-  width: 26px;
-  height: 20px;
-  border-radius: 999px;
-  margin-left: auto;
-  flex-shrink: 0;
 }
 
 .ot-ic {
@@ -1194,47 +1105,6 @@
 
 .orders-list-inner {
   padding: 10px 4px 4px;
-}
-
-.ot-covers {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  width: 100%;
-  padding: 12px 16px 14px;
-  border: none;
-  border-bottom: 1px solid var(--hairline);
-  background: transparent;
-  cursor: pointer;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-
-.ot-covers::-webkit-scrollbar {
-  display: none;
-}
-
-.ot-covers:hover {
-  background: #faf7f2;
-}
-
-.ot-cov-group {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-}
-
-.ot-cov {
-  border-radius: 5px;
-  object-fit: cover;
-  border: 2px solid #fff;
-  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.14);
-  margin-left: -12px;
-}
-
-.ot-cov-group .ot-cov:first-child {
-  margin-left: 0;
 }
 
 .pm-row-logout {

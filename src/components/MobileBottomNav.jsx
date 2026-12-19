@@ -95,7 +95,7 @@ export default function MobileBottomNav() {
               badge ? `${label}, ${badge} item${badge > 1 ? "s" : ""}` : label
             }
           >
-            <span className="tbx-bn-ic">
+            <span className="tbx-bn-ic" data-bag-target={key === "cart" ? "" : undefined}>
               <Icon size={21} strokeWidth={active ? 2 : 1.75} />
               {badge > 0 && (
                 <span className="tbx-bn-badge">{badge > 99 ? "99+" : badge}</span>

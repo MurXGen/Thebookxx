@@ -8,8 +8,6 @@ import Image from "next/image";
 import { coverFallbackVars } from "@/components/BookCoverImg";
 import Link from "next/link";
 import { memo, useState, useEffect, useRef } from "react";
-import { flyToCart } from "@/lib/flyToCart";
-import CartConfetti from "./UI/Confetti";
 import LoadingButton from "./UI/LoadingButton";
 import WishlistButton from "./UI/WishListButton";
 import { trackFunnelEvent } from "@/lib/analytics";
@@ -60,7 +58,6 @@ function BookCardInner({ book: bookProp }) {
   // Prefer the shared client copy (server pages pass serialized snapshots), so
   // the device's post-offer price shows on every card.
   const book = books.find((b) => b.id === bookProp?.id) || bookProp;
-  const [confetti, setConfetti] = useState(false);
   const { cart, wishlist, addToCart, decreaseQty, toggleWishlist, cartTotal } =
     useStore();
   const [imageLoaded, setImageLoaded] = useState(false);
@@ -126,11 +123,10 @@ function BookCardInner({ book: bookProp }) {
   const handleAddToCart = () => {
     // Allotment rule, only one ₹1 book per cart
     if (isOneRupeeLimitReached) {
-      showToast("Maximum book limit reached for Rs.1", "info");
+      showToast("Just one ₹1 book per order 😊 Remove the one in your bag to pick this instead.", "info");
       return;
     }
 
-    // flyToCart(coverRef.current, { imageSrc: book.image }); // flying-cover animation disabled
     addToCart(book.id, "card");
     showToast(book.name, "success", {
       title: "Added to your bag",
@@ -152,18 +148,14 @@ function BookCardInner({ book: bookProp }) {
         cart_total: cartTotal + book.discountedPrice,
       });
     }
-
-    setConfetti(true);
-    setTimeout(() => setConfetti(false), 50);
   };
 
   // Plus button, for ₹1 books, never allow quantity > 1
   const handleIncreaseQty = () => {
     if (isOneRupee) {
-      showToast("Maximum book allotted reached for Rs.1", "info");
+      showToast("Just one copy of a ₹1 book per order 😊", "info");
       return;
     }
-    // flyToCart(coverRef.current, { imageSrc: book.image }); // flying-cover animation disabled
     addToCart(book.id, "card");
     showToast(book.name, "success", {
       title: "Added to your bag",
@@ -197,8 +189,6 @@ function BookCardInner({ book: bookProp }) {
   return (
     <>
       <article className={`trending-card`} style={{ position: "relative" }}>
-        <CartConfetti trigger={confetti} />
-
         {/* Limited Time Offer Badge */}
         {isOneRupee && book.stock > 0 && (
           <span className="flex flex-row justify-center font-10 price-drop-badge">

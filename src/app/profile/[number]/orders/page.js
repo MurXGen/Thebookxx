@@ -4,7 +4,8 @@ import "./page.styles.css";
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Package, ChevronRight, MessageCircle, AlertCircle, Truck, CheckCircle2, XCircle, LayoutList } from "lucide-react";
+import Image from "next/image";
+import { ArrowLeft, Package, ChevronRight, MessageCircle } from "lucide-react";
 import { AnimatePresence } from "framer-motion";
 import SupportSheet from "@/components/profile/SupportSheet";
 import ReviewRewardCard from "@/components/ReviewRewardCard";
@@ -16,6 +17,24 @@ import {
   canLoad,
   recordLoad,
 } from "@/utils/profileRate";
+import { books as ALL_BOOKS } from "@/utils/book";
+
+// Order-item name → book cover. Names come from the sheet, so fall back to the
+// closest (longest) partial match when there is no exact one.
+const normName = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const COVER_BY_NAME = {};
+ALL_BOOKS.forEach((b) => {
+  if (b.image) COVER_BY_NAME[normName(b.name)] = b.image;
+});
+function coverOf(name) {
+  const n = normName(String(name || "").replace(/\(quickread\)/i, ""));
+  if (!n) return null;
+  if (COVER_BY_NAME[n]) return COVER_BY_NAME[n];
+  const key = Object.keys(COVER_BY_NAME)
+    .filter((k) => k.length > 4 && (k.includes(n) || n.includes(k)))
+    .sort((a, b) => b.length - a.length)[0];
+  return key ? COVER_BY_NAME[key] : null;
+}
 
 const SUPPORT_WHATSAPP = "917710892108";
 
@@ -59,13 +78,13 @@ function parseSheetDate(v) {
   return isNaN(d) ? null : d;
 }
 
-const STATUS_TONE = (st = "") => {
+// Colour of the small status dot.
+const toneOf = (st = "") => {
   const s = st.toLowerCase();
-  if (/delivered|money received/.test(s)) return "ord-badge-green";
-  if (/out for delivery/.test(s)) return "ord-badge-blue";
-  if (/in\s*transit|shipped/.test(s)) return "ord-badge-purple";
-  if (/cancel/.test(s)) return "ord-badge-red";
-  return "ord-badge-amber";
+  if (/delivered|money received/.test(s)) return "green";
+  if (/cancel|refund|returned/.test(s)) return "red";
+  if (/out for delivery|in\s*transit|shipped/.test(s)) return "blue";
+  return "amber";
 };
 
 // Which filter bucket an order falls in.
@@ -78,11 +97,11 @@ const bucketOf = (o) => {
 };
 
 const FILTERS = [
-  { k: "active", label: "Active", Icon: Truck },
-  { k: "delivered", label: "Delivered", Icon: CheckCircle2 },
-  { k: "unconfirmed", label: "Unconfirmed", Icon: AlertCircle },
-  { k: "cancelled", label: "Cancelled", Icon: XCircle },
-  { k: "all", label: "All", Icon: LayoutList },
+  { k: "active", label: "Active" },
+  { k: "delivered", label: "Delivered" },
+  { k: "unconfirmed", label: "Unconfirmed" },
+  { k: "cancelled", label: "Cancelled" },
+  { k: "all", label: "All" },
 ];
 
 export default function OrdersListPage() {
@@ -254,11 +273,10 @@ export default function OrdersListPage() {
     byKey[key].items.push(o);
   });
   const fmtDay = (d) =>
-    d
-      ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) +
-        " · " +
-        d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })
-      : "";
+    d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "";
+  // Tabs only help when the orders are in more than one state.
+  const tabs = FILTERS.filter((f) => f.k === "all" || counts[f.k] > 0);
+  const showTabs = tabs.length > 2;
 
   return (
     <main className="ord-page">
@@ -281,134 +299,106 @@ export default function OrdersListPage() {
           onClick={() => setShowSupport(true)}
         >
           <MessageCircle size={16} />
-          Support
+          Help
         </button>
       </header>
 
       {loading ? (
-        <div className="ord-groups" aria-busy="true" aria-label="Loading your orders">
-          <section className="ord-group">
-            <div className="ord-group-date ord-sk-line" style={{ width: 120 }} />
-            {[0, 1, 2].map((i) => (
-              <div className="ord-card ord-card-skeleton" key={i}>
-                <div className="ord-card-row">
-                  <div className="ord-card-covers">
-                    <span className="ord-sk-cover" />
-                    <span className="ord-sk-cover" />
-                    <span className="ord-sk-cover" />
-                  </div>
-                  <div className="ord-card-main">
-                    <span className="ord-sk-line" style={{ width: "45%" }} />
-                    <span className="ord-sk-line" style={{ width: "80%" }} />
-                    <span className="ord-sk-line" style={{ width: "30%" }} />
-                  </div>
-                  <span className="ord-sk-badge" />
-                </div>
-                <div className="ord-card-foot">
-                  <span className="ord-sk-line" style={{ width: 90 }} />
-                  <span className="ord-sk-line" style={{ width: 70 }} />
-                </div>
-              </div>
-            ))}
-          </section>
+        <div className="ol-list" aria-busy="true" aria-label="Loading your orders">
+          {[0, 1, 2].map((i) => (
+            <div className="ol-row" key={i}>
+              <span className="ol-covers ol-sk" />
+              <span className="ol-main">
+                <span className="ol-sk ol-sk-line" style={{ width: "30%" }} />
+                <span className="ol-sk ol-sk-line" style={{ width: "75%" }} />
+                <span className="ol-sk ol-sk-line" style={{ width: "45%" }} />
+              </span>
+            </div>
+          ))}
         </div>
       ) : error ? (
-        <div className="ord-empty">{error}</div>
+        <div className="ol-empty">{error}</div>
       ) : orders.length === 0 ? (
-        <div className="ord-empty">
-          <Package size={26} />
+        <div className="ol-empty">
+          <Package size={30} strokeWidth={1.5} />
           <strong>No orders yet</strong>
-          <span>When you place an order it will show up here.</span>
+          <span>Your orders will show up here.</span>
+          <Link href="/books" className="ol-empty-btn">
+            Browse books
+          </Link>
         </div>
       ) : (
         <>
-          {/* Status filter — Active by default; All shows every order. */}
-          <div className="ord-filters" role="tablist" aria-label="Filter orders by status">
-            {FILTERS.filter((f) => f.k === "active" || f.k === "all" || counts[f.k] > 0).map(({ k, label, Icon }) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={effFilter === k}
-                className={`ord-filter${effFilter === k ? " on" : ""}`}
-                onClick={() => setFilter(k)}
-              >
-                <Icon size={14} />
-                {label}
-                <span className="ord-filter-n">{counts[k]}</span>
-              </button>
-            ))}
-          </div>
-
-          {visible.length === 0 ? (
-            <div className="ord-empty ord-empty-filter">
-              <Package size={24} />
-              <strong>
-                {effFilter === "active" ? "No active orders right now" : `No ${effFilter} orders`}
-              </strong>
-              <span>Your other orders are under All.</span>
-              <button type="button" className="ord-empty-btn" onClick={() => setFilter("all")}>
-                Show all {counts.all} orders
-              </button>
-            </div>
-          ) : (
-            <div className="ord-secs">
-              {groups.map((g) => (
-                <section className="ord-sec" key={g.label}>
-                  <header className="ord-sec-head">
-                    <span>{g.label}</span>
-                    <span className="ord-sec-n">
-                      {g.items.length} order{g.items.length === 1 ? "" : "s"}
-                    </span>
-                  </header>
-                  {g.items.map((o, i) => {
-                    const oid = String(o["Order ID"] || "");
-                    const total = o["Total Amount"] || o.revenue || "";
-                    const count = o._books.reduce((n, b) => n + (b.qty || 1), 0);
-                    const names = o._books.map((b) => b.name).join(", ");
-                    const pay = String(o["Payment Type"] || "").replace("Payment", "").trim();
-                    return (
-                      <Link
-                        key={oid || i}
-                        href={`/profile/${number}/orders/${encodeURIComponent(oid)}`}
-                        className={`ord-row${o._isUnconfirmed ? " ord-row-unconf" : ""}`}
-                      >
-                        <span className={`ord-row-ic ${bucketOf(o)}`} aria-hidden="true">
-                          <Package size={18} />
-                          {o._books.length > 1 && <i>{o._books.length}</i>}
-                        </span>
-                        <span className="ord-row-main">
-                          <span className="ord-row-top">
-                            <b>{fmtDay(o._date) || oid}</b>
-                            <span className={`ord-badge ${STATUS_TONE(o._status)}`}>{o._status}</span>
-                          </span>
-                          <span className="ord-row-names">{names || "—"}</span>
-                          <span className="ord-row-meta">
-                            {total ? <b>₹{total}</b> : null}
-                            <span>
-                              {count} item{count === 1 ? "" : "s"}
-                              {pay ? ` · ${pay}` : ""}
-                            </span>
-                          </span>
-                          {o._isUnconfirmed && (
-                            <span className="ord-row-note">
-                              <AlertCircle size={12} /> Not confirmed yet. Tap to view and contact support.
-                            </span>
-                          )}
-                        </span>
-                        <ChevronRight size={18} className="ord-row-go" />
-                      </Link>
-                    );
-                  })}
-                </section>
+          {showTabs && (
+            <div className="ol-tabs" role="tablist" aria-label="Filter orders by status">
+              {tabs.map(({ k, label }) => (
+                <button
+                  key={k}
+                  type="button"
+                  role="tab"
+                  aria-selected={effFilter === k}
+                  className={`ol-tab${effFilter === k ? " on" : ""}`}
+                  onClick={() => setFilter(k)}
+                >
+                  {label} <span>{counts[k]}</span>
+                </button>
               ))}
             </div>
           )}
+
+          {groups.map((g) => (
+            <section className="ol-list" key={g.label}>
+              <h2 className="ol-month">{g.label}</h2>
+              {g.items.map((o, i) => {
+                const oid = String(o["Order ID"] || "");
+                const total = o["Total Amount"] || o.revenue || "";
+                const count = o._books.reduce((n, b) => n + (b.qty || 1), 0);
+                const pay = String(o["Payment Type"] || "").replace("Payment", "").trim();
+                const covers = o._books.map((b) => coverOf(b.name)).filter(Boolean).slice(0, 3);
+                const more = o._books.length - 1;
+                const meta = [
+                  fmtDay(o._date),
+                  `${count} book${count === 1 ? "" : "s"}`,
+                  pay,
+                ].filter(Boolean);
+                return (
+                  <Link
+                    key={oid || i}
+                    href={`/profile/${number}/orders/${encodeURIComponent(oid)}`}
+                    className="ol-row"
+                  >
+                    <span className={`ol-covers n${covers.length}`} aria-hidden="true">
+                      {covers.length ? (
+                        covers.map((src, ci) => (
+                          <Image key={ci} src={src} alt="" width={48} height={68} />
+                        ))
+                      ) : (
+                        <Package size={20} strokeWidth={1.6} />
+                      )}
+                    </span>
+                    <span className="ol-main">
+                      <span className={`ol-status ${toneOf(o._status)}`}>{o._status}</span>
+                      <span className="ol-name">
+                        <b>{o._books[0]?.name || `Order ${oid}`}</b>
+                        {more > 0 && <i>+{more} more</i>}
+                      </span>
+                      <span className="ol-meta">{meta.join(" · ")}</span>
+                      {o._isUnconfirmed && (
+                        <span className="ol-note">Not confirmed yet. Tap to get help.</span>
+                      )}
+                    </span>
+                    {total ? <span className="ol-total">₹{total}</span> : null}
+                    <ChevronRight size={16} className="ol-go" />
+                  </Link>
+                );
+              })}
+            </section>
+          ))}
         </>
       )}
 
-      {/* Share & earn — below the orders (not at the top). */}
-      {!loading && <ReviewRewardCard phone={number} />}
+      {/* Share & earn — one quiet row below the orders. */}
+      {!loading && <ReviewRewardCard phone={number} compact />}
 
       <AnimatePresence>
         {showSupport && (

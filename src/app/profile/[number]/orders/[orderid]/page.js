@@ -14,6 +14,8 @@ import {
   MapPin,
   Mail,
   Phone,
+  Sparkles,
+  BookOpen,
   Navigation,
   Package,
   Loader2,
@@ -55,6 +57,7 @@ import {
   recordReviewSubmission,
 } from "@/utils/reviewForm";
 import TrackSheet from "@/components/profile/TrackSheet";
+import PageSkeleton from "@/components/UI/PageSkeleton";
 import SupportSheet from "@/components/profile/SupportSheet";
 import OrderScratchCard from "@/components/profile/OrderScratchCard";
 import ReferAndEarn from "@/components/profile/ReferAndEarn";
@@ -156,6 +159,48 @@ const MAP_LAYERS = {
   },
 };
 const MAP_H_KEY = "tbx_order_map_h";
+
+// Map path along the journey's hub cities (train: city to city, smoothed into
+// short steps so it glides) or one curved flight arc (plane). pathT[i] is how
+// far along the journey point i sits (0..1), matching the journey's progress.
+function trainPath(pts, ts) {
+  const path = [];
+  const pathT = [];
+  for (let i = 1; i < pts.length; i++) {
+    const [a, b] = [pts[i - 1], pts[i]];
+    const n = Math.max(6, Math.min(40, Math.round(pathKm([a, b]) / 12)));
+    for (let k = i === 1 ? 0 : 1; k <= n; k++) {
+      const f = k / n;
+      path.push([a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]);
+      pathT.push(ts[i - 1] + (ts[i] - ts[i - 1]) * f);
+    }
+  }
+  return { path, pathT };
+}
+function flightPath(a, b) {
+  // Bend the arc to the left of the direction of travel, like a route on a
+  // flight map; longer trips bend a little more.
+  const dx = b[1] - a[1];
+  const dy = b[0] - a[0];
+  const bend = 0.2;
+  const c = [(a[0] + b[0]) / 2 + dx * bend, (a[1] + b[1]) / 2 - dy * bend];
+  const path = [];
+  const pathT = [];
+  const N = 96;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const u = 1 - t;
+    path.push([u * u * a[0] + 2 * u * t * c[0] + t * t * b[0], u * u * a[1] + 2 * u * t * c[1] + t * t * b[1]]);
+    pathT.push(t);
+  }
+  return { path, pathT };
+}
+// Top-down vehicles for the map, nose pointing up (rotated to the heading).
+const PLANE_SVG =
+  '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><path d="M24 2.5c1.9 0 3 2.2 3 4.9v11.3l16.6 9.4c.7.4 1.1 1.1 1.1 1.9v2.3c0 .6-.6 1-1.2.8L27 27.9v9.4l4.8 3.6c.4.3.6.7.6 1.2v1.8c0 .5-.5.9-1 .7L24 42.4l-7.4 2.2c-.5.2-1-.2-1-.7v-1.8c0-.5.2-.9.6-1.2l4.8-3.6v-9.4L4.5 32.9c-.6.2-1.2-.2-1.2-.8v-2.3c0-.8.4-1.5 1.1-1.9L21 18.7V7.4c0-2.7 1.1-4.9 3-4.9z" fill="#fff" stroke="#1f2937" stroke-width="1.4" stroke-linejoin="round"/><path d="M22.3 8.2h3.4" stroke="#0ea5e9" stroke-width="1.6" stroke-linecap="round"/><path d="M12 29.6l-2.4 1M36 29.6l2.4 1" stroke="#ea580c" stroke-width="2" stroke-linecap="round"/></svg>';
+const PLANE_SHADOW_SVG = PLANE_SVG.replace(/fill="#fff" stroke="#1f2937"/, 'fill="#0f172a" stroke="none"').replace(/<path d="M22[^>]*>|<path d="M12[^>]*>/g, "");
+const TRAIN_SVG =
+  '<svg viewBox="0 0 20 60" width="17" height="51" aria-hidden="true"><rect x="2.5" y="33" width="15" height="25" rx="3" fill="#f8fafc" stroke="#1f2937" stroke-width="1.3"/><path d="M5.5 37h9M5.5 42h9M5.5 47h9M5.5 52h9" stroke="#94a3b8" stroke-width="1.2" stroke-linecap="round"/><path d="M10 31.5v2" stroke="#1f2937" stroke-width="1.6"/><path d="M2.5 30V12C2.5 6 6 2 10 2s7.5 4 7.5 10v18c0 1.1-.9 2-2 2h-11c-1.1 0-2-.9-2-2z" fill="#ea580c" stroke="#1f2937" stroke-width="1.3"/><path d="M5.2 11.5C5.6 7.7 7.6 5.2 10 5.2s4.4 2.5 4.8 6.3z" fill="#1e293b"/><path d="M6 18h8M6 23h8" stroke="#fff" stroke-width="1.4" stroke-linecap="round" opacity=".85"/></svg>';
 
 function findBook(name) {
   // QuickReads share the same title as their book — drop the tag so the cover
@@ -1112,11 +1157,11 @@ export default function OrderDetailPage() {
   //   // eslint-disable-next-line react-hooks/exhaustive-deps
   // }, [order?.["Shipping ID"]]);
   const [trackCopied, setTrackCopied] = useState(false);
-  const [itemsOpen, setItemsOpen] = useState(true);
+  const [itemsOpen, setItemsOpen] = useState(false);
   const [mapFull, setMapFull] = useState(false);
   // Map tools: viewer-resizable height (remembered per device), base layer,
   // and route distances for the info chip / journey panel.
-  const [mapH, setMapH] = useState(340);
+  const [mapH, setMapH] = useState(280);
   const [mapLayer, setMapLayer] = useState("streets");
   const [routeInfo, setRouteInfo] = useState(null); // { totalKm, leftKm }
   useEffect(() => {
@@ -1412,25 +1457,48 @@ export default function OrderDetailPage() {
       }
       const map = mapObj.current;
       map.eachLayer((l) => {
-        if (l instanceof L.Marker || l instanceof L.Polyline) map.removeLayer(l);
+        if (l instanceof L.Marker || l instanceof L.Polyline || l instanceof L.CircleMarker) map.removeLayer(l);
       });
 
       const A = [SENDER.lat, SENDER.lng];
       const B = [receiver.lat, receiver.lng];
-      const pct = computeProgress(order);
       const isReturned = /return/i.test(String(order["Order Status"] || ""));
+      const isFaster = isExpressOrder(order);
+      // The journey's hub cities (same as the bar and steps under the map).
+      const jStops = (journey?.route || []).filter(
+        (s) => Number.isFinite(s.lat) && Number.isFinite(s.lng),
+      );
+      const useJourney = jStops.length > 1 && !isReturned;
+      const jStage = journey?.order?.stage;
+      const pct = useJourney
+        ? jStage === "delivered"
+          ? 1
+          : jStage === "transit" || jStage === "out"
+            ? Math.max(0, Math.min(1, journey.progress || 0))
+            : 0
+        : computeProgress(order);
 
       // Real route if available, else a straight line. The outbound leg is what
       // the vehicle travels; a returned parcel also makes the trip back, drawn
       // as a separate line offset slightly so there's a visible gap between the
       // "to you" and "came back" routes.
-      const path =
-        routeCoords && routeCoords.length > 1 ? routeCoords : [A, B];
+      let path;
+      let pathT;
+      if (useJourney) {
+        const pts = jStops.map((x) => [x.lat, x.lng]);
+        pts[0] = A;
+        pts[pts.length - 1] = B;
+        ({ path, pathT } = isFaster
+          ? flightPath(A, B)
+          : trainPath(pts, jStops.map((x) => x.t ?? 0)));
+      } else {
+        path = routeCoords && routeCoords.length > 1 ? routeCoords : [A, B];
+        if (path.length === 2) ({ path, pathT } = isFaster ? flightPath(A, B) : trainPath(path, [0, 1]));
+        else pathT = path.map((_, i) => i / (path.length - 1));
+      }
       const effPct = isReturned ? 1 : pct;
-      const splitIdx = Math.max(
-        0,
-        Math.min(path.length - 1, Math.round(effPct * (path.length - 1))),
-      );
+      let splitIdx = 0;
+      while (splitIdx < path.length - 1 && pathT[splitIdx + 1] <= effPct + 1e-6) splitIdx++;
       // Return leg = outbound reversed, nudged ~0.3° south so it sits parallel
       // to the outbound line with a clear gap (not drawn on top of it).
       const returnPath = path
@@ -1469,6 +1537,20 @@ export default function OrderDetailPage() {
         lineCap: "round",
         lineJoin: "round",
       }).addTo(map);
+      // Hub cities on the way (train): green once passed.
+      if (useJourney && !isFaster) {
+        jStops.slice(1, -1).forEach((h) => {
+          L.circleMarker([h.lat, h.lng], {
+            radius: 4.5,
+            color: h.reached ? "#15803d" : "#64748b",
+            weight: 2,
+            fillColor: h.reached ? "#22c55e" : "#fff",
+            fillOpacity: 1,
+          })
+            .bindTooltip(h.name, { direction: "top", offset: [0, -5], className: "od-pin-tip" })
+            .addTo(map);
+        });
+      }
       // Returned parcels: draw the "came back" leg in black too, offset below the
       // outbound line (visible gap) and dashed so the two routes read separately.
       if (isReturned) {
@@ -1509,17 +1591,60 @@ export default function OrderDetailPage() {
           .replace(/</g, "&lt;")}</span></span>`;
       // Current position: a small orange dot with a soft pulse, and an
       // always-on "Current location" label above it.
+      const flying = isFaster;
       const vehicle = L.marker(path[0], {
         icon: L.divIcon({
-          className: "od-vehicle",
-          html: '<span class="od-cur-dot"><span class="od-cur-pulse"></span></span>',
-          iconSize: [18, 18],
-          iconAnchor: [9, 9],
+          className: `od-vehicle od-veh-${flying ? "plane" : "train"}`,
+          html: flying
+            ? `<span class="od-veh-shadow">${PLANE_SHADOW_SVG}</span><span class="od-veh-body">${PLANE_SVG}</span>`
+            : `<span class="od-veh-body">${TRAIN_SVG}</span>`,
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
         }),
         zIndexOffset: 1000,
       }).addTo(map);
+      // Heading on screen between two points, so the nose follows the line.
+      const headingAt = (i) => {
+        const j = Math.min(path.length - 1, Math.max(1, i + 1));
+        try {
+          const p1 = map.latLngToLayerPoint(path[j - 1]);
+          const p2 = map.latLngToLayerPoint(path[j]);
+          if (p1.equals(p2)) return null;
+          return (Math.atan2(p2.x - p1.x, -(p2.y - p1.y)) * 180) / Math.PI;
+        } catch {
+          return null;
+        }
+      };
+      let lastHeading = headingAt(0) ?? 45;
+      // alt 0 = on the ground, 1 = cruising: the plane grows and its shadow
+      // drifts away from it as it climbs.
+      const poseVehicle = (i, alt = 0) => {
+        const el = vehicle.getElement();
+        if (!el) return;
+        const h = headingAt(i);
+        if (h != null) lastHeading = h;
+        const body = el.querySelector(".od-veh-body");
+        if (body) body.style.transform = `rotate(${lastHeading}deg) scale(${flying ? 0.78 + alt * 0.3 : 1})`;
+        const sh = el.querySelector(".od-veh-shadow");
+        if (sh) {
+          sh.style.transform = `translate(${4 + alt * 12}px, ${6 + alt * 16}px) rotate(${lastHeading}deg) scale(${0.72 + alt * 0.06})`;
+          sh.style.opacity = String(0.3 - alt * 0.12);
+        }
+      };
+      const cruising = flying && !delivered && !cancelled && effPct > 0 && effPct < 1;
       if (!delivered && !cancelled) {
-        vehicle.bindTooltip(tip("Current location"), {
+        const near = (() => {
+          if (!useJourney || effPct <= 0) return "At our Mumbai hub";
+          if (jStage === "out") return "Out for delivery";
+          const passed = [...jStops].reverse().find((x) => x.reached);
+          const next = jStops.find((x) => !x.reached);
+          return flying
+            ? `Flying to ${String(order["City"] || next?.name || "you").trim()}`
+            : next && passed
+              ? `Between ${passed.name} and ${next.name}`
+              : `Near ${passed?.name || "Mumbai"}`;
+        })();
+        vehicle.bindTooltip(tip(near), {
           direction: "top",
           offset: [0, -10],
           permanent: true,
@@ -1545,7 +1670,7 @@ export default function OrderDetailPage() {
       const curPoint = liveP || path[splitIdx];
       routeRef.current = { path, cur: delivered ? B : curPoint };
       if (!disposed) {
-        const totalKm = pathKm(path);
+        const totalKm = useJourney && journey.totalKm ? journey.totalKm : pathKm(path);
         setRouteInfo({
           totalKm,
           leftKm: delivered
@@ -1570,6 +1695,9 @@ export default function OrderDetailPage() {
         } catch {}
       };
       focusCurrent();
+      poseVehicle(0, 0);
+      map.off("zoomend.odveh");
+      map.on("zoomend", () => poseVehicle(splitIdx, cruising ? 1 : 0));
       setTimeout(() => {
         try {
           map.invalidateSize();
@@ -1593,7 +1721,20 @@ export default function OrderDetailPage() {
           const idx = Math.max(0, Math.round(ease(t) * targetIdx));
           travelledLine.setLatLngs(path.slice(0, idx + 1));
           vehicle.setLatLng(path[idx]);
+          // Climb out of Mumbai, cruise, and come down only if it lands.
+          const k = idx / Math.max(1, path.length - 1);
+          const alt = !flying
+            ? 0
+            : effPct >= 1
+              ? Math.sin(Math.PI * Math.min(1, k))
+              : Math.min(1, k / Math.max(0.05, effPct * 0.35));
+          poseVehicle(idx, Math.max(0, alt));
           if (t < 1) animRef.current = requestAnimationFrame(step);
+          else {
+            poseVehicle(idx, cruising ? 1 : 0);
+            vehicle.getElement()?.classList.toggle("is-cruising", cruising);
+            vehicle.getElement()?.classList.toggle("is-rolling", !flying && effPct > 0 && effPct < 1);
+          }
         };
         animRef.current = requestAnimationFrame(step);
       } else {
@@ -1601,6 +1742,7 @@ export default function OrderDetailPage() {
         try {
           travelledLine.setLatLngs([path[0], liveP]);
         } catch {}
+        poseVehicle(splitIdx, cruising ? 1 : 0);
       }
     })();
     return () => {
@@ -1608,7 +1750,7 @@ export default function OrderDetailPage() {
       if (animRef.current) cancelAnimationFrame(animRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [receiver, order, routeCoords, liveLatLng, mapOpen]);
+  }, [receiver, order, routeCoords, liveLatLng, mapOpen, journey]);
 
   // Keep the map filling its container on window resize.
   useEffect(() => {
@@ -2169,36 +2311,7 @@ export default function OrderDetailPage() {
   };
 
   if (loading) {
-    return (
-      <main className="od-page">
-        <div className="od-skel" aria-busy="true" aria-label="Loading order">
-          {/* header */}
-          <div className="od-skel-head">
-            <span className="od-sk od-sk-back" />
-            <span className="od-sk od-sk-title" />
-          </div>
-          {/* map */}
-          <div className="od-sk od-sk-map">
-            <span className="od-sk-shine" />
-          </div>
-          {/* arrival card */}
-          <div className="od-skel-card">
-            <span className="od-sk od-sk-dot" />
-            <div className="od-skel-card-lines">
-              <span className="od-sk od-sk-line" style={{ width: "40%" }} />
-              <span className="od-sk od-sk-line" style={{ width: "70%" }} />
-              <span className="od-sk od-sk-bar" />
-            </div>
-          </div>
-          {/* delivery details */}
-          <div className="od-skel-block">
-            <span className="od-sk od-sk-line" style={{ width: "35%" }} />
-            <span className="od-sk od-sk-line" style={{ width: "85%" }} />
-            <span className="od-sk od-sk-line" style={{ width: "60%" }} />
-          </div>
-        </div>
-      </main>
-    );
+    return <PageSkeleton label="Loading order" onBack={() => router.push(`/profile/${number}/orders`)} />;
   }
   if (!order) {
     return (
@@ -2718,6 +2831,17 @@ export default function OrderDetailPage() {
     if (now >= from.getTime()) return `Reaches you by ${fmtDay(by)}`;
     return `Reaches you ${fmtDay(from)} – ${fmtDay(by)}`;
   })();
+  // Big date tile on the status card: the last day of the delivery window.
+  const etaTile = (() => {
+    const by = journey?.order?.eta || (orderDate ? orderDate.getTime() + etaMax * 86400000 : 0);
+    if (!by) return null;
+    const d = new Date(by);
+    return {
+      top: "By",
+      day: d.getDate(),
+      mon: d.toLocaleDateString("en-IN", { month: "short" }),
+    };
+  })();
   // Delivered-on date, when the live India Post status recorded it.
   const deliveredOn =
     delivered && trackStage?.idx === 4 && trackUpdatedAt && !isNaN(trackUpdatedAt)
@@ -3232,162 +3356,264 @@ export default function OrderDetailPage() {
         />
       )}
 
-      {/* User profile — bold name, number, address. */}
-      {order && (
-        <section className="od-profile-card">
-          <div className="od-profile-head">
-            <div>
-              <strong className="od-profile-name">{custName || "—"}</strong>
-              <span className="od-profile-phone">
-                +91 {order["Phone Number"] || number}
-              </span>
-            </div>
-            {canEditAddress && (
+      {/* Map + floating arrival card (Flipkart-style). Once delivered it's
+          collapsed behind a toggle — the journey is history by then. */}
+      {delivered && (
+        <button
+          type="button"
+          className="od-map-toggle"
+          onClick={() => setMapOpen((v) => !v)}
+          aria-expanded={mapOpen}
+        >
+          <Navigation size={14} />
+          {mapOpen ? "Hide delivery journey" : "View delivery journey"}
+          <ChevronDown
+            size={16}
+            className={`od-items-chev${mapOpen ? " open" : ""}`}
+          />
+        </button>
+      )}
+      <section
+        className={`od-map-card${mapFull ? " od-map-full" : ""}`}
+        style={(delivered && !mapOpen) || refundState ? { display: "none" } : undefined}
+      >
+        {geoState === "ok" && receiver ? (
+          <>
+            <div className="od-map-tabs">
               <button
                 type="button"
-                className="od-edit-btn"
-                onClick={openAddrEdit}
+                className={`od-map-tab${mapTab === "map" ? " on" : ""}`}
+                onClick={() => setMapTab("map")}
               >
-                <Pencil size={13} /> Edit
+                <MapPin size={14} />{" "}
+                {liveLatLng ? "Live location" : "Map"}
+              </button>
+              <button
+                type="button"
+                className={`od-map-tab${mapTab === "route" ? " on" : ""}`}
+                onClick={() => setMapTab("route")}
+              >
+                <Navigation size={14} /> Journey
+              </button>
+            </div>
+            <div
+              className="od-map-stage"
+              style={
+                mapFull ? undefined : { height: mapTab === "route" ? 250 : mapH }
+              }
+            >
+              <div
+                ref={mapRef}
+                className="od-map"
+                style={{ display: mapTab === "map" ? "block" : "none" }}
+              />
+              {mapTab === "route" && (
+                <RouteScene
+                  isTrain={isFaster}
+                  stage={routeStage}
+                  bookImgs={routeBookImgs}
+                  bookCount={routeBookCount}
+                  progressPct={progressPct}
+                  etaText={
+                    inTransit ? `On the way · ${progressPct}%` : ""
+                  }
+                />
+              )}
+              {mapTab === "map" && (
+                <>
+                  {/* Map tools — zoom, find the parcel, whole route, layer,
+                      full screen. */}
+                  <div
+                    className="od-map-tools"
+                    role="toolbar"
+                    aria-label="Map tools"
+                  >
+                    <div className="od-map-tgroup">
+                      <button
+                        type="button"
+                        onClick={() => mapZoom(1)}
+                        aria-label="Zoom in"
+                        title="Zoom in"
+                      >
+                        <Plus size={17} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => mapZoom(-1)}
+                        aria-label="Zoom out"
+                        title="Zoom out"
+                      >
+                        <Minus size={17} />
+                      </button>
+                    </div>
+                    <div className="od-map-tgroup">
+                      <button
+                        type="button"
+                        onClick={mapRecenter}
+                        aria-label={delivered ? "Show delivery address" : "Show my parcel"}
+                        title={delivered ? "Delivery address" : "My parcel"}
+                      >
+                        <LocateFixed size={17} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={mapFitRoute}
+                        aria-label="Show the whole route"
+                        title="Whole route"
+                      >
+                        <Route size={17} />
+                      </button>
+                      <button
+                        type="button"
+                        className={mapLayer === "satellite" ? "on" : ""}
+                        onClick={() =>
+                          setMapLayer((l) =>
+                            l === "satellite" ? "streets" : "satellite",
+                          )
+                        }
+                        aria-pressed={mapLayer === "satellite"}
+                        aria-label="Satellite view"
+                        title={
+                          mapLayer === "satellite" ? "Street map" : "Satellite"
+                        }
+                      >
+                        <Layers size={17} />
+                      </button>
+                    </div>
+                    <div className="od-map-tgroup">
+                      <button
+                        type="button"
+                        onClick={() => setMapFull((v) => !v)}
+                        aria-label={
+                          mapFull ? "Exit full screen" : "Full screen map"
+                        }
+                        title={mapFull ? "Exit full screen (Esc)" : "Full screen"}
+                      >
+                        {mapFull ? (
+                          <Minimize2 size={17} />
+                        ) : (
+                          <Maximize2 size={17} />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Map legend. */}
+                  {routeInfo && (
+                    <div className="od-map-info od-map-info--legend">
+                      <span className="od-map-legend">
+                        <i className="lg-hub" /> Hub
+                        {!delivered && (
+                          <>
+                            <i className="lg-parcel" /> Parcel
+                          </>
+                        )}
+                        <i className="lg-home" /> You
+                      </span>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Where it has reached — the same cities, steps and dates as the
+                tracking page, under both the map and the journey scene. */}
+            {!mapFull && journey && (
+              <div className="od-reach">
+                <JourneyProgress d={journey} Vehicle={isFaster ? Plane : TrainFront} />
+                <div className="od-reach-foot">
+                  <button
+                    type="button"
+                    className="od-journey-more"
+                    onClick={() => setJourneyOpen((v) => !v)}
+                    aria-expanded={journeyOpen}
+                  >
+                    {journeyOpen ? "Hide city-by-city updates" : "City-by-city updates"}
+                    <ChevronDown size={15} className={`od-items-chev${journeyOpen ? " open" : ""}`} />
+                  </button>
+                  <a className="od-journey-map" href={trackPageUrl(journeyId)} target="_blank" rel="noopener noreferrer">
+                    Tracking page ↗
+                  </a>
+                </div>
+                {journeyOpen && <JourneyTimeline d={journey} />}
+              </div>
+            )}
+
+            {/* Drag (or arrow keys) to resize the map. */}
+            {!mapFull && mapTab === "map" && (
+              <button
+                type="button"
+                className="od-map-grip"
+                onPointerDown={startMapResize}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    nudgeMapH(40);
+                  } else if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    nudgeMapH(-40);
+                  }
+                }}
+                aria-label="Resize map — drag, or use the arrow keys"
+                title="Drag to resize"
+              >
+                <GripHorizontal size={18} />
               </button>
             )}
+          </>
+        ) : geoState === "loading" ? (
+          <div className="od-map-locating">
+            <span className="od-sk-shine" />
+            <div className="od-locating-badge">
+              <span className="od-locating-pulse">
+                <MapPin size={20} />
+              </span>
+              <span className="od-locating-text">Locating your parcel…</span>
+            </div>
           </div>
-          <div className="od-profile-addr">
-            <MapPin size={15} />
+        ) : (
+          <div className="od-map-fallback">
+            <MapPin size={26} />
+            <strong>Map unavailable</strong>
             <span>
-              {order["Address Type"] && (
-                <span className="od-addr-type">{order["Address Type"]}</span>
-              )}
-              {addr}
-              {order["Pincode"] ? ` - ${order["Pincode"]}` : ""}
-              {parseMapsLink(order["Location URL"]) && (
-                <a
-                  className="od-addr-pinlink"
-                  href={order["Location URL"]}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Pinned location
-                </a>
-              )}
+              We couldn&apos;t locate the delivery area for this order right now.
             </span>
           </div>
+        )}
 
-          {/* Alternate number — shown when set; otherwise an "Add" prompt while
-              the address is still editable (it's saved via the Edit sheet). */}
-          {(altPhone || canEditAddress) && (
-            <div className="od-email-row od-email-readonly">
-              <Phone size={15} />
-              {altPhone ? (
-                <span className="od-email-val">
-                  +91 {altPhone}
-                  <span className="od-alt-tag">Alternate</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="od-email-add"
-                  onClick={() => {
-                    openAddrEdit();
-                    setTimeout(
-                      () => document.getElementById("od-alt-input")?.focus(),
-                      380,
-                    );
-                  }}
-                >
-                  No alternate number · Add one
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Email — read-only; edit via the Edit sheet (near name/address). */}
-          <div className="od-email-row od-email-readonly">
-            <Mail size={15} />
-            {orderEmail ? (
-              <span className="od-email-val">{orderEmail}</span>
-            ) : (
-              <button
-                type="button"
-                className="od-email-add"
-                onClick={() => {
-                  setEmailDraft("");
-                  setShowEmailSheet(true);
-                }}
-              >
-                Add an email
-              </button>
-            )}
-          </div>
-          {/* Delivery readiness — address, alternate number, email. A slim
-              stripe while the address is still editable and something's missing. */}
-          {showReady && (
-            <button
-              type="button"
-              className={`od-ready${addrNeedsWork ? " od-ready--warn" : ""}`}
-              onClick={() => {
-                const next = readyItems.find((i) => !i.done);
-                openAddrEdit();
-                setTimeout(
-                  () => document.getElementById(next?.focus)?.focus(),
-                  380,
-                );
-              }}
-            >
-              <span className="od-ready-badge">
-                {addrNeedsWork ? <AlertCircle size={12} /> : <Zap size={12} />}
-                {addrNeedsWork ? "Action needed" : "Quick fill"}
-              </span>
-              <span className="od-ready-txt">
-                <span className="od-ready-long">
-                  {readyItems.length - readyDone === 1
-                    ? `Add ${readyItems.find((i) => !i.done).short} · takes 10 sec`
-                    : `Fill ${readyItems.length - readyDone} details in under a minute`}
-                </span>
-                <span className="od-ready-short">
-                  {readyItems.length - readyDone === 1
-                    ? `Add ${readyItems.find((i) => !i.done).tiny} · 10 sec`
-                    : "Fill in 1 min"}
-                </span>
-              </span>
-              <span className="od-ready-count">
-                {readyDone}/{readyItems.length}
-              </span>
-              <span className="od-ready-segs" aria-label={`${readyDone} of ${readyItems.length} done`}>
-                {readyItems.map((i) => (
-                  <i key={i.key} className={i.done ? "on" : ""} />
-                ))}
-              </span>
-              <ChevronRight size={15} className="od-ready-go" />
-            </button>
-          )}
-        </section>
-      )}
-
-      {/* All orders shortcut — small strip under the name card. */}
-      {order && (
-        <Link href={`/profile/${number}/orders`} className="od-allorders">
-          <span className="od-allorders-ic" aria-hidden="true">
-            <Package size={16} />
-          </span>
-          <span className="od-allorders-tx">
-            <b>
-              See all your orders
-              {allOrdersN > 0 && <span className="od-allorders-n">{allOrdersN}</span>}
-            </b>
-            <small>Track active orders and view past ones</small>
-          </span>
-          <ChevronRight size={16} className="od-allorders-go" />
-        </Link>
-      )}
+      </section>
 
       {/* Order status card — moved below the name/address card (standalone). */}
       {order && (
         <div className="od-map-eta od-eta-standalone">
           <div className="od-map-eta-row">
             <span
-              className={`od-map-eta-dot${delivered || trackStage?.idx === 4 ? " done" : cancelled ? " off" : ""}`}
-            />
+              className={`od-eta-tile${delivered || trackStage?.idx === 4 ? " done" : cancelled ? " off" : ""}`}
+              aria-hidden="true"
+            >
+              {delivered || trackStage?.idx === 4 ? (
+                <>
+                  <Check size={22} strokeWidth={3} />
+                  <small>Done</small>
+                </>
+              ) : cancelled ? (
+                <>
+                  <X size={22} strokeWidth={3} />
+                  <small>Closed</small>
+                </>
+              ) : etaTile ? (
+                <>
+                  <small>{etaTile.top}</small>
+                  <b>{etaTile.day}</b>
+                  <small>{etaTile.mon}</small>
+                </>
+              ) : (
+                <>
+                  <Package size={22} />
+                  <small>Packing</small>
+                </>
+              )}
+            </span>
             <div className="od-map-eta-txt">
               <strong>{(!refundState && trackDetail) || stLabel.title}</strong>
               <span>
@@ -3528,33 +3754,237 @@ export default function OrderDetailPage() {
         </div>
       )}
 
-      {/* Delivery journey — Mumbai → city bar, steps and dates, the same as
-          tracking.thebookx.in (the route map lives only on that page). */}
-      {order && journey && !cancelled && !refundState && (
-        <section className="od-block od-journey-card">
-          <div className="od-journey-head">
-            <h3>Delivery journey</h3>
-            <a
-              className="od-journey-map"
-              href={trackPageUrl(journeyId)}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              <MapPin size={13} /> See on map ↗
-            </a>
+      {/* Books — saved ribbon, covers at a glance, full list on demand. */}
+      <section className="od-block od-bk">
+        {bd.savings > 0 && (
+          <div className="od-bk-rib">
+            <Sparkles size={14} /> You saved ₹{bd.savings.toLocaleString("en-IN")} on this order
           </div>
-          <JourneyProgress d={journey} />
-          <button
-            type="button"
-            className="od-journey-more"
-            onClick={() => setJourneyOpen((v) => !v)}
-            aria-expanded={journeyOpen}
-          >
-            {journeyOpen ? "Hide journey details" : "Show journey details"}
-            <ChevronDown size={15} className={`od-items-chev${journeyOpen ? " open" : ""}`} />
-          </button>
-          {journeyOpen && <JourneyTimeline d={journey} />}
+        )}
+        <button
+          type="button"
+          className="od-bk-head"
+          onClick={() => setItemsOpen((v) => !v)}
+          aria-expanded={itemsOpen}
+        >
+          <span className="od-bk-count">
+            {itemCount} {itemCount === 1 ? "book" : "books"} total
+          </span>
+          <span className="od-bk-toggle">
+            {itemsOpen ? "Hide details" : "See details"}
+            <ChevronDown size={16} className={`od-items-chev${itemsOpen ? " open" : ""}`} />
+          </span>
+        </button>
+        <AnimatePresence initial={false} mode="wait">
+          {itemsOpen ? (
+            <motion.div
+              key="list"
+              className="od-bk-list"
+              initial={{ height: 0, opacity: 0 }}
+              animate={{ height: "auto", opacity: 1 }}
+              exit={{ height: 0, opacity: 0 }}
+              transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+            >
+              {books.map((b, i) => {
+                const meta = findBook(b.name);
+                const amt = b.total || b.price * b.qty || 0;
+                const mrp = meta?.originalPrice ? meta.originalPrice * (b.qty || 1) : 0;
+                return (
+                  <motion.div
+                    className="od-bk-row"
+                    key={i}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ delay: 0.04 * i + 0.06, duration: 0.28 }}
+                  >
+                    <span className="od-bk-cover">
+                      {meta?.image ? <img src={meta.image} alt="" loading="lazy" /> : <BookOpen size={18} />}
+                      {b.qty > 1 && <i>{b.qty}x</i>}
+                    </span>
+                    <span className="od-bk-info">
+                      <b>{b.name}</b>
+                      <small>
+                        {meta?.author ? `${meta.author} · ` : ""}
+                        {b.qty} {b.qty === 1 ? "copy" : "copies"}
+                      </small>
+                    </span>
+                    <span className="od-bk-amt">
+                      {mrp > amt && <s>₹{mrp}</s>}
+                      <b>₹{amt}</b>
+                    </span>
+                  </motion.div>
+                );
+              })}
+            </motion.div>
+          ) : (
+            <motion.div
+              key="thumbs"
+              className="od-bk-thumbs"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18 }}
+            >
+              {books.slice(0, 6).map((b, i) => {
+                const meta = findBook(b.name);
+                return (
+                  <span className="od-bk-cover" key={i} title={b.name}>
+                    {meta?.image ? <img src={meta.image} alt={b.name} loading="lazy" /> : <BookOpen size={18} />}
+                    {b.qty > 1 && <i>x{b.qty}</i>}
+                  </span>
+                );
+              })}
+              {books.length > 6 && <span className="od-bk-cover od-bk-more">+{books.length - 6}</span>}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
+
+      {/* User profile — bold name, number, address. */}
+      {order && (
+        <section className="od-profile-card od-ct">
+          <div className="od-profile-head od-ct-row">
+            <span className="od-ct-ic" aria-hidden="true">
+              <MapPin size={19} />
+            </span>
+            <div className="od-ct-tx">
+              <strong>Delivery to {String(order["Address Type"] || "").trim() || "your address"}</strong>
+              <span className="od-ct-addr">
+                {addr}
+                {order["Pincode"] ? ` - ${order["Pincode"]}` : ""}
+              </span>
+              {parseMapsLink(order["Location URL"]) && (
+                <a className="od-addr-pinlink" href={order["Location URL"]} target="_blank" rel="noopener noreferrer">
+                  Pinned location
+                </a>
+              )}
+            </div>
+            {canEditAddress && (
+              <button
+                type="button"
+                className="od-edit-btn"
+                onClick={openAddrEdit}
+              >
+                <Pencil size={13} /> Edit
+              </button>
+            )}
+          </div>
+          <div className="od-ct-row">
+            <span className="od-ct-ic" aria-hidden="true">
+              <Phone size={18} />
+            </span>
+            <div className="od-ct-tx">
+              <strong>{custName || "—"}</strong>
+              <span>+91 {order["Phone Number"] || number}</span>
+            </div>
+          </div>
+
+          {/* Alternate number — shown when set; otherwise an "Add" prompt while
+              the address is still editable (it's saved via the Edit sheet). */}
+          {(altPhone || canEditAddress) && (
+            <div className="od-email-row od-email-readonly">
+              <Phone size={15} />
+              {altPhone ? (
+                <span className="od-email-val">
+                  +91 {altPhone}
+                  <span className="od-alt-tag">Alternate</span>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  className="od-email-add"
+                  onClick={() => {
+                    openAddrEdit();
+                    setTimeout(
+                      () => document.getElementById("od-alt-input")?.focus(),
+                      380,
+                    );
+                  }}
+                >
+                  No alternate number · Add one
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Email — read-only; edit via the Edit sheet (near name/address). */}
+          <div className="od-email-row od-email-readonly">
+            <Mail size={15} />
+            {orderEmail ? (
+              <span className="od-email-val">{orderEmail}</span>
+            ) : (
+              <button
+                type="button"
+                className="od-email-add"
+                onClick={() => {
+                  setEmailDraft("");
+                  setShowEmailSheet(true);
+                }}
+              >
+                Add an email
+              </button>
+            )}
+          </div>
+          {/* Delivery readiness — address, alternate number, email. A slim
+              stripe while the address is still editable and something's missing. */}
+          {showReady && (
+            <button
+              type="button"
+              className={`od-ready${addrNeedsWork ? " od-ready--warn" : ""}`}
+              onClick={() => {
+                const next = readyItems.find((i) => !i.done);
+                openAddrEdit();
+                setTimeout(
+                  () => document.getElementById(next?.focus)?.focus(),
+                  380,
+                );
+              }}
+            >
+              <span className="od-ready-badge">
+                {addrNeedsWork ? <AlertCircle size={12} /> : <Zap size={12} />}
+                {addrNeedsWork ? "Action needed" : "Quick fill"}
+              </span>
+              <span className="od-ready-txt">
+                <span className="od-ready-long">
+                  {readyItems.length - readyDone === 1
+                    ? `Add ${readyItems.find((i) => !i.done).short} · takes 10 sec`
+                    : `Fill ${readyItems.length - readyDone} details in under a minute`}
+                </span>
+                <span className="od-ready-short">
+                  {readyItems.length - readyDone === 1
+                    ? `Add ${readyItems.find((i) => !i.done).tiny} · 10 sec`
+                    : "Fill in 1 min"}
+                </span>
+              </span>
+              <span className="od-ready-count">
+                {readyDone}/{readyItems.length}
+              </span>
+              <span className="od-ready-segs" aria-label={`${readyDone} of ${readyItems.length} done`}>
+                {readyItems.map((i) => (
+                  <i key={i.key} className={i.done ? "on" : ""} />
+                ))}
+              </span>
+              <ChevronRight size={15} className="od-ready-go" />
+            </button>
+          )}
         </section>
+      )}
+
+      {/* All orders shortcut — small strip under the name card. */}
+      {order && (
+        <Link href={`/profile/${number}/orders`} className="od-allorders">
+          <span className="od-allorders-ic" aria-hidden="true">
+            <Package size={16} />
+          </span>
+          <span className="od-allorders-tx">
+            <b>
+              See all your orders
+              {allOrdersN > 0 && <span className="od-allorders-n">{allOrdersN}</span>}
+            </b>
+            <small>Track active orders and view past ones</small>
+          </span>
+          <ChevronRight size={16} className="od-allorders-go" />
+        </Link>
       )}
 
       {/* Delivery details — ETA date, status timeline, courier, tracking ID. */}
@@ -3970,57 +4400,6 @@ export default function OrderDetailPage() {
       </AnimatePresence>
 
 
-      {/* Books in this order — numbered list with prices, open by default */}
-      <section className="od-block od-items-block">
-        <button
-          type="button"
-          className="od-items-head"
-          onClick={() => setItemsOpen((v) => !v)}
-          aria-expanded={itemsOpen}
-        >
-          <span className="od-items-count">
-            {itemCount} {itemCount === 1 ? "book" : "books"} in this order
-          </span>
-          <span className="od-items-toggle">
-            {itemsOpen ? "Hide details" : "See details"}
-            <ChevronDown
-              size={16}
-              className={`od-items-chev${itemsOpen ? " open" : ""}`}
-            />
-          </span>
-        </button>
-
-        {!itemsOpen && books[0]?.name && (
-          <p className="od-items-names">
-            {books[0].name}
-            {books.length > 1 ? ` & ${books.length - 1} more` : ""}
-          </p>
-        )}
-
-        <AnimatePresence initial={false}>
-          {itemsOpen && (
-            <div className="od-items-list">
-              {books.map((b, i) => {
-                return (
-                  <div className="od-line" key={i}>
-                    <span className="od-line-no">{i + 1}</span>
-                    <span className="od-line-info">
-                      <span className="od-line-name">{b.name}</span>
-                      <span className="od-line-meta">
-                        Qty {b.qty}
-                        {b.price ? ` · ₹${b.price} each` : ""}
-                      </span>
-                    </span>
-                    <span className="od-line-amt">
-                      ₹{b.total || b.price * b.qty || 0}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </AnimatePresence>
-      </section>
 
       {/* Gift message — the note the shopper added with gift wrapping. */}
       {bd.giftMessage && (
@@ -4179,11 +4558,6 @@ export default function OrderDetailPage() {
               : ""}
           </span>
         </div>
-        {bd.savings > 0 && (
-          <div className="od-save-banner">
-            <ShieldCheck size={15} /> You saved ₹{bd.savings} on this order
-          </div>
-        )}
         {/* Ask about this order + Download bill — one row in the billing card. */}
         <div className="od-bill-actions">
           <button
@@ -4377,6 +4751,7 @@ export default function OrderDetailPage() {
           <TrackSheet
             trackOrder={trackOrder}
             onClose={() => setShowTrack(false)}
+            journey={journey}
             trackCopied={trackCopied}
             setTrackCopied={setTrackCopied}
           />

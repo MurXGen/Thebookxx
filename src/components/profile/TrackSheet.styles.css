@@ -211,3 +211,38 @@
   font-weight: 700;
   font-size: var(--px-14);
 }
+
+/* ─── Track sheet v2 ─────────────────────────────────────────────────────── */
+.track-sheet.track-sheet { border-radius: 26px 26px 0 0; background: #f3f3f6; padding-top: 6px; }
+.tsx-grab { display: block; width: 40px; height: 4px; margin: 4px auto 6px; border-radius: 4px; background: #d4d4d8; }
+.tsx-head { display: flex; align-items: center; gap: 12px; padding: 6px 18px 4px; }
+.tsx-head-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tsx-head-tx b { font-size: 17px; font-weight: 800; color: #111827; }
+.tsx-head-tx span { font-size: 12.5px; color: #6b7280; }
+.tsx-x { width: 38px; height: 38px; border-radius: 50%; border: 0; background: #fff; color: #111827; display: grid; place-items: center; box-shadow: 0 1px 2px rgba(15, 23, 42, .08); cursor: pointer; }
+.track-sheet .track-body { padding-top: 10px; display: flex; flex-direction: column; gap: 12px; }
+.tsx-hero { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: 20px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+.tsx-tile { flex: none; width: 62px; height: 66px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; color: #fff; background: linear-gradient(160deg, #fb8500, #ea580c); box-shadow: 0 8px 18px -8px rgba(234, 88, 12, .7), inset 0 -3px 0 rgba(0, 0, 0, .12); animation: tsxPop .55s cubic-bezier(.34, 1.56, .64, 1) .1s both; }
+.tsx-hero.done .tsx-tile { background: linear-gradient(160deg, #22c55e, #15803d); box-shadow: 0 8px 18px -8px rgba(21, 128, 61, .6); }
+.tsx-tile b { font-size: 24px; line-height: 1; font-weight: 900; }
+.tsx-tile small { font-size: 10.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; }
+@keyframes tsxPop { from { opacity: 0; transform: scale(.7) rotate(-6deg); } }
+.tsx-hero-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tsx-hero-tx > b { font-size: 16px; font-weight: 800; color: #111827; }
+.tsx-hero-tx > span { font-size: 13px; color: #4b5563; line-height: 1.4; }
+.tsx-mode { display: inline-flex; align-items: center; gap: 5px; width: fit-content; margin-top: 4px; padding: 3px 9px; border-radius: 999px; background: #f1f5f9; color: #334155; font-style: normal; font-size: 11.5px; font-weight: 700; }
+.tsx-mode.fast { background: #e0f2fe; color: #0369a1; }
+.tsx-route { padding: 14px; border-radius: 20px; background: #fff; }
+.tsx-route .tk-journey { margin: 0; }
+.track-sheet .track-timeline { padding: 16px 14px 4px; border-radius: 20px; background: #fff; }
+.track-step-txt strong em { margin-left: 8px; font-style: normal; font-size: 11.5px; font-weight: 700; color: #6b7280; }
+.track-veh { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #111827; color: #fff; box-shadow: 0 6px 14px -4px rgba(15, 23, 42, .5), 0 0 0 4px #fff; }
+.track-veh.is-plane svg { transform: rotate(135deg); }
+.tsx-id { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 20px; background: #fff; }
+.tsx-id > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.tsx-id small { font-size: 11.5px; color: #6b7280; }
+.tsx-id b { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 14px; color: #111827; overflow: hidden; text-overflow: ellipsis; }
+.tsx-id button { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 12px; border-radius: 999px; border: 1.5px solid #e5e7eb; background: #fff; color: #111827; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.tsx-id button.go { border-color: #111827; background: #111827; color: #fff; }
+.track-sheet .track-eta-note { border-radius: 16px; background: #fff; }
+@media (prefers-reduced-motion: reduce) { .tsx-tile { animation: none; } }

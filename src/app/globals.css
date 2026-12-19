@@ -973,7 +973,7 @@ label.sec-mid-btn {
 }
 /* ===== Mobile bottom navigation (storefront, phones only) ===== */
 .tbx-bottomnav {
-  --bn-h: 58px;
+  --bn-h: 52px;
   position: fixed;
   left: 0;
   right: 0;
@@ -986,7 +986,6 @@ label.sec-mid-btn {
   padding-bottom: env(safe-area-inset-bottom, 0px);
   background: #ffffff;
   border-top: 1px solid var(--hairline, #ececec);
-  box-shadow: 0 -4px 20px -12px rgba(0, 0, 0, 0.25);
   transition:
     transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
     opacity 0.28s ease;
@@ -997,7 +996,7 @@ label.sec-mid-btn {
 /* Make room for the fixed nav: lift the checkout bars above it and pad content. */
 body.has-bottom-nav .cart-bar,
 body.has-bottom-nav .fixed-bill-bar {
-  bottom: calc(58px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(52px + env(safe-area-inset-bottom, 0px));
 }/* Nav slid away → drop the floating bars to the screen bottom (no blank gap). */
 
 /* Tablets and up: no mobile nav, no offsets. */
@@ -6462,7 +6461,7 @@ img[data-loaded="true"] {
   line-height: 1;
   cursor: pointer;
 }
-.or1-qty-btn:disabled {
+.or1-qty-btn:disabled, .or1-qty-btn[aria-disabled="true"] {
   opacity: 0.4;
   cursor: default;
 }

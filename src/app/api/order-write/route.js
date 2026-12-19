@@ -17,6 +17,7 @@ import {
   readOrderRowById,
 } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
+import { englishRow } from "@/utils/toEnglish";
 
 // When an order is written, record its wallet spend as a debit — server-side
 // and idempotent (keyed by Order ID). This replaces the fragile client-side
@@ -77,7 +78,9 @@ export async function POST(request) {
     return Response.json({ success: false, error: "bad json" }, { status: 400 });
   }
 
-  const { action, orderId, data, target } = payload || {};
+  const { action, orderId, target } = payload || {};
+  // Hindi / Marathi / … names and addresses are stored in English letters.
+  const data = englishRow(payload?.data);
   if (action !== "append" && action !== "update" && action !== "bulkUpdate") {
     return Response.json(
       { success: false, error: "invalid action" },
@@ -103,7 +106,7 @@ export async function POST(request) {
       const b = new URLSearchParams();
       b.set("action", "update");
       b.set("orderId", String(u.orderId));
-      b.set("data", JSON.stringify(u.data || {}));
+      b.set("data", JSON.stringify(englishRow(u.data) || {}));
       if (target !== "edit") b.set("sheet", ORDERS_SHEET_NAME);
       try {
         await fetch(url, {

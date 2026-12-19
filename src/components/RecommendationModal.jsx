@@ -588,7 +588,7 @@ export default function RecommendationModal({
 
   const addOne = (b) => {
     if (inCart(b.id)) return;
-    addToCart(b.id);
+    if (!addToCart(b.id)) return;
     showToast(`${b.name} added to your bag`, "success");
   };
 

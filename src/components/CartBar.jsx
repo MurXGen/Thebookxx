@@ -4,10 +4,7 @@ import "./CartBar.styles.css";
 import { books } from "@/utils/book";
 import { useStore } from "@/context/StoreContext";
 import { QUICKREAD_PRICE } from "@/data/quickreadsMeta";
-import {
-  getCartOffers,
-  resolveAppliedOffer,
-} from "@/utils/cartOffers";
+import { resolveAppliedOffer } from "@/utils/cartOffers";
 import { useRouter } from "next/navigation";
 import CartOfferStrip from "@/components/UI/CartOfferStrip";
 import LoadingButton from "./UI/LoadingButton";
@@ -139,7 +136,6 @@ export default function CartBar({ tab = "books" }) {
   // Use the ₹1-aware offer set: carts containing a ₹1 book do NOT get the
   // flat ₹50/₹100 discounts (they follow the ₹1 offer ladder instead), so the
   // strip + total here stay consistent with the bag & bill modal.
-  const activeOffers = getCartOffers(hasOneRupeeItem);
   // Flat ₹-off rewards are never auto-applied: they unlock by cart value and
   // the shopper taps Apply (strip, rewards sheet, bill or checkout).
   const appliedOffer = resolveAppliedOffer(
@@ -155,22 +151,8 @@ export default function CartBar({ tab = "books" }) {
   }, [appliedOfferValue, cart.length, appliedOffer, removeOffer]);
 
   const offerDiscount = appliedOffer ? appliedOffer.value : 0;
-  const offerLabel = appliedOffer ? `₹${appliedOffer.value} OFF applied` : null;
 
   const finalPayable = discountedAmount - offerDiscount;
-
-  // Next reward the shopper is progressing toward (drives AOV). "What's next".
-  const progressOffer =
-    activeOffers.find(
-      (o) => discountedAmount >= o.min && discountedAmount < o.target,
-    ) || null;
-  const remainingToNext = progressOffer
-    ? Math.max(progressOffer.target - discountedAmount, 0)
-    : 0;
-  const nextRewardText = progressOffer?.reward || "";
-  const progressPct = progressOffer
-    ? Math.min((discountedAmount / progressOffer.target) * 100, 100)
-    : 100;
 
   // Get ₹1 book unlock status
   const offerData = getOneRupeeOfferData();
@@ -390,117 +372,47 @@ export default function CartBar({ tab = "books" }) {
         onClose={() => setSuggestOpen(false)}
       />
 
-      {/* OFFER STRIP (books only — QuickReads has no cart offer) */}
-      <AnimatePresence mode="wait">
-        {!isQuickReads && hasCart && (
+      {/* One slim row: covers · total · next offer · checkout */}
+      <AnimatePresence initial={false}>
+        {showBar && (
           <motion.div
-            key="offer"
-            initial={{ opacity: 0, y: -10, filter: "blur(10px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, y: -10, filter: "blur(10px)" }}
-            transition={{ duration: 0.4, ease: "easeInOut" }}
-            style={{ margin: 0 }}
+            key={isQuickReads ? "qr" : "books"}
+            className="cbar-sheet"
+            initial={{ y: "110%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "110%" }}
+            transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
           >
-            <CartOfferStrip discountedAmount={discountedAmount} />
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* QUICKREADS CART CTA */}
-      <AnimatePresence mode="wait">
-        {isQuickReads && qrCount > 0 && (
-          <motion.div
-            key="qr-cart"
-            className="cart-bar-main flex flex-row gap-12"
-            initial={{ opacity: 0, y: 20, filter: "blur(8px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, y: 20, filter: "blur(8px)" }}
-            transition={{ duration: 0.4, ease: "easeInOut" }}
-          >
-            <div className="flex flex-col width100 gap-4">
-              <div className="flex flex-row justify-between items-center">
-                <span className="font-14 flex flex-row gap-6 items-center">
-                  <Zap size={15} /> {qrCount} QuickRead{qrCount > 1 ? "s" : ""}
-                </span>
-                <span className="cart-price final weight-600">₹{qrTotal}</span>
-              </div>
-            </div>
-            <motion.button
-              className="pri-big-btn"
-              onClick={() => router.push("/bag?tab=quickreads")}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-            >
-              <span>Checkout</span>
-              <ArrowRight size={16} />
-            </motion.button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* CART CTA (books) */}
-      <AnimatePresence mode="wait">
-        {!isQuickReads && hasCart && (
-          <motion.div
-            key="cart"
-            className="cart-bar-main flex flex-row gap-12"
-            initial={{ opacity: 0, y: 20, filter: "blur(8px)" }}
-            animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, y: 20, filter: "blur(8px)" }}
-            transition={{ duration: 0.4, ease: "easeInOut" }}
-          >
-            <div className="flex flex-col width100 gap-4">
-              <div className="flex flex-row justify-between items-center">
-                <span className="font-14">Total amount</span>
-
-                <div className="flex flex-col">
-                  <div className="cart-price flex flex-row gap-8 justify-end items-center">
-                    {appliedOffer && offerDiscount > 0 && (
-                      <motion.span
-                        className="original strike"
-                        initial={{ opacity: 0, filter: "blur(4px)" }}
-                        animate={{ opacity: 1, filter: "blur(0px)" }}
-                        transition={{ duration: 0.3 }}
-                      >
-                        ₹{discountedAmount}
-                      </motion.span>
-                    )}
-                    <motion.span
-                      className="final weight-600"
-                      initial={{ opacity: 0, filter: "blur(4px)" }}
-                      animate={{ opacity: 1, filter: "blur(0px)" }}
-                      transition={{ duration: 0.3, delay: 0.1 }}
-                    >
-                      ₹{finalPayable}
-                    </motion.span>
-                  </div>
-
-                  {appliedOffer && (
-                    <motion.span
-                      className="font-14 green weight-600"
-                      initial={{ opacity: 0, y: -5, filter: "blur(4px)" }}
-                      animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                      transition={{ duration: 0.3, delay: 0.2 }}
-                    >
-                      {offerLabel}
-                    </motion.span>
-                  )}
+            {isQuickReads ? (
+              <div className="cbar">
+                <div className="cbar-info">
+                  <Zap size={18} />
+                  <span className="cbar-total">
+                    <b key={qrTotal}>₹{qrTotal}</b>
+                    <small>
+                      {qrCount} QuickRead{qrCount > 1 ? "s" : ""}
+                    </small>
+                  </span>
                 </div>
+                <button
+                  type="button"
+                  className="cbar-go"
+                  onClick={() => router.push("/bag?tab=quickreads")}
+                >
+                  Checkout <ArrowRight size={16} />
+                </button>
               </div>
-            </div>
-
-            <motion.button
-              className="pri-big-btn"
-              onClick={handleCheckoutClick}
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              initial={{ opacity: 0, filter: "blur(4px)" }}
-              animate={{ opacity: 1, filter: "blur(0px)" }}
-              transition={{ duration: 0.3, delay: 0.15 }}
-            >
-              <span>Checkout</span>
-              <ArrowRight size={16} />
-            </motion.button>
+            ) : (
+              <CartOfferStrip
+                discountedAmount={discountedAmount}
+                payable={finalPayable}
+                checkout={
+                  <button type="button" className="cbar-go" onClick={handleCheckoutClick}>
+                    Checkout <ArrowRight size={16} />
+                  </button>
+                }
+              />
+            )}
           </motion.div>
         )}
       </AnimatePresence>

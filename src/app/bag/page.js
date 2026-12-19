@@ -1693,7 +1693,7 @@ ${itemsBlock}${qrLines}
   // QuickRead, continue straight to the address step.
   const swapQrToBook = (b) => {
     const wasLast = qrItems.length <= 1;
-    addToCart(b.id);
+    if (!addToCart(b.id)) return;
     removeQuickRead(b.id);
     showToast(`Switched to the printed book — “${b.name}” will be delivered`, "success");
     if (wasLast) {

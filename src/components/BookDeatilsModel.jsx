@@ -68,7 +68,6 @@ import BookReviews from "./UI/BookReviews";
 import StoreReviews from "./StoreReviews";
 import LiveOrdersStrip from "./LiveOrdersStrip";
 import PdpWhatsApp from "./UI/PdpWhatsApp";
-import CartConfetti from "./UI/Confetti";
 import { shareContent } from "./UI/ShareSheet";
 import { startOffer, PRICE_RISE, requestExtension } from "@/lib/offerTimer";
 import { isMaharashtraPin, openPincodeSheet } from "./DeliveryCheckBar";
@@ -373,7 +372,6 @@ export default function BookDetailsModal({ book: bookProp }) {
 
   const heroRef = useRef(null);
   const [showStickyHeader, setShowStickyHeader] = useState(false);
-  const [confetti, setConfetti] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("about");
@@ -470,11 +468,6 @@ export default function BookDetailsModal({ book: bookProp }) {
   const mh = pin.code && isMaharashtraPin(pin.code);
   const freeDelivery = price >= FREE_DELIVERY_MIN;
 
-  const celebrate = () => {
-    setConfetti(true);
-    setTimeout(() => setConfetti(false), 1300);
-  };
-
   // Bundle add: skips a second ₹1 book (one per order) and anything out of stock.
   const handleAddBundle = (list) => {
     let rupeeTaken = hasOneRupeeInCart;
@@ -492,7 +485,6 @@ export default function BookDetailsModal({ book: bookProp }) {
       showToast("These books can't be added right now", "info");
       return;
     }
-    celebrate();
     showToast(
       added.length > 1 ? `${added.length} books added to your bag` : added[0].name,
       "success",
@@ -517,7 +509,7 @@ export default function BookDetailsModal({ book: bookProp }) {
 
   const guardAdd = () => {
     if (isOneRupeeLimitReached) {
-      showToast("Maximum book allotted reached for Rs.1", "info");
+      showToast("Just one ₹1 book per order 😊 Remove the one in your bag to pick this instead.", "info");
       return false;
     }
     if (isOutOfStock) {
@@ -530,7 +522,6 @@ export default function BookDetailsModal({ book: bookProp }) {
   const handleAddToCart = () => {
     if (!guardAdd()) return;
     addToCart(book.id, "detail");
-    celebrate();
     showToast(book.name, "success", { title: "Added to your bag", icon: "cart" });
   };
 
@@ -1222,7 +1213,6 @@ export default function BookDetailsModal({ book: bookProp }) {
 
       {/* ===== Sticky bottom bar (phones) ===== */}
       <div className="bd-sticky-bottom pdp-bar">
-        <CartConfetti trigger={confetti} />
         {/* WhatsApp "best price?" button, floating just above the bar */}
         <PdpWhatsApp
           book={book}

@@ -36,7 +36,6 @@ import {
   CalendarClock,
   AlertTriangle,
   Wallet,
-  ClipboardPaste,
   Star,
   Users,
   Share2,
@@ -58,13 +57,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { showToast } from "@/context/ToastContext";
 import TrackSheet from "@/components/profile/TrackSheet";
+import PageSkeleton from "@/components/UI/PageSkeleton";
 import SupportSheet from "@/components/profile/SupportSheet";
 import ProductCard from "@/components/BookCard";
 import HorizontalScroll from "@/components/UI/HorizontalScroll";
 import PageHeader from "@/components/UI/PageHeader";
 import InstallAppBar from "@/components/InstallAppBar";
 import RecommendationModal from "@/components/RecommendationModal";
-import ReferralCodeField from "@/components/profile/ReferralCodeField";
+import ProfileSignIn from "@/components/profile/ProfileSignIn";
 import ReferAndEarn from "@/components/profile/ReferAndEarn";
 import ReviewRewardCard from "@/components/ReviewRewardCard";
 import { getVerifiedBookIdsForPhone } from "@/lib/quickreads";
@@ -396,6 +396,12 @@ export default function MyOrdersPage() {
   const [canVerify, setCanVerify] = useState(false);
   const [verifyTimer, setVerifyTimer] = useState(30);
   const [showPhoneInput, setShowPhoneInput] = useState(true);
+  // Sign-in card animation: idle → checking → ok (tick, then the profile) / bad.
+  const [signPhase, setSignPhase] = useState("idle");
+  const signTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(signTimerRef.current), []);
+  // The sign-in card stays up until its tick has played.
+  const signedOut = showPhoneInput || signPhase !== "idle";
   const [verifying, setVerifying] = useState(false); // 3s "verifying number" screen
   const [cardLoading, setCardLoading] = useState(false); // silent boot: shimmer the profile card only
   // True until the first boot check finishes. Prevents the login form flashing
@@ -544,13 +550,13 @@ export default function MyOrdersPage() {
   // Play the Refer & Earn guide animation once ever, the first time the profile
   // card is shown for a logged-in shopper.
   useEffect(() => {
-    if (showPhoneInput || loading || cardLoading || booting) return;
+    if (signedOut || loading || cardLoading || booting) return;
     try {
       if (localStorage.getItem("tbx_refearn_guide_seen")) return;
       localStorage.setItem("tbx_refearn_guide_seen", "1");
       setRefGuide(true);
     } catch {}
-  }, [showPhoneInput, loading, cardLoading, booting]);
+  }, [signedOut, loading, cardLoading, booting]);
 
   // Cache the shopper's ordered books so the Reading Tracker can import them.
   useEffect(() => {
@@ -851,6 +857,8 @@ export default function MyOrdersPage() {
     const now = Date.now();
     if (now - lastLookupRef.current < 1200) return;
     lastLookupRef.current = now;
+    const fromSignIn = showPhoneInput && !silent;
+    if (fromSignIn) setSignPhase("checking");
     // Remember every submitted number (chip), regardless of result.
     savePhoneNumber(phone);
     setLoading(true);
@@ -871,6 +879,7 @@ export default function MyOrdersPage() {
       );
       if (response.status === 429) {
         setError("Too many attempts. Please wait a minute and try again.");
+        if (fromSignIn) setSignPhase("bad");
         setLoading(false);
         setVerifying(false);
         return;
@@ -1033,6 +1042,11 @@ export default function MyOrdersPage() {
       // Always log the number in — even with no orders yet — so it becomes an
       // account (wallet ₹0) where they can apply a referral code, see their
       // wallet, and shop. New / referred customers no longer hit a dead end.
+      if (fromSignIn) {
+        setSignPhase("ok");
+        clearTimeout(signTimerRef.current);
+        signTimerRef.current = setTimeout(() => setSignPhase("idle"), 1600);
+      }
       setShowPhoneInput(false);
       localStorage.setItem("track_orders_phone", phone);
       savePhoneNumber(phone);
@@ -1071,6 +1085,7 @@ export default function MyOrdersPage() {
       } catch {}
     } catch (err) {
       console.error("Error fetching orders:", err);
+      if (fromSignIn) setSignPhase("bad");
       // A background revalidate failing must not wipe the cached profile that's
       // already on screen — only surface the error on a foreground fetch.
       if (!opts.background) {
@@ -1086,6 +1101,8 @@ export default function MyOrdersPage() {
 
   const handleNewSearch = () => {
     clearProfileCache(phoneNumber);
+    clearTimeout(signTimerRef.current);
+    setSignPhase("idle");
     setShowPhoneInput(true);
     setPhoneNumber("");
     setOrders([]);
@@ -1649,6 +1666,11 @@ Please cancel this order. Thank you `;
     }
   };
 
+  // First load (and a signed-in refresh with nothing to show yet): the same
+  // calm full-page skeleton as the order page.
+  if (booting || (cardLoading && !signedOut && !orders.length))
+    return <PageSkeleton label="Loading your profile" bottomBar={false} />;
+
   return (
     <div className="my-orders-page prof-xmas">
       {/* Christmas: light snowfall behind the profile sections */}
@@ -1659,7 +1681,7 @@ Please cancel this order. Thank you `;
         {/* Header */}
         <div className="orders-header profile-header-row">
           <PageHeader title="Profile" />
-          {!showPhoneInput ? (
+          {!signedOut ? (
             <button
               type="button"
               className="profile-support-btn"
@@ -1688,9 +1710,9 @@ Please cancel this order. Thank you `;
             shimmers in place. */}
         <div className="customer-info-section">
           <div
-            className={`customer-info-card${cardLoading || booting ? " is-loading" : ""}`}
+            className={`customer-info-card${booting || (cardLoading && !signedOut) ? " is-loading" : ""}`}
           >
-            {cardLoading || booting ? (
+            {booting || (cardLoading && !signedOut) ? (
               <div className="customer-info-content">
                 <div className="customer-avatar">
                   <User size={20} />
@@ -1701,85 +1723,21 @@ Please cancel this order. Thank you `;
                   <span className="ci-skeleton ci-sk-md" />
                 </div>
               </div>
-            ) : showPhoneInput ? (
-              <div className="ci-login">
-                <div className="customer-info-content">
-                  <div className="customer-avatar">
-                    <User size={20} />
-                  </div>
-                  <div className="customer-details">
-                    <span className="customer-label">
-                      Track your orders &amp; wallet
-                    </span>
-                    <span className="customer-name">
-                      What&apos;s your number?
-                    </span>
-                  </div>
-                </div>
-
-                {/* Honeypot: hidden from humans; bots that auto-fill inputs
-                    trip it and the lookup is silently ignored. */}
-                <input
-                  ref={honeypotRef}
-                  type="text"
-                  name="company"
-                  tabIndex={-1}
-                  autoComplete="off"
-                  aria-hidden="true"
-                  style={{
-                    position: "absolute",
-                    left: "-9999px",
-                    width: 1,
-                    height: 1,
-                    opacity: 0,
-                  }}
-                />
-
-                <div className="phone-input-wrap rapido-input ci-login-input">
-                  <span className="rapido-cc">+91</span>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    maxLength={10}
-                    className="phone-card-input"
-                    placeholder="10-digit mobile number"
-                    value={phoneNumber}
-                    onChange={(e) =>
-                      setPhoneNumber(
-                        e.target.value.replace(/\D/g, "").slice(0, 10),
-                      )
-                    }
-                    onKeyDown={(e) => e.key === "Enter" && fetchOrders()}
-                  />
-                  <button
-                    type="button"
-                    className="phone-paste"
-                    onClick={handlePasteClick}
-                    title="Paste from clipboard"
-                    aria-label="Paste from clipboard"
-                  >
-                    <ClipboardPaste size={16} />
-                  </button>
-                </div>
-
-                {/* Referral code — accordion above Submit (auto-opens via link) */}
-                <ReferralCodeField />
-
-                <button
-                  className="pri-big-btn rapido-submit ci-login-submit"
-                  onClick={() => fetchOrders()}
-                  disabled={loading || phoneNumber.length !== 10}
-                >
-                  {loading ? "Searching..." : "Submit"}
-                </button>
-
-                {error && (
-                  <div className="phone-warning" role="alert">
-                    <AlertCircle size={16} />
-                    <span>{error}</span>
-                  </div>
-                )}
-              </div>
+            ) : signedOut ? (
+              <ProfileSignIn
+                phone={phoneNumber}
+                onPhoneChange={(v) => {
+                  setPhoneNumber(v);
+                  if (error) setError("");
+                  if (signPhase === "bad") setSignPhase("idle");
+                }}
+                onSubmit={() => fetchOrders()}
+                onPaste={handlePasteClick}
+                phase={signPhase}
+                error={error}
+                name={capName(customerName)}
+                honeypotRef={honeypotRef}
+              />
             ) : (
               <>
                 <div className="customer-info-content">
@@ -1918,7 +1876,7 @@ Please cancel this order. Thank you `;
           </div>
         </div>
 
-        {error && !showPhoneInput && (
+        {error && !signedOut && (
           <div className="error-state">
             <div className="error-icon"></div>
             <p>{error}</p>
@@ -1929,23 +1887,12 @@ Please cancel this order. Thank you `;
         )}
 
         {/* Install app — inline card just above the account menu */}
-        {!showPhoneInput && !loading && <InstallAppBar inline />}
+        {!signedOut && !loading && <InstallAppBar inline />}
 
         {/* ── Account menu — always visible (logged in or out) ── */}
         <div className="profile-menu">
         {/* Your orders section — only when a number is loaded. */}
-        {!showPhoneInput && <div className="pm-section-title">Your orders</div>}
-        {/* While fetching, shimmer the order row itself instead of a separate
-            "getting your order details" loader. */}
-        {!showPhoneInput && loading && (
-          <div className="orders-accordion">
-            <div className="orders-toggle orders-toggle-skel" aria-busy="true">
-              <span className="ot-ic ot-sk-ic" />
-              <span className="ot-sk-line" style={{ width: "48%" }} />
-              <span className="ot-sk-badge" />
-            </div>
-          </div>
-        )}
+        {!signedOut && <div className="pm-section-title">Your orders</div>}
         {/* Order(s) still being confirmed by the team. */}
         {false && pendingOrders.length > 0 && (
           <div className="order-pending-card">
@@ -1995,27 +1942,9 @@ Please cancel this order. Thank you `;
           </div>
         )}
 
-        {/* Orders — collapsed behind an "Order status & history" toggle */}
-        {searched &&
-          !loading &&
-          !error &&
-          orders.length === 0 &&
-          pendingOrders.length === 0 && (
-          <div className="orders-accordion">
-            <div className="orders-empty">
-              <span className="orders-empty-ic">
-                <Package size={26} />
-              </span>
-              <strong>No orders yet</strong>
-              <span className="orders-empty-sub">
-                When you place an order it will show up here with live status,
-                delivery estimate and tracking.
-              </span>
-            </div>
-          </div>
-        )}
-
-        {searched && !loading && orders.length > 0 && (
+        {/* Orders live on their own page; the profile only links to it, with or
+            without orders. */}
+        {!signedOut && (
           <div className="orders-accordion">
             <button
               type="button"
@@ -2028,48 +1957,12 @@ Please cancel this order. Thank you `;
                 <Package size={18} />
               </span>
               <span className="ot-label">Order status &amp; history</span>
-              <span className="ot-count">{orders.length}</span>
+              {orders.length > 0 && (
+                <span className="ot-count">{orders.length}</span>
+              )}
               <ChevronRight size={20} className="ot-chev" />
             </button>
 
-            {/* Recent order covers — small, horizontally scrollable; each order's
-                books grouped together. Tapping opens the full orders page. */}
-            {(() => {
-              const groups = orders
-                .map((o) => ({
-                  key: o["Order ID"] || Math.random(),
-                  covers: (o.parsedBooks || [])
-                    .map((b) => getBookImage(b.name))
-                    .filter(Boolean)
-                    .slice(0, 4),
-                }))
-                .filter((g) => g.covers.length > 0);
-              if (groups.length === 0) return null;
-              return (
-                <button
-                  type="button"
-                  className="ot-covers"
-                  onClick={() => router.push(`/profile/${phoneNumber}/orders`)}
-                  aria-label="View your orders"
-                >
-                  {groups.map((g, gi) => (
-                    <span className="ot-cov-group" key={g.key}>
-                      {g.covers.map((src, ci) => (
-                        <Image
-                          key={ci}
-                          src={src}
-                          alt=""
-                          width={34}
-                          height={46}
-                          className="ot-cov"
-                          style={{ zIndex: g.covers.length - ci }}
-                        />
-                      ))}
-                    </span>
-                  ))}
-                </button>
-              );
-            })()}
             <AnimatePresence initial={false}>
               {false && ordersOpen && (
                 <motion.div
@@ -2740,7 +2633,7 @@ Please cancel this order. Thank you `;
             </Link>
 
             {/* Log out sits at the very bottom of the menu (menu-styled, red). */}
-            {!showPhoneInput && !loading && !cardLoading && !booting && (
+            {!signedOut && !loading && !cardLoading && !booting && (
               <button
                 type="button"
                 className="pm-row pm-row-logout"

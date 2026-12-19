@@ -51,8 +51,9 @@ export default function OneRupeeGrid() {
     setLoadingId(book.id);
     // Brief loading so the tap feels responsive, then confirm.
     setTimeout(() => {
-      addToCart(book.id, "card");
+      const added = addToCart(book.id, "card");
       setLoadingId(null);
+      if (!added) return;
       showToast(`Added for ₹1 🎉 “${book.name}” is in your bag`, "success");
     }, 450);
   };

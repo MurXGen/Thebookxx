@@ -12,6 +12,7 @@ import { usePathname } from "next/navigation";
 import { books } from "@/utils/book";
 import { trackAddSource } from "@/lib/addSource";
 import { trackAddToCart } from "@/lib/ga";
+import { bagFx, watchTaps } from "@/lib/bagFx";
 import { priceMode } from "@/lib/offerTimer";
 import {
   getOneRupeeOfferData,
@@ -21,9 +22,23 @@ import {
 } from "@/utils/book";
 import { hydrateCustomBooks } from "@/utils/customBooks";
 import { syncPushSnapshot } from "@/utils/webPush";
+import { showToast } from "@/context/ToastContext";
 
 const StoreContext = createContext(null);
 const BUYNOW_KEY = "tbx_buynow_stash";
+
+// One ₹1 book per order, one copy. Enforced here so every button, link and
+// saved bag follows it.
+const isRupeeBook = (id) => books.find((b) => b.id === id)?.discountedPrice === 1;
+const oneRupeeOnce = (items) => {
+  let taken = false;
+  return (Array.isArray(items) ? items : []).flatMap((i) => {
+    if (!isRupeeBook(i?.id)) return [i];
+    if (taken) return [];
+    taken = true;
+    return [i.qty > 1 ? { ...i, qty: 1 } : i];
+  });
+};
 
 export function StoreProvider({ children }) {
   const [cart, setCart] = useState(() => {
@@ -31,7 +46,7 @@ export function StoreProvider({ children }) {
     const savedCart = localStorage.getItem("cart");
     if (savedCart) {
       try {
-        return JSON.parse(savedCart);
+        return oneRupeeOnce(JSON.parse(savedCart));
       } catch {
         return [];
       }
@@ -444,6 +459,7 @@ export function StoreProvider({ children }) {
   }, [wishlist]);
 
   // -------- CART LOGIC --------
+  useEffect(() => watchTaps(), []);
 
   // `source` ("detail" = book page, "card" = a book card/grid outside it)
   // feeds the per-device add counts in the Timers tab.
@@ -455,9 +471,28 @@ export function StoreProvider({ children }) {
     } catch (_) {}
   };
 
+  // Live copy of the bag: several adds in one tap (shared bag, combos) must see
+  // each other before React re-renders.
+  const cartRef = useRef(cart);
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
+  // Returns false when the ₹1 rule stopped it (the shopper has been told why).
   const addToCart = (id, source) => {
+    if (isRupeeBook(id)) {
+      const held = cartRef.current.find((i) => isRupeeBook(i.id));
+      if (held) {
+        if (held.id !== id)
+          showToast("Just one ₹1 book per order 😊 Remove the one in your bag to pick this instead.", "info");
+        else if (source) showToast("Just one copy of a ₹1 book per order 😊", "info");
+        return false;
+      }
+      cartRef.current = [...cartRef.current, { id, qty: 1 }];
+    }
     if (source) trackAddSource(source);
     gaAdd(id, 1);
+    // First copy only: the + button on a book already in the bag stays quiet.
+    if (!cart.some((i) => i.id === id)) bagFx(books.find((b) => b.id === id));
     setCart((prev) => {
       const item = prev.find((i) => i.id === id);
       let newCart;
@@ -468,6 +503,7 @@ export function StoreProvider({ children }) {
       }
       return newCart;
     });
+    return true;
   };
 
   const decreaseQty = (id) => {
@@ -483,6 +519,7 @@ export function StoreProvider({ children }) {
   };
 
   const clearCart = () => {
+    cartRef.current = [];
     setCart([]);
   };
 
@@ -501,7 +538,7 @@ export function StoreProvider({ children }) {
     } catch {}
     setBuyNowActive(true);
     gaAdd(id, Math.max(1, Number(qty) || 1));
-    setCart([{ id, qty: Math.max(1, Number(qty) || 1) }]);
+    setCart(oneRupeeOnce([{ id, qty: Math.max(1, Number(qty) || 1) }]));
   };
   const endBuyNow = (ordered = false) => {
     let stash = null;
@@ -518,7 +555,7 @@ export function StoreProvider({ children }) {
         ? next.map((i) => (i.id === it.id ? { ...i, qty: Math.max(i.qty || 1, it.qty || 1) } : i))
         : [...next, { id: it.id, qty: it.qty || 1 }];
     }
-    setCart(next);
+    setCart(oneRupeeOnce(next));
     return true;
   };
   // A Buy-now checkout left open when the tab closed / reloaded → put the

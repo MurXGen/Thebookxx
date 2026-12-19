@@ -3,7 +3,8 @@ import "./TrackSheet.styles.css";
 
 import { useEffect, useRef, useState } from "react";
 import { motion, useAnimationControls } from "framer-motion";
-import { X, Check, CalendarClock } from "lucide-react";
+import { X, Check, CalendarClock, Copy, ExternalLink, Plane, TrainFront } from "lucide-react";
+import { JourneyProgress, fmtDay } from "@/components/TrackJourney";
 import { trackingUrl } from "@/utils/trackingLink";
 import { deliveryWindows, isFastRegion, addrFromOrder } from "@/lib/deliveryEta";
 
@@ -62,7 +63,23 @@ export default function TrackSheet({
   onClose,
   trackCopied,
   setTrackCopied,
+  journey: journeyIn = null,
 }) {
+  // Same journey data as the order page / tracking site (cities, dates).
+  const [journeyOwn, setJourneyOwn] = useState(null);
+  const jid = String(trackOrder.orderId || trackOrder["Order ID"] || "").trim();
+  useEffect(() => {
+    if (journeyIn || !jid) return undefined;
+    let live = true;
+    fetch(`/api/track?id=${encodeURIComponent(jid)}`)
+      .then((r) => r.json())
+      .then((j) => live && j?.found && setJourneyOwn(j))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [journeyIn, jid]);
+  const journey = journeyIn || journeyOwn;
   const s = String(trackOrder.status || "").toLowerCase();
   const delivered = /delivered/.test(s);
   const outForDelivery = /out\s*for\s*delivery/.test(s);
@@ -72,7 +89,6 @@ export default function TrackSheet({
   const isFaster = /faster|express|flight|air/i.test(
     trackOrder["Delivery Type"] || trackOrder.deliveryType || "",
   );
-  const vehicle = isFaster ? "✈️" : "🚆";
 
   const DAY_MS = 24 * 60 * 60 * 1000;
   const orderDate = parseSheetDate(getOrderDateValue(trackOrder));
@@ -82,12 +98,18 @@ export default function TrackSheet({
   const fastRegion = isFastRegion(orderAddr);
   const regionWin = deliveryWindows(orderAddr);
   const [minDays, maxDays] = isFaster ? regionWin.faster : regionWin.standard;
-  const estFrom = orderDate
-    ? new Date(orderDate.getTime() + minDays * DAY_MS)
-    : null;
-  const estTo = orderDate
-    ? new Date(orderDate.getTime() + maxDays * DAY_MS)
-    : null;
+  // The journey's window wins, so this matches the order page and tracking site.
+  const jo = journey?.order;
+  const estFrom = jo?.eta
+    ? new Date(jo.etaFrom || jo.eta)
+    : orderDate
+      ? new Date(orderDate.getTime() + minDays * DAY_MS)
+      : null;
+  const estTo = jo?.eta
+    ? new Date(jo.eta)
+    : orderDate
+      ? new Date(orderDate.getTime() + maxDays * DAY_MS)
+      : null;
   const fmtDate = (d) =>
     d ? d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : null;
 
@@ -267,19 +289,48 @@ export default function TrackSheet({
         transition={{ duration: 0.38, ease: "easeOut" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="bill-header">
-          <div className="flex flex-col">
-            <span className="weight-700 font-16">Track shipment</span>
-            <span className="font-12 gray-500">
-              Order {trackOrder.orderId || trackOrder["Order ID"] || ""}
-            </span>
+        <div className="tsx-head">
+          <div className="tsx-head-tx">
+            <b>Track shipment</b>
+            <span>Order {jid}</span>
           </div>
-          <span className="cursor-pointer" onClick={onClose}>
+          <button type="button" className="tsx-x" onClick={onClose} aria-label="Close">
             <X size={18} />
-          </span>
+          </button>
         </div>
 
         <div className="track-body">
+          <div className={`tsx-hero${delivered ? " done" : ""}`}>
+            <span className="tsx-tile" aria-hidden="true">
+              {delivered ? (
+                <Check size={22} strokeWidth={3} />
+              ) : estTo ? (
+                <>
+                  <small>By</small>
+                  <b>{estTo.getDate()}</b>
+                  <small>{estTo.toLocaleDateString("en-IN", { month: "short" })}</small>
+                </>
+              ) : isFaster ? (
+                <Plane size={22} />
+              ) : (
+                <TrainFront size={22} />
+              )}
+            </span>
+            <span className="tsx-hero-tx">
+              <b>{stages[activeIndex]?.label}</b>
+              <span>{stages[activeIndex]?.sub}</span>
+              <i className={`tsx-mode${isFaster ? " fast" : ""}`}>
+                {isFaster ? <Plane size={12} /> : <TrainFront size={12} />}
+                {isFaster ? "Express · by air" : "Standard · by rail & road"}
+              </i>
+            </span>
+          </div>
+          {journey && !delivered && (
+            <div className="tsx-route">
+              <JourneyProgress d={journey} showSteps={false} Vehicle={isFaster ? Plane : TrainFront} />
+            </div>
+          )}
+
           <div className="track-timeline" ref={railRef}>
             {geo && (
               <div
@@ -302,7 +353,9 @@ export default function TrackSheet({
                 >
                   <span className={`track-train-tail${moving ? " on" : ""}`} />
                   <span className="track-train-glow" />
-                  <span className="track-train-emoji">{vehicle}</span>
+                  <span className={`track-veh${isFaster ? " is-plane" : ""}`}>
+                    {isFaster ? <Plane size={17} strokeWidth={2.2} /> : <TrainFront size={17} strokeWidth={2.2} />}
+                  </span>
                 </motion.div>
               </div>
             )}
@@ -342,7 +395,12 @@ export default function TrackSheet({
                     </span>
                   </div>
                   <div className="track-step-txt">
-                    <strong>{st.label}</strong>
+                    <strong>
+                      {st.label}
+                      {journey?.steps?.[i]?.at && (st.state === "done" || st.state === "active") && (
+                        <em>{fmtDay(journey.steps[i].at)}</em>
+                      )}
+                    </strong>
                     <span>{st.sub}</span>
                     {st.label === "In transit" &&
                       inTransit &&
@@ -390,6 +448,29 @@ export default function TrackSheet({
                   </>
                 )}
               </span>
+            </div>
+          )}
+
+          {trackOrder.shippingId && (
+            <div className="tsx-id">
+              <span>
+                <small>India Post tracking no.</small>
+                <b>{trackOrder.shippingId}</b>
+              </span>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(trackOrder.shippingId);
+                    setTrackCopied && setTrackCopied(true);
+                  } catch {}
+                }}
+              >
+                {trackCopied ? <Check size={14} /> : <Copy size={14} />} {trackCopied ? "Copied" : "Copy"}
+              </button>
+              <button type="button" className="go" onClick={openIndiaPost}>
+                Track <ExternalLink size={13} />
+              </button>
             </div>
           )}
 

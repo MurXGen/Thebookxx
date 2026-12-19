@@ -36,7 +36,7 @@ export function etaLine(o) {
 const lastReachedOf = (route) => [...route].reverse().find((s) => s.reached);
 
 // Mumbai → city progress bar with the hub cities, then the 5 status steps.
-export function JourneyProgress({ d, showSteps = true }) {
+export function JourneyProgress({ d, showSteps = true, Vehicle = Truck }) {
   const o = d.order;
   const route = d.route || [];
   const stage = o.stage;
@@ -74,7 +74,7 @@ export function JourneyProgress({ d, showSteps = true }) {
           ))}
           {moving && (
             <span className="tk-truck" style={{ left: `${pct}%` }}>
-              <Truck size={15} />
+              <Vehicle size={15} />
             </span>
           )}
         </div>

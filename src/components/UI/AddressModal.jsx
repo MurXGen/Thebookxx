@@ -16,7 +16,25 @@ import { buildRecommendations } from "@/utils/recoEngine";
 import { books as ALL_BOOKS } from "@/utils/book";
 import LoadingButton from "./LoadingButton";
 import MapPinPicker from "./MapPinPicker";
-import { AddrTypeChips, AreaChips, MapPinField, useReverseGeo } from "./AddressBits";
+import {
+  AddrTypeChips,
+  AddressFields,
+  AreaChips,
+  LocateFirst,
+  MapPinField,
+  StepCard,
+  appendAddrPart,
+  useReverseGeoState,
+} from "./AddressBits";
+import {
+  EMPTY_PARTS,
+  addressProblem,
+  cleanStreet,
+  joinParts,
+  parseParts,
+  streetFromPin,
+} from "@/utils/addressParts";
+import { needsEnglish, toEnglish } from "@/utils/toEnglish";
 import {
   INDIAN_STATES,
   isForeignPlace,
@@ -143,7 +161,7 @@ function normalizePhone(raw = "") {
 const WALLET_MAX_PER_ORDER = 399;
 
 // Full address just needs to be longer than this (no format checks).
-const ADDRESS_MIN_CHARS = 30;
+
 
 // "Faster checkout" reassurance label shown in every checkout step header.
 // Bag → Address → Pay progress strip shown under the checkout headers.
@@ -230,7 +248,10 @@ export default function AddressModal({
   initialBookmarks = 0,
   onBookmarksChange,
 }) {
-  const [name, setName] = useState("");
+  // Typed in any Indian script; `name` is the English-letter version that is
+  // checked, shown to the courier and saved.
+  const [nameTyped, setName] = useState("");
+  const name = toEnglish(nameTyped);
   const [phone, setPhone] = useState("");
   // Optional alternate contact number → saved to its own "Alternate number"
   // sheet column (revealed only when the shopper taps "Add alternate number").
@@ -333,7 +354,17 @@ export default function AddressModal({
   const [walletCheckedPhone, setWalletCheckedPhone] = useState("");
   const [city, setCity] = useState("");
   const [pincode, setPincode] = useState("");
-  const [address, setAddress] = useState("");
+  // House · street · landmark. `address` is the one English line built from
+  // them, which the order, messages and labels all use.
+  const [addrParts, setAddrParts] = useState(EMPTY_PARTS);
+  const partsEn = {
+    ...addrParts,
+    house: toEnglish(addrParts.house),
+    street: toEnglish(addrParts.street),
+    mark: toEnglish(addrParts.mark),
+  };
+  const address = joinParts(partsEn);
+  const setPart = (patch) => setAddrParts((p) => ({ ...p, ...patch }));
   // Apply a saved/prefilled address: strip any legacy "Pinned location: <url>"
   // token left in older saved/past-order addresses, keep the rest as visible.
   const applySavedAddress = (raw, overwrite) => {
@@ -343,7 +374,8 @@ export default function AddressModal({
       .replace(/(\s*,\s*){2,}/g, ", ")
       .replace(/^[\s,·]+|[\s,·]+$/g, "")
       .trim();
-    if (clean) setAddress((prev) => (overwrite ? clean : prev || clean));
+    if (clean)
+      setAddrParts((prev) => (overwrite || !joinParts(prev) ? parseParts(clean) : prev));
   };
   // Optional map pin → the shopper opens our map (MapPinPicker), drags the
   // pin onto their door, and we save a Google Maps link for those exact
@@ -352,19 +384,26 @@ export default function AddressModal({
   const [geoPos, setGeoPos] = useState(null); // { lat, lng }
   // Road / locality around the map pin (house no. is never trusted — see
   // /api/geocode POST) → offered as tap-to-add badges.
-  const pinAddr = useReverseGeo(geoPos);
+  const { res: pinAddr, loading: pinReading } = useReverseGeoState(geoPos);
+  // Location-first step: skipped → the typed form.
+  const [locSkipped, setLocSkipped] = useState(false);
+  const [gpsPos, setGpsPos] = useState(null); // where the map opens
+  // Pinned from that step → the pin fills pincode and street ("wait" → "done").
+  const [pinFill, setPinFill] = useState("");
   // Localities under the pincode (India Post) → tap-to-add badges.
   const [pinAreas, setPinAreas] = useState([]);
   // Home / Office / Other → "Address Type" column (optional).
   const [addrType, setAddrType] = useState("");
   // Returning shopper: "loading" (skeleton while their details load) →
-  // "confirm" (one card to check) or "form" (the full form).
+  // "form" (the step cards, all folded when everything is already known).
   const [returning, setReturning] = useState("form");
   const [prefillDone, setPrefillDone] = useState(false);
   const prefillPromiseRef = useRef(null);
   // Keyboard "Next" order: pincode → address → name → phone → email.
   const pinInputRef = useRef(null);
-  const addrInputRef = useRef(null);
+  const houseRef = useRef(null);
+  const streetRef = useRef(null);
+  const markRef = useRef(null);
   const nameInputRef = useRef(null);
   const phoneInputRef = useRef(null);
   const emailInputRef = useRef(null);
@@ -379,30 +418,11 @@ export default function AddressModal({
   const addAddrPart = (part) => {
     const p = String(part || "").trim();
     if (!p) return;
-    const cur = String(address || "").trim();
-    if (cur.toLowerCase().includes(p.toLowerCase())) return;
-    const next = cur ? `${cur.replace(/[,\s]+$/, "")}, ${p}` : p;
-    setAddress(next);
-    // Empty box → cursor to the start so the house / flat no. goes first.
-    requestAnimationFrame(() => {
-      const el = addrInputRef.current;
-      if (!el) return;
-      el.focus();
-      const at = cur ? next.length : 0;
-      try {
-        el.setSelectionRange(at, at);
-      } catch {
-        /* ignore */
-      }
-    });
+    setPart({ street: appendAddrPart(addrParts.street, p) });
+    requestAnimationFrame(() => houseRef.current?.focus());
   };
   const [mapPickOpen, setMapPickOpen] = useState(false);
   const geoUrl = mapsLinkFor(geoPos);
-  // Structured address parts — combined into one address string on submit so
-  // we capture strong, deliverable details instead of a vague single line.
-  const [flatNo, setFlatNo] = useState("");
-  const [building, setBuilding] = useState("");
-  const [landmark, setLandmark] = useState("");
   const [district, setDistrict] = useState("");
   const [area, setArea] = useState("");
   const [state, setState] = useState("");
@@ -954,8 +974,8 @@ export default function AddressModal({
     if (onClose) onClose();
   };
 
-  // Prefill the checkout from a logged-in shopper's first order on record.
-  // Same orders sheet as the wallet, so we grab their earliest matching row
+  // Prefill the checkout from a logged-in shopper's past orders (same orders
+  // sheet as the wallet): their newest row with a complete address,
   // and fill name / address / city / pincode. When `overwrite` is true we
   // replace existing values (used when loading a logged-in user's profile);
   // otherwise we only fill blanks.
@@ -968,8 +988,19 @@ export default function AddressModal({
       const json = await res.json();
       const matches = Array.isArray(json.orders) ? json.orders : [];
       if (!matches.length) return;
-      const first = matches[0]; // their 1st address out of all past orders
-      const nm = String(first["Customer Name"] ?? "").trim();
+      // Newest order with a complete address, else just the newest one.
+      const recent = [...matches].reverse();
+      const first =
+        recent.find(
+          (o) =>
+            String(o["Pincode"] ?? "").trim() &&
+            !addressProblem(parseParts(o["Address"]), { city: String(o["City"] ?? "") }),
+        ) ||
+        recent.find((o) => String(o["Address"] ?? "").trim()) ||
+        recent[0];
+      const nm = String(first["Customer Name"] ?? "")
+        .replace(/\(.*?\)/g, "")
+        .trim();
       const addr = String(first["Address"] ?? "").trim();
       const pin = String(first["Pincode"] ?? "")
         .replace(/\D/g, "")
@@ -1244,7 +1275,6 @@ export default function AddressModal({
   const paySelRef = useRef(null);
   const addrBodyRef = useRef(null);
   const [payMore, setPayMore] = useState(false);
-  const [addrMore, setAddrMore] = useState(false);
   useEffect(() => {
     if (!open) return;
     // Only when a meaningful amount is hidden (not a stray line or margin).
@@ -1252,7 +1282,6 @@ export default function AddressModal({
       !!el && el.scrollHeight - el.scrollTop - el.clientHeight > 64;
     const run = () => {
       setPayMore(more(paySelRef.current));
-      setAddrMore(more(addrBodyRef.current));
     };
     run();
     const id = setInterval(run, 350);
@@ -1606,10 +1635,12 @@ export default function AddressModal({
     if (!open) return;
     const saved = JSON.parse(localStorage.getItem("checkoutAddress") || "null");
     if (saved) {
-      setName(saved.name || "");
+      setName(saved.nameTyped || saved.name || "");
       setPhone(normalizePhone(saved.phone || ""));
       setPincode(saved.pincode || stripePincode() || "");
-      applySavedAddress(saved.address || "", true);
+      // The draft keeps its parts; older drafts and shared links are one line.
+      if (saved.parts && joinParts(saved.parts)) setAddrParts({ ...EMPTY_PARTS, ...saved.parts });
+      else applySavedAddress(saved.address || "", true);
       setAddrType(saved.addrType || "");
       // City / district / state: filled fresh from the pincode lookup.
       // Delivery speed comes from the bag's add-on choice (Standard by default).
@@ -1629,7 +1660,7 @@ export default function AddressModal({
         String(saved.name || "").trim().length >= 3 &&
         /^[6-9]\d{9}$/.test(normalizePhone(saved.phone || "")) &&
         /^\d{6}$/.test(String(saved.pincode || "")) &&
-        String(saved.address || "").trim().length > ADDRESS_MIN_CHARS;
+        !addressProblem(parseParts(saved.address), { city: saved.city || "" });
       if (ok) {
         setPaySel(defaultPaySel());
         setFasterDelivery(!!initialFaster);
@@ -1646,10 +1677,12 @@ export default function AddressModal({
         "checkoutAddress",
         JSON.stringify({
           name,
+          ...(needsEnglish(nameTyped) ? { nameTyped } : {}),
           phone,
           city,
           pincode,
           address,
+          parts: addrParts,
           district,
           area,
           state,
@@ -1659,11 +1692,11 @@ export default function AddressModal({
       );
     }
   }, [
-    name,
+    nameTyped,
     phone,
     city,
     pincode,
-    address,
+    addrParts,
     district,
     area,
     state,
@@ -2561,8 +2594,7 @@ export default function AddressModal({
     if (!city.trim()) return "Please enter your city";
     if (!state.trim()) return "Please select your state";
     if (!locInIndia) return "We deliver only within India — please enter an Indian city and state";
-    if (address.trim().length <= ADDRESS_MIN_CHARS)
-      return `Please enter your full address (more than ${ADDRESS_MIN_CHARS} characters)`;
+    if (addrIssue) return addrIssue.msg;
     if (name.trim().length < 3) return "Please enter the receiver's full name";
     if (!/^[6-9]\d{9}$/.test(phone))
       return "Please enter a valid 10-digit mobile number";
@@ -2982,45 +3014,15 @@ export default function AddressModal({
   }, [fasterDelivery]);
 
 
-  // Combine the structured parts into one deliverable address string.
-  const fullAddress = [flatNo, building, landmark, address]
-    .map((s) => (s || "").trim())
-    .filter(Boolean)
-    .join(", ");
-
-  // On blur, strip repeated pincode/city tokens from the typed address.
-  const handleAddressBlur = () => {
-    dedupeAddress();
-  };
-
-  // On blur, strip words from the address that are already captured in the
-  // other fields (pincode, city, flat, building, landmark) to avoid repetition.
-  const dedupeAddress = () => {
-    const tokens = [pincode, city, flatNo, building, landmark]
-      .flatMap((v) => String(v || "").split(/[\s,]+/))
-      .map((t) => t.trim())
-      .filter((t) => t.length > 2);
-    if (!tokens.length || !address.trim()) return;
-    let a = address;
-    tokens.forEach((t) => {
-      const esc = t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-      a = a.replace(new RegExp(`\\b${esc}\\b`, "gi"), "");
-    });
-    a = a
-      .replace(/\s{2,}/g, " ")
-      .replace(/(\s*,\s*){2,}/g, ", ")
-      .replace(/^[\s,]+|[\s,]+$/g, "")
-      .trim();
-    if (a !== address) setAddress(a);
-  };
-  const isAddressValid = () =>
-    Boolean(city && address.trim().length > ADDRESS_MIN_CHARS);
-  // Progressive reveal: pincode first → address+contact → add-ons + CTA.
+  // What still stops a courier from finding the door (null = complete).
+  const addrIssue = addressProblem(partsEn, { city });
+  const fullAddress = address;
+  const tidyStreet = () =>
+    setAddrParts((p) => ({ ...p, street: cleanStreet(p.street, { city, state, pincode }) }));
   const pincodeReady = pincode.length === 6 && isValidPincode;
   // City & state found from the pincode → show one confirmation line instead
   // of two inputs (tap Edit to change them).
   const locLocked = pincodeReady && !isFetchingLocation && !locEditing && !!city && !!state && stateAutoFilled;
-  const contactReady = name.trim().length > 0 && phone.length === 10;
   // India-only: typed city/state must not be abroad; a typed state must be an
   // Indian state / UT (a pincode-filled one always is).
   const cityAbroad = !!city.trim() && isForeignPlace(city);
@@ -3033,47 +3035,129 @@ export default function AddressModal({
   const nameOk =
     name.trim().length >= 3 && /^[A-Za-z][A-Za-z .']+$/.test(name.trim());
   const phoneOk = /^[6-9]\d{9}$/.test(phone);
-  // Address: one simple rule — more than ADDRESS_MIN_CHARS characters.
-  const addrLen = address.trim().length;
-  const addrOk = addrLen > ADDRESS_MIN_CHARS;
+  const addrOk = !addrIssue;
   const emailOk =
     !email.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  // Contact details, add-ons and Proceed appear only once the location and
-  // full address check out. Latched, so editing the address later doesn't
-  // make the rest of the form jump away (Proceed still re-validates).
   const addrStepValid =
     pincodeReady && !!city.trim() && !!state.trim() && locInIndia && addrOk;
-  const [addrRevealed, setAddrRevealed] = useState(false);
-  useEffect(() => {
-    if (addrStepValid) setAddrRevealed(true);
-  }, [addrStepValid]);
-  useEffect(() => {
-    if (!open) setAddrRevealed(false);
-  }, [open]);
-  const showRest = pincodeReady && addrRevealed;
+  const [touched, setTouched] = useState({});
+  // One card open at a time: 1 location · 2 address · 3 contact. 0 = all done,
+  // every card folded to its summary (a returning shopper just taps Proceed).
+  const locOk = pincodeReady && !!city.trim() && !!state.trim() && locInIndia;
+  const contactOk = nameOk && phoneOk && emailOk;
+  const firstOpen = !locOk ? 1 : !addrOk ? 2 : 3;
+  const [step, setStep] = useState(1);
+  const [autoStep, setAutoStep] = useState(true); // off once they tap Change
+  const [showEmail, setShowEmail] = useState(false);
+  const stepMovedRef = useRef(false);
+  const goStep = (n) => {
+    stepMovedRef.current = true;
+    setAutoStep(false);
+    if (n === 3) setShowEmail(!!email.trim());
+    setStep(n);
+  };
+  const focusStep = (field) => {
+    const el = { house: houseRef, street: streetRef, mark: markRef, name: nameInputRef, phone: phoneInputRef, email: emailInputRef }[field]?.current;
+    el?.focus();
+  };
+  // The one footer button: finish this card, or say exactly what it needs.
+  const finishStep = () => {
+    if (step === 1) {
+      if (locOk) goStep(!addrOk ? 2 : contactOk ? 0 : 3);
+      return true;
+    }
+    if (step === 2) {
+      if (addrIssue) {
+        setTouched((t) => ({ ...t, house: true, street: true, mark: true }));
+        focusStep(addrIssue.field);
+      } else goStep(!locOk ? 1 : contactOk ? 0 : 3);
+      return true;
+    }
+    if (!locOk || !addrOk) {
+      goStep(firstOpen);
+      return true;
+    }
+    if (!contactOk) {
+      setTouched((t) => ({ ...t, name: true, phone: true, email: true }));
+      if (!emailOk) setShowEmail(true);
+      if (step !== 3) goStep(3);
+      else focusStep(!nameOk ? "name" : !phoneOk ? "phone" : "email");
+      return true;
+    }
+    return false; // everything checks out → payment
+  };
   // Returning shopper: once their details + the pincode lookup have landed,
-  // show the confirm card if everything checks out, else the full form.
+  // fold everything if it checks out, else open the first card that needs them.
   useEffect(() => {
     if (returning !== "loading" || !prefillDone) return;
     const resolving =
       pincode.length === 6 && (isFetchingLocation || (!city && !pincodeError));
     if (resolving) return;
-    setReturning(addrStepValid && nameOk && phoneOk ? "confirm" : "form");
-  }, [returning, prefillDone, pincode, isFetchingLocation, city, pincodeError, addrStepValid, nameOk, phoneOk]);
-  const [touched, setTouched] = useState({});
+    setReturning("form");
+    setStep(addrStepValid && contactOk ? 0 : firstOpen);
+  }, [returning, prefillDone, pincode, isFetchingLocation, city, pincodeError, addrStepValid, contactOk, firstOpen]);
+  // Location-first step: shown until they pin, skip, or already have an address.
+  const showLocate = returning === "form" && !geoPos && !locSkipped && !address;
+  useEffect(() => {
+    if (open) return;
+    setLocSkipped(false);
+    setPinFill("");
+    setGpsPos(null);
+    setStep(1);
+    setAutoStep(true);
+    setTouched({});
+    stepMovedRef.current = false;
+  }, [open]);
+  // Area found (from the pin or a typed pincode) → open the next card.
+  useEffect(() => {
+    if (!open || returning !== "form" || step !== 1 || !autoStep) return undefined;
+    if (showLocate || pinFill === "wait" || !locLocked) return undefined;
+    const t = setTimeout(() => {
+      stepMovedRef.current = true;
+      setStep(firstOpen === 1 ? 2 : firstOpen);
+      setShowEmail(!!email.trim());
+    }, 500);
+    return () => clearTimeout(t);
+  }, [open, returning, step, autoStep, showLocate, pinFill, locLocked, firstOpen, email]);
+  // Newly opened card: bring it to the top and put the cursor in its first
+  // empty box.
+  useEffect(() => {
+    if (!open || !stepMovedRef.current) return undefined;
+    const t = setTimeout(() => {
+      const body = addrBodyRef.current;
+      const card = body?.querySelector(".stp.is-open:not(.is-plain)");
+      if (!card) {
+        body?.scrollTo({ top: 0, behavior: "smooth" });
+        return;
+      }
+      const top = card.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop - 12;
+      body.scrollTo({ top, behavior: "smooth" });
+      [...card.querySelectorAll("input:not([type=checkbox]):not(:disabled), textarea")]
+        .find((el) => !el.value)
+        ?.focus({ preventScroll: true });
+    }, 60);
+    return () => clearTimeout(t);
+  }, [open, step]);
+  useEffect(() => {
+    if ((pinFill !== "wait" && pinFill !== "street") || pinReading || !geoPos) return;
+    setPinFill(pinAddr && !pinAddr.abroad && pinAddr.postcode?.length === 6 ? "done" : "nopin");
+    if (!pinAddr || pinAddr.abroad) return;
+    // Pinned first → the map's pincode. Typed one already → theirs stays.
+    if (pinAddr.postcode?.length === 6 && (pinFill === "wait" || pincode.length !== 6)) setPincode(pinAddr.postcode);
+    setAddrParts((p) => (p.street.trim() ? p : { ...p, street: streetFromPin(pinAddr, city) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pinFill, pinReading, pinAddr, geoPos]);
   const touch = (k) => setTouched((t) => (t[k] ? t : { ...t, [k]: true }));
   const fieldErr = {
-    address:
-      touched.address && !addrOk
-        ? `Address should be more than ${ADDRESS_MIN_CHARS} characters (${ADDRESS_MIN_CHARS + 1 - addrLen} more needed)`
-        : "",
     name:
       touched.name && !nameOk
-        ? "Enter the receiver's full name (letters only)"
+        ? "Enter the receiver's full name"
         : "",
     phone:
       touched.phone && !phoneOk
-        ? phone.length < 10
+        ? !phone
+          ? "Enter a 10-digit mobile number"
+          : phone.length < 10
           ? `${10 - phone.length} more digit${10 - phone.length === 1 ? "" : "s"} needed`
           : "Indian mobile numbers start with 6, 7, 8 or 9"
         : "",
@@ -3135,7 +3219,7 @@ export default function AddressModal({
               <span className="sw-head-txt">
                 <b>Delivery details</b>
                 <small>
-                  Step 1 of 2 · To pay ₹{getTotalWithDelivery(false) + addOnsCharge}
+                  To pay ₹{getTotalWithDelivery(false) + addOnsCharge}
                   {(offerSaving > 0 || mrpSaving > 0) && (
                     <em> · ₹{offerSaving > 0 ? offerSaving : mrpSaving} saved</em>
                   )}
@@ -3161,85 +3245,52 @@ export default function AddressModal({
                   </span>
                 </div>
               )}
-              {/* … then one card to confirm (Proceed below = deliver here). */}
-              {returning === "confirm" && (
-                <motion.div
-                  className="af-card rc-card"
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25 }}
-                >
-                  <div className="rc-head">
-                    <div className="dd-sec-title">
-                      <span className="dd-sec-ic">
-                        <MapPin size={15} />
-                      </span>
-                      Deliver to
-                    </div>
-                    <button
-                      type="button"
-                      className="rc-change"
-                      onClick={() => setReturning("form")}
-                      data-no-busy
-                    >
-                      Change
-                    </button>
-                  </div>
-                  <div className="rc-name">
-                    {name}
-                    {addrType && <span className="rc-tag">{addrType}</span>}
-                  </div>
-                  <div className="rc-addr">
-                    {address}, {city}, {state} – {pincode}
-                  </div>
-                  <div className="rc-meta">
-                    <span>
-                      <Phone size={13} /> +91 {phone}
-                    </span>
-                    {email.trim() && (
-                      <span>
-                        <Mail size={13} /> {email.trim()}
-                      </span>
-                    )}
-                    {geoPos && (
-                      <span className="rc-pin">
-                        <MapPin size={13} /> Location pinned
-                      </span>
-                    )}
-                  </div>
-                  <AddrTypeChips value={addrType} onChange={setAddrType} />
-                  {returning === "confirm" && dobField}
-                </motion.div>
-              )}
-
               <div className="af-form" hidden={returning !== "form"}>
-              {/* Sections (Swiggy-style cards): delivery location → address →
-                  help us find you → birthday → contact. */}
-              <div className="af-card">
-              <div className="dd-sec-title">
-                <span className="dd-sec-ic">
-                  <MapPin size={15} />
-                </span>
-                Where should we deliver?
-              </div>
+              {/* Three cards, one layout: location → address → contact. */}
+              <StepCard
+                icon={MapPin}
+                title="Delivery location"
+                hint={geoPos ? "Pinned on the map" : showLocate ? "We'll fill in your pincode and area" : "Enter your pincode"}
+                open={step === 1}
+                done={locOk && !showLocate}
+                summary={`${city}, ${state} – ${pincode}`}
+                note={geoPos ? "Location pinned" : ""}
+                onEdit={() => goStep(1)}
+              >
+              {showLocate ? (
+                <LocateFirst
+                  onLocated={(pos) => {
+                    setGpsPos(pos);
+                    setMapPickOpen(true);
+                  }}
+                  onMap={() => {
+                    setGpsPos(null);
+                    setMapPickOpen(true);
+                  }}
+                  onSkip={() => {
+                    setLocSkipped(true);
+                    setAutoStep(true);
+                    requestAnimationFrame(() => pinInputRef.current?.focus());
+                  }}
+                />
+              ) : (
+              <>
               {/* Pincode → City → State on one equal-width row. City & State
                   stay collapsed until a valid 6-digit pincode, then glide in. */}
               <div className={`addr-loc-row${pincodeReady ? " ready" : ""}${locLocked ? " locked" : ""}`}>
                 <div className="input-group addr-loc-cell">
-                  <label className="flex flex-row gap-4 flex-center items-center">
-                    <MapPin size={14} />
-                    Pincode
-                  </label>
+                  <label htmlFor="addr-pin">Pincode</label>
                   <span className="af-pin-field">
                     <input
+                      id="addr-pin"
                       className={`sec-mid-btn width100 ${!isValidPincode && pincode ? "error-border" : ""}`}
-                      placeholder="Enter 6 digit pincode"
+                      placeholder="6-digit pincode"
                       value={pincode}
                       maxLength={6}
                       onChange={handlePincodeChange}
                       ref={pinInputRef}
-                      enterKeyHint="next"
-                      onKeyDown={(e) => goNext(e, addrInputRef)}
+                      enterKeyHint="done"
+                      onKeyDown={(e) => goNext(e, null)}
                       inputMode="numeric"
                       autoComplete="postal-code"
                       aria-busy={isFetchingLocation}
@@ -3333,125 +3384,113 @@ export default function AddressModal({
                   We deliver only within India. Please enter an Indian city and state.
                 </span>
               )}
-
-              </div>
-              {/* /af-card — delivery location */}
-
-              {/* Address — its own card. */}
-              {pincodeReady && (
-              <div className="af-card af-sec-addr">
-              <div className="dd-sec-title">
-                <span className="dd-sec-ic">
-                  <Home size={15} />
+              {pinFill === "wait" && (
+                <span className="lf-note" role="status">
+                  <Loader2 size={14} className="lf-spin" /> Reading your area from the map…
                 </span>
-                Address
-              </div>
-              <div className="input-group">
-                <div className="addr-label-row">
-                  <label>
-                    Full address — House no, Street, Landmark{" "}
-                    <span className="red">*</span>
-                  </label>
-                </div>
-                <textarea
-                  className={`sec-mid-btn textarea${fieldErr.address ? " error-border" : ""}${addrOk ? " dd-ok" : ""}`}
-                  placeholder="e.g. 12/A, Green Residency, 2nd floor, MG Road, near City Mall"
-                  value={address}
-                  autoComplete="street-address"
-                  aria-invalid={!!fieldErr.address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  ref={addrInputRef}
-                  enterKeyHint="next"
-                  onKeyDown={(e) => goNext(e, nameInputRef)}
-                  onBlur={() => {
-                    handleAddressBlur();
-                    touch("address");
+              )}
+              {pinFill === "nopin" && pincode.length !== 6 && (
+                <span className="lf-note" role="status">
+                  <MapPin size={14} /> Your spot is saved. Please type your pincode.
+                </span>
+              )}
+              {/* The pin goes to its own "Location URL" column for the courier. */}
+              {geoPos && (
+                <MapPinField
+                  pinned
+                  onOpen={() => setMapPickOpen(true)}
+                  onClear={() => {
+                    setGeoPos(null);
+                    setPinFill("");
+                    setLocSkipped(true);
                   }}
-                  rows={3}
                 />
-                {fieldErr.address && (
-                  <span className="dd-err">{fieldErr.address}</span>
-                )}
+              )}
+              </>
+              )}
+              </StepCard>
+
+              <StepCard
+                icon={Home}
+                title="Full address"
+                hint="House number, street and landmark"
+                open={step === 2}
+                done={addrOk}
+                locked={!locOk || showLocate}
+                summary={address}
+                note={addrType}
+                onEdit={() => goStep(2)}
+              >
+              {/* Saved address from an earlier order that a courier can't use. */}
+              {prefillDone && address && addrIssue && !touched.house && pinFill !== "done" && (
+                <div className="addr-fix">
+                  This is your saved address, but it isn&apos;t complete. {addrIssue.msg}.
+                </div>
+              )}
+              {pinFill === "street" && (
+                <span className="lf-note" role="status">
+                  <Loader2 size={14} className="lf-spin" /> Reading your area from the map…
+                </span>
+              )}
+              {pinFill === "done" && addrParts.street && (
+                <span className="lf-note ok" role="status">
+                  <CheckCircle2 size={14} /> Street filled from your location. Please check it.
+                </span>
+              )}
+              <AddressFields
+                parts={addrParts}
+                onPart={setPart}
+                problem={addrIssue}
+                show={touched}
+                fresh={pinFill === "done"}
+                refs={{ house: houseRef, street: streetRef, mark: markRef, name: nameInputRef }}
+                onNext={goNext}
+                onDone={finishStep}
+                onStreetBlur={tidyStreet}
+                onTouch={touch}
+              >
                 <AreaChips
-                  address={address}
+                  address={addrParts.street}
                   city={city}
                   pincode={pincode}
                   areas={pinAreas}
                   pinAddr={pinAddr}
                   onAdd={addAddrPart}
+                  lead="Tap to add your area"
                 />
-              </div>
-              </div>
-              )}
-
-              {/* Pin on map + Save as — "help us find you" card. */}
-              {pincodeReady && (
-              <div className="af-card af-sec-find">
-              <div className="dd-sec-title">
-                <span className="dd-sec-ic">
-                  <MapPin size={15} />
+              </AddressFields>
+              {needsEnglish(joinParts(addrParts)) && (
+                <span className="addr-en">
+                  We&apos;ll save this in English as: <b>{address}</b>
                 </span>
-                Help us find you <span className="af-sec-opt">optional</span>
-              </div>
-              {/* Optional: pin the exact spot on our map → Google Maps link in
-                  its own "Location URL" column for the delivery partner. */}
-                <MapPinField
-                  pinned={!!geoPos}
-                  onOpen={() => setMapPickOpen(true)}
-                  onClear={() => setGeoPos(null)}
-                />
-                <AddrTypeChips value={addrType} onChange={setAddrType} />
-              </div>
               )}
-              <MapPinPicker
-                open={mapPickOpen}
-                initial={geoPos}
-                searchQuery={[pincode, city, state, "India"].filter(Boolean).join(", ")}
-                onClose={() => setMapPickOpen(false)}
-                onConfirm={(pos) => {
-                  setGeoPos(pos);
-                  setMapPickOpen(false);
-                }}
-              />
-              {/* Birthday — its own small card. */}
-              {pincodeReady && (
-                <div className="af-card af-sec-dob">
-                  <div className="dd-sec-title">
-                    <span className="dd-sec-ic">
-                      <Gift size={15} />
-                    </span>
-                    Your birthday <span className="af-sec-opt">optional</span>
-                  </div>
-                  {dobField}
-                </div>
+              {!geoPos && (
+                <MapPinField pinned={false} onOpen={() => setMapPickOpen(true)} onClear={() => {}} />
               )}
+              <AddrTypeChips value={addrType} onChange={setAddrType} />
+              </StepCard>
 
-              <AnimatePresence>
-                {showRest && (
-                  <motion.div
-                    className="contact-fields-container af-card"
-                    initial={{ opacity: 0, height: 0, y: -20 }}
-                    animate={{ opacity: 1, height: "auto", y: 0 }}
-                    exit={{ opacity: 0, height: 0, y: -20 }}
-                    transition={{ duration: 0.3 }}
-                  >
-                    <div className="dd-sec-title">
-                      <span className="dd-sec-ic">
-                        <User size={15} />
-                      </span>
-                      Who&apos;s receiving it?
-                    </div>
+              <StepCard
+                icon={User}
+                title="Contact details"
+                hint="Who should the courier call?"
+                open={step === 3}
+                done={contactOk}
+                locked={!locOk || !addrOk || showLocate}
+                summary={`${name} · +91 ${phone}`}
+                note={email.trim()}
+                onEdit={() => goStep(3)}
+              >
                     <div className="flex flex-row justify-between gap-12 addr-contact-row">
                       <div className="input-group">
-                        <label className="flex flex-row gap-4 flex-center items-center">
-                          <User size={14} />
-                          Name <span className="red">*</span>
+                        <label>
+                          Full name <span className="red">*</span>
                         </label>
                         <span className="dd-field">
                           <input
                             className={`sec-mid-btn width100${fieldErr.name ? " error-border" : ""}`}
                             placeholder="Receiver's full name"
-                            value={name}
+                            value={nameTyped}
                             autoComplete="name"
                             autoCapitalize="words"
                             ref={nameInputRef}
@@ -3459,7 +3498,7 @@ export default function AddressModal({
                             onKeyDown={(e) => goNext(e, phoneInputRef)}
                             aria-invalid={!!fieldErr.name}
                             onChange={(e) =>
-                              setName(e.target.value.replace(/[^A-Za-z .']/g, ""))
+                              setName(e.target.value.replace(/[^\p{L}\p{M}\u200C\u200D .']/gu, ""))
                             }
                             onBlur={() => touch("name")}
                           />
@@ -3479,12 +3518,16 @@ export default function AddressModal({
                         {fieldErr.name && (
                           <span className="dd-err">{fieldErr.name}</span>
                         )}
+                        {needsEnglish(nameTyped) && (
+                          <span className="addr-en">
+                            Saved in English as: <b>{name}</b>
+                          </span>
+                        )}
                       </div>
 
                       <div className="input-group">
-                        <label className="flex flex-row gap-4 flex-center items-center">
-                          <Phone size={14} />
-                          Phone Number <span className="red">*</span>
+                        <label>
+                          Mobile number <span className="red">*</span>
                         </label>
                         <span className="dd-field dd-field-phone">
                           <span className="dd-prefix" aria-hidden="true">
@@ -3526,16 +3569,6 @@ export default function AddressModal({
                             <span className="dd-hint">{phoneError}</span>
                           )
                         )}
-                        {/* Alternate number — opens an inline field below. */}
-                        {!(altModalOpen || altPhone) && (
-                          <button
-                            type="button"
-                            className="addr-altlink"
-                            onClick={() => setAltModalOpen(true)}
-                          >
-                            <Phone size={12} /> Add alternate number
-                          </button>
-                        )}
                       </div>
                     </div>
 
@@ -3549,8 +3582,7 @@ export default function AddressModal({
                           exit={{ opacity: 0, height: 0 }}
                           transition={{ duration: 0.25, ease: "easeOut" }}
                         >
-                          <label className="flex flex-row gap-4 flex-center items-center">
-                            <Phone size={14} />
+                          <label>
                             Alternate number{" "}
                             <span className="font-10 gray-500">(optional)</span>
                           </label>
@@ -3563,7 +3595,7 @@ export default function AddressModal({
                               maxLength={15}
                               inputMode="tel"
                               autoComplete="tel"
-                              autoFocus={altModalOpen && !altPhone}
+                              onFocus={() => setAltModalOpen(true)}
                               onChange={(ev) => setAltPhone(normalizePhone(ev.target.value))}
                             />
                             <button
@@ -3585,12 +3617,11 @@ export default function AddressModal({
                       )}
                     </AnimatePresence>
 
-                    {/* Email — full width, below name/phone; shown only once the
-                        phone number is fully entered. Saved to the Email column. */}
-                    {normalizePhone(phone).length === 10 && (
+                    {/* Email — here only when we already have one to check. A missing
+                        one is asked for once, on the sheet after Proceed. */}
+                    {showEmail && (
                       <div className="input-group" style={{ marginTop: 12 }}>
-                        <label className="flex flex-row gap-4 flex-center items-center">
-                          <Mail size={14} />
+                        <label>
                           Email{" "}
                           <span className="font-10 gray-500">(optional)</span>
                         </label>
@@ -3620,10 +3651,29 @@ export default function AddressModal({
                       </div>
                     )}
 
-                  </motion.div>
-                )}
-              </AnimatePresence>
+              </StepCard>
 
+              {(step === 3 || step === 0) && (
+                <StepCard icon={Gift} title="Your birthday" hint="Optional" open plain>
+                  {dobField}
+                </StepCard>
+              )}
+
+              <MapPinPicker
+                open={mapPickOpen}
+                initial={geoPos || gpsPos}
+                searchQuery={pincode || city ? [pincode, city, state, "India"].filter(Boolean).join(", ") : ""}
+                onClose={() => setMapPickOpen(false)}
+                onConfirm={(pos) => {
+                  // First pin, or nothing typed yet → let it fill the form.
+                  if (showLocate || (step === 1 && !address)) {
+                    setPinFill("wait");
+                    setAutoStep(true);
+                  } else if (!addrParts.street.trim()) setPinFill("street");
+                  setGeoPos(pos);
+                  setMapPickOpen(false);
+                }}
+              />
               </div>
               {/* /af-form */}
 
@@ -3634,39 +3684,6 @@ export default function AddressModal({
 
             {/* Fixed footer — total + proceed stay pinned, form scrolls above */}
             <div className="addr-footer">
-              <AnimatePresence>
-                {addrMore && (
-                  <motion.button
-                    type="button"
-                    className="scroll-more"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: 6 }}
-                    onClick={() => scrollMore(addrBodyRef)}
-                    aria-label="More below"
-                  >
-                    More below <ChevronDown size={14} strokeWidth={2.6} />
-                  </motion.button>
-                )}
-              </AnimatePresence>
-              {returning === "form" && !pincodeReady && (
-                <div className="addr-warn addr-warn-orange">
-                  <AlertCircle size={13} />
-                  <span>Enter your 6-digit pincode to continue</span>
-                </div>
-              )}
-
-              {returning === "form" && pincodeReady && !showRest && (
-                <div className="addr-warn addr-warn-orange">
-                  <AlertCircle size={13} />
-                  <span>
-                    {!locInIndia
-                      ? "We deliver only within India"
-                      : "Fill your city, state and full address to continue"}
-                  </span>
-                </div>
-              )}
-
               {/* One short pinned row: amount + View bill · Proceed */}
               <div className="af-foot">
                 <span className="af-foot-l">
@@ -3687,19 +3704,14 @@ export default function AddressModal({
                     </button>
                   )}
                 </span>
-              {showRest && (
+              {returning !== "loading" && (
                 <LoadingButton
                   className="pri-mid-btn af-proceed"
+                  disabled={step === 1 && (showLocate || !locOk || isFetchingLocation)}
                   onClick={() => {
+                    if (finishStep()) return;
                     if (!isFormValid()) {
-                      setTouched({
-                        address: true,
-                        name: true,
-                        phone: true,
-                        email: true,
-                      });
                       showToast(validationMessage(), "error");
-                      setReturning("form"); // show what needs fixing
                       return;
                     }
                     // No email / alternate number yet → ask once (skippable).
@@ -3708,7 +3720,7 @@ export default function AddressModal({
                   }}
                 >
                   <span className="flex flex-row items-center justify-center gap-6">
-                    Proceed
+                    {step === 1 || step === 2 ? "Continue" : "Proceed"}
                     <ArrowRight size={18} strokeWidth={2.5} />
                   </span>
                 </LoadingButton>
@@ -3950,7 +3962,7 @@ export default function AddressModal({
                 <span className="sw-head-txt">
                   <b>Payment options</b>
                   <small>
-                    Step 2 of 2 · To pay ₹{isZeroPayable ? 0 : paySel === "COD" ? codTotalWithFee : upiTotalForFlow}
+                    To pay ₹{isZeroPayable ? 0 : paySel === "COD" ? codTotalWithFee : upiTotalForFlow}
                     {(offerSaving > 0 || mrpSaving > 0) && (
                       <em> · ₹{offerSaving > 0 ? offerSaving : mrpSaving} saved</em>
                     )}
@@ -3985,7 +3997,7 @@ export default function AddressModal({
                     <span className="sw-route-to">
                       <b>{String(name || "").trim().split(/\s+/)[0] || "Deliver"}</b>
                       {" | "}
-                      {[flatNo, building, address, city, pincode].filter(Boolean).join(", ")}
+                      {[address, city, pincode].filter(Boolean).join(", ")}
                     </span>
                   </span>
                   <button type="button" className="sw-route-edit" onClick={() => setShowPaySelect(false)}>

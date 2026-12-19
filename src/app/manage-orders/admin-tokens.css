@@ -10559,3 +10559,136 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #1f1e1d; }
 .mo-dark .mo-scrollpos-m, body.mo-dark .mo-scrollpos-m { color: #a8a29e; border-left-color: rgba(255, 255, 255, 0.14); }
 .mo-dark .mo-scrollpos-bar, body.mo-dark .mo-scrollpos-bar { background: rgba(255, 255, 255, 0.12); }
 @media (min-width: 900px) { .mo-scrollpos { top: 76px; } }
+
+/* ══ Edit order: checkout-style sheet (cards, one focus ring, plain bill) ══ */
+.my-orders-page.mo-glass .mo-edit-modal { background: #f2f3f5 !important; }
+.my-orders-page.mo-glass.mo-dark .mo-edit-modal { background: #0f1013 !important; }
+.my-orders-page.mo-glass .mo-edit-modal .bill-header {
+  padding: 14px 16px 10px !important; background: var(--adm-surface) !important; border-bottom: 0 !important;
+}
+.my-orders-page.mo-glass .mo-edit-title b { font-size: 18px !important; letter-spacing: -0.2px; }
+.my-orders-page.mo-glass .mo-edit-title em { font-size: 13px !important; color: var(--adm-ink-3) !important; }
+/* Section jump chips */
+.my-orders-page.mo-glass .mo-ef-jump {
+  flex: 0 0 auto; display: flex; gap: 8px; padding: 0 16px 12px; overflow-x: auto; scrollbar-width: none;
+  background: var(--adm-surface); border-bottom: 1px solid var(--adm-hairline);
+}
+.my-orders-page.mo-glass .mo-ef-jump::-webkit-scrollbar { display: none; }
+.my-orders-page.mo-glass .mo-ef-jump button {
+  flex: none; height: 32px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--adm-hairline); background: var(--adm-surface-2); color: var(--adm-ink-2);
+  font: 600 13px inherit;
+}
+.my-orders-page.mo-glass .mo-ef-jump button:active { background: var(--adm-accent-soft); color: var(--adm-accent-ink); }
+.my-orders-page.mo-glass .mo-edit-body { padding: 12px 12px 18px !important; gap: 12px !important; scroll-padding-top: 8px; }
+/* Sections: white cards, no borders */
+.my-orders-page.mo-glass .mo-edit-modal .mo-ef-sec {
+  padding: 16px !important; gap: 14px !important; border: 0 !important; border-radius: 18px !important;
+  background: var(--adm-surface) !important; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+}
+.my-orders-page.mo-glass.mo-dark .mo-edit-modal .mo-ef-sec { background: #1a1c21 !important; box-shadow: none; }
+.my-orders-page.mo-glass .mo-edit-modal .mo-ef-sec > h4 {
+  margin: 0 !important; font-size: 15px !important; font-weight: 700 !important; letter-spacing: 0 !important;
+  text-transform: none !important; color: var(--adm-ink-1) !important;
+}
+/* Fields: label above, soft filled input, a single orange border on focus */
+.my-orders-page.mo-glass .mo-edit-modal .mo-ef-field > span {
+  font-size: 12.5px !important; font-weight: 500 !important; color: var(--adm-ink-3) !important; letter-spacing: 0 !important; text-transform: none !important;
+}
+.my-orders-page.mo-glass .mo-edit-modal .mo-ef-field :is(input, select, textarea) {
+  min-height: 48px; border-radius: 12px !important; border: 1px solid #e3e5e9 !important;
+  background: #f6f7f9 !important; font-size: 15px !important; color: var(--adm-ink-1) !important;
+  box-shadow: none !important; outline: none !important; transition: border-color .15s, background .15s;
+}
+.my-orders-page.mo-glass.mo-dark .mo-edit-modal .mo-ef-field :is(input, select, textarea) {
+  background: #23262d !important; border-color: #2f333b !important;
+}
+.my-orders-page.mo-glass .mo-edit-modal :is(input, select, textarea):focus,
+.my-orders-page.mo-glass .mo-edit-modal :is(input, select, textarea):focus-visible {
+  outline: none !important; box-shadow: none !important;
+}
+.my-orders-page.mo-glass .mo-edit-modal .mo-ef-field :is(input, select, textarea):focus {
+  border-color: var(--adm-accent) !important; background: var(--adm-surface) !important;
+}
+.my-orders-page.mo-glass.mo-dark .mo-edit-modal .mo-ef-field :is(input, select, textarea):focus { background: #1a1c21 !important; }
+.my-orders-page.mo-glass .mo-edit-modal .mo-ef-field :is(input, select):disabled { opacity: .7; }
+/* Quick status chips */
+.my-orders-page.mo-glass .mo-ef-quick { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin: -2px 0 0; }
+.my-orders-page.mo-glass .mo-ef-quick::-webkit-scrollbar { display: none; }
+.my-orders-page.mo-glass .mo-ef-quick button {
+  flex: none; height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--adm-hairline); background: var(--adm-surface-2); color: var(--adm-ink-2); font: 600 13px inherit;
+}
+.my-orders-page.mo-glass .mo-ef-quick button.on {
+  border-color: color-mix(in srgb, var(--st, #ea580c) 60%, transparent);
+  background: color-mix(in srgb, var(--st, #ea580c) 16%, transparent); color: var(--adm-ink-1);
+}
+/* Segmented buttons (payment / delivery / gift) */
+.my-orders-page.mo-glass .mo-edit-modal .mo-seg button { min-height: 40px; border-radius: 10px; }
+
+/* Bill details */
+.my-orders-page.mo-glass .mo-ef-bill .mo-bd { display: flex; flex-direction: column; font-variant-numeric: tabular-nums; }
+.my-orders-page.mo-glass .mo-bd-hint {
+  display: flex; align-items: center; gap: 6px; margin: -6px 0 6px; font-size: 12.5px; color: var(--adm-ink-3);
+}
+.my-orders-page.mo-glass .mo-bd-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 48px; padding: 6px 0;
+  border-bottom: 1px solid var(--adm-hairline);
+}
+.my-orders-page.mo-glass .mo-bd-l { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 14.5px; color: var(--adm-ink-1); }
+.my-orders-page.mo-glass .mo-bd-l small { font-size: 12px; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .mo-bd-l small.ed { display: inline-flex; align-items: center; gap: 8px; color: var(--adm-accent-ink); font-weight: 500; }
+.my-orders-page.mo-glass .mo-bd-l small.ed button {
+  padding: 0; border: 0; background: none; cursor: pointer; font: 700 12px inherit; color: var(--adm-accent-ink); text-decoration: underline;
+}
+.my-orders-page.mo-glass .mo-bd-row.ro b { font-size: 15px; font-weight: 600; color: var(--adm-ink-1); }
+.my-orders-page.mo-glass .mo-bd-row .minus, .my-orders-page.mo-glass .mo-bd-amt.minus { color: var(--adm-good-ink) !important; }
+/* The amount reads as text; tapping it edits it. */
+.my-orders-page.mo-glass .mo-bd-amt {
+  flex: none; display: inline-flex; align-items: center; gap: 2px; height: 38px; padding: 0 8px 0 10px; border-radius: 10px; cursor: text;
+  border: 1px solid transparent; background: var(--adm-surface-2); color: var(--adm-ink-1); transition: border-color .15s, background .15s;
+}
+.my-orders-page.mo-glass .mo-bd-amt i { font-style: normal; font-weight: 600; font-size: 15px; }
+.my-orders-page.mo-glass .mo-bd-amt input {
+  width: 64px; height: 100%; padding: 0 !important; border: 0 !important; outline: 0 !important; box-shadow: none !important;
+  background: transparent !important; text-align: right; font: 600 15px inherit !important; color: inherit !important;
+  -moz-appearance: textfield;
+}
+.my-orders-page.mo-glass .mo-bd-amt input::-webkit-outer-spin-button,
+.my-orders-page.mo-glass .mo-bd-amt input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.my-orders-page.mo-glass .mo-bd-amt input::placeholder { color: inherit !important; opacity: 1; }
+.my-orders-page.mo-glass .mo-bd-amt svg { margin-left: 6px; color: var(--adm-ink-3); }
+.my-orders-page.mo-glass .mo-bd-amt:focus-within { border-color: var(--adm-accent); background: var(--adm-surface); }
+.my-orders-page.mo-glass .mo-bd-amt:focus-within input::placeholder { opacity: .35; }
+.my-orders-page.mo-glass .mo-bd-row.edited .mo-bd-amt { border-color: color-mix(in srgb, var(--adm-accent) 45%, transparent); background: var(--adm-accent-soft); }
+.my-orders-page.mo-glass .mo-bd-add { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 4px; }
+.my-orders-page.mo-glass .mo-bd-add button {
+  height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+  border: 1px dashed var(--adm-ink-3); background: transparent; color: var(--adm-ink-2); font: 600 12.5px inherit;
+}
+.my-orders-page.mo-glass .mo-bd-row.total { border-bottom: 0; border-top: 1px dashed color-mix(in srgb, var(--adm-ink-3) 60%, transparent); margin-top: 8px; }
+.my-orders-page.mo-glass .mo-bd-row.total span, .my-orders-page.mo-glass .mo-bd-row.total b { font-size: 16px; font-weight: 700; color: var(--adm-ink-1); }
+.my-orders-page.mo-glass .mo-bd-pay {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; padding: 12px 14px; border-radius: 12px;
+  font-weight: 700; font-size: 15px;
+}
+.my-orders-page.mo-glass .mo-bd-pay.cod { background: var(--adm-accent-soft); color: var(--adm-accent-ink); }
+.my-orders-page.mo-glass .mo-bd-pay.paid { background: rgba(22, 163, 74, 0.12); color: var(--adm-good-ink); }
+.my-orders-page.mo-glass .mo-bd-pay.paid span { font-weight: 600; font-size: 13.5px; }
+.my-orders-page.mo-glass .mo-bd-saved {
+  margin-top: 8px; padding: 8px 12px; border-radius: 10px; text-align: center;
+  background: rgba(22, 163, 74, 0.1); color: var(--adm-good-ink); font-size: 13px; font-weight: 600;
+}
+/* Footer: what changed, then the buttons */
+.my-orders-page.mo-glass .mo-edit-foot { flex-wrap: wrap; align-items: center; row-gap: 8px !important; }
+.my-orders-page.mo-glass .mo-edit-changes {
+  flex: 0 0 100%; order: -1; font-size: 12.5px; font-weight: 600; color: var(--adm-accent-ink);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.my-orders-page.mo-glass .mo-edit-changes.none { color: var(--adm-ink-3); font-weight: 500; }
+.my-orders-page.mo-glass .mo-edit-save:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Customer lookup: search scrolls with the page (no overlap with the top bar), one focus ring */
+.my-orders-page.mo-glass .cl-search { position: relative !important; top: auto !important; }
+.my-orders-page.mo-glass .cl-search input:focus,
+.my-orders-page.mo-glass .cl-search input:focus-visible { outline: none !important; box-shadow: none !important; border: 0 !important; }

@@ -9621,6 +9621,8 @@ export default function ManageOrdersPage() {
       return next;
     });
   };
+  // Edit order: the form as it opened, to show what changed before saving.
+  const editSnapRef = useRef(null);
   const [formData, setFormData] = useState({
     orderId: "",
     customerName: "",
@@ -14999,7 +15001,7 @@ export default function ManageOrdersPage() {
 
   const openEditModal = (order, opts = {}) => {
     setSelectedOrder(order);
-    setFormData({
+    const fd0 = {
       orderId: order["Order ID"] || "",
       customerName: order["Customer Name"] || "",
       phoneNumber: order["Phone Number"] || "",
@@ -15021,9 +15023,12 @@ export default function ManageOrdersPage() {
       timestamp: order["Timestamp (D)"] || order["Timestamp"] || "",
       payMode: payModeOf(order["Payment Type"], order["Advance Paid"]),
       billOver: {},
+      billShow: [],
       orderDateLocal: toLocalInput(getOrderDate(order)),
       origDateLocal: toLocalInput(getOrderDate(order)),
-    });
+    };
+    setFormData(fd0);
+    editSnapRef.current = fd0;
     setShowEditModal(true);
     // "Edit charges" from the bill → jump to the Bill section and focus the
     // delivery / handling box.
@@ -33213,46 +33218,29 @@ export default function ManageOrdersPage() {
                   <X size={18} />
                 </button>
               </div>
+              {/* Jump to a section instead of scrolling the whole form. */}
+              <nav className="mo-ef-jump" aria-label="Sections">
+                {[
+                  ["status", "Status"],
+                  ["customer", "Customer"],
+                  ["items", "Books"],
+                  ["pay", "Payment"],
+                  ["bill", "Bill"],
+                ].map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() =>
+                      document.getElementById(`mo-ef-s-${k}`)?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </nav>
 
               {(() => {
                 const eb = computeEditBreakdown(formData, selectedOrder || {});
-                // One typed-over bill line: blank keeps the saved / automatic value.
-                const ER = (k, label, val, sign = "+", note = "") => (
-                  <div className="mo-editbill-row mo-editbill-edit" key={k}>
-                    <span>
-                      {label}
-                      <small>
-                        {eb.overridden(k) ? `manual · was ₹${(eb.autoOf[k] || 0).toLocaleString()}` : note || "saved"}
-                      </small>
-                    </span>
-                    <span className={`mo-editbill-inp${sign === "−" ? " minus" : ""}`}>
-                      {sign === "−" ? "−₹" : "₹"}
-                      <input
-                        type="number"
-                        min="0"
-                        inputMode="numeric"
-                        aria-label={label}
-                        placeholder={String(Math.round(val || 0))}
-                        value={formData.billOver?.[k] ?? ""}
-                        onChange={(e) =>
-                          setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), [k]: e.target.value } }))
-                        }
-                      />
-                      {eb.overridden(k) && (
-                        <button
-                          type="button"
-                          className="mo-editbill-reset"
-                          onClick={() =>
-                            setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), [k]: "" } }))
-                          }
-                          aria-label={`Use the saved ${label}`}
-                        >
-                          auto
-                        </button>
-                      )}
-                    </span>
-                  </div>
-                );
                 const setField = (key, val) =>
                   setFormData((p) => ({ ...p, [key]: val }));
                 const statusOpts = TRACK_STATUS_OPTIONS.includes(formData.orderStatus)
@@ -33261,8 +33249,22 @@ export default function ManageOrdersPage() {
                 return (
                   <div className="mo-edit-body">
                     {/* 1 · Status & date */}
-                    <section className="mo-ef-sec">
+                    <section className="mo-ef-sec" id="mo-ef-s-status">
                       <h4>Status &amp; date</h4>
+                      {/* Most-used statuses one tap away; the list has the rest. */}
+                      <div className="mo-ef-quick" role="group" aria-label="Quick status">
+                        {["Processing", "Shipped", "In Transit", "Delivered", "Cancelled"].map((st) => (
+                          <button
+                            key={st}
+                            type="button"
+                            className={formData.orderStatus === st ? "on" : ""}
+                            style={{ "--st": moStatusColor(st) }}
+                            onClick={() => setField("orderStatus", st)}
+                          >
+                            {st}
+                          </button>
+                        ))}
+                      </div>
                       <div className="mo-ef-grid">
                         <label className="mo-ef-field">
                           <span>Order status</span>
@@ -33303,7 +33305,7 @@ export default function ManageOrdersPage() {
                     </section>
 
                     {/* 2 · Customer */}
-                    <section className="mo-ef-sec">
+                    <section className="mo-ef-sec" id="mo-ef-s-customer">
                       <h4>Customer</h4>
                       <div className="mo-ef-grid">
                         <label className="mo-ef-field">
@@ -33362,7 +33364,7 @@ export default function ManageOrdersPage() {
                     </section>
 
                     {/* 3 · Items */}
-                    <section className="mo-ef-sec">
+                    <section className="mo-ef-sec" id="mo-ef-s-items">
                       <h4>Items</h4>
                       <label className="mo-ef-field">
                         <span>Books list · one per line</span>
@@ -33377,7 +33379,7 @@ export default function ManageOrdersPage() {
                     </section>
 
                     {/* 4 · Payment & delivery */}
-                    <section className="mo-ef-sec">
+                    <section className="mo-ef-sec" id="mo-ef-s-pay">
                       <h4>Payment &amp; delivery</h4>
                       <div className="mo-ef-field">
                         <span>Payment</span>
@@ -33521,161 +33523,172 @@ export default function ManageOrdersPage() {
                     </section>
 
                     {/* 5 · Bill */}
-                    <section className="mo-ef-sec mo-ef-bill">
+                    <section className="mo-ef-sec mo-ef-bill" id="mo-ef-s-bill">
                       <h4>Bill</h4>
                       {showEditModal ? (
-                        <div className="mo-editbill">
-                          <div className="mo-editbill-head">
-                            <span>Bill breakdown</span>
-                            <span className="mo-editbill-auto">
-                              {eb.isFaster ? "Faster" : "Standard"} · type to change a charge
-                            </span>
-                          </div>
-                          {(() => {
-                            return (
-                              <>
-                                {ER("mrp", "Total MRP", eb.autoOf.mrp)}
-                                {ER("subtotal", "Books (subtotal)", eb.subtotalAuto, "+", "from books list")}
-                                {eb.itemDiscount > 0 && (
-                                  <div className="mo-editbill-row">
-                                    <span>Item discount (MRP − books)</span>
-                                    <b className="green">−₹{eb.itemDiscount.toLocaleString()}</b>
-                                  </div>
+                        (() => {
+                          // Checkout-style bill: plain rows, tap an amount to change it.
+                          const setOver = (k, v) =>
+                            setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), [k]: v } }));
+                          const BR = ({ k, label, sub, auto, value, onChange, edited, onUndo, minus = false }) => (
+                            <div className={`mo-bd-row${edited ? " edited" : ""}`} key={k}>
+                              <span className="mo-bd-l">
+                                <span>{label}</span>
+                                {edited ? (
+                                  <small className="ed">
+                                    Changed · was ₹{Math.round(auto || 0).toLocaleString()}
+                                    <button type="button" onClick={onUndo}>
+                                      Undo
+                                    </button>
+                                  </small>
+                                ) : (
+                                  sub && <small>{sub}</small>
                                 )}
-                              </>
-                            );
-                          })()}
-                          {/* Editable: blank = automatic (store rules) */}
-                          <div className="mo-editbill-row mo-editbill-edit">
-                            <span>
-                              {eb.isHandling ? "Handling & Care" : "Delivery"}
-                              {eb.isFaster ? " · Faster" : ""}
-                              <small>
-                                {eb.deliveryOverridden
-                                  ? `manual · auto ₹${eb.deliveryAuto}`
-                                  : "auto"}
-                              </small>
-                            </span>
-                            <span className="mo-editbill-inp">
-                              ₹
-                              <input
-                                type="number"
-                                min="0"
-                                inputMode="numeric"
-                                aria-label="Delivery / handling charge"
-                                placeholder={String(eb.deliveryAuto)}
-                                value={formData.deliveryOverride ?? ""}
-                                onChange={(e) => setField("deliveryOverride", e.target.value)}
-                              />
-                              {eb.deliveryOverridden && (
-                                <button
-                                  type="button"
-                                  className="mo-editbill-reset"
-                                  onClick={() => setField("deliveryOverride", "")}
-                                  aria-label="Use the automatic delivery charge"
-                                >
-                                  auto
-                                </button>
+                              </span>
+                              <label className={`mo-bd-amt${minus ? " minus" : ""}`}>
+                                <i aria-hidden="true">{minus ? "−₹" : "₹"}</i>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  inputMode="numeric"
+                                  aria-label={k === "delivery" ? "Delivery / handling charge" : label}
+                                  placeholder={String(Math.round(auto || 0))}
+                                  value={value ?? ""}
+                                  onChange={(e) => onChange(e.target.value)}
+                                />
+                                <Pencil size={12} aria-hidden="true" />
+                              </label>
+                            </div>
+                          );
+                          const ov = (k, label, sub, minus) =>
+                            BR({
+                              k,
+                              label,
+                              sub,
+                              minus,
+                              auto: k === "subtotal" ? eb.subtotalAuto : eb.autoOf[k],
+                              value: formData.billOver?.[k],
+                              onChange: (v) => setOver(k, v),
+                              edited: eb.overridden(k),
+                              onUndo: () => setOver(k, ""),
+                            });
+                          // Optional lines show when they have a value; the rest are one tap away.
+                          const OPTIONAL = [
+                            { k: "mrp", label: "Total MRP" },
+                            { k: "bookmark", label: "Bookmarks" },
+                            { k: "quickreads", label: "QuickReads" },
+                            { k: "offer", label: "Offer discount", minus: true },
+                            { k: "coupon", label: "Coupon", minus: true },
+                            { k: "wallet", label: "Wallet used", minus: true },
+                          ];
+                          const shown = (k) =>
+                            (eb.autoOf[k] || 0) > 0 || eb.overridden(k) || (formData.billShow || []).includes(k);
+                          const hidden = OPTIONAL.filter((o) => !shown(o.k));
+                          const optRow = (k) => {
+                            const o = OPTIONAL.find((x) => x.k === k);
+                            return shown(k) ? ov(k, o.label, "", o.minus) : null;
+                          };
+                          const saved = eb.itemDiscount + eb.offerDiscount + eb.couponDiscount;
+                          return (
+                            <div className="mo-bd">
+                              <div className="mo-bd-hint">
+                                <Pencil size={12} aria-hidden="true" /> Tap any amount to change it ·{" "}
+                                {eb.isThunder ? "Thunder" : eb.isFaster ? "Speed" : "Standard"} delivery
+                              </div>
+                              {optRow("mrp")}
+                              {ov("subtotal", "Books", "from the books list")}
+                              {eb.itemDiscount > 0 && (
+                                <div className="mo-bd-row ro">
+                                  <span className="mo-bd-l">
+                                    <span>Item discount</span>
+                                    <small>MRP − books</small>
+                                  </span>
+                                  <b className="minus">−₹{eb.itemDiscount.toLocaleString()}</b>
+                                </div>
                               )}
-                            </span>
-                          </div>
-                          {eb.giftFee > 0 && (
-                            <div className="mo-editbill-row">
-                              <span>Gift wrap (set above)</span>
-                              <b>₹{eb.giftFee.toLocaleString()}</b>
+                              {BR({
+                                k: "delivery",
+                                label: eb.isHandling ? "Handling & Care" : "Delivery fee",
+                                sub: eb.deliveryAuto === 0 ? "Free by store rules" : "by store rules",
+                                auto: eb.deliveryAuto,
+                                value: formData.deliveryOverride,
+                                onChange: (v) => setField("deliveryOverride", v),
+                                edited: eb.deliveryOverridden,
+                                onUndo: () => setField("deliveryOverride", ""),
+                              })}
+                              {eb.giftFee > 0 && (
+                                <div className="mo-bd-row ro">
+                                  <span className="mo-bd-l">
+                                    <span>Gift wrap</span>
+                                    <small>set in Payment &amp; delivery</small>
+                                  </span>
+                                  <b>₹{eb.giftFee.toLocaleString()}</b>
+                                </div>
+                              )}
+                              {optRow("bookmark")}
+                              {optRow("quickreads")}
+                              {optRow("offer")}
+                              {optRow("coupon")}
+                              {optRow("wallet")}
+                              {eb.mode === "cod" &&
+                                BR({
+                                  k: "codfee",
+                                  label: "COD fee",
+                                  sub: "₹29 or 5.9%",
+                                  auto: eb.codFeeAuto,
+                                  value: formData.codFeeOverride,
+                                  onChange: (v) => setField("codFeeOverride", v),
+                                  edited: eb.codFeeOverridden,
+                                  onUndo: () => setField("codFeeOverride", ""),
+                                })}
+                              {hidden.length > 0 && (
+                                <div className="mo-bd-add" role="group" aria-label="Add a line">
+                                  {hidden.map((o) => (
+                                    <button
+                                      key={o.k}
+                                      type="button"
+                                      onClick={() =>
+                                        setFormData((p) => ({ ...p, billShow: [...(p.billShow || []), o.k] }))
+                                      }
+                                    >
+                                      + {o.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="mo-bd-row total">
+                                <span>Total amount</span>
+                                <b>₹{eb.total.toLocaleString()}</b>
+                              </div>
+                              {eb.advancePaid &&
+                                BR({
+                                  k: "advance",
+                                  label: "Paid online (advance)",
+                                  sub: "",
+                                  minus: true,
+                                  auto: eb.advanceAuto,
+                                  value: formData.billOver?.advance,
+                                  onChange: (v) => setOver("advance", v),
+                                  edited: eb.overridden("advance"),
+                                  onUndo: () => setOver("advance", ""),
+                                })}
+                              {eb.isCOD ? (
+                                <div className="mo-bd-pay cod">
+                                  <span>Collect at door</span>
+                                  <b>₹{eb.codCollectible.toLocaleString()}</b>
+                                </div>
+                              ) : (
+                                <div className="mo-bd-pay paid">
+                                  <span>Paid online · nothing to collect</span>
+                                  <b>₹{eb.total.toLocaleString()}</b>
+                                </div>
+                              )}
+                              {saved > 0 && (
+                                <div className="mo-bd-saved">Customer saves ₹{saved.toLocaleString()} on this order</div>
+                              )}
                             </div>
-                          )}
-                          {(() => {
-                            return (
-                              <>
-                                {ER("bookmark", "Bookmarks", eb.autoOf.bookmark)}
-                                {ER("quickreads", "QuickReads", eb.autoOf.quickreads)}
-                                {ER("offer", "Offer discount", eb.autoOf.offer, "−")}
-                                {ER("coupon", "Coupon discount", eb.autoOf.coupon, "−")}
-                                {ER("wallet", "Wallet used", eb.autoOf.wallet, "−")}
-                              </>
-                            );
-                          })()}
-                          {eb.mode === "cod" && (
-                            <div className="mo-editbill-row mo-editbill-edit">
-                              <span>
-                                COD fee
-                                <small>
-                                  {eb.codFeeOverridden
-                                    ? `manual · auto ₹${eb.codFeeAuto}`
-                                    : "auto"}
-                                </small>
-                              </span>
-                              <span className="mo-editbill-inp">
-                                ₹
-                                <input
-                                  type="number"
-                                  min="0"
-                                  inputMode="numeric"
-                                  aria-label="COD fee"
-                                  placeholder={String(eb.codFeeAuto)}
-                                  value={formData.codFeeOverride ?? ""}
-                                  onChange={(e) => setField("codFeeOverride", e.target.value)}
-                                />
-                                {eb.codFeeOverridden && (
-                                  <button
-                                    type="button"
-                                    className="mo-editbill-reset"
-                                    onClick={() => setField("codFeeOverride", "")}
-                                    aria-label="Use the automatic COD fee"
-                                  >
-                                    auto
-                                  </button>
-                                )}
-                              </span>
-                            </div>
-                          )}
-                          <div className="mo-editbill-sep" />
-                          <div className="mo-editbill-row total">
-                            <span>Total Amount</span>
-                            <b>₹{eb.total.toLocaleString()}</b>
-                          </div>
-                          {eb.advancePaid && (
-                            <div className="mo-editbill-row mo-editbill-edit">
-                              <span>
-                                Paid online (advance)
-                                <small>
-                                  {eb.overridden("advance") ? `manual · was ₹${eb.advanceAuto}` : "saved"}
-                                </small>
-                              </span>
-                              <span className="mo-editbill-inp minus">
-                                −₹
-                                <input
-                                  type="number"
-                                  min="0"
-                                  inputMode="numeric"
-                                  aria-label="Advance paid online"
-                                  placeholder={String(eb.advanceAuto)}
-                                  value={formData.billOver?.advance ?? ""}
-                                  onChange={(e) =>
-                                    setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), advance: e.target.value } }))
-                                  }
-                                />
-                                {eb.overridden("advance") && (
-                                  <button
-                                    type="button"
-                                    className="mo-editbill-reset"
-                                    onClick={() => setFormData((p) => ({ ...p, billOver: { ...(p.billOver || {}), advance: "" } }))}
-                                    aria-label="Use the saved advance"
-                                  >
-                                    auto
-                                  </button>
-                                )}
-                              </span>
-                            </div>
-                          )}
-                          {eb.isCOD && (
-                            <div className="mo-editbill-row total">
-                              <span>Collect at door</span>
-                              <b>₹{eb.codCollectible.toLocaleString()}</b>
-                            </div>
-                          )}
-                        </div>
+                          );
+                        })()
                       ) : (
                         <div className="mo-ef-grid">
                           <div className="mo-ef-field">
@@ -33767,13 +33780,60 @@ export default function ManageOrdersPage() {
                 >
                   Cancel
                 </button>
-                <button
-                  type="button"
-                  className="mo-edit-save"
-                  onClick={showEditModal ? handleEditOrder : handleAddOrder}
-                >
-                  {showEditModal ? "Save changes" : "Add order"}
-                </button>
+                {(() => {
+                  // What changed since the form opened (edit only).
+                  const snap = editSnapRef.current || {};
+                  const LABELS = {
+                    orderStatus: "Status",
+                    orderDateLocal: "Date",
+                    shippingId: "Tracking",
+                    customerName: "Name",
+                    phoneNumber: "Phone",
+                    address: "Address",
+                    city: "City",
+                    state: "State",
+                    pincode: "Pincode",
+                    booksList: "Books",
+                    payMode: "Payment",
+                    deliveryType: "Delivery",
+                    giftWrap: "Gift wrap",
+                    giftWrapCharge: "Gift wrap",
+                    offerApplied: "Offer",
+                    tinyUrl: "Link",
+                  };
+                  const changed = new Set();
+                  if (showEditModal) {
+                    Object.keys(LABELS).forEach((k) => {
+                      if (String(formData[k] ?? "") !== String(snap[k] ?? "")) changed.add(LABELS[k]);
+                    });
+                    const billEdited =
+                      String(formData.deliveryOverride ?? "") !== "" ||
+                      String(formData.codFeeOverride ?? "") !== "" ||
+                      Object.values(formData.billOver || {}).some((v) => String(v ?? "") !== "");
+                    if (billEdited) changed.add("Bill");
+                  }
+                  const list = [...changed];
+                  const none = showEditModal && list.length === 0;
+                  return (
+                    <>
+                      {showEditModal && (
+                        <div className={`mo-edit-changes${none ? " none" : ""}`} aria-live="polite">
+                          {none
+                            ? "No changes yet"
+                            : `${list.length} change${list.length === 1 ? "" : "s"}: ${list.slice(0, 4).join(", ")}${list.length > 4 ? "…" : ""}`}
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        className="mo-edit-save"
+                        disabled={none}
+                        onClick={showEditModal ? handleEditOrder : handleAddOrder}
+                      >
+                        {showEditModal ? (none ? "Nothing to save" : "Save changes") : "Add order"}
+                      </button>
+                    </>
+                  );
+                })()}
               </div>
             </motion.div>
           </motion.div>

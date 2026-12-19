@@ -1,8 +1,7 @@
-// One place for the parcel-tracking link. India Post has no working deep link
-// to a single consignment, so we use Track91, which opens straight onto the
-// parcel's timeline and lets the customer turn on email / push / Telegram
-// alerts. Only real article numbers (Speed "E…" / Contractual "C…", e.g.
-// EM212310773IN) get the deep link; anything else falls back to India Post.
+// One place for the parcel-tracking link. India Post has no deep link to a
+// single consignment, and its tracking box is on the home page — so every
+// Track button copies the ID and opens indiapost.gov.in for the customer to
+// paste it in.
 
 export const INDIA_POST_HOME = "https://www.indiapost.gov.in/";
 
@@ -14,8 +13,7 @@ export function isPostTrackingId(id) {
   return /^[A-Z]{2}\d{9}[A-Z]{2}$/.test(cleanTrackingId(id));
 }
 
+// eslint-disable-next-line no-unused-vars
 export function trackingUrl(id) {
-  const n = cleanTrackingId(id);
-  if (!isPostTrackingId(n)) return INDIA_POST_HOME;
-  return `https://track91.com/india-post/track?n=${encodeURIComponent(n)}`;
+  return INDIA_POST_HOME;
 }

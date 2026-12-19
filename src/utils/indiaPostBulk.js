@@ -1,4 +1,5 @@
 // India Post "Bulk Booking" (Domestic Mail) upload builder.
+import { orderPhones } from "./orderPhones";
 // Produces an .xlsx that matches the official template exactly:
 //   Sheets: ArticleDetails (data) · PickupAddress · AltAddress · Information
 // The portal reads sheet names + the header row (row 1) verbatim — DO NOT change
@@ -326,7 +327,9 @@ export function codNetFor(order) {
   // The saved COD Collectible can go stale when an order is edited. Flag it
   // (the preview shows "total says ₹X") instead of silently changing it —
   // a prepaid order with an added book legitimately collects only the balance.
-  const mismatch = isCOD && net !== byTotal ? byTotal : null;
+  // Resold COD orders collect the reseller's price on purpose — not stale.
+  const resold = num(order?.["Reseller Price"]) > 0;
+  const mismatch = isCOD && !resold && net !== byTotal ? byTotal : null;
   return { isCOD, gross, net, byTotal, mismatch };
 }
 
@@ -408,10 +411,8 @@ export function buildPreviewRow(order, serial) {
     };
   });
   const [add1, add2] = splitAddress(order?.["Address"]);
-  const mobile = String(order?.["Phone Number"] || "").replace(/\D/g, "").slice(-10);
-  const altMobile = String(order?.["Alternate number"] || "")
-    .replace(/\D/g, "")
-    .slice(-10);
+  // Receiver (when different from login) + alternate, else login + alternate.
+  const { labelMain: mobile, labelAlt: altMobile } = orderPhones(order);
   // Operator-entered weight (g) + sizes ("LxBxH") saved on the order row take
   // priority over the catalogue estimate / default dimensions.
   const savedWeight = parseInt(

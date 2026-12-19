@@ -212,7 +212,9 @@ function ClosedOrder({ d }) {
         <a href="https://thebookx.in">Browse books</a>
       </div>
       {back && o.shippingId && (
-        <a className="tk-ip" href={trackingUrl(o.shippingId)} target="_blank" rel="noreferrer">
+        <a className="tk-ip" href={trackingUrl(o.shippingId)}
+          onClick={() => { try { navigator.clipboard.writeText(o.shippingId); } catch {} }}
+          title="Copies the tracking number — paste it into the India Post tracking box" target="_blank" rel="noreferrer">
           India Post tracking no. <b>{o.shippingId}</b>
         </a>
       )}
@@ -290,6 +292,8 @@ function Tracking({ d }) {
           <a
             className="tk-ip"
             href={trackingUrl(o.shippingId)}
+          onClick={() => { try { navigator.clipboard.writeText(o.shippingId); } catch {} }}
+          title="Copies the tracking number — paste it into the India Post tracking box"
             target="_blank"
             rel="noreferrer"
           >

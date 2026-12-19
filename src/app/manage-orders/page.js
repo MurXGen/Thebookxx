@@ -1,6 +1,7 @@
 // app/manage-orders/page.js
 "use client";
 
+import { orderPhones as phonesOfOrder, safePackOf, resellOf } from "@/utils/orderPhones";
 import dynamic from "next/dynamic";
 import { cartWhatsApp } from "@/utils/cartRecovery";
 import { estimatePostage, fmtRs, RATES_EFFECTIVE } from "@/utils/indiaPostRates";
@@ -10298,11 +10299,13 @@ export default function ManageOrdersPage() {
       customerCity: o["City"],
       customerState: o["State"],
       customerPincode: o["Pincode"],
-      customerPhone: o["Phone Number"],
-      customerAltPhone: String(o["Alternate number"] || "")
-        .replace(/\D/g, "")
-        .slice(-10),
-      totalValueRs: rev,
+      // Label numbers: receiver (when different from login) + alternate,
+      // else login + alternate.
+      customerPhone: phonesOfOrder(o).labelMain || o["Phone Number"],
+      customerAltPhone: phonesOfOrder(o).labelAlt,
+      // Resold orders: the reseller's price goes on the label (COD collects
+      // it via "COD Collectible"; prepaid shows it as the order value).
+      totalValueRs: resellOf(o).price || rev,
       isCOD,
       codAmount,
       // ₹99 advance already paid online (COD orders) — printed on the label.
@@ -16114,6 +16117,7 @@ export default function ManageOrdersPage() {
         "Order ID": newId,
         "Phone Number": phone,
         "Alternate number": m.firstOf("Alternate number"),
+        "Receiver Number": m.firstOf("Receiver Number"),
         Email: m.firstOf("Email"),
         "Total Amount": String(m.total),
         "Gift Wrap Note": m.joinOf("Gift Wrap Note", " / "),
@@ -16412,7 +16416,8 @@ export default function ManageOrdersPage() {
                           customerCity: order["City"],
                           customerState: order["State"],
                           customerPincode: order["Pincode"],
-                          customerPhone: order["Phone Number"],
+                          customerPhone: phonesOfOrder(order).labelMain || order["Phone Number"],
+                          customerAltPhone: phonesOfOrder(order).labelAlt,
                           totalValueRs: order.revenue,
                           isCOD,
                           codAmount: order.revenue,
@@ -16463,6 +16468,8 @@ export default function ManageOrdersPage() {
                                 ? " mo-card-speed"
                                 : ""
                             }${isThunderOrder(order) ? " mo-card-thunder" : ""}${
+                              safePackOf(order).on ? " mo-card-safepack" : ""
+                            }${
                               openCardId === orderId ? " is-open" : ""
                             }${pinnedIds.includes(String(orderId)) ? " is-pinned" : ""}`}
                             style={{
@@ -16503,6 +16510,15 @@ export default function ManageOrdersPage() {
                               }
                             }}
                           >
+                                  {safePackOf(order).on && (
+                                    <span
+                                      className="mo2-pack-badge mo2-pack-tab"
+                                      title={`${safePackOf(order).label} — pack with extra padding and a rigid box`}
+                                    >
+                                      <PackageCheck size={12} strokeWidth={2.4} />
+                                      Safe packaging
+                                    </span>
+                                  )}
                             {/* Gift order — flowing confetti decoration across
                                 the whole card (no banner, no QR here). */}
                             {isGiftOrder(order) && (
@@ -16619,6 +16635,7 @@ export default function ManageOrdersPage() {
                                   )}
                                 </span>
                                 <span className="mo2-sub">
+                                  <span className="mo2-nums">
                                   <button
                                     type="button"
                                     className="mo2-phone"
@@ -16627,7 +16644,11 @@ export default function ManageOrdersPage() {
                                       copyToClipboard(String(order["Phone Number"] || ""), `phone-${idx}`)
                                     }
                                   >
-                                    <Phone size={11} aria-hidden="true" />
+                                    {phonesOfOrder(order).receiver || phonesOfOrder(order).alt ? (
+                                      <span className="mo2-num-tag">Login</span>
+                                    ) : (
+                                      <Phone size={11} aria-hidden="true" />
+                                    )}
                                     {order["Phone Number"] || "—"}
                                     {copiedId === `phone-${idx}` && (
                                       <span className="mo-phone-copied">
@@ -16635,6 +16656,45 @@ export default function ManageOrdersPage() {
                                       </span>
                                     )}
                                   </button>
+                                  {(() => {
+                                    // Receiver (who the courier calls) and alternate
+                                    // numbers, each on its own chip. Tap to copy.
+                                    const ph = phonesOfOrder(order);
+                                    const rsO = resellOf(order);
+                                    const rsP = rsO.price;
+                                    const rsPay = rsO.payout;
+                                    return [
+                                      ph.receiver && { k: "recv", tag: "Receiver", n: ph.receiver },
+                                      ph.alt && { k: "alt", tag: "Alt", n: ph.alt },
+                                      rsP > 0 && {
+                                        k: "resell",
+                                        tag: "Resold",
+                                        n: `₹${rsP}${rsPay > 0 ? ` · pay them ₹${rsPay}` : ""}`,
+                                      },
+                                    ]
+                                      .filter(Boolean)
+                                      .map((x) => (
+                                        <button
+                                          key={x.k}
+                                          type="button"
+                                          className={`mo2-phone mo2-num is-${x.k}`}
+                                          title={x.k === "recv" ? "Receiver number (courier calls this) · tap to copy" : x.k === "resell" ? "Reseller's price on the label · what we send them after delivery" : "Alternate number · tap to copy"}
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            copyToClipboard(x.n, `${x.k}-${idx}`);
+                                          }}
+                                        >
+                                          <span className="mo2-num-tag">{x.tag}</span>
+                                          {x.n}
+                                          {copiedId === `${x.k}-${idx}` && (
+                                            <span className="mo-phone-copied">
+                                              <Check size={11} /> Copied
+                                            </span>
+                                          )}
+                                        </button>
+                                      ));
+                                  })()}
+                                  </span>
                                   {orderDate && (
                                     <span className="mo2-date">
                                       <Clock size={11} aria-hidden="true" />

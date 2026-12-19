@@ -3852,3 +3852,58 @@
 .addr-modal .af-sec-dob .dob-row { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; width: 100%; }
 .addr-modal .af-sec-dob .dob-in, .addr-modal .af-sec-dob .dob-in-y { width: 100% !important; min-width: 0; }
 .addr-modal .af-sec-find .af-geo-lbl > svg { display: none; }
+
+/* Login number / receiver number (contact step + gift note editor) */
+.addr-recv-head { display: flex; align-items: center; gap: 4px; position: relative; flex-wrap: wrap; }
+.addr-recv-head > label { margin: 0; }
+.addr-info-wrap { display: contents; }
+.addr-info { display: inline-grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: #9ca3af; cursor: pointer; transition: color .15s, background .15s; }
+.addr-info:hover, .addr-info.on { color: #ea580c; background: #fff7ed; }
+.addr-info-pop { flex-basis: 100%; order: 9; margin: 4px 0 6px; padding: 8px 10px; border-radius: 10px; background: #1f2937; color: #fff; font-size: 12px; line-height: 1.4; font-weight: 500; cursor: pointer; }
+.addr-recv { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.addr-recv-same { display: inline-flex; align-items: center; gap: 8px; width: max-content; font-size: 13px; font-weight: 600; color: #374151; cursor: pointer; user-select: none; }
+.addr-recv-same input { position: absolute; opacity: 0; width: 1px; height: 1px; pointer-events: none; }
+.addr-recv-box { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; border: 1.5px solid #cbd5e1; background: #fff; color: #fff; transition: background .15s, border-color .15s; }
+.addr-recv-same input:checked + .addr-recv-box { background: #16a34a; border-color: #16a34a; }
+.addr-recv-same input:focus-visible + .addr-recv-box { outline: 2px solid #86efac; outline-offset: 2px; }
+.addr-recv .dd-field.is-same input { background: #f3f4f6; color: #6b7280; }
+.addr-recv.is-compact { margin: 0 0 10px; }
+.gift-recv-note { display: block; font-size: 12px; color: #9a3412; margin-bottom: 4px; }
+.gift-msg-ph { margin-bottom: 10px; }
+.gift-msg-ph .dd-field { display: flex; position: relative; }
+.addr-recv .addr-recv-same { margin-top: 2px; }
+
+/* Safe packaging add-on card (same look as the other add-on cards) */
+.pa-card-name-info { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.pa-card-name-info .addr-info { width: 18px; height: 18px; }
+.pa-card-name-info .addr-info-pop { font-size: 11px; font-weight: 500; }
+.pa-card-price.free { color: #16a34a; }
+/* An odd last card fills the row instead of leaving a gap. */
+.pa-grid > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Delivery type: breathing room on the left and right of the option cards */
+.pay-sel-modal .pay-sel .dtype { padding: 6px 12px 12px !important; gap: 8px; }
+.pay-sel-modal .pay-sel .dtype .dtype-head { padding-left: 4px; padding-right: 4px; }
+
+/* Reselling: payout breakdown + sample label */
+.resell-pay { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 12px; border-radius: 14px; background: #f8fafc; border: 1px solid #eef2f7; font-size: 12.5px; color: #4b5563; }
+.resell-pay > div { display: flex; justify-content: space-between; gap: 10px; }
+.resell-pay b { color: #111827; }
+.resell-pay-total { margin-top: 4px; padding-top: 8px; border-top: 1px dashed #d1d5db; font-weight: 700; color: #111827; }
+.resell-pay-total b { color: #15803d; font-size: 15px; }
+.resell-prev-btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 10px; border: 0; border-radius: 999px; background: #fff7ed; color: #c2410c; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.resell-prev-btn.on { background: #ffedd5; }
+.rlp { margin: 10px 0 2px; padding: 12px; border-radius: 14px; background: #fff; border: 1.5px dashed #cbd5e1; font-size: 12px; color: #374151; box-shadow: 0 8px 20px -16px rgba(15, 23, 42, .35); }
+.rlp-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 700; color: #6b7280; font-size: 11px; letter-spacing: .02em; }
+.rlp-sample { padding: 2px 7px; border-radius: 999px; background: #f3f4f6; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
+.rlp-amt { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-radius: 10px; }
+.rlp-amt small { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
+.rlp-amt b { font-size: 22px; font-weight: 900; }
+.rlp-amt.is-cod { background: #111827; color: #fff; }
+.rlp-amt.is-pre { background: #dcfce7; color: #14532d; }
+.rlp-to { display: flex; flex-direction: column; gap: 2px; margin: 10px 2px; }
+.rlp-to small { font-size: 10px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: #9ca3af; }
+.rlp-to b { font-size: 14px; color: #111827; }
+.rlp-bar { display: flex; gap: 2px; height: 30px; padding: 0 2px; }
+.rlp-bar i { display: block; background: #111827; }
+.rlp-foot { display: flex; justify-content: space-between; margin-top: 4px; font-size: 10.5px; color: #6b7280; font-family: ui-monospace, monospace; }
+.resell-pay-sub { display: block; font-size: 11px; color: #9ca3af; margin-top: 1px; }

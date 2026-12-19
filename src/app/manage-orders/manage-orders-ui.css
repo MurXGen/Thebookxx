@@ -10429,3 +10429,20 @@ body.mo-map-fs-open .my-orders-page .mo-section { will-change: auto !important; 
     margin: 0 -14px; width: calc(100% + 28px); border-radius: 0 0 14px 14px;
   }
 }
+
+/* Order card: login / receiver / alternate numbers as separate chips */
+.mo2-num-tag { display: inline-block; margin-right: 4px; padding: 1px 5px; border-radius: 5px; background: #eef2f7; color: #475569; font-size: 9.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
+.mo2-num.is-recv .mo2-num-tag { background: #ffedd5; color: #c2410c; }
+.mo2-num.is-alt .mo2-num-tag { background: #e0f2fe; color: #0369a1; }
+.mo2-nums { display: flex; flex: 0 0 100%; max-width: 100%; align-items: center; gap: 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.mo2-nums::-webkit-scrollbar { display: none; }
+.mo2-nums > .mo2-phone { flex: none; white-space: nowrap; }
+.mo2-nums > .mo2-num { padding: 2px 8px 2px 3px; border-radius: 999px; background: #f8fafc; border: 1px solid #eef2f7; }
+
+/* Safe packaging opted: green badge + padded-box look on the card */
+.mo2-pack-badge { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #dcfce7; color: #15803d; font-size: 10.5px; font-weight: 800; letter-spacing: .02em; white-space: nowrap; }
+.admin-order-card.mo-card-safepack { box-shadow: inset 0 0 0 2px #bbf7d0, 0 0 0 3px rgba(34, 197, 94, .1); background-image: repeating-linear-gradient(135deg, rgba(34, 197, 94, .045) 0 10px, transparent 10px 20px); }
+.admin-order-card.mo-card-safepack { overflow: visible !important; margin-top: 12px; box-shadow: 0 0 0 2px #86efac, 0 6px 18px -12px rgba(21, 128, 61, .45) !important; background-image: repeating-linear-gradient(135deg, rgba(34, 197, 94, .06) 0 8px, transparent 8px 16px) !important; }
+.mo2-pack-tab { position: absolute; top: -11px; left: 16px; z-index: 3; margin: 0; padding: 3px 10px; background: #16a34a; color: #fff; box-shadow: 0 2px 6px -2px rgba(21, 128, 61, .5); }
+.mo2-nums { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 22px), transparent); padding-right: 18px; }
+.mo2-num.is-resell .mo2-num-tag { background: #ede9fe; color: #6d28d9; }

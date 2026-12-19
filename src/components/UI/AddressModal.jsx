@@ -64,6 +64,7 @@ import {
   Sparkles,
   Bookmark,
   Gift,
+  PackageCheck,
   Smartphone,
   QrCode,
   Headphones,
@@ -204,6 +205,178 @@ function knownPhoneOnDevice() {
   }
 }
 const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
+
+// Safe packaging price for a books subtotal: free from ₹599 to ₹899, ₹29
+// above ₹1000, else ₹19.
+export function safePackPrice(subtotal) {
+  const t = Number(subtotal) || 0;
+  if (t >= 599 && t <= 899) return 0;
+  if (t > 1000) return 29;
+  return 19;
+}
+// "Safe Packaging" sheet value: "Yes · ₹19", "Yes · Free" or "No".
+const safePackLabel = (on, charge) => (on ? (charge > 0 ? `Yes · ₹${charge}` : "Yes · Free") : "No");
+const PACK_INFO =
+  "Extra bubble wrap, corner guards and a rigid box so your books reach you without dents or bent corners. Untick for our normal packaging.";
+
+// Reselling: on Cash on Delivery orders the parcel label collects the
+// reseller's price. TheBookX keeps the order total + a 10% fee on the margin
+// and sends the rest (margin − fee, plus any ₹99 advance they paid) to them.
+export const RESELL_FEE_RATE = 0.1;
+export function resellPayout({ finalPrice, base, codish, advance = 0 }) {
+  const margin = Math.max(0, Math.round(finalPrice - base));
+  const fee = codish ? Math.round(margin * RESELL_FEE_RATE) : 0;
+  return {
+    margin,
+    fee,
+    payout: codish ? margin - fee + advance : 0,
+    collect: codish ? Math.round(finalPrice) : 0,
+  };
+}
+
+// Sample parcel label (Swiggy-style card) so resellers see what their
+// customer sees: the amount to collect (COD) or PREPAID with their price.
+function ResellLabelPreview({ finalPrice, codish, name, address, city, pincode, phone }) {
+  return (
+    <div className="rlp" aria-label="Sample parcel label">
+      <div className="rlp-top">
+        <span className="rlp-brand">India Post · Speed Post</span>
+        <span className="rlp-sample">Sample</span>
+      </div>
+      <div className={`rlp-amt${codish ? " is-cod" : " is-pre"}`}>
+        {codish ? (
+          <>
+            <small>COD · collect</small>
+            <b>₹{finalPrice}</b>
+          </>
+        ) : (
+          <>
+            <small>Prepaid · order value</small>
+            <b>₹{finalPrice}</b>
+          </>
+        )}
+      </div>
+      <div className="rlp-to">
+        <small>Deliver to</small>
+        <b>{name || "Your customer's name"}</b>
+        <span>
+          {[address, city].filter(Boolean).join(", ") || "Their full address"}
+          {pincode ? ` - ${pincode}` : ""}
+        </span>
+        <span>+91 {phone || "98XXXXXXXX"}</span>
+      </div>
+      <div className="rlp-bar" aria-hidden="true">
+        {Array.from({ length: 34 }, (_, k) => (
+          <i key={k} style={{ width: k % 3 === 0 ? 3 : k % 5 === 0 ? 2 : 1 }} />
+        ))}
+      </div>
+      <div className="rlp-foot">
+        <span>EX000000000IN</span>
+        <span>No TheBookX prices on the parcel</span>
+      </div>
+    </div>
+  );
+}
+
+// Small (i) button that opens a one-line explanation under the label.
+function InfoTip({ text, label }) {
+  const [on, setOn] = useState(false);
+  return (
+    <span className="addr-info-wrap">
+      <button
+        type="button"
+        className={`addr-info${on ? " on" : ""}`}
+        aria-label={label}
+        aria-expanded={on}
+        onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOn((v) => !v);
+        }}
+      >
+        <Info size={13} />
+      </button>
+      <AnimatePresence>
+        {on && (
+          <motion.span
+            className="addr-info-pop"
+            role="tooltip"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.16 }}
+            onClick={() => setOn(false)}
+          >
+            {text}
+          </motion.span>
+        )}
+      </AnimatePresence>
+    </span>
+  );
+}
+
+const LOGIN_INFO =
+  "Used to log in to TheBookX and to find and track your orders. Order updates come here.";
+const RECV_INFO =
+  "The person receiving the parcel gets the delivery call from the courier on this number.";
+
+// Receiver number: "Same as login number" tick, or their own number.
+// Used in the contact step and again in the gift wrap editor to double-check.
+function ReceiverField({ same, onSame, value, onChange, onBlur, err, login, inputRef, compact, title = "Receiver number" }) {
+  const ok = same ? /^[6-9]\d{9}$/.test(login) : /^[6-9]\d{9}$/.test(value);
+  return (
+    <div className={`addr-recv${compact ? " is-compact" : ""}`}>
+      <span className="addr-recv-head">
+        <label>
+          {title} <span className="red">*</span>
+        </label>
+        <InfoTip text={RECV_INFO} label="What is the receiver number?" />
+      </span>
+      <span className={`dd-field dd-field-phone${same ? " is-same" : ""}`}>
+        <span className="dd-prefix" aria-hidden="true">
+          +91
+        </span>
+        <input
+          ref={inputRef}
+          className={`sec-mid-btn width100${err ? " error-border" : ""}`}
+          placeholder={same ? "Your login number" : "Receiver's 10-digit mobile"}
+          value={same ? login : value}
+          readOnly={same}
+          tabIndex={same ? -1 : 0}
+          maxLength={15}
+          inputMode="tel"
+          autoComplete="off"
+          aria-invalid={!!err}
+          aria-label={title}
+          onChange={(e) => onChange(normalizePhone(e.target.value))}
+          onBlur={onBlur}
+        />
+        <AnimatePresence>
+          {ok && (
+            <motion.span className="dd-tick" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}>
+              <Check size={12} strokeWidth={3.5} />
+            </motion.span>
+          )}
+        </AnimatePresence>
+      </span>
+      <label className="addr-recv-same">
+        <input
+          type="checkbox"
+          checked={same}
+          onChange={(e) => {
+            onSame(e.target.checked);
+            if (!e.target.checked) setTimeout(() => inputRef?.current?.focus(), 60);
+          }}
+        />
+        <span className="addr-recv-box" aria-hidden="true">
+          {same && <Check size={11} strokeWidth={3.5} />}
+        </span>
+        Same as login number
+      </label>
+      {err && <span className="dd-err">{err}</span>}
+    </div>
+  );
+}
 
 export default function AddressModal({
   open,
@@ -406,6 +579,7 @@ export default function AddressModal({
   const markRef = useRef(null);
   const nameInputRef = useRef(null);
   const phoneInputRef = useRef(null);
+  const recvInputRef = useRef(null);
   const emailInputRef = useRef(null);
   const goNext = (e, nextRef) => {
     if (e.key !== "Enter" || e.shiftKey || e.nativeEvent?.isComposing) return;
@@ -457,6 +631,13 @@ export default function AddressModal({
   const [showSpeedModal, setShowSpeedModal] = useState(false);
   // Full-page payment selection sheet (UPI / COD / WhatsApp + coins toggle).
   const [showPaySelect, setShowPaySelect] = useState(false);
+  // Safe packaging: off until the payment screen first opens, then ticked by
+  // default. Once the shopper changes it, their choice stays.
+  const [packOn, setPackOn] = useState(false);
+  const packTouchedRef = useRef(false);
+  useEffect(() => {
+    if (showPaySelect && !packTouchedRef.current) setPackOn(true);
+  }, [showPaySelect]);
   // "Order on WhatsApp" tip on the payment step — only while the WhatsApp
   // icon is hovered / focused (never pops up on its own).
   const [payWaHint, setPayWaHint] = useState(false);
@@ -537,6 +718,8 @@ export default function AddressModal({
   const [resellOn, setResellOn] = useState(false);
   const [resellFinal, setResellFinal] = useState("");
   const [resellNote, setResellNote] = useState("");
+  const [resellPrice, setResellPrice] = useState(0); // saved final price (0 = off)
+  const [resellPreview, setResellPreview] = useState(false);
   const [addressFormStartTime, setAddressFormStartTime] = useState(null);
   // Tracks the last logged-in phone we prefilled from, so we re-prefill when a
   // shopper logs in as a different number but don't clobber active editing.
@@ -685,6 +868,10 @@ export default function AddressModal({
   // Optional gift-wrap message — shown when gift wrap is on, saved to the order
   // (Gift Wrap column) and surfaced on the order details page.
   const [giftMessage, setGiftMessage] = useState("");
+  // Receiver number: who the courier calls. "Same as login number" by default;
+  // untick to give the receiver's own number. Saved to "Receiver Number".
+  const [recvSame, setRecvSame] = useState(true);
+  const [recvPhone, setRecvPhone] = useState("");
   const [giftMsgOpen, setGiftMsgOpen] = useState(false);
   // Clear the message if gift wrap is turned off.
   useEffect(() => {
@@ -956,6 +1143,7 @@ export default function AddressModal({
               delivery: deliv,
               giftWrap: gw,
               bookmarks: bookmarkCharge,
+              packaging: packCharge,
               quickReads: qrAddOn,
               offerDiscount: activeOfferDiscount,
               couponDiscount: appliedCoupon ? couponDiscount : 0,
@@ -1352,6 +1540,10 @@ export default function AddressModal({
     1 /* one free bookmark per order; extras ₹5 */;
   const bookmarkExtra = Math.max(0, bookmarkQty - freeBookmarks);
   const bookmarkCharge = bookmarkExtra * BOOKMARK_UNIT;
+  // Safe packaging add-on (extra padding + rigid box). Ticked by default when
+  // the payment screen opens; ₹19, ₹29 above ₹1000, free from ₹599 to ₹899.
+  const packPrice = safePackPrice(totalDiscounted);
+  const packCharge = packOn ? packPrice : 0;
   // Small-gap wallet top-up chosen in the bag: paid with this order, credited
   // to the shopper's wallet (once the order qualifies) for their next order.
   const topUp = Math.max(0, Math.round(Number(walletTopUp) || 0));
@@ -1363,7 +1555,7 @@ export default function AddressModal({
   // to EVERY flow (online, two-parts, COD) as real line items — never folded
   // into a discount. Free-tier bookmarks add ₹0.
   const bookmarkFreeApplied = Math.min(bookmarkQty, freeBookmarks);
-  const addOnsCharge = (giftWrap ? giftWrapCharge : 0) + bookmarkCharge + topUp;
+  const addOnsCharge = (giftWrap ? giftWrapCharge : 0) + bookmarkCharge + packCharge + topUp;
 
   // Raw UPI bill (goods after wallet-on-goods + delivery + add-ons), BEFORE the
   // full-use wallet coupon covers the remaining charges.
@@ -1637,6 +1829,8 @@ export default function AddressModal({
     if (saved) {
       setName(saved.nameTyped || saved.name || "");
       setPhone(normalizePhone(saved.phone || ""));
+      setRecvSame(saved.recvSame !== false);
+      setRecvPhone(normalizePhone(saved.recvPhone || ""));
       setPincode(saved.pincode || stripePincode() || "");
       // The draft keeps its parts; older drafts and shared links are one line.
       if (saved.parts && joinParts(saved.parts)) setAddrParts({ ...EMPTY_PARTS, ...saved.parts });
@@ -1679,6 +1873,8 @@ export default function AddressModal({
           name,
           ...(needsEnglish(nameTyped) ? { nameTyped } : {}),
           phone,
+          recvSame,
+          recvPhone,
           city,
           pincode,
           address,
@@ -1784,7 +1980,7 @@ export default function AddressModal({
     const gift = giftWrap || giftWrapSelected ? giftWrapCharge : 0;
     const codFee = advance ? 0 : paymentType === "COD" ? codFeeAmount : 0;
     const raw =
-      netPayable + getDeliveryCharge(isFaster) + gift + bookmarkCharge + topUp + codFee;
+      netPayable + getDeliveryCharge(isFaster) + gift + bookmarkCharge + packCharge + topUp + codFee;
     const extraWallet = couponWalletExtra(raw);
     const total = Math.max(0, raw - extraWallet);
     const advanceAmt = advance ? 99 : 0;
@@ -1806,6 +2002,8 @@ export default function AddressModal({
       gift: n0(gift),
       bookmarkQty: n0(bookmarkQty),
       bookmarkCharge: n0(bookmarkCharge),
+      packOn: !!packOn,
+      packCharge: n0(packCharge),
       walletTopUp: n0(topUp),
       codFee: n0(codFee),
       total: n0(total),
@@ -1857,6 +2055,7 @@ export default function AddressModal({
         deliveryChargeForOrder +
         giftWrapAmt +
         bookmarkCharge +
+        packCharge +
         topUp +
         feeForThisOrder;
       // Full-use wallet coupon: the wallet also covers these charges.
@@ -1896,9 +2095,20 @@ export default function AddressModal({
       // is what closes the "wallet used but never deducted" loophole.
       const walletForOrder = (walletApplied || 0) + extraWalletForOrder;
       const advanceAmt = advance ? 99 : 0;
+      // Reselling on a COD-type order: the label collects the reseller's price.
+      const rsU = resellPrice > 0
+        ? resellPayout({
+            finalPrice: resellPrice,
+            base: totalForOrder,
+            codish: paymentType === "COD" || !!advance,
+            advance: advanceAmt,
+          })
+        : null;
       const codCollectForOrder =
         paymentType === "COD" || advance
-          ? Math.max(0, totalForOrder - advanceAmt)
+          ? rsU
+            ? rsU.collect
+            : Math.max(0, totalForOrder - advanceAmt)
           : 0;
       const updates = {
         "Order Status": confirmed ? "Processing" : "Unconfirmed",
@@ -1938,6 +2148,11 @@ export default function AddressModal({
           isFaster && thunderOn ? thunderDeliveryType(tEta) : "",
         ),
         "Delivery Charge": String(n0(deliveryChargeForOrder)),
+        "Safe Packaging": safePackLabel(packOn, packCharge),
+        "Reseller Price": rsU ? String(resellPrice) : "",
+        "Reseller Payout": rsU ? String(rsU.payout) : "",
+        // Who the courier calls (login number when "Same as login" is ticked).
+        "Receiver Number": /^[6-9]\d{9}$/.test(recvNumber) ? recvNumber : "",
         // Gift-wrap note → appended into the encoded Gift Wrap column (keeps the
         // gift/bookmark code intact; the note rides as a decoder-safe suffix).
         ...((giftWrap || giftWrapSelected) && giftMessage.trim()
@@ -1990,6 +2205,7 @@ export default function AddressModal({
         deliveryChargeForOrder +
         giftWrapAmountForOrder +
         bookmarkAmountForOrder +
+        packCharge +
         topUp;
       const feeForThisOrder = advance
         ? 0
@@ -2015,6 +2231,7 @@ export default function AddressModal({
           name: displayName,
           phone,
           altPhone: altPhone && altPhone.length === 10 ? altPhone : "",
+          recvPhone: /^[6-9]\d{9}$/.test(recvNumber) ? recvNumber : "",
           email: email.trim(),
           locationUrl: geoUrl,
           addressType: addrType,
@@ -2034,6 +2251,23 @@ export default function AddressModal({
         totalWithDelivery: Math.max(0, rawTotalAppend - extraWalletAppend),
         bookmarkSelected: bookmarkQty > 0,
         bookmarkCharge: bookmarkAmountForOrder,
+        safePackaging: safePackLabel(packOn, packCharge),
+        packagingCharge: packCharge,
+        ...(() => {
+          if (!(resellPrice > 0)) return {};
+          const codish = paymentType === "COD" || !!advance;
+          const r = resellPayout({
+            finalPrice: resellPrice,
+            base: Math.max(0, rawTotalAppend - extraWalletAppend),
+            codish,
+            advance: advance ? 99 : 0,
+          });
+          return {
+            resellerPrice: resellPrice,
+            resellerPayout: r.payout,
+            ...(codish ? { codCollectible: r.collect } : {}),
+          };
+        })(),
         walletTopUp: topUp,
         bookmarkQty,
         bookmarkFree: bookmarkFreeApplied,
@@ -2600,6 +2834,8 @@ export default function AddressModal({
       return "Please enter a valid 10-digit mobile number";
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
       return "Please check your email address";
+    if (!recvSame && !/^[6-9]\d{9}$/.test(recvPhone))
+      return "Please add the receiver's 10-digit number";
     return "Please complete your details to proceed";
   };
 
@@ -3044,7 +3280,10 @@ export default function AddressModal({
   // One card open at a time: 1 location · 2 address · 3 contact. 0 = all done,
   // every card folded to its summary (a returning shopper just taps Proceed).
   const locOk = pincodeReady && !!city.trim() && !!state.trim() && locInIndia;
-  const contactOk = nameOk && phoneOk && emailOk;
+  const recvOk = recvSame || /^[6-9]\d{9}$/.test(recvPhone);
+  // The number the courier calls (login number when "Same as login" is ticked).
+  const recvNumber = recvSame ? phone : recvPhone;
+  const contactOk = nameOk && phoneOk && emailOk && recvOk;
   const firstOpen = !locOk ? 1 : !addrOk ? 2 : 3;
   const [step, setStep] = useState(1);
   const [autoStep, setAutoStep] = useState(true); // off once they tap Change
@@ -3078,9 +3317,10 @@ export default function AddressModal({
       return true;
     }
     if (!contactOk) {
-      setTouched((t) => ({ ...t, name: true, phone: true, email: true }));
+      setTouched((t) => ({ ...t, name: true, phone: true, email: true, recv: true }));
       if (!emailOk) setShowEmail(true);
       if (step !== 3) goStep(3);
+      else if (nameOk && phoneOk && emailOk) recvInputRef.current?.focus();
       else focusStep(!nameOk ? "name" : !phoneOk ? "phone" : "email");
       return true;
     }
@@ -3162,6 +3402,14 @@ export default function AddressModal({
           : "Indian mobile numbers start with 6, 7, 8 or 9"
         : "",
     email: touched.email && !emailOk ? "That email doesn't look right" : "",
+    recv:
+      touched.recv && !recvOk
+        ? !recvPhone
+          ? "Enter the receiver's number, or tick Same as login number"
+          : recvPhone.length < 10
+          ? `${10 - recvPhone.length} more digit${10 - recvPhone.length === 1 ? "" : "s"} needed`
+          : "Indian mobile numbers start with 6, 7, 8 or 9"
+        : "",
   };
   // What the shopper saves against MRP — shown in the footer when no
   // offer/coupon saving badge is there to show.
@@ -3187,6 +3435,7 @@ export default function AddressModal({
         nameOk &&
         phoneOk &&
         emailOk &&
+        recvOk &&
         city &&
         addrOk,
     );
@@ -3473,18 +3722,22 @@ export default function AddressModal({
               <StepCard
                 icon={User}
                 title="Contact details"
-                hint="Who should the courier call?"
+                hint="Login number and who receives the parcel"
                 open={step === 3}
                 done={contactOk}
                 locked={!locOk || !addrOk || showLocate}
                 summary={`${name} · +91 ${phone}`}
-                note={email.trim()}
+                note={
+                  !recvSame && recvOk
+                    ? `Receiver +91 ${recvPhone}${email.trim() ? ` · ${email.trim()}` : ""}`
+                    : email.trim()
+                }
                 onEdit={() => goStep(3)}
               >
                     <div className="flex flex-row justify-between gap-12 addr-contact-row">
                       <div className="input-group">
                         <label>
-                          Full name <span className="red">*</span>
+                          Receiver&apos;s full name <span className="red">*</span>
                         </label>
                         <span className="dd-field">
                           <input
@@ -3526,9 +3779,12 @@ export default function AddressModal({
                       </div>
 
                       <div className="input-group">
-                        <label>
-                          Mobile number <span className="red">*</span>
-                        </label>
+                        <span className="addr-recv-head">
+                          <label>
+                            Login number <span className="red">*</span>
+                          </label>
+                          <InfoTip text={LOGIN_INFO} label="What is the login number?" />
+                        </span>
                         <span className="dd-field dd-field-phone">
                           <span className="dd-prefix" aria-hidden="true">
                             +91
@@ -3571,6 +3827,18 @@ export default function AddressModal({
                         )}
                       </div>
                     </div>
+
+                    {/* Receiver number — right under the login number. */}
+                    <ReceiverField
+                      same={recvSame}
+                      onSame={setRecvSame}
+                      value={recvPhone}
+                      onChange={setRecvPhone}
+                      onBlur={() => touch("recv")}
+                      err={fieldErr.recv}
+                      login={phone}
+                      inputRef={recvInputRef}
+                    />
 
                     {/* Alternate number — inline, right under name & phone */}
                     <AnimatePresence initial={false}>
@@ -4431,12 +4699,14 @@ export default function AddressModal({
                       aria-pressed={giftWrap}
                       onClick={() => {
                         buzz(giftWrap ? 8 : [12, 40, 12]);
+                        if (!giftWrap) setGiftMsgOpen(true);
                         setGiftWrap((v) => !v);
                       }}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
                           buzz(giftWrap ? 8 : [12, 40, 12]);
+                          if (!giftWrap) setGiftMsgOpen(true);
                           setGiftWrap((v) => !v);
                         }
                       }}
@@ -4632,6 +4902,51 @@ export default function AddressModal({
                       </button>
                     )}
 
+                    {/* Safe packaging — ticked by default on this screen. */}
+                    <div
+                      className={`pa-card pa-card-pack${packOn ? " on" : ""}`}
+                      role="checkbox"
+                      tabIndex={0}
+                      aria-checked={packOn}
+                      onClick={() => {
+                        packTouchedRef.current = true;
+                        buzz(8);
+                        setPackOn((v) => !v);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          packTouchedRef.current = true;
+                          setPackOn((v) => !v);
+                        }
+                      }}
+                    >
+                      <span className="pa-card-top">
+                        <span className="pa-card-ic">
+                          <PackageCheck size={18} />
+                        </span>
+                        <span className={`pa-check${packOn ? " on" : ""}`}>
+                          {packOn && <Check size={12} strokeWidth={3} />}
+                        </span>
+                      </span>
+                      <span className="pa-card-name pa-card-name-info">
+                        Safe packaging
+                        <InfoTip text={PACK_INFO} label="What is safe packaging?" />
+                      </span>
+                      <span className="pa-card-sub">
+                        {packPrice === 0
+                          ? "Free from ₹599 to ₹899"
+                          : packOn
+                            ? "Extra padding, no damage"
+                            : totalDiscounted < 599
+                              ? "Free from ₹599"
+                              : "Normal packaging"}
+                      </span>
+                      <span className={`pa-card-price${packPrice === 0 ? " free" : ""}`}>
+                        {packPrice === 0 ? "FREE" : `+₹${packPrice}`}
+                      </span>
+                    </div>
+
                     <button
                       type="button"
                       className={`pa-card${resellNote ? " on" : ""}`}
@@ -4654,6 +4969,22 @@ export default function AddressModal({
                       saved with the order and shown on the order details page. */}
                   {giftWrap && giftMsgOpen && (
                     <div className="gift-msg">
+                      <div className="gift-msg-field gift-msg-ph">
+                        <span className="gift-recv-note">
+                          The gift goes to this number — check it&apos;s right.
+                        </span>
+                        <ReceiverField
+                          same={recvSame}
+                          onSame={setRecvSame}
+                          value={recvPhone}
+                          onChange={setRecvPhone}
+                          onBlur={() => touch("recv")}
+                          err={fieldErr.recv}
+                          login={phone}
+                          compact
+                          title="Gift receiver's number"
+                        />
+                      </div>
                       <div className="gift-msg-field">
                         <span className="gift-msg-label">
                           <span>Gift message</span>
@@ -4673,7 +5004,13 @@ export default function AddressModal({
                         <button
                           type="button"
                           className="gift-msg-save"
-                          onClick={() => setGiftMsgOpen(false)}
+                          onClick={() => {
+                            if (!recvOk) {
+                              touch("recv");
+                              return;
+                            }
+                            setGiftMsgOpen(false);
+                          }}
                         >
                           <Check size={13} strokeWidth={3} />
                           {giftMessage.trim() ? "Save note" : "Done"}
@@ -6103,9 +6440,16 @@ export default function AddressModal({
               </div>
 
               {(() => {
-                const base = upiTotalForFlow;
+                const codish = paySel === "COD" || paySel === "ADV";
+                const base = paySel === "COD" ? codTotalWithFee : upiTotalForFlow;
                 const finalNum = parseInt(resellFinal, 10) || 0;
-                const margin = Math.max(0, finalNum - base);
+                const rp = resellPayout({
+                  finalPrice: finalNum,
+                  base,
+                  codish,
+                  advance: paySel === "ADV" ? 99 : 0,
+                });
+                const margin = rp.margin;
                 return (
                   <div className="resell-body">
                     <div className="resell-toggle-row">
@@ -6156,8 +6500,66 @@ export default function AddressModal({
                             Your Margin: ₹{margin}
                           </span>
                         </div>
+                        {finalNum > base && (
+                          <div className="resell-pay">
+                            {codish ? (
+                              <>
+                                <div><span>Your customer pays at delivery</span><b>₹{rp.collect}</b></div>
+                                <div>
+                                  <span>
+                                    Order total (to TheBookX)
+                                    {paySel === "ADV" && (
+                                      <small className="resell-pay-sub">
+                                        ₹99 paid now + ₹{Math.max(0, base - 99)} from the delivery cash
+                                      </small>
+                                    )}
+                                  </span>
+                                  <span>
+                                    {paySel === "ADV" ? `−₹${Math.max(0, base - 99)}` : `−₹${base}`}
+                                  </span>
+                                </div>
+                                <div><span>TheBookX fee (10% of your ₹{rp.margin} margin)</span><span>−₹{rp.fee}</span></div>
+                                <div className="resell-pay-total"><span>You receive after delivery</span><b>₹{rp.payout}</b></div>
+                              </>
+                            ) : (
+                              <div><span>Paid online now · your customer pays you ₹{finalNum}</span><b>Margin ₹{rp.margin}</b></div>
+                            )}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          className={`resell-prev-btn${resellPreview ? " on" : ""}`}
+                          onClick={() => setResellPreview((v) => !v)}
+                          aria-expanded={resellPreview}
+                        >
+                          <Info size={14} />
+                          {resellPreview ? "Hide label preview" : "See how the parcel label looks"}
+                        </button>
+                        <AnimatePresence initial={false}>
+                          {resellPreview && (
+                            <motion.div
+                              initial={{ opacity: 0, height: 0 }}
+                              animate={{ opacity: 1, height: "auto" }}
+                              exit={{ opacity: 0, height: 0 }}
+                              transition={{ duration: 0.22 }}
+                              style={{ overflow: "hidden" }}
+                            >
+                              <ResellLabelPreview
+                                finalPrice={finalNum > base ? finalNum : base}
+                                codish={codish}
+                                name={name}
+                                address={address}
+                                city={city}
+                                pincode={pincode}
+                                phone={recvNumber}
+                              />
+                            </motion.div>
+                          )}
+                        </AnimatePresence>
                         <div className="resell-note">
-                          Final Price will be printed on the invoice.
+                          {codish
+                            ? "The label and invoice show your price. We collect it at delivery and send you your share."
+                            : "The label and invoice show your price, not ours."}
                         </div>
                       </>
                     )}
@@ -6170,8 +6572,10 @@ export default function AddressModal({
                           setResellNote(
                             `Reseller: preferred final ₹${finalNum} · margin ₹${margin}`,
                           );
+                          setResellPrice(finalNum);
                         } else {
                           setResellNote("");
+                          setResellPrice(0);
                           setResellOn(false);
                         }
                         setResellOpen(false);

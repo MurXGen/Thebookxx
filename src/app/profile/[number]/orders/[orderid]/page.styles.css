@@ -3931,3 +3931,51 @@ h2.od-reco-title {
 @media (max-width: 480px) {
   .od-page .od-map-card .od-map-stage { max-height: 300px; }
 }
+.od-ct-ic-gift { background: #fff7ed !important; color: #ea580c !important; }
+.od-recv-same { display: flex; align-items: center; gap: 8px; margin: 2px 0 8px; font-size: 13px; font-weight: 600; color: #374151; cursor: pointer; }
+.od-page .od-recv-same input[type="checkbox"] { -webkit-appearance: none; appearance: none; flex: none; width: 18px !important; height: 18px !important; min-width: 0; min-height: 0; padding: 0 !important; margin: 0; border: 1.5px solid #cbd5e1; border-radius: 5px; background: #fff center / 12px no-repeat; cursor: pointer; transition: background-color .15s, border-color .15s; }
+.od-page .od-recv-same input[type="checkbox"]:checked { border-color: #16a34a; background-color: #16a34a; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E"); }
+.od-page .od-recv-same input[type="checkbox"]:focus-visible { outline: 2px solid #86efac; outline-offset: 2px; }
+.od-field-prefix.is-same .od-field-input { color: #6b7280; }
+.od-page .od-recv-same { margin: 8px 0 4px; }
+
+/* ── Order details v4: who-for card on top, padded map, tracking card ── */
+.od-page .od-map-card:not(.od-map-full) { padding: 10px 10px 4px; }
+.od-page .od-map-card:not(.od-map-full) .od-map-tabs { margin: 0 0 10px; }
+.od-page .od-map-card:not(.od-map-full) .od-map-stage { border-radius: 16px; overflow: hidden; }
+.od-page .od-map-card:not(.od-map-full) .od-map-grip { margin-top: 2px; }
+
+.od-track { padding: 14px 16px 12px; }
+.od-track-head { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; font-size: 12px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #8a8a99; }
+.od-reach-card { padding: 0 !important; border: 0 !important; background: transparent !important; }
+
+.od-ct-top { padding-bottom: 6px; }
+.od-ct-top .od-ct-who { align-items: center; border-bottom: 0 !important; padding-bottom: 6px; }
+.od-ct-top .od-ct-who .od-edit-btn { margin-left: auto; flex: none; }
+.od-ct-more { display: flex; align-items: center; gap: 6px; width: 100%; margin: 2px 0 6px; padding: 10px 2px 4px; border: 0; border-top: 1px dashed #e5e7eb; background: none; font-size: 13.5px; font-weight: 700; color: #111827; cursor: pointer; text-align: left; }
+.od-ct-more-hint { flex: 1; font-weight: 500; font-size: 12.5px; color: #9ca3af; }
+.od-ct-more-body { overflow: hidden; }
+.od-login-tag { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: #eef2f7; color: #475569; font-size: 10px; font-weight: 800; font-style: normal; letter-spacing: .04em; text-transform: uppercase; vertical-align: 1px; }
+.od-resell { padding: 14px 16px; }
+.od-resell-head { display: flex; gap: 12px; align-items: center; }
+.od-resell-head strong { display: block; font-size: 15px; color: #111827; }
+.od-resell-head span { font-size: 12.5px; color: #6b7280; }
+.od-resell-ic { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border-radius: 12px; background: #ede9fe; color: #6d28d9; }
+.od-resell-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 12px; border-radius: 14px; background: #f6f6f8; font-size: 13px; color: #4b5563; }
+.od-resell-rows > div { display: flex; justify-content: space-between; gap: 10px; }
+.od-resell-rows b { color: #111827; }
+.od-resell-pay b { color: #15803d; }
+.od-resell-how { margin-top: 10px; font-size: 13px; color: #4b5563; }
+.od-resell-how summary { cursor: pointer; font-weight: 700; color: #6d28d9; list-style: none; }
+.od-resell-how summary::-webkit-details-marker { display: none; }
+.od-resell-how summary::after { content: " ›"; }
+.od-resell-how[open] summary::after { content: " ⌄"; }
+.od-resell-how ol { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+/* Tags (Alternate) pinned to the right edge of their row */
+.od-page .od-email-row .od-email-val:has(.od-alt-tag) { display: flex; flex: 1; min-width: 0; align-items: center; justify-content: space-between; gap: 10px; }
+.od-page .od-email-row .od-alt-tag { margin-left: auto; flex: none; }
+/* Drag handle sits right under the map, centred, before the status card */
+.od-page .od-map-card:not(.od-map-full) .od-map-grip { display: flex; justify-content: center; width: 100%; padding: 6px 0 4px; }
+/* Readers also loved: header keeps clear of the right edge (the rail still bleeds) */
+.od-page .od-reco .od-reco-head { padding-right: 16px; gap: 10px; }
+.od-page .od-reco .od-reco-sub { flex: none; white-space: nowrap; }

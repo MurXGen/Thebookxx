@@ -366,6 +366,14 @@ export default function BillModal({
               <span className="orange">+ ₹{S ? S.bookmarkCharge : bookmarkCharge}</span>
             </div>
           )}
+          {S?.packOn && (
+            <div className="bill-row">
+              <span>Safe packaging</span>
+              <span className={S.packCharge > 0 ? "orange" : "green"}>
+                {S.packCharge > 0 ? `+ ₹${S.packCharge}` : "FREE"}
+              </span>
+            </div>
+          )}
           {S?.codFee > 0 && (
             <div className="bill-row">
               <span>Cash on Delivery fee</span>

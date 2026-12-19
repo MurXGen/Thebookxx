@@ -17,6 +17,7 @@ const SHEET_HEADERS = {
   customerName: "Customer Name",
   phone: "Phone Number",
   altPhone: "Alternate number",
+  recvPhone: "Receiver Number",
   email: "Email",
   locationUrl: "Location URL",
   addressType: "Address Type",
@@ -53,6 +54,9 @@ const SHEET_HEADERS = {
   bookmarkQtyCol: "Bookmark Qty",
   bookmarkChargeCol: "Bookmark Charge",
   walletTopUpCol: "Wallet Top-up",
+  safePackagingCol: "Safe Packaging",
+  resellerPriceCol: "Reseller Price",
+  resellerPayoutCol: "Reseller Payout",
   quickReadsTotalCol: "QuickReads Total",
   codFeeCol: "COD Fee",
   handlingCareCol: "Handling & Care",
@@ -393,6 +397,11 @@ export const trackOrderToGoogleForm = async (orderDetails) => {
     bookmarkSelected = false,
     bookmarkCharge: bookmarkChargeIn = 0,
     walletTopUp: walletTopUpIn = 0,
+    // Safe packaging add-on: "Yes · ₹19" / "Yes · Free" / "No".
+    safePackaging = "",
+    // Reselling: the reseller's price (on the label) and what we send them.
+    resellerPrice = 0,
+    resellerPayout = 0,
     // How many bookmarks the customer chose (free tier + paid extras).
     bookmarkQty = 0,
     // How many of those bookmarks fell inside the free tier (rest are charged).
@@ -508,6 +517,9 @@ export const trackOrderToGoogleForm = async (orderDetails) => {
     phone: addressData.phone || "",
     // Optional alternate contact → its own "Alternate number" column.
     ...(addressData.altPhone ? { altPhone: addressData.altPhone } : {}),
+    // Who the courier calls → "Receiver Number" column (login number when the
+    // shopper ticked "Same as login number").
+    ...(addressData.recvPhone ? { recvPhone: addressData.recvPhone } : {}),
     // Optional email → its own "Email" column (tracking & communications).
     ...(addressData.email ? { email: String(addressData.email).trim() } : {}),
     // Optional pinned current location (Google Maps link) → "Location URL".
@@ -587,6 +599,10 @@ export const trackOrderToGoogleForm = async (orderDetails) => {
     bookmarkQtyCol: n0(bookmarkQty),
     bookmarkChargeCol: n0(bookmarkChargeIn),
     walletTopUpCol: n0(walletTopUpIn),
+    ...(safePackaging ? { safePackagingCol: safePackaging } : {}),
+    ...(resellerPrice > 0
+      ? { resellerPriceCol: n0(resellerPrice), resellerPayoutCol: n0(resellerPayout) }
+      : {}),
     quickReadsTotalCol: quickReadsTotalVal,
     codFeeCol: codFeeVal,
     handlingCareCol: handlingCareVal,

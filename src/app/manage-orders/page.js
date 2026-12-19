@@ -2550,6 +2550,8 @@ const SECTION_TABS = [
 ];
 // Track page shows only "Paste & match"; its other sections are their own
 // pages (opened from Settings). Page key → the section it renders.
+// India Post's own Track & Trace box (the old trackconsignment.aspx pages are gone).
+const INDIA_POST_TRACK_URL = "https://www.indiapost.gov.in/#trackandtrace";
 const TRACK_PAGES = { track: "paste", live: "live", paid: "paid", deliv: "deliv", carts: "carts", notes: "notes" };
 // Bottom bar / main rail: the four daily pages. Everything else lives in
 // Settings (top-right gear).
@@ -8043,6 +8045,15 @@ export default function ManageOrdersPage() {
   // ── Routing: the page lives in the URL (?view=…&sub=…). Navigating pushes
   // a history entry, so the browser / phone Back button returns to the last
   // page; Back/Forward re-read the URL. Other params (?order=…) are kept.
+  // Order card → this customer's page in Customer lookup (?q=<phone>).
+  const openCustomerLookup = (phone) => {
+    const q = String(phone || "").replace(/\D/g, "").slice(-10);
+    if (!q) return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("q", q);
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+    goToTab("lookup");
+  };
   const goToTab = (key, sub) => {
     if (sub) {
       if (key === "book") setBookSubTab(sub);
@@ -16591,6 +16602,21 @@ export default function ManageOrdersPage() {
                                       <ExternalLink size={14} />
                                     </a>
                                   )}
+                                  {String(order["Phone Number"] || "").replace(/\D/g, "").length >= 10 && (
+                                    <button
+                                      type="button"
+                                      className="mo2-profile-btn"
+                                      title="Open this customer in Customer lookup"
+                                      aria-label="Open customer profile"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openCustomerLookup(order["Phone Number"]);
+                                      }}
+                                    >
+                                      <User size={13} aria-hidden="true" />
+                                      <span>Profile</span>
+                                    </button>
+                                  )}
                                 </span>
                                 <span className="mo2-sub">
                                   <button
@@ -16601,6 +16627,7 @@ export default function ManageOrdersPage() {
                                       copyToClipboard(String(order["Phone Number"] || ""), `phone-${idx}`)
                                     }
                                   >
+                                    <Phone size={11} aria-hidden="true" />
                                     {order["Phone Number"] || "—"}
                                     {copiedId === `phone-${idx}` && (
                                       <span className="mo-phone-copied">
@@ -16610,6 +16637,7 @@ export default function ManageOrdersPage() {
                                   </button>
                                   {orderDate && (
                                     <span className="mo2-date">
+                                      <Clock size={11} aria-hidden="true" />
                                       {orderDate.toLocaleDateString("en-IN", {
                                         day: "numeric",
                                         month: "short",
@@ -16734,6 +16762,7 @@ export default function ManageOrdersPage() {
                                     <div className="mo2-cover-item" key={ci} title={b.name}>
                                       <div
                                         className={`mo2-cover mo2-cover-pick${picked ? " picked" : ""}`}
+                                        onLoadCapture={(e) => e.currentTarget.classList.add("is-loaded")}
                                         role="checkbox"
                                         aria-checked={picked}
                                         aria-label={`${b.name} picked`}
@@ -16824,6 +16853,47 @@ export default function ManageOrdersPage() {
                                       🔖 Bookmark {bmQty}
                                     </span>
                                   )}
+                                </div>
+                              );
+                            })()}
+
+                            {/* Tracking ID added → copy it and open India Post to paste. */}
+                            {hasTracking && (() => {
+                              const tid = String(order.shippingId).trim().toUpperCase();
+                              const kindT = productFromTracking(tid);
+                              return (
+                                <div className="mo2-trk" onClick={(e) => e.stopPropagation()}>
+                                  <span className="mo2-trk-ic" aria-hidden="true">
+                                    <Truck size={16} />
+                                  </span>
+                                  <button
+                                    type="button"
+                                    className="mo2-trk-t"
+                                    title="Copy tracking ID"
+                                    onClick={() => {
+                                      copyToClipboard(tid, `trk-${orderId}`);
+                                      showToast("Tracking ID copied", "success");
+                                    }}
+                                  >
+                                    <small>
+                                      {kindT === "speed" ? "Speed Post" : kindT ? "India Post · Contractual" : "India Post"}
+                                    </small>
+                                    <b>
+                                      {tid}
+                                      {copiedId === `trk-${orderId}` ? <Check size={12} /> : <Copy size={12} />}
+                                    </b>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="mo2-trk-go"
+                                    onClick={() => {
+                                      copyToClipboard(tid, `trk-${orderId}`);
+                                      window.open(INDIA_POST_TRACK_URL, "_blank", "noopener,noreferrer");
+                                      showToast("Tracking ID copied · paste it on India Post", "success");
+                                    }}
+                                  >
+                                    Track order <ExternalLink size={13} aria-hidden="true" />
+                                  </button>
                                 </div>
                               );
                             })()}
@@ -17092,7 +17162,7 @@ export default function ManageOrdersPage() {
                                       </motion.div>
                                     );
                                   })()}
-                                  {!selCtx && (w || sz || trk) && (
+                                  {!selCtx && (w || sz) && (
                                     <p className="mo2-shipline">
                                       {(w || sz) && (
                                         <span>
@@ -17120,7 +17190,7 @@ export default function ManageOrdersPage() {
                                             </span>
                                           );
                                         })()}
-                                      {trk && <span>🚚 {trk}</span>}
+                                      {/* Tracking ID has its own strip (with Track order) above. */}
                                     </p>
                                   )}
                                   {custNote && (

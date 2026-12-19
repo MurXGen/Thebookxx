@@ -33,6 +33,10 @@ const CollectionsPanel = dynamic(
   withReload(() => import("@/components/manage-orders/CollectionsPanel")),
   { ssr: false, loading: () => <PageLoader /> },
 );
+const CustomerLookup = dynamic(
+  withReload(() => import("@/components/manage-orders/CustomerLookup")),
+  { ssr: false, loading: () => <PageLoader /> },
+);
 const DispatchSwipe = dynamic(
   withReload(() => import("@/components/manage-orders/DispatchSwipe")),
   { ssr: false, loading: () => <PageLoader /> },
@@ -203,6 +207,7 @@ import {
 import { getBookCost } from "@/data/bookCosts";
 import { creditWalletReward, appendWalletTx, fetchWalletBalance } from "@/utils/googleFormOrder";
 import WalletModal, { postWalletRow } from "@/components/manage-orders/WalletModal";
+import { parseSheetTime } from "@/lib/sheetTime";
 import RefundSheet, { RefundStrip, refundDue } from "@/components/manage-orders/RefundSheet";
 import WalletUseSheet, { WalletStrip, walletBill } from "@/components/manage-orders/WalletUse";
 import { showToast } from "@/context/ToastContext";
@@ -2539,6 +2544,7 @@ const SECTION_TABS = [
   { key: "postbook", view: "post-bookings", label: "Post bookings", short: "Bookings", Icon: Truck },
   { key: "parcel", view: "parcel-updates", label: "Parcel updates", short: "Parcels", Icon: MapPin },
   { key: "collect", view: "collections", label: "Collections", short: "Money", Icon: Wallet },
+  { key: "lookup", view: "customer-lookup", label: "Customer lookup", short: "Lookup", Icon: Search },
   { key: "product", view: "create-product", label: "Create product", short: "Product", Icon: ShoppingBag },
   { key: "utm", view: "utm-links", label: "UTM links", short: "UTM", Icon: ExternalLink },
 ];
@@ -9941,8 +9947,12 @@ export default function ManageOrdersPage() {
         if (amt > 0 && type.startsWith("deb")) amt = -amt;
         const tsRaw = val(iTs);
         const t = tsRaw ? new Date(tsRaw).getTime() : 0;
-        if (!map[ph]) map[ph] = { balance: 0, firstCreditT: Infinity, credits: [] };
+        if (!map[ph]) map[ph] = { balance: 0, firstCreditT: Infinity, credits: [], entries: [] };
         map[ph].balance += amt;
+        // Every entry, for the Customer lookup wallet history.
+        const cellF = iTs >= 0 ? cells[iTs]?.f : "";
+        const entryT = parseSheetTime(tsRaw) || parseSheetTime(cellF) || (Number.isFinite(t) ? t : 0);
+        map[ph].entries.push({ amount: amt, reason: String(val(iReason) || ""), orderId: String(val(iOid) || "").trim(), t: entryT });
         // Kept so the refund dialog can flag a book that was already refunded.
         if (amt > 0)
           map[ph].credits.push({ amount: amt, reason: String(val(iReason) || ""), orderId: String(val(iOid) || "").trim() });
@@ -12683,6 +12693,10 @@ export default function ManageOrdersPage() {
               delta > 0
                 ? [...(cur2.credits || []), { amount: delta, reason: finalReason, orderId: String(orderId) }]
                 : cur2.credits || [],
+            entries: [
+              ...(cur2.entries || []),
+              { amount: delta, reason: finalReason, orderId: String(orderId), t: at ? at.getTime() : Date.now() },
+            ],
           },
         };
       });
@@ -18427,6 +18441,7 @@ export default function ManageOrdersPage() {
       {
         title: "Customers",
         items: [
+          { k: "lookup", Icon: Search, tone: "or", title: "Customer lookup", sub: "Number or order ID: every order and the wallet, editable", go: () => goToTab("lookup") },
           { k: "users", Icon: Users, tone: "gr", title: "Customers", sub: "Wallets, WhatsApp reminders", go: () => goToTab("users", "customers") },
           { k: "ustats", Icon: BarChart3, tone: "bl", title: "Customer stats", sub: "Repeat buyers, wallet liability", go: () => goToTab("users", "stats") },
           { k: "reviews", Icon: Gift, tone: "pk", title: "Review rewards", sub: "Approve and credit review posts", go: () => goToTab("users", "reviews") },
@@ -19227,6 +19242,8 @@ export default function ManageOrdersPage() {
                                 ? "Where each parcel has reached, with a WhatsApp update"
                                 : activeTab === "collect"
                                 ? "Money received, COD due and cheques"
+                                : activeTab === "lookup"
+                                ? "Every order and wallet entry for a number"
                                 : activeTab === "product"
                                 ? "Add a book to the store"
                                 : activeTab === "utm"
@@ -24954,6 +24971,49 @@ export default function ManageOrdersPage() {
 
         {/* ===== Collections: money by status, COD due, cheques ===== */}
         {activeTab === "collect" && <CollectionsPanel orders={orders} showToast={showToast} />}
+
+        {/* ===== Customer lookup: number / order ID → whole history, editable ===== */}
+        {activeTab === "lookup" && (
+          <>
+            <CustomerLookup
+              orders={orders}
+              walletMap={walletMap}
+              getOrderDate={getOrderDate}
+              getBookImage={getBookImage}
+              statusOptions={TRACK_STATUS_OPTIONS}
+              statusColor={moStatusColor}
+              pendingStatus={pendingStatus}
+              onQueueStatus={(o, val) => {
+                const id = o["Order ID"];
+                patchLocalOrder(id, { "Order Status": val, status: val });
+                setPendingStatus((prev) => ({ ...prev, [id]: val }));
+              }}
+              onPushStatus={pushPendingStatus}
+              pushingStatus={pushingStatus}
+              onEditOrder={(o) => openEditModal(o)}
+              onWallet={(u) => setWalletModal(u)}
+              openWhatsApp={openWhatsApp}
+              showToast={showToast}
+            />
+            {walletModal && (
+              <WalletModal
+                user={walletModal}
+                orders={sortByDate(
+                  orders.filter(
+                    (o) => hasOrderId(o) && String(o["Phone Number"] || "").replace(/\D/g, "").slice(-10) === walletModal.phone,
+                  ),
+                )}
+                credits={walletMap[walletModal.phone]?.credits || []}
+                busy={walletBusy}
+                onClose={() => setWalletModal(null)}
+                onApply={applyWalletChange}
+                getOrderDate={getOrderDate}
+                openWhatsApp={openWhatsApp}
+                portalTarget={moPortalTarget}
+              />
+            )}
+          </>
+        )}
 
         {/* ===== Track orders ===== */}
         {TRACK_PAGES[activeTab] && (

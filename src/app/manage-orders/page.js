@@ -265,6 +265,82 @@ import {
   ensureServerPush,
 } from "./adminNotify";
 
+// ---- Tiny PDF writer: each page is one JPEG (from a canvas) ----
+// No PDF library needed: a page is a full-bleed DCT image, sized in points.
+async function canvasesToPdfBlob(canvases, pageW = 595) {
+  const enc = new TextEncoder();
+  const chunks = [];
+  let len = 0;
+  const offsets = [];
+  const push = (part) => {
+    const b = typeof part === "string" ? enc.encode(part) : part;
+    chunks.push(b);
+    len += b.length;
+  };
+  const jpegs = [];
+  for (const c of canvases) {
+    // eslint-disable-next-line no-await-in-loop
+    const blob = await new Promise((res) => c.toBlob(res, "image/jpeg", 0.9));
+    // eslint-disable-next-line no-await-in-loop
+    jpegs.push(new Uint8Array(await blob.arrayBuffer()));
+  }
+  const n = canvases.length;
+  // Objects: 1 catalog, 2 pages, then per page: page, contents, image.
+  const pageObj = (i) => 3 + i * 3;
+  push("%PDF-1.4\n%\xE2\xE3\xCF\xD3\n");
+  const obj = (num, body) => {
+    offsets[num] = len;
+    push(`${num} 0 obj\n`);
+    body();
+    push("\nendobj\n");
+  };
+  obj(1, () => push("<< /Type /Catalog /Pages 2 0 R >>"));
+  obj(2, () =>
+    push(
+      `<< /Type /Pages /Count ${n} /Kids [${canvases
+        .map((_, i) => `${pageObj(i)} 0 R`)
+        .join(" ")}] >>`,
+    ),
+  );
+  canvases.forEach((c, i) => {
+    const w = pageW;
+    const h = Math.round((c.height / c.width) * pageW * 100) / 100;
+    const po = pageObj(i);
+    obj(po, () =>
+      push(
+        `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${w} ${h}] /Resources << /XObject << /Im0 ${po + 2} 0 R >> >> /Contents ${po + 1} 0 R >>`,
+      ),
+    );
+    const cs = `q ${w} 0 0 ${h} 0 0 cm /Im0 Do Q`;
+    obj(po + 1, () => push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    obj(po + 2, () => {
+      push(
+        `<< /Type /XObject /Subtype /Image /Width ${c.width} /Height ${c.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegs[i].length} >>\nstream\n`,
+      );
+      push(jpegs[i]);
+      push("\nendstream");
+    });
+  });
+  const total = 3 + n * 3;
+  const xref = len;
+  let x = `xref\n0 ${total}\n0000000000 65535 f \n`;
+  for (let k = 1; k < total; k++) x += `${String(offsets[k]).padStart(10, "0")} 00000 n \n`;
+  push(x);
+  push(`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`);
+  return new Blob(chunks, { type: "application/pdf" });
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
+
 // ---- Book cover lookup (order stores names; resolve to cover image) ----
 const BOOK_IMAGE_BY_NAME = (() => {
   const map = {};
@@ -10670,8 +10746,12 @@ export default function ManageOrdersPage() {
     // When an explicit order list is passed (e.g. the Dispatch queue), export
     // EVERY cover in those orders, ignoring the pick state.
     const src0 = orderList || filteredOrders;
+    // Same covers grouped per order, for the second (by-order) PDF.
+    const byOrder = [];
     src0.forEach((o) => {
       const oid = o["Order ID"] || o._rowIndex;
+      const grp = { order: o, books: [] };
+      byOrder.push(grp);
       (o.parsedBooks || []).forEach((b, i) => {
         if (!orderList) {
           const isPicked = !!pickChecked[bookKey(oid, i)];
@@ -10680,9 +10760,13 @@ export default function ManageOrdersPage() {
         }
         const qty = Math.max(1, b.quantity || 1);
         const src = getBookImage(b.name);
-        for (let k = 0; k < qty; k++) items.push({ src, name: b.name });
+        for (let k = 0; k < qty; k++) {
+          items.push({ src, name: b.name });
+          grp.books.push({ src, name: b.name });
+        }
       });
     });
+    const orderGroups = byOrder.filter((g) => g.books.length);
     if (!items.length) {
       alert(
         wantPicked
@@ -10823,37 +10907,190 @@ export default function ManageOrdersPage() {
         ctx.textAlign = "left";
       });
 
-      await new Promise((resolve) => {
-        canvas.toBlob((blob) => {
-          if (blob) {
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement("a");
-            a.href = url;
-            a.download =
-              totalParts > 1
-                ? `${mode}-covers-part${part}of${totalParts}-${Date.now()}.png`
-                : `${mode}-covers-${Date.now()}.png`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-            URL.revokeObjectURL(url);
-          }
-          resolve();
-        }, "image/png");
-      });
+      return canvas;
     };
 
+    showToast("Making the cover PDFs…", "info");
+    // PDF 1: every cover sheet as one page each, in a single file.
+    const sheets = [];
     for (let p = 0; p < parts.length; p++) {
       // eslint-disable-next-line no-await-in-loop
-      await renderPart(parts[p], p + 1);
+      sheets.push(await renderPart(parts[p], p + 1));
     }
 
-    showToast(
-      totalParts > 1
-        ? `Downloaded ${totalParts} cover sheets · ${totalCopies} books`
-        : `Downloaded ${totalCopies} book cover${totalCopies === 1 ? "" : "s"}`,
-      "success",
-    );
+    // PDF 2: A4 pages, one bordered box per order with the customer's name,
+    // phone and order ID, and that order's covers inside it.
+    const renderOrderPages = async () => {
+      const SC = 2;
+      const PW = 595;
+      const PH = 842;
+      const M = 26;
+      const BP = 10; // box padding
+      const CW = 68;
+      const CH = 96;
+      const CAP = 24;
+      const G = 9;
+      const BOXHEAD = 36;
+      const innerW = PW - M * 2 - BP * 2;
+      const COLS = Math.max(1, Math.floor((innerW + G) / (CW + G)));
+      const imgCache = new Map();
+      const loadC = (src) => {
+        if (!imgCache.has(src)) imgCache.set(src, load(src));
+        return imgCache.get(src);
+      };
+      const pages = [];
+      let ctx = null;
+      let y = 0;
+      let pageNo = 0;
+      const newPage = () => {
+        const c = document.createElement("canvas");
+        c.width = PW * SC;
+        c.height = PH * SC;
+        ctx = c.getContext("2d");
+        ctx.scale(SC, SC);
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, PW, PH);
+        pageNo += 1;
+        ctx.fillStyle = "#0a0a0a";
+        ctx.font = "800 16px Poppins, system-ui, sans-serif";
+        ctx.fillText("Covers by order", M, M + 12);
+        ctx.fillStyle = "#6b7280";
+        ctx.font = "500 10px Poppins, system-ui, sans-serif";
+        ctx.fillText(`${orderGroups.length} order${orderGroups.length === 1 ? "" : "s"} · ${totalCopies} books · ${dateStr}`, M, M + 28);
+        ctx.textAlign = "right";
+        ctx.fillStyle = "#fb8500";
+        ctx.font = "800 13px Poppins, system-ui, sans-serif";
+        ctx.fillText("TheBookX", PW - M, M + 12);
+        ctx.fillStyle = "#9ca3af";
+        ctx.font = "500 9px Poppins, system-ui, sans-serif";
+        ctx.fillText(`Page ${pageNo}`, PW - M, M + 28);
+        ctx.textAlign = "left";
+        pages.push(c);
+        y = M + 44;
+      };
+      const fit = (txt, maxW) => {
+        let t = String(txt || "");
+        if (ctx.measureText(t).width <= maxW) return t;
+        while (t.length > 1 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
+        return t + "…";
+      };
+      newPage();
+      for (let gi = 0; gi < orderGroups.length; gi++) {
+        const { order: o, books } = orderGroups[gi];
+        const maxRowsPerPage = Math.max(1, Math.floor((PH - M - (M + 44) - BOXHEAD - BP * 2 + G) / (CH + CAP + G)));
+        // Split a very large order across boxes so nothing is cut off.
+        for (let start = 0; start < books.length; ) {
+          const avail = PH - M - y - BOXHEAD - BP * 2 + G;
+          let rowsFit = Math.floor(avail / (CH + CAP + G));
+          const rowsNeed = Math.ceil((books.length - start) / COLS);
+          if (rowsFit < Math.min(rowsNeed, maxRowsPerPage)) {
+            if (y > M + 44) {
+              newPage();
+              continue;
+            }
+          }
+          rowsFit = Math.max(1, Math.min(rowsFit, rowsNeed));
+          const chunk = books.slice(start, start + rowsFit * COLS);
+          const rows = Math.ceil(chunk.length / COLS);
+          const boxH = BOXHEAD + BP * 2 + rows * (CH + CAP) + (rows - 1) * G;
+          const bx = M;
+          const bw = PW - M * 2;
+          // Border box
+          ctx.strokeStyle = "#111827";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(bx, y, bw, boxH, 8) : ctx.rect(bx, y, bw, boxH);
+          ctx.stroke();
+          // Header strip
+          ctx.fillStyle = "#f3f4f6";
+          ctx.fillRect(bx + 1, y + 1, bw - 2, BOXHEAD - 2);
+          ctx.strokeStyle = "#d1d5db";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(bx, y + BOXHEAD);
+          ctx.lineTo(bx + bw, y + BOXHEAD);
+          ctx.stroke();
+          const cont = start > 0 ? " (contd.)" : "";
+          ctx.fillStyle = "#0a0a0a";
+          ctx.font = "700 13px Poppins, system-ui, sans-serif";
+          ctx.fillText(fit(`${gi + 1}. ${o["Customer Name"] || "Customer"}${cont}`, bw * 0.55), bx + BP, y + 15);
+          ctx.fillStyle = "#374151";
+          ctx.font = "600 11px Poppins, system-ui, sans-serif";
+          const phone = String(o["Phone Number"] || "").trim();
+          ctx.fillText(phone ? `📞 ${phone}` : "", bx + BP, y + 29);
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#111827";
+          ctx.font = "700 11px Poppins, system-ui, sans-serif";
+          ctx.fillText(String(o["Order ID"] || ""), bx + bw - BP, y + 15);
+          ctx.fillStyle = "#6b7280";
+          ctx.font = "500 10px Poppins, system-ui, sans-serif";
+          ctx.fillText(`${books.length} book${books.length === 1 ? "" : "s"}${o["City"] ? ` · ${o["City"]}` : ""}`, bx + bw - BP, y + 29);
+          ctx.textAlign = "left";
+          // Covers
+          // eslint-disable-next-line no-await-in-loop
+          const imgs = await Promise.all(chunk.map((b) => loadC(b.src)));
+          chunk.forEach((b, i) => {
+            const r = Math.floor(i / COLS);
+            const c = i % COLS;
+            const dx = bx + BP + c * (CW + G);
+            const dy = y + BOXHEAD + BP + r * (CH + CAP + G);
+            ctx.strokeStyle = "#e5e7eb";
+            ctx.lineWidth = 1;
+            if (imgs[i]) ctx.drawImage(imgs[i], dx, dy, CW, CH);
+            else {
+              ctx.fillStyle = "#ececec";
+              ctx.fillRect(dx, dy, CW, CH);
+            }
+            ctx.strokeRect(dx, dy, CW, CH);
+            ctx.fillStyle = "#374151";
+            ctx.font = "600 8px Poppins, system-ui, sans-serif";
+            ctx.textAlign = "center";
+            const nm = String(b.name || "");
+            // Two short lines under each cover.
+            let l1 = nm;
+            let l2 = "";
+            if (ctx.measureText(nm).width > CW) {
+              const words = nm.split(/\s+/);
+              l1 = "";
+              let k = 0;
+              while (k < words.length && ctx.measureText((l1 ? l1 + " " : "") + words[k]).width <= CW) {
+                l1 = (l1 ? l1 + " " : "") + words[k];
+                k += 1;
+              }
+              if (!l1) {
+                l1 = fit(nm, CW);
+              } else {
+                l2 = fit(words.slice(k).join(" "), CW);
+              }
+            }
+            ctx.fillText(l1, dx + CW / 2, dy + CH + 10);
+            if (l2) ctx.fillText(l2, dx + CW / 2, dy + CH + 20);
+            ctx.textAlign = "left";
+          });
+          y += boxH + 10;
+          start += chunk.length;
+        }
+      }
+      return pages;
+    };
+
+    try {
+      const stamp = new Date().toISOString().slice(0, 10);
+      const pdf1 = await canvasesToPdfBlob(sheets);
+      downloadBlob(pdf1, `${mode}-book-covers-${stamp}.pdf`);
+      const orderPages = await renderOrderPages();
+      const pdf2 = await canvasesToPdfBlob(orderPages);
+      // Small gap so the browser treats them as two separate downloads.
+      await new Promise((r) => setTimeout(r, 600));
+      downloadBlob(pdf2, `${mode}-covers-by-order-${stamp}.pdf`);
+      showToast(
+        `Downloaded 2 PDFs · ${totalCopies} covers, ${orderGroups.length} order${orderGroups.length === 1 ? "" : "s"}`,
+        "success",
+      );
+    } catch (err) {
+      console.error(err);
+      showToast("Couldn't make the cover PDFs, try again", "error");
+    }
   };
 
   // Restore saved filter/search preferences on mount

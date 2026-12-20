@@ -13592,6 +13592,7 @@ export default function ManageOrdersPage() {
     let newTotal;
     let rbDelivery = null;
     let rbGift = 0;
+    let rbPack = 0;
     if (rbRecompute) {
       // Re-tier delivery on the new subtotal; keep gift/COD fees as recorded.
       const giftFee = parseFloat(rbOrder["Gift Wrap Charge"]) || 0;
@@ -13601,9 +13602,11 @@ export default function ManageOrdersPage() {
         bkEdits.delivery !== undefined && bkEdits.delivery !== ""
           ? Math.max(0, Math.round(Number(bkEdits.delivery) || 0))
           : autoDel;
-      newTotal = newSubtotal + delivery + giftFee;
+      const packFee = safePackOf(rbOrder).fee;
+      newTotal = newSubtotal + delivery + giftFee + packFee;
       rbDelivery = delivery;
       rbGift = giftFee;
+      rbPack = packFee;
     } else {
       // Price-difference only — keep everything else exactly as it was.
       newTotal = oldTotalPaid + (newLineTotal - (oldLine.total || 0));
@@ -13628,6 +13631,8 @@ export default function ManageOrdersPage() {
       adjust,
       delivery: rbDelivery,
       giftFee: rbGift,
+      packFee: rbPack,
+      packOn: safePackOf(rbOrder).on,
     };
   };
   // ── Add / Replace a book: shared settlement ─────────────────────────────
@@ -13816,6 +13821,8 @@ export default function ManageOrdersPage() {
     const num = (k) => bkNum(abOrder, k);
     const giftFee = num("Gift Wrap Charge");
     const bookmarkFee = num("Bookmark Charge");
+    const pack = safePackOf(abOrder);
+    const packFee = pack.fee;
     const codFee = num("COD Fee");
     const quickReadsTotal = num("QuickReads Total");
     const offerDiscount = Math.max(0, ed("offer") ?? num("Offer Discount"));
@@ -13842,6 +13849,7 @@ export default function ManageOrdersPage() {
         delivery +
         giftFee +
         bookmarkFee +
+        packFee +
         codFee +
         quickReadsTotal -
         offerDiscount -
@@ -13862,6 +13870,8 @@ export default function ManageOrdersPage() {
       freeDelivery,
       giftFee,
       bookmarkFee,
+      packFee,
+      packOn: pack.on,
       codFee,
       quickReadsTotal,
       offerDiscount,
@@ -14097,6 +14107,8 @@ export default function ManageOrdersPage() {
     };
     const giftFee = num("Gift Wrap Charge");
     const bookmarkFee = num("Bookmark Charge");
+    const pack = safePackOf(rmOrder);
+    const packFee = newLines.length ? pack.fee : 0;
     const codFee = num("COD Fee");
     const quickReadsTotal = num("QuickReads Total");
     const offerDiscount = num("Offer Discount");
@@ -14134,6 +14146,7 @@ export default function ManageOrdersPage() {
       delivery +
       giftFee +
       bookmarkFee +
+      packFee +
       codFee +
       quickReadsTotal -
       offerDiscount -
@@ -14156,6 +14169,8 @@ export default function ManageOrdersPage() {
       freeDelivery,
       giftFee,
       bookmarkFee,
+      packFee,
+      packOn: pack.on && newLines.length > 0,
       codFee,
       quickReadsTotal,
       offerDiscount,
@@ -14847,6 +14862,9 @@ export default function ManageOrdersPage() {
       ? parseFloat(fd.giftWrapCharge) || 0
       : 0;
     const bookmarkFee = pick("bookmark", num("Bookmark Charge"));
+    // Safe packaging add-on, as charged at checkout ("Safe Packaging" column).
+    const pack = safePackOf(baseOrder);
+    const packFee = pack.fee;
     const quickReadsTotal = pick("quickreads", num("QuickReads Total"));
     const offerDiscount = pick("offer", num("Offer Discount"));
     const couponDiscount = pick("coupon", num("Coupon Discount"));
@@ -14862,6 +14880,7 @@ export default function ManageOrdersPage() {
       delivery +
       giftFee +
       bookmarkFee +
+      packFee +
       quickReadsTotal -
       offerDiscount -
       couponDiscount -
@@ -14902,6 +14921,8 @@ export default function ManageOrdersPage() {
       isHandling,
       giftFee,
       bookmarkFee,
+      packFee,
+      packOn: pack.on,
       quickReadsTotal,
       offerDiscount,
       couponDiscount,
@@ -15987,6 +16008,8 @@ export default function ManageOrdersPage() {
     const handlingCare = sumCol("Handling & Care");
     const giftFee = sumCol("Gift Wrap Charge");
     const bookmarkFee = sumCol("Bookmark Charge");
+    const packFee = grpOrders.reduce((t, o) => t + safePackOf(o).fee, 0);
+    const packOn = grpOrders.some((o) => safePackOf(o).on);
     const quickReadsTotal = sumCol("QuickReads Total");
     const offerDiscount = sumCol("Offer Discount");
     const couponDiscount = sumCol("Coupon Discount");
@@ -16001,7 +16024,7 @@ export default function ManageOrdersPage() {
       return Math.max(
         0,
         sub + numOf(o, "Delivery Charge") + numOf(o, "Gift Wrap Charge") + numOf(o, "Bookmark Charge") +
-          numOf(o, "QuickReads Total") + numOf(o, "COD Fee") -
+          safePackOf(o).fee + numOf(o, "QuickReads Total") + numOf(o, "COD Fee") -
           numOf(o, "Offer Discount") - numOf(o, "Coupon Discount") - numOf(o, "Wallet Applied"),
       );
     };
@@ -16076,6 +16099,8 @@ export default function ManageOrdersPage() {
       codFee,
       giftFee,
       bookmarkFee,
+      packFee,
+      packOn,
       bookmarkQty,
       giftFieldStr,
       quickReadsTotal,
@@ -16141,6 +16166,10 @@ export default function ManageOrdersPage() {
         "Handling & Care": String(m.handlingCare),
         "Bookmark Qty": String(m.bookmarkQty),
         "Bookmark Charge": String(m.bookmarkFee),
+        // Keep the safe packaging add-on on the merged parcel.
+        ...(m.packOn
+          ? { "Safe Packaging": m.packFee > 0 ? `Yes · ₹${m.packFee}` : "Yes · Free" }
+          : {}),
         "QuickReads Total": String(m.quickReadsTotal),
         "COD Fee": String(m.codFee),
         // Money already paid online (prepaid orders + ₹99 advances) rides as
@@ -17771,6 +17800,7 @@ export default function ManageOrdersPage() {
                                           : 0;
                                         const gift = bn("Gift Wrap Charge");
                                         const bm = bn("Bookmark Charge");
+                                        const pack = safePackOf(order);
                                         const qr = bn("QuickReads Total");
                                         const offer = bn("Offer Discount");
                                         const coup = bn("Coupon Discount");
@@ -17833,6 +17863,12 @@ export default function ManageOrdersPage() {
                                                 R("Gift wrap", `+₹${gift}`, "muted")}
                                               {bm > 0 &&
                                                 R("Bookmarks", `+₹${bm}`, "muted")}
+                                              {pack.on &&
+                                                R(
+                                                  "Safe packaging",
+                                                  pack.fee > 0 ? `+₹${pack.fee}` : "FREE",
+                                                  "muted",
+                                                )}
                                               {qr > 0 &&
                                                 R("QuickReads", `+₹${qr}`, "muted")}
                                               {offer > 0 &&
@@ -17906,6 +17942,16 @@ export default function ManageOrdersPage() {
                                                 <div className="mo-bill-row muted">
                                                   <span>Gift wrap</span>
                                                   <b>+₹{giftChg}</b>
+                                                </div>
+                                              )}
+                                              {safePackOf(order).on && (
+                                                <div className="mo-bill-row muted">
+                                                  <span>Safe packaging</span>
+                                                  <b>
+                                                    {safePackOf(order).fee > 0
+                                                      ? `+₹${safePackOf(order).fee}`
+                                                      : "FREE"}
+                                                  </b>
                                                 </div>
                                               )}
                                               <div className="mo-bill-row muted">
@@ -18811,6 +18857,7 @@ export default function ManageOrdersPage() {
           const handling = /handling/i.test(order["Delivery Type"] || "") || n("Handling & Care") > 0;
           const gift = n("Gift Wrap Charge");
           const bm = n("Bookmark Charge");
+          const pack = safePackOf(order);
           const qr = n("QuickReads Total");
           const offer = n("Offer Discount");
           const coup = n("Coupon Discount");
@@ -18828,6 +18875,7 @@ export default function ManageOrdersPage() {
             [handling ? "Handling & Care" : "Delivery", deliv > 0 ? `+${inr(deliv)}` : "Free", deliv > 0 ? "" : "free"],
             gift > 0 && ["Gift wrap", `+${inr(gift)}`],
             bm > 0 && ["Bookmarks", `+${inr(bm)}`],
+            pack.on && ["Safe packaging", pack.fee > 0 ? `+${inr(pack.fee)}` : "Free", pack.fee > 0 ? "" : "free"],
             qr > 0 && ["QuickReads", `+${inr(qr)}`],
             offer > 0 && ["Offer discount", `−${inr(offer)}`, "minus"],
             coup > 0 && [`Coupon${order["Coupon"] ? ` · ${order["Coupon"]}` : ""}`, `−${inr(coup)}`, "minus"],
@@ -29847,6 +29895,12 @@ export default function ManageOrdersPage() {
                                     <span>+₹{c.giftFee}</span>
                                   </div>
                                 )}
+                                {rbRecompute && c.packOn && (
+                                  <div className="mo-rb-prow">
+                                    <span>Safe packaging</span>
+                                    <span>{c.packFee > 0 ? `+₹${c.packFee}` : "FREE"}</span>
+                                  </div>
+                                )}
                                 {bkField("adjust", "Adjustment", 0, { sign: "±", hint: "use − for a discount" })}
                                 <div className="mo-rb-prow mo-rb-ptotal">
                                   <span>New total</span>
@@ -29995,6 +30049,12 @@ export default function ManageOrdersPage() {
                                       <div className="mo-rb-prow">
                                         <span>Bookmarks</span>
                                         <span>+₹{c.bookmarkFee}</span>
+                                      </div>
+                                    )}
+                                    {c.packOn && (
+                                      <div className="mo-rb-prow">
+                                        <span>Safe packaging</span>
+                                        <span>{c.packFee > 0 ? `+₹${c.packFee}` : "FREE"}</span>
                                       </div>
                                     )}
                                     {c.codFee > 0 && (
@@ -30151,6 +30211,12 @@ export default function ManageOrdersPage() {
                                 <div className="mo-rb-prow">
                                   <span>Bookmarks</span>
                                   <span>+₹{c.bookmarkFee}</span>
+                                </div>
+                              )}
+                              {c.packOn && (
+                                <div className="mo-rb-prow">
+                                  <span>Safe packaging</span>
+                                  <span>{c.packFee > 0 ? `+₹${c.packFee}` : "FREE"}</span>
                                 </div>
                               )}
                               {c.codFee > 0 && (
@@ -32876,6 +32942,12 @@ export default function ManageOrdersPage() {
                           <span>₹{m.bookmarkFee.toLocaleString()}</span>
                         </div>
                       )}
+                      {m.packOn && (
+                        <div className="merge-total-row">
+                          <span>Safe packaging</span>
+                          <span>{m.packFee > 0 ? `₹${m.packFee.toLocaleString()}` : "Free"}</span>
+                        </div>
+                      )}
                       {m.quickReadsTotal > 0 && (
                         <div className="merge-total-row">
                           <span>QuickReads</span>
@@ -33773,6 +33845,15 @@ export default function ManageOrdersPage() {
                                 </div>
                               )}
                               {optRow("bookmark")}
+                              {eb.packOn && (
+                                <div className="mo-bd-row ro">
+                                  <span className="mo-bd-l">
+                                    <span>Safe packaging</span>
+                                    <small>chosen at checkout</small>
+                                  </span>
+                                  <b>{eb.packFee > 0 ? `₹${eb.packFee.toLocaleString()}` : "Free"}</b>
+                                </div>
+                              )}
                               {optRow("quickreads")}
                               {optRow("offer")}
                               {optRow("coupon")}

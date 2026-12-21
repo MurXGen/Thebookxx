@@ -114,3 +114,48 @@
   .os-chips { margin: 0; padding: 0; }
   .os-stage { padding-top: 24px; }
 }
+
+/* Deck search */
+.os-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  background: var(--adm-surface-2, rgba(127, 127, 127, 0.1));
+  border: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.2));
+  color: var(--adm-ink-3);
+  box-sizing: border-box;
+  width: 100%;
+}
+.os-search:focus-within { border-color: var(--adm-accent, #ea580c); box-shadow: 0 0 0 3px rgba(234, 88, 12, 0.14); }
+.os-search input,
+.os-search input:focus,
+.os-search input:focus-visible {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  padding: 0 !important;
+  font: inherit;
+  font-size: 14px;
+  color: var(--adm-ink-1);
+}
+.os-search input::-webkit-search-cancel-button { display: none; }
+.os-search button { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 8px; background: transparent; color: var(--adm-ink-3); cursor: pointer; }
+.os-search-n { font-size: 11.5px; font-weight: 700; color: var(--adm-ink-2); background: var(--adm-surface, #fff); padding: 2px 8px; border-radius: 999px; }
+
+/* Card inside the deck: left-aligned like the list, no stray indents. */
+.os-card.top .admin-order-card { text-align: left !important; }
+.os-card.top .mo2-head,
+.os-card.top .mo2-head-l,
+.os-card.top .mo2-sub { text-align: left !important; justify-content: flex-start !important; align-items: flex-start; }
+.os-card.top .mo2-sub > * { margin-left: 0 !important; }
+.os-card.top .mo2-sub { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.os-card.top .mo2-nums { justify-content: flex-start !important; }
+.os-card.top .admin-order-card { border-radius: 20px !important; }
+.os-card.ghost { border-radius: 20px; opacity: 0.6; }

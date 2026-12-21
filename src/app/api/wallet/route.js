@@ -12,6 +12,7 @@ import {
   ORDERS_SHEET_NAME,
 } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
+import { applyWalletVoids, parseWalletVoid } from "@/utils/walletLedger";
 
 const parseSheetDate = (input) => {
   if (!input) return null;
@@ -67,7 +68,7 @@ export async function GET(request) {
     });
     const serverFiltered = !!phoneCol;
 
-    const entries = tableToObjects(table)
+    const rawEntries = tableToObjects(table)
       .filter((o) =>
         serverFiltered
           ? true
@@ -91,7 +92,17 @@ export async function GET(request) {
           reason: o["Reason"] ?? o["reason"] ?? "",
           orderId: o["Order ID"] ?? o["Order Id"] ?? "",
         };
-      })
+      });
+    // Admin corrections: "Void" rows cancel one earlier entry each.
+    const voids = rawEntries
+      .filter((e) => /^void/i.test(e.type))
+      .map((e) => parseWalletVoid(e.orderId))
+      .filter(Boolean);
+    const entries = applyWalletVoids(
+      rawEntries.filter((e) => !/^void/i.test(e.type)),
+      voids,
+      (e) => e.date,
+    )
       .filter((e) => !isNaN(e.amount) && e.amount !== 0)
       // Pending recharges (Type/Reason marked "unconfirmed") don't count toward
       // the balance until an admin confirms them (removes the marker). Once

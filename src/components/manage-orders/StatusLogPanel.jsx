@@ -28,8 +28,45 @@ const tone = (s) =>
         : "info";
 const when = (ts) =>
   new Date(ts).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true });
+const timeOf = (ts) => new Date(ts).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
 
-function Change({ e, showOrder, onOpenOrder }) {
+// Split a newest-first list into day sections: Today, Yesterday, then dates.
+const dayKey = (ts) => {
+  const d = new Date(ts);
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+};
+const dayLabel = (ts) => {
+  const d = new Date(ts);
+  const t = new Date();
+  const y = new Date();
+  y.setDate(t.getDate() - 1);
+  const full = d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  if (dayKey(ts) === dayKey(t.getTime())) return { main: "Today", sub: full };
+  if (dayKey(ts) === dayKey(y.getTime())) return { main: "Yesterday", sub: full };
+  return { main: d.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short" }), sub: String(d.getFullYear()) };
+};
+const byDay = (items, tsOf) => {
+  const out = [];
+  items.forEach((it) => {
+    const k = dayKey(tsOf(it));
+    const last = out[out.length - 1];
+    if (last && last.k === k) last.items.push(it);
+    else out.push({ k, ts: tsOf(it), items: [it] });
+  });
+  return out;
+};
+function DayHead({ ts, count }) {
+  const l = dayLabel(ts);
+  return (
+    <h3 className="sl-day-h">
+      <span className="sl-day-main">{l.main}</span>
+      <span className="sl-day-sub">{l.sub}</span>
+      <span className="sl-day-n">{count}</span>
+    </h3>
+  );
+}
+
+function Change({ e, showOrder, onOpenOrder, timeOnly }) {
   return (
     <li className="sl-change">
       <i className={`sl-dot is-${tone(e.to)}`} aria-hidden="true" />
@@ -44,7 +81,7 @@ function Change({ e, showOrder, onOpenOrder }) {
           <b>{e.to}</b>
         </span>
         <small>
-          {when(e.ts)}
+          {timeOnly ? timeOf(e.ts) : when(e.ts)}
           {e.device ? ` · ${e.device}` : ""}
           {showOrder && e.name ? ` · ${e.oid}` : ""}
         </small>
@@ -125,7 +162,11 @@ export default function StatusLogPanel({ showToast, onOpenOrder }) {
       (e) => e.ts >= since && (to === "all" || e.to === to) && (!s || `${e.oid} ${e.name} ${e.device}`.toLowerCase().includes(s)),
     );
   }, [entries, q, days, to]);
-  const groups = useMemo(() => groupByOrder(list), [list]);
+  // Orders sorted by their latest change, so each sits under that change's day.
+  const groups = useMemo(
+    () => [...groupByOrder(list)].sort((a, b) => (b.items[0]?.ts || 0) - (a.items[0]?.ts || 0)),
+    [list],
+  );
   const filtered = list.length !== entries.length;
   const rows = view === "orders" ? groups : list;
 
@@ -248,46 +289,66 @@ export default function StatusLogPanel({ showToast, onOpenOrder }) {
             : "Nothing here yet. Change an order's status and it's recorded here, or import a CSV from another device."}
         </p>
       ) : view === "orders" ? (
-        <ul className="sl-list">
-          {groups.slice(0, shown).map((g) => {
-            const last = g.items[0];
-            return (
-              <li key={g.oid}>
-                <details>
-                  <summary>
-                    <i className={`sl-dot is-${tone(last.to)}`} aria-hidden="true" />
-                    <span className="sl-who">
-                      <b>{g.name || g.oid}</b>
-                      <small>
-                        {g.name ? `${g.oid} · ` : ""}
-                        {g.items.length} change{g.items.length === 1 ? "" : "s"}
-                      </small>
-                    </span>
-                    <span className="sl-last">
-                      <b>{last.to}</b>
-                      <small>{when(last.ts)}</small>
-                    </span>
-                    <ChevronDown size={15} aria-hidden="true" className="sl-chev" />
-                  </summary>
-                  <ol className="sl-changes">
-                    {g.items.map((e) => (
-                      <Change key={e.id} e={e} />
-                    ))}
-                  </ol>
-                  <button type="button" className="sl-find" onClick={() => onOpenOrder?.(g.oid)}>
-                    Find this order
-                  </button>
-                </details>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
-        <ol className="sl-changes is-flat">
-          {list.slice(0, shown).map((e) => (
-            <Change key={e.id} e={e} showOrder onOpenOrder={onOpenOrder} />
+        <div className="sl-days">
+          {byDay(groups.slice(0, shown), (g) => g.items[0].ts).map((day) => (
+            <section key={day.k} className="sl-day">
+              <DayHead
+                ts={day.ts}
+                count={`${day.items.length} order${day.items.length === 1 ? "" : "s"}`}
+              />
+              <ul className="sl-list">
+                {day.items.map((g) => {
+                  const last = g.items[0];
+                  return (
+                    <li key={g.oid}>
+                      <details>
+                        <summary>
+                          <i className={`sl-dot is-${tone(last.to)}`} aria-hidden="true" />
+                          <span className="sl-who">
+                            <b>{g.name || g.oid}</b>
+                            <small>
+                              {g.name ? `${g.oid} · ` : ""}
+                              {g.items.length} change{g.items.length === 1 ? "" : "s"}
+                            </small>
+                          </span>
+                          <span className="sl-last">
+                            <b>{last.to}</b>
+                            <small>{timeOf(last.ts)}</small>
+                          </span>
+                          <ChevronDown size={15} aria-hidden="true" className="sl-chev" />
+                        </summary>
+                        <ol className="sl-changes">
+                          {g.items.map((e) => (
+                            <Change key={e.id} e={e} />
+                          ))}
+                        </ol>
+                        <button type="button" className="sl-find" onClick={() => onOpenOrder?.(g.oid)}>
+                          Find this order
+                        </button>
+                      </details>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
           ))}
-        </ol>
+        </div>
+      ) : (
+        <div className="sl-days">
+          {byDay(list.slice(0, shown), (e) => e.ts).map((day) => (
+            <section key={day.k} className="sl-day">
+              <DayHead
+                ts={day.ts}
+                count={`${day.items.length} change${day.items.length === 1 ? "" : "s"}`}
+              />
+              <ol className="sl-changes is-flat">
+                {day.items.map((e) => (
+                  <Change key={e.id} e={e} showOrder timeOnly onOpenOrder={onOpenOrder} />
+                ))}
+              </ol>
+            </section>
+          ))}
+        </div>
       )}
       {rows.length > shown && (
         <button type="button" className="sl-btn sl-more" onClick={() => setShown((n) => n + PAGE)}>

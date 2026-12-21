@@ -179,3 +179,47 @@ export async function fetchWalletLedger(phone) {
   const entries = await fetchWalletEntries(phone);
   return computeWalletLedger(entries);
 }
+
+// ── Corrections: "Void" rows ────────────────────────────────────────────────
+// The Wallet tab is append-only, so an admin edit/delete of a past entry is
+// written as a new row: Type "Void", Amount 0, and in "Order ID" a reference
+// to the entry it cancels: VOID|<epoch ms>|<signed amount>|<reason>.
+// An edit is a Void plus a fresh row. Each Void cancels ONE matching entry
+// (same amount and reason, closest time within 36 h), so the sheet keeps a
+// full audit trail and balances everywhere ignore the cancelled entry.
+export const WALLET_VOID_PREFIX = "VOID|";
+
+export function walletVoidRef({ ms, amount, reason }) {
+  return `${WALLET_VOID_PREFIX}${Math.round(Number(ms) || 0)}|${Number(amount) || 0}|${String(reason || "").trim()}`;
+}
+
+export function parseWalletVoid(ref) {
+  const s = String(ref || "").trim();
+  if (!s.startsWith(WALLET_VOID_PREFIX)) return null;
+  const parts = s.slice(WALLET_VOID_PREFIX.length).split("|");
+  const ms = Number(parts[0]);
+  const amount = Number(parts[1]);
+  if (!Number.isFinite(ms) || !Number.isFinite(amount)) return null;
+  return { ms, amount, reason: parts.slice(2).join("|").trim() };
+}
+
+export function applyWalletVoids(entries, voids, timeOf = (e) => +new Date(e.date)) {
+  if (!voids || !voids.length) return entries;
+  const used = new Set();
+  voids.forEach((v) => {
+    let best = -1;
+    let bestD = Infinity;
+    entries.forEach((e, i) => {
+      if (used.has(i)) return;
+      if (Math.abs((Number(e.amount) || 0) - v.amount) > 0.005) return;
+      if (String(e.reason || "").trim() !== v.reason) return;
+      const d = Math.abs((timeOf(e) || 0) - v.ms);
+      if (d < bestD && d <= 36 * 3600 * 1000) {
+        bestD = d;
+        best = i;
+      }
+    });
+    if (best >= 0) used.add(best);
+  });
+  return entries.filter((_, i) => !used.has(i));
+}

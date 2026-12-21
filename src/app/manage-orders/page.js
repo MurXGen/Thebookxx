@@ -194,6 +194,7 @@ import AdminSheet from "@/components/manage-orders/AdminSheet";
 import ParcelUpdatesPanel from "@/components/manage-orders/ParcelUpdatesPanel";
 import StatusLogPanel, { StatusHistoryButton, StatusHistorySheet } from "@/components/manage-orders/StatusLogPanel";
 import { recordStatusChange } from "@/components/manage-orders/statusLog";
+import { computeWalletLedger, applyWalletVoids, parseWalletVoid, walletVoidRef } from "@/utils/walletLedger";
 import IpSheetButtons from "@/components/manage-orders/IpSheetButtons";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { bookImages } from "@/utils/bookImages";
@@ -1694,6 +1695,82 @@ const PH_METRICS = [
   { k: "profit", label: "Profit", unit: () => "", money: true },
   { k: "books", label: "Books", unit: (v) => (v === 1 ? "book" : "books"), money: false },
 ];
+// Live date + time pill for the phone Home hero. Ticks every second; each
+// digit rolls up when it changes. Only this component re-renders per tick.
+function RollChar({ ch }) {
+  // The new digit rolls in from below while the old one rolls out above
+  // (CSS keyframes; the old one is dropped when its animation ends).
+  const [st, setSt] = useState({ cur: ch, prev: null, n: 0 });
+  if (st.cur !== ch) setSt({ cur: ch, prev: st.cur, n: st.n + 1 });
+  return (
+    <span className="mh-roll">
+      <span key={`c${st.n}`} className={`mh-roll-c${st.n ? " in" : ""}`}>
+        {st.cur}
+      </span>
+      {st.prev != null && (
+        <span
+          key={`p${st.n}`}
+          className="mh-roll-c out"
+          aria-hidden="true"
+          onAnimationEnd={() => setSt((x) => ({ ...x, prev: null }))}
+        >
+          {st.prev}
+        </span>
+      )}
+    </span>
+  );
+}
+function HeroClock({ range }) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    let id;
+    // Line the ticks up with the real second boundary.
+    const tick = () => {
+      setNow(new Date());
+      id = setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
+    };
+    id = setTimeout(tick, 1000 - (Date.now() % 1000) + 5);
+    return () => clearTimeout(id);
+  }, []);
+  const h = now.getHours();
+  const greet = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+  const h12 = h % 12 || 12;
+  const mm = String(now.getMinutes()).padStart(2, "0");
+  const ss = String(now.getSeconds()).padStart(2, "0");
+  const ampm = h < 12 ? "AM" : "PM";
+  const dateTxt = now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", year: "numeric" });
+  const todayTxt = now.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const hm = `${h12}:${mm}`;
+  return (
+    <>
+      <p className="mh-greet">{greet}</p>
+      <div
+        className="mh-clock"
+        role="timer"
+        aria-label={`${dateTxt}, ${h12}:${mm} ${ampm}`}
+      >
+        <span className="mh-clock-date">
+          <i className="mh-clock-dot" aria-hidden="true" />
+          {dateTxt}
+        </span>
+        <span className="mh-clock-sep" aria-hidden="true" />
+        <span className="mh-clock-time" aria-hidden="true">
+          {hm.split("").map((c, i) => (
+            <RollChar key={`hm${hm.length}-${i}`} ch={c} />
+          ))}
+          <span className="mh-clock-s">
+            :{ss.split("").map((c, i) => (
+              <RollChar key={`s${i}`} ch={c} />
+            ))}
+          </span>
+          <em>{ampm}</em>
+        </span>
+      </div>
+      {range && range !== todayTxt && <p className="mh-range">{range}</p>}
+    </>
+  );
+}
+
 function PhoneHero({ t, range, waiting, onConfirm }) {
   const [i, setI] = useState(0);
   const m = PH_METRICS[i];
@@ -1701,14 +1778,11 @@ function PhoneHero({ t, range, waiting, onConfirm }) {
   const per = t.perDay?.[m.k] || 0;
   const proj = Math.round(t.projected?.[m.k] || 0);
   const fmt = (x) => (m.money ? `₹${Math.round(x).toLocaleString("en-IN")}` : Math.round(x).toLocaleString("en-IN"));
-  const h = new Date().getHours();
-  const greet = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   const step = (d) => setI((x) => (x + d + PH_METRICS.length) % PH_METRICS.length);
   return (
     <section className="mh-hero" aria-label="Summary">
       <div className="mh-hero-in">
-        <p className="mh-greet">{greet}</p>
-        <p className="mh-range">{range}</p>
+        <HeroClock range={range} />
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={m.k}
@@ -2622,6 +2696,7 @@ const SECTION_TABS = [
   { key: "parcel", view: "parcel-updates", label: "Parcel updates", short: "Parcels", Icon: MapPin },
   { key: "collect", view: "collections", label: "Collections", short: "Money", Icon: Wallet },
   { key: "lookup", view: "customer-lookup", label: "Customer lookup", short: "Lookup", Icon: Search },
+  { key: "slog", view: "status-log", label: "Status log", short: "Log", Icon: History },
   { key: "product", view: "create-product", label: "Create product", short: "Product", Icon: ShoppingBag },
   { key: "utm", view: "utm-links", label: "UTM links", short: "UTM", Icon: ExternalLink },
 ];
@@ -5501,6 +5576,107 @@ export default function ManageOrdersPage() {
   // Users tab — WhatsApp remind panel (one open at a time) + when each
   // customer was last reminded (localStorage, so a double nudge is visible).
   const [umRemind, setUmRemind] = useState(null); // phone | null
+  // Wallet history per customer, read only when "History" is tapped.
+  const [umHistOpen, setUmHistOpen] = useState(null); // phone | null
+  const [umHist, setUmHist] = useState({}); // phone → { state, entries, at }
+  // Edit / delete a past wallet entry (written as correction rows).
+  const [umEdit, setUmEdit] = useState(null); // { phone, key, mode, amount, reason, date, busy }
+  const sheetStamp = (d) => {
+    const p2 = (n) => String(n).padStart(2, "0");
+    return `${p2(d.getDate())}/${p2(d.getMonth() + 1)}/${d.getFullYear()} ${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}`;
+  };
+  const postWalletAppend = async (data) => {
+    const r = await fetch("/api/order-write", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "append", target: "wallet", data }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.success === false) throw new Error(j.error || "write failed");
+  };
+  const saveUmEdit = async (u, entry) => {
+    const ed = umEdit;
+    if (!ed || ed.busy) return;
+    const orig = { ms: +entry.date, amount: Number(entry.amount) || 0, reason: String(entry.reason || "").trim() };
+    const nowD = new Date();
+    const origTxt = `${orig.amount >= 0 ? "+" : "−"}₹${Math.abs(orig.amount)} on ${entry.date.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
+    let fresh = null;
+    if (ed.mode === "edit") {
+      const amt = Math.round(Number(ed.amount) * 100) / 100;
+      const when = ed.date ? new Date(ed.date) : entry.date;
+      const reason = String(ed.reason || "").trim();
+      if (!Number.isFinite(amt) || amt === 0) {
+        showToast("Enter an amount (use − for a deduction)", "error");
+        return;
+      }
+      if (isNaN(when.getTime())) {
+        showToast("Pick a valid date", "error");
+        return;
+      }
+      if (amt === orig.amount && reason === orig.reason && Math.abs(+when - orig.ms) < 60000) {
+        setUmEdit(null);
+        return;
+      }
+      fresh = {
+        Timestamp: sheetStamp(when),
+        "Phone Number": u.phone,
+        Amount: String(amt),
+        Type: amt > 0 ? "Credit" : "Debit",
+        Reason: reason || (amt > 0 ? "Credit" : "Debit"),
+        "Order ID": String(entry.orderId || ""),
+      };
+    }
+    setUmEdit({ ...ed, busy: true });
+    try {
+      await postWalletAppend({
+        Timestamp: sheetStamp(nowD),
+        "Phone Number": u.phone,
+        Amount: "0",
+        Type: "Void",
+        Reason: `${ed.mode === "edit" ? "Edited" : "Removed"} entry ${origTxt}${orig.reason ? ` (${orig.reason})` : ""}`,
+        "Order ID": walletVoidRef(orig),
+      });
+      if (fresh) await postWalletAppend(fresh);
+      // Show the change right away, then re-read the sheet.
+      setUmHist((m) => {
+        const h = m[u.phone];
+        if (!h?.entries) return m;
+        let gone = false;
+        const entries = h.entries.filter((e) => {
+          if (!gone && +e.date === orig.ms && Number(e.amount) === orig.amount && String(e.reason || "").trim() === orig.reason) {
+            gone = true;
+            return false;
+          }
+          return true;
+        });
+        if (fresh) entries.push({ date: new Date(ed.date || entry.date), amount: Number(fresh.Amount), type: fresh.Type.toLowerCase(), reason: fresh.Reason, orderId: fresh["Order ID"] });
+        return { ...m, [u.phone]: { ...h, entries } };
+      });
+      setUmEdit(null);
+      showToast(ed.mode === "edit" ? "Wallet entry updated" : "Wallet entry removed", "success");
+      setTimeout(() => {
+        loadUmHist(u.phone);
+        fetchWalletSheet({ force: true });
+      }, 2500);
+    } catch (e) {
+      setUmEdit((x) => (x ? { ...x, busy: false } : x));
+      showToast("Couldn't save to the Wallet sheet, try again", "error");
+    }
+  };
+  const loadUmHist = async (phone) => {
+    setUmHist((m) => ({ ...m, [phone]: { ...(m[phone] || {}), state: "loading" } }));
+    try {
+      const r = await fetch(`/api/wallet?phone=${encodeURIComponent(phone)}`, { cache: "no-store" });
+      const j = await r.json();
+      const entries = (Array.isArray(j.entries) ? j.entries : []).map((e) => ({
+        ...e,
+        date: new Date(e.date),
+      }));
+      setUmHist((m) => ({ ...m, [phone]: { state: "ok", entries, at: Date.now() } }));
+    } catch {
+      setUmHist((m) => ({ ...m, [phone]: { ...(m[phone] || {}), state: "err" } }));
+    }
+  };
   const [stQuery, setStQuery] = useState(""); // Settings search
   // Settings taps on this device, so the most-used entries rise to the top.
   const [stUse, setStUse] = useState(() => {
@@ -10021,6 +10197,10 @@ export default function ManageOrdersPage() {
       const iReason = idx("Reason");
       const iOid = idx("Order ID");
       const map = {};
+      // Admin corrections ("Void" rows) cancel one earlier entry each, so read
+      // every row first, drop the cancelled ones, then add up.
+      const byPh = {};
+      const voidsByPh = {};
       (data.table.rows || []).forEach((row) => {
         const cells = row.c || [];
         const val = (i) => {
@@ -10031,6 +10211,27 @@ export default function ManageOrdersPage() {
         };
         const ph = String(val(iPhone) || "").replace(/\D/g, "").slice(-10);
         if (ph.length !== 10) return;
+        if (/^void/i.test(String(val(iType) || "").trim())) {
+          const v = parseWalletVoid(String(val(iOid) || ""));
+          if (v) (voidsByPh[ph] = voidsByPh[ph] || []).push(v);
+          return;
+        }
+        (byPh[ph] = byPh[ph] || []).push({ cells, val });
+      });
+      Object.keys(byPh).forEach((ph) => {
+        if (!voidsByPh[ph]) return;
+        const rows = byPh[ph].map((r) => {
+          let a = parseFloat(r.val(iAmt));
+          const ty = String(r.val(iType) || "").toLowerCase();
+          if (a > 0 && ty.startsWith("deb")) a = -a;
+          const raw = r.val(iTs);
+          const cf = iTs >= 0 ? r.cells[iTs]?.f : "";
+          const tt = parseSheetTime(raw) || parseSheetTime(cf) || (raw ? new Date(raw).getTime() : 0);
+          return { r, amount: a, reason: String(r.val(iReason) || ""), t: tt };
+        });
+        byPh[ph] = applyWalletVoids(rows, voidsByPh[ph], (e) => e.t).map((x) => x.r);
+      });
+      Object.keys(byPh).forEach((ph) => byPh[ph].forEach(({ cells, val }) => {
         let amt = parseFloat(val(iAmt));
         if (isNaN(amt) || amt === 0) return;
         const type = String(val(iType) || "").toLowerCase();
@@ -10047,7 +10248,7 @@ export default function ManageOrdersPage() {
         if (amt > 0)
           map[ph].credits.push({ amount: amt, reason: String(val(iReason) || ""), orderId: String(val(iOid) || "").trim() });
         if (amt > 0 && t > 0 && t < map[ph].firstCreditT) map[ph].firstCreditT = t;
-      });
+      }));
       setWalletMap(map);
     } catch (e) {
       console.error("Wallet sheet read failed:", e);
@@ -16532,21 +16733,27 @@ export default function ManageOrdersPage() {
           {books.slice(0, 3).map((b, i) => {
             const img = getBookImage(b.name);
             return img ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img key={i} src={img} alt="" loading="lazy" />
+              <BookCoverImg key={i} thumb src={img} name={b.name} className="mo-crow-cv" />
             ) : (
               <span key={i} className="ph">
                 <Package size={12} />
               </span>
             );
           })}
+          {nBooks > 1 && <span className="mo-crow-cnt">{nBooks}</span>}
         </span>
         <span className="mo-crow-main">
           <b>{name || "Customer"}</b>
-          <small>
-            <em className="mo-crow-st">{status}</em>
-            {[place, when, `${nBooks} book${nBooks === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
-          </small>
+          <span className="mo-crow-l2">
+            <em className="mo-crow-st" style={{ "--st": moStatusColor(status) }}>
+              <i aria-hidden="true" />
+              {status}
+            </em>
+            <span className="mo-crow-books">
+              {nBooks} book{nBooks === 1 ? "" : "s"}
+            </span>
+          </span>
+          <small>{[place, when].filter(Boolean).join(" · ")}</small>
         </span>
         <span className="mo-crow-r">
           <b>₹{total.toLocaleString("en-IN")}</b>
@@ -16929,9 +17136,10 @@ export default function ManageOrdersPage() {
                                     const rsO = resellOf(order);
                                     const rsP = rsO.price;
                                     const rsPay = rsO.payout;
+                                    // Receiver / alternate numbers sit in their own
+                                    // block at the bottom of the card.
+                                    void ph;
                                     return [
-                                      ph.receiver && { k: "recv", tag: "Receiver", n: ph.receiver },
-                                      ph.alt && { k: "alt", tag: "Alt", n: ph.alt },
                                       rsP > 0 && {
                                         k: "resell",
                                         tag: "Resold",
@@ -17520,6 +17728,52 @@ export default function ManageOrdersPage() {
                                       “{custNote}”
                                     </p>
                                   )}
+                                </div>
+                              );
+                            })()}
+
+                            {/* Contact numbers (login, receiver, alternate): copy or call. */}
+                            {(() => {
+                              const ph = phonesOfOrder(order);
+                              if (!ph.receiver && !ph.alt) return null;
+                              const rows = [
+                                { k: "login", tag: "Login", hint: "Placed the order", n: String(order["Phone Number"] || "").trim() },
+                                ph.receiver && { k: "recv", tag: "Receiver", hint: "Courier calls this", n: ph.receiver },
+                                ph.alt && { k: "alt", tag: "Alternate", hint: "Backup number", n: ph.alt },
+                              ].filter((x) => x && x.n);
+                              return (
+                                <div className="mo2-contacts" onClick={(e) => e.stopPropagation()}>
+                                  <div className="mo2-contacts-h">
+                                    <Phone size={13} aria-hidden="true" /> Contact numbers
+                                  </div>
+                                  {rows.map((x) => {
+                                    const d = String(x.n).replace(/\D/g, "").slice(-10);
+                                    return (
+                                      <div key={x.k} className={`mo2-ct is-${x.k}`}>
+                                        <span className="mo2-ct-tag">{x.tag}</span>
+                                        <span className="mo2-ct-n">
+                                          <b>{x.n}</b>
+                                          <small>{x.hint}</small>
+                                        </span>
+                                        <button
+                                          type="button"
+                                          className="mo2-ct-btn"
+                                          aria-label={`Copy ${x.tag} number`}
+                                          onClick={() => {
+                                            copyToClipboard(d || x.n, `ct-${x.k}-${idx}`);
+                                            showToast(`${x.tag} number copied`, "success");
+                                          }}
+                                        >
+                                          {copiedId === `ct-${x.k}-${idx}` ? <Check size={15} /> : <Copy size={15} />}
+                                        </button>
+                                        {d.length === 10 && (
+                                          <a className="mo2-ct-btn call" href={`tel:+91${d}`} aria-label={`Call ${x.tag} number`}>
+                                            <Phone size={15} />
+                                          </a>
+                                        )}
+                                      </div>
+                                    );
+                                  })}
                                 </div>
                               );
                             })()}
@@ -18869,6 +19123,7 @@ export default function ManageOrdersPage() {
           { k: "parcel", Icon: MapPin, tone: "or", title: "Parcel updates", sub: "Tell customers where their parcel has reached", go: () => goToTab("parcel") },
           { k: "live", Icon: Radar, tone: "bl", title: "Live status", sub: "India Post status for shipped orders", go: () => goToTab("live") },
           { k: "deliv", Icon: CheckCircle, tone: "gr", title: "Mark delivered", sub: "Close out delivered orders", go: () => goToTab("deliv") },
+          { k: "slog", Icon: History, tone: "sl", title: "Status log", sub: "Every status change, day by day · CSV", go: () => goToTab("slog") },
           { k: "carts", Icon: ShoppingBag, tone: "or", title: "Abandoned carts", sub: "Bags left behind, nudge on WhatsApp", go: () => goToTab("carts") },
           { k: "tnotes", Icon: StickyNote, tone: "ye", title: "Team notes", sub: "Notes saved to the sheet", go: () => goToTab("notes") },
         ],
@@ -19681,6 +19936,8 @@ export default function ManageOrdersPage() {
                                 ? "Money received, COD due and cheques"
                                 : activeTab === "lookup"
                                 ? "Every order and wallet entry for a number"
+                                : activeTab === "slog"
+                                ? "Every status change, day by day"
                                 : activeTab === "product"
                                 ? "Add a book to the store"
                                 : activeTab === "utm"
@@ -22320,24 +22577,6 @@ export default function ManageOrdersPage() {
                 </button>
               );
             })()}
-            <button
-              type="button"
-              className={`mo-phase mo-phase-all mo-phase-log${logOpen ? " on" : ""}`}
-              onClick={() => {
-                setCardSelectMode(false);
-                setLogFor(statusFilter);
-              }}
-              aria-pressed={logOpen}
-              title="Every status change made on this device"
-            >
-              <span className="mo-phase-top">
-                <span className="mo-phase-step">
-                  <History size={13} aria-hidden="true" />
-                </span>
-              </span>
-              <span className="mo-phase-label">Log</span>
-              <span className="mo-phase-hint">Status changes</span>
-            </button>
             {ORDER_PHASES.map((p, i) => {
               const val = `phase:${p.key}`;
               const on =
@@ -25288,9 +25527,27 @@ export default function ManageOrdersPage() {
                         </button>
                         <button
                           type="button"
+                          className={`umc-hist-btn${umHistOpen === u.phone ? " on" : ""}`}
+                          aria-expanded={umHistOpen === u.phone}
+                          onClick={() => {
+                            const next = umHistOpen === u.phone ? null : u.phone;
+                            setUmHistOpen(next);
+                            if (next) {
+                              setUmRemind(null);
+                              if (!umHist[next] || umHist[next].state === "err") loadUmHist(next);
+                            }
+                          }}
+                        >
+                          <History size={14} aria-hidden="true" /> History
+                        </button>
+                        <button
+                          type="button"
                           className={`umc-wa${open ? " on" : ""}`}
                           aria-expanded={open}
-                          onClick={() => setUmRemind(open ? null : u.phone)}
+                          onClick={() => {
+                            setUmRemind(open ? null : u.phone);
+                            if (!open) setUmHistOpen(null);
+                          }}
                         >
                           <FaWhatsapp size={15} aria-hidden="true" />
                           {u.wallet > 0 ? "Remind" : "Message"}
@@ -25300,6 +25557,160 @@ export default function ManageOrdersPage() {
                     </div>
 
                     <AnimatePresence initial={false}>
+                      {umHistOpen === u.phone && (() => {
+                        const h = umHist[u.phone] || { state: "loading" };
+                        const list = [...(h.entries || [])].sort((a, b) => b.date - a.date);
+                        const led = h.state === "ok" ? computeWalletLedger(h.entries || []) : null;
+                        const fmtD = (d) =>
+                          isNaN(d) ? "—" : d.toLocaleString("en-IN", { day: "numeric", month: "short", year: "2-digit", hour: "numeric", minute: "2-digit", hour12: true });
+                        return (
+                          <motion.div
+                            key="hist"
+                            className="umc-hist"
+                            initial={{ height: 0, opacity: 0 }}
+                            animate={{ height: "auto", opacity: 1 }}
+                            exit={{ height: 0, opacity: 0 }}
+                            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                          >
+                            <div className="umc-hist-in">
+                              <div className="umc-hist-head">
+                                <div>
+                                  <small>Usable now</small>
+                                  <b>{led ? `₹${Math.round(led.balance).toLocaleString("en-IN")}` : "…"}</b>
+                                  {led && led.expiredTotal > 0 && (
+                                    <em>₹{Math.round(led.expiredTotal).toLocaleString("en-IN")} expired</em>
+                                  )}
+                                </div>
+                                <span className="umc-hist-n">
+                                  {h.state === "ok" ? `${list.length} entr${list.length === 1 ? "y" : "ies"}` : ""}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="umc-hist-ref"
+                                  aria-label="Fetch wallet history again"
+                                  onClick={() => loadUmHist(u.phone)}
+                                  disabled={h.state === "loading"}
+                                >
+                                  <RefreshCw size={14} className={h.state === "loading" ? "umc-spin" : ""} aria-hidden="true" />
+                                </button>
+                              </div>
+                              {h.state === "loading" && !list.length ? (
+                                <div className="umc-hist-skel" aria-label="Loading wallet history">
+                                  <i /><i /><i />
+                                </div>
+                              ) : h.state === "err" ? (
+                                <p className="umc-hist-empty">Couldn&apos;t read the wallet. Tap refresh to try again.</p>
+                              ) : !list.length ? (
+                                <p className="umc-hist-empty">No wallet entries for this customer yet.</p>
+                              ) : (
+                                <ol className="umc-hist-list">
+                                  {list.map((e, i) => {
+                                    const plus = e.amount > 0;
+                                    const tag = e.locked ? "Locked" : e.pending ? "Pending" : "";
+                                    const key = `${+e.date}|${e.amount}|${e.reason || ""}|${i}`;
+                                    const ed = umEdit && umEdit.phone === u.phone && umEdit.key === key ? umEdit : null;
+                                    const toInput = (d) => {
+                                      const p2 = (n) => String(n).padStart(2, "0");
+                                      return isNaN(d) ? "" : `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}`;
+                                    };
+                                    return (
+                                      <li key={key} className={`umc-hist-row${plus ? " plus" : e.amount < 0 ? " minus" : " zero"}${ed ? " editing" : ""}`}>
+                                        <div className="umc-hist-main">
+                                        <span className="umc-hist-ic" aria-hidden="true">{plus ? "+" : e.amount < 0 ? "−" : "•"}</span>
+                                        <span className="umc-hist-txt">
+                                          <b>{e.reason || e.type || (plus ? "Credit" : "Debit")}</b>
+                                          <small>
+                                            {fmtD(e.date)}
+                                            {e.type && e.reason ? ` · ${e.type}` : ""}
+                                            {e.orderId ? ` · ${e.orderId}` : ""}
+                                          </small>
+                                        </span>
+                                        <span className="umc-hist-amt">
+                                          {e.amount === 0 ? "₹0" : `${plus ? "+" : "−"}₹${Math.abs(Math.round(e.amount)).toLocaleString("en-IN")}`}
+                                          {tag && <em>{tag}</em>}
+                                        </span>
+                                        {!ed && (
+                                          <span className="umc-hist-acts">
+                                            <button
+                                              type="button"
+                                              aria-label="Edit this entry"
+                                              onClick={() =>
+                                                setUmEdit({ phone: u.phone, key, mode: "edit", amount: String(e.amount), reason: e.reason || "", date: toInput(e.date) })
+                                              }
+                                            >
+                                              <Pencil size={13} />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              className="del"
+                                              aria-label="Delete this entry"
+                                              onClick={() => setUmEdit({ phone: u.phone, key, mode: "delete" })}
+                                            >
+                                              <Trash2 size={13} />
+                                            </button>
+                                          </span>
+                                        )}
+                                        </div>
+                                        {ed && ed.mode === "delete" && (
+                                          <div className="umc-hist-confirm">
+                                            <span>Remove this entry? The balance changes and the sheet keeps a record.</span>
+                                            <div>
+                                              <button type="button" className="ghost" disabled={ed.busy} onClick={() => setUmEdit(null)}>Cancel</button>
+                                              <button type="button" className="danger" disabled={ed.busy} onClick={() => saveUmEdit(u, e)}>
+                                                {ed.busy ? "Removing…" : "Remove"}
+                                              </button>
+                                            </div>
+                                          </div>
+                                        )}
+                                        {ed && ed.mode === "edit" && (
+                                          <div className="umc-hist-form">
+                                            <label>
+                                              <span>Amount (− to deduct)</span>
+                                              <input
+                                                type="number"
+                                                inputMode="decimal"
+                                                value={ed.amount}
+                                                onChange={(ev) => setUmEdit({ ...ed, amount: ev.target.value })}
+                                              />
+                                            </label>
+                                            <label>
+                                              <span>Date &amp; time</span>
+                                              <input
+                                                type="datetime-local"
+                                                value={ed.date}
+                                                onChange={(ev) => setUmEdit({ ...ed, date: ev.target.value })}
+                                              />
+                                            </label>
+                                            <label className="wide">
+                                              <span>Reason</span>
+                                              <input
+                                                type="text"
+                                                value={ed.reason}
+                                                onChange={(ev) => setUmEdit({ ...ed, reason: ev.target.value })}
+                                              />
+                                            </label>
+                                            <div className="wide umc-hist-form-acts">
+                                              <button type="button" className="ghost" disabled={ed.busy} onClick={() => setUmEdit(null)}>Cancel</button>
+                                              <button type="button" className="primary" disabled={ed.busy} onClick={() => saveUmEdit(u, e)}>
+                                                {ed.busy ? "Saving…" : "Save"}
+                                              </button>
+                                            </div>
+                                          </div>
+                                        )}
+                                      </li>
+                                    );
+                                  })}
+                                </ol>
+                              )}
+                              <div className="umc-hist-foot">
+                                <button type="button" className="umc-hist-add" onClick={() => setWalletModal(u)}>
+                                  <Wallet size={14} aria-hidden="true" /> Add, deduct or set
+                                </button>
+                              </div>
+                            </div>
+                          </motion.div>
+                        );
+                      })()}
                       {open && (
                         <motion.div
                           key="remind"
@@ -25403,6 +25814,22 @@ export default function ManageOrdersPage() {
             showToast={showToast}
             openWhatsApp={openWhatsApp}
             onApply={applyParcelStatuses}
+          />
+        )}
+
+        {/* ===== Status log (Settings page): every status change, by day ===== */}
+        {activeTab === "slog" && (
+          <StatusLogPanel
+            showToast={showToast}
+            onOpenOrder={(oid) => {
+              setDateFrom("");
+              setDateTo("");
+              setSelectedDate("");
+              setPaymentFilter("all");
+              setSearchQuery(oid);
+              setStatusFilter(["all"]);
+              goToTab("orders");
+            }}
           />
         )}
 

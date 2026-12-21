@@ -19,7 +19,7 @@ import {
   useReducedMotion,
   useTransform,
 } from "framer-motion";
-import { Check, X, RotateCcw, IndianRupee, Wallet, ArrowDownUp, Hourglass } from "lucide-react";
+import { Check, X, RotateCcw, IndianRupee, Wallet, ArrowDownUp, Hourglass, Search } from "lucide-react";
 import "./OrdersSwipe.css";
 
 const STORE = "mo_orders_swipe_v1";
@@ -27,6 +27,23 @@ const VIEW = "mo_orders_swipe_view_v1";
 const DAY = 86400000;
 const inr = (n) => `₹${Math.round(Number(n) || 0).toLocaleString("en-IN")}`;
 const isCod = (o) => /cash|cod/i.test(String(o["Payment Type"] || ""));
+// Search: name, phone, city, pincode, book title, or the order ID (the last
+// 4 digits are enough).
+const matchesQuery = (o, raw) => {
+  const q = String(raw || "").trim().toLowerCase();
+  if (!q) return true;
+  const digits = q.replace(/\D/g, "");
+  const oid = String(o["Order ID"] || "").toLowerCase();
+  if (digits && digits === q.replace(/\s/g, "")) {
+    if (oid.replace(/\D/g, "").endsWith(digits)) return true;
+    if (String(o["Pincode"] || "").includes(digits)) return true;
+    if (digits.length >= 5 && String(o["Phone Number"] || "").replace(/\D/g, "").includes(digits)) return true;
+    return false;
+  }
+  const books = (o.parsedBooks || []).map((b) => b.name).join(" ");
+  const hay = [o["Customer Name"], o["City"], o["State"], o["Pincode"], oid, books].join(" ").toLowerCase();
+  return q.split(/\s+/).every((w) => hay.includes(w));
+};
 const valueOf = (o) => Number(o["Total Amount"]) || 0;
 const collectOf = (o) => {
   const c = Number(o["COD Collectible"]);
@@ -123,6 +140,7 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, po
   const histRef = useRef([]); // same list, readable at once (two quick undos)
   const flyRef = useRef(null);
   const [view, setViewRaw] = useState(readView); // sort + filter for the deck
+  const [q, setQ] = useState("");
   const setView = (patch) =>
     setViewRaw((v) => {
       const n = { ...v, ...patch };
@@ -165,7 +183,7 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, po
   }, [allOrders, ageOf]);
 
   const orders = useMemo(() => {
-    let l = allOrders;
+    let l = q.trim() ? allOrders.filter((o) => matchesQuery(o, q)) : allOrders;
     if (view.show === "late") l = l.filter((o) => (ageOf.get(o) ?? 0) >= 7);
     else if (view.show === "cod") l = l.filter(isCod);
     else if (view.show === "paid") l = l.filter((o) => !isCod(o));
@@ -173,7 +191,7 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, po
     else if (view.sort === "newest") l = [...l].sort((a, b) => (ageOf.get(a) ?? 1e9) - (ageOf.get(b) ?? 1e9));
     else if (view.sort === "value") l = [...l].sort((a, b) => valueOf(b) - valueOf(a));
     return l;
-  }, [allOrders, view, ageOf]);
+  }, [allOrders, view, ageOf, q]);
 
   useEffect(() => {
     try {
@@ -345,6 +363,23 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, po
             </select>
           </label>
         </div>
+        <label className="os-search">
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            enterKeyHint="search"
+            placeholder="Name, pincode, book or last 4 of order ID"
+            aria-label="Search orders in the deck"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {q && (
+            <button type="button" aria-label="Clear search" onClick={() => setQ("")}>
+              <X size={14} />
+            </button>
+          )}
+          {q.trim() && <span className="os-search-n">{ids.length}</span>}
+        </label>
         {view.show === "cod" && stats.cod > 0 && <p className="os-note">COD to collect: <b>{inr(stats.collect)}</b></p>}
       </header>
 

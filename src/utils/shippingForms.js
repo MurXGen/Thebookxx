@@ -3,7 +3,7 @@
 // address labels. Extracted so both the customer bag page and the
 // manage-orders dashboard can export the same shipping documents.
 
-import { drawCode128 } from "./code128";
+import { drawCode128, code128Widths } from "./code128";
 import QRCode from "qrcode";
 
 // Draw a QR code for `text` onto the 2D context as filled dark modules, fitting
@@ -2654,6 +2654,7 @@ function ensureBwFonts() {
   });
   const faces = [
     `500 20px Poppins`,
+    `600 20px Poppins`,
     `700 20px Poppins`,
     `800 20px Poppins`,
     `italic 800 20px Poppins`,
@@ -3654,6 +3655,366 @@ function drawGridLabel(ctx, data, { mono = true, width, height, barcode = false 
   bwLead(ctx, "☎️", `Seller help: ${SENDER.mobile}`, L, fy + 26, { font: `700 15px ${BW_FONT}`, size: 14, gap: 0.3 });
 }
 
+// ── Barcode labels: bordered form layout ──
+// Used only for barcode labels (Scan orders flow). Drawn straight in page
+// pixels (300 dpi) from millimetre sizes, so print sizes are exact:
+// TheBookX header → TO | Deliver to → Name → Address → Call before delivery →
+// Collect ₹ / Prepaid with the order barcode on the right → books, note,
+// From, Seller with the QR at the end.
+const MM = 300 / 25.4;
+const FORM_KIND = {
+  normal: { chip: "SHIPPING LABEL", tag: "Books, delivered with care" },
+  speed: { chip: "EXPRESS · SPEED POST", tag: "Priority parcel", bolt: true },
+  thunder: { chip: "THUNDER · 24/48 H", tag: "Thunder delivery", bolt: true },
+  gift: { chip: "GIFT PARCEL", tag: "A little surprise inside", emoji: "🎁" },
+};
+const formPhone = (p) => {
+  const d = String(p || "").replace(/\D/g, "").slice(-10);
+  return d ? `+91 ${d.slice(0, 5)} ${d.slice(5)}` : "";
+};
+
+// Word-wrap styled runs ([{ text, font, color, sep }]) into lines of maxW.
+// Returns { lines: [[{ text, font, color, x }]], count } — at most maxLines,
+// the last one ending in "…" if cut.
+function formRuns(ctx, runs, maxW, maxLines) {
+  const words = [];
+  runs.forEach((r) => {
+    if (r.sep) {
+      words.push({ ...r, text: "|", pad: 1.2 * MM, glue: true });
+      return;
+    }
+    String(r.text)
+      .split(/\s+/)
+      .filter(Boolean)
+      .forEach((w) => words.push({ ...r, text: w }));
+  });
+  const lines = [[]];
+  let x = 0;
+  const space = (f) => {
+    ctx.font = f;
+    return ctx.measureText(" ").width;
+  };
+  words.forEach((w) => {
+    ctx.font = w.font;
+    const ww = ctx.measureText(w.text).width;
+    const line = lines[lines.length - 1];
+    const gap = line.length ? (w.glue || line[line.length - 1].glue ? w.pad || line[line.length - 1].pad : space(w.font)) : 0;
+    if (line.length && x + gap + ww > maxW) {
+      lines.push([]);
+      x = 0;
+      if (w.glue) return; // never start a line with a divider
+      lines[lines.length - 1].push({ ...w, x: 0, w: ww });
+      x = ww;
+      return;
+    }
+    line.push({ ...w, x: x + gap, w: ww });
+    x += gap + ww;
+  });
+  const out = lines.filter((l) => l.length);
+  // Drop a divider left dangling at a line end.
+  out.forEach((l) => {
+    while (l.length && l[l.length - 1].glue) l.pop();
+  });
+  if (out.length > maxLines) {
+    const last = out[maxLines - 1];
+    const tail = last[last.length - 1];
+    ctx.font = tail.font;
+    let t = tail.text;
+    while (t.length > 1 && tail.x + ctx.measureText(`${t}…`).width > maxW) t = t.slice(0, -1);
+    tail.text = `${t}…`;
+    out.length = maxLines;
+  }
+  return out;
+}
+
+function drawFormLabel(ctx, data, W, H, six) {
+  const v = labelVariant(data);
+  const K = FORM_KIND[v];
+  const ink = BW_INK;
+  const soft = "#555";
+  const fs = (six ? 3 : 3.4) * MM; // name / address / phone size
+  const kw = (six ? 23 : 25) * MM; // label column
+  const padX = (six ? 2.2 : 2.6) * MM;
+  const kvPadX = (six ? 2 : 2.6) * MM;
+  const rule = 0.3 * MM;
+  const frame = v === "gift" ? 1.2 * MM : 0.6 * MM;
+  const rad = 2.5 * MM;
+  const F = (w, mm, fam = BW_FONT, style = "") => `${style} ${w} ${mm * MM}px ${fam}`.trim();
+  const ls = (em, sizeMm) => {
+    if ("letterSpacing" in ctx) ctx.letterSpacing = `${em * sizeMm * MM}px`;
+  };
+  const ls0 = () => {
+    if ("letterSpacing" in ctx) ctx.letterSpacing = "0px";
+  };
+  const text = (t, x, y, font, color = ink, align = "left") => {
+    ctx.font = font;
+    ctx.fillStyle = color;
+    ctx.textAlign = align;
+    ctx.textBaseline = "middle";
+    ctx.fillText(t, x, y);
+  };
+  // One line that shrinks to fit, then ellipsis.
+  const fit = (t, x, y, maxW, w, mm, minMm, color = ink) => {
+    let s = mm;
+    let str = String(t || "");
+    for (; s > minMm; s -= 0.1) {
+      ctx.font = F(w, s);
+      if (ctx.measureText(str).width <= maxW) break;
+    }
+    ctx.font = F(w, s);
+    while (str.length > 1 && ctx.measureText(str).width > maxW) str = `${str.slice(0, -2)}…`;
+    text(str, x, y, F(w, s), color);
+  };
+  const wrapLines = (t, maxW, font, maxLines) => formRuns(ctx, [{ text: t, font, color: ink }], maxW, maxLines);
+  const hRule = (y) => {
+    ctx.fillStyle = ink;
+    ctx.fillRect(0, y - rule / 2, W, rule);
+  };
+  const vRule = (x, y0, y1) => {
+    ctx.fillStyle = ink;
+    ctx.fillRect(x - rule / 2, y0, rule, y1 - y0);
+  };
+
+  ctx.save();
+  ctx.__mono = true; // grey emoji: barcode labels print black & white
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, W, H);
+  // Everything inside the frame is clipped to its rounded inside edge.
+  ctx.save();
+  bwRoundRect(ctx, frame / 2, frame / 2, W - frame, H - frame, rad);
+  ctx.clip();
+
+  // ── Header ──
+  const hdH = (six ? 7.6 : 8.6) * MM;
+  const dark = v === "thunder";
+  ctx.fillStyle = dark ? ink : "#f1f1f1";
+  ctx.fillRect(0, 0, W, hdH);
+  const hy = hdH / 2 + frame / 4;
+  const brandMm = six ? 4 : 5;
+  const brandFont = v === "gift" ? F(800, brandMm, BW_SERIF, "italic") : F(800, brandMm);
+  ls(-0.02, brandMm);
+  text("TheBookX", padX + frame / 2, hy, brandFont, dark ? "#fff" : ink);
+  ctx.font = brandFont;
+  const brandW = ctx.measureText("TheBookX").width;
+  ls0();
+  // Chip on the right
+  const chipMm = six ? 2 : 2.4;
+  ls(0.04, chipMm);
+  ctx.font = F(800, chipMm);
+  const iconW = K.bolt || K.emoji ? chipMm * 1.25 * MM : 0;
+  const chipTextW = ctx.measureText(K.chip).width;
+  const chipPad = (six ? 1.8 : 2.2) * MM;
+  const chipW = chipTextW + iconW + chipPad * 2;
+  const chipH = chipMm * MM * 1.2 + (six ? 1.2 : 1.6) * MM;
+  const chipX = W - frame / 2 - padX - chipW;
+  const chipY = hy - chipH / 2;
+  const chipFill = v === "speed" ? ink : "#fff";
+  const chipInk = v === "speed" ? "#fff" : ink;
+  ctx.fillStyle = chipFill;
+  ctx.strokeStyle = ink;
+  ctx.lineWidth = 0.35 * MM;
+  bwRoundRect(ctx, chipX, chipY, chipW, chipH, chipH / 2);
+  ctx.fill();
+  ctx.stroke();
+  if (K.bolt) bwBolt(ctx, chipX + chipPad, hy - chipMm * 0.45 * MM, chipMm * 0.9 * MM, chipInk);
+  if (K.emoji) bwEmoji(ctx, K.emoji, chipX + chipPad - 0.2 * MM, hy + chipMm * 0.38 * MM, chipMm * MM);
+  text(K.chip, chipX + chipPad + iconW, hy + 0.1 * MM, F(800, chipMm), chipInk);
+  ls0();
+  // Tagline between brand and chip (4 per page only)
+  if (!six) {
+    const tx = padX + frame / 2 + brandW + 2 * MM;
+    fit(K.tag, tx, hy + 0.2 * MM, chipX - 2 * MM - tx, 500, 2.3, 2.3, dark ? "#dddddd" : soft);
+  }
+  let y = hdH;
+  hRule(y);
+
+  // ── TO | Deliver to ──
+  const toMm = six ? 2.3 : 2.6;
+  const toH = toMm * 1.25 * MM + 2.2 * MM;
+  ctx.fillStyle = ink;
+  ctx.fillRect(0, y, kw, toH);
+  ls(0.08, six ? 3.4 : 4);
+  text("TO", kw / 2, y + toH / 2 + 0.1 * MM, F(800, six ? 3.4 : 4), "#fff", "center");
+  const addrType = String(data.addressType || "").trim().toUpperCase();
+  ls(0.1, toMm);
+  text(`DELIVER TO${addrType ? ` · ${addrType}` : ""}`, kw + kvPadX, y + toH / 2 + 0.1 * MM, F(800, toMm));
+  ls0();
+  y += toH;
+  hRule(y);
+
+  // ── Name / Address / Call before delivery: label column + value ──
+  const lh = fs * 1.3;
+  const vPad = 1.1 * MM;
+  const valX = kw + kvPadX;
+  const valW = W - frame / 2 - valX - kvPadX;
+  const kvRow = (label, valueLines, labelLines = [label]) => {
+    const n = Math.max(valueLines.length, labelLines.length);
+    const rowH = n * lh + vPad * 2;
+    labelLines.forEach((l, i) => text(l, kvPadX, y + vPad + lh * (i + 0.5) + (n - labelLines.length) * lh * 0.5, F(800, fs / MM)));
+    valueLines.forEach((l, i) => {
+      if (typeof l === "function") l(y + vPad + lh * (i + 0.5) + (n - valueLines.length) * lh * 0.5);
+      else text(l, valX, y + vPad + lh * (i + 0.5) + (n - valueLines.length) * lh * 0.5, F(600, fs / MM));
+    });
+    vRule(kw, y, y + rowH);
+    y += rowH;
+    hRule(y);
+  };
+  kvRow("Name", [(cy) => fit(data.customerName || "—", valX, cy, valW, 600, fs / MM, fs / MM - 0.8)]);
+  const cleanAddress = String(data.customerAddress || "")
+    .replace(/,?\s*Pinned location:\s*https?:\/\/\S+/i, "")
+    .replace(/\s*,\s*$/, "")
+    .trim();
+  const place = [String(data.customerCity || "").trim(), String(data.customerState || "").trim()].filter(Boolean).join(", ");
+  const pin = String(data.customerPincode || "").trim();
+  const fullAddr = [[cleanAddress, place].filter(Boolean).join(", "), pin].filter(Boolean).join(" – ");
+  const addrLines = wrapLines(fullAddr || "—", valW, F(600, fs / MM), 3).map((l) => l.map((w) => w.text).join(" "));
+  kvRow("Address", addrLines);
+  const phones = [formPhone(data.customerPhone), formPhone(data.customerAltPhone)].filter(Boolean);
+  const callLabel = wrapLines("Call before delivery", kw - kvPadX * 2, F(800, fs / MM), 2).map((l) => l.map((w) => w.text).join(" "));
+  kvRow(
+    "Call before delivery",
+    [
+      (cy) => {
+        ctx.font = F(600, fs / MM);
+        let x = valX;
+        phones.forEach((p, i) => {
+          if (i) {
+            text("·", x + 1.6 * MM, cy, F(600, fs / MM), soft);
+            x += 1.6 * MM * 2 + ctx.measureText("·").width;
+          }
+          text(p, x, cy, F(600, fs / MM));
+          ctx.font = F(600, fs / MM);
+          x += ctx.measureText(p).width;
+        });
+        if (!phones.length) text("—", x, cy, F(600, fs / MM));
+      },
+    ],
+    callLabel,
+  );
+
+  // ── Payment (left) · order barcode (right) ──
+  const oid = String(data.orderId || "").trim();
+  const mod = six ? 3 : 4; // px per module at 300 dpi: 0.34 mm / 0.25 mm
+  const mods = oid ? code128Widths(oid).reduce((a, b) => a + b, 0) + 20 : 0;
+  const bcW = mods * mod;
+  const bcH = (six ? 8.5 : 9) * MM;
+  const oidMm = six ? 1.8 : 2.1;
+  const payH = 1.2 * MM + bcH + 0.3 * MM + oidMm * 1.2 * MM + 1 * MM;
+  const payRX = W - frame / 2 - bcW - 1.6 * MM * 2;
+  vRule(payRX, y, y + payH);
+  const amt = Math.round(Number(data.codAmount) || 0);
+  const cod = !!data.isCOD && amt > 0;
+  const amtTxt = `₹${amt.toLocaleString("en-IN")}`;
+  const pl = kvPadX;
+  if (cod && six) {
+    text("Collect", pl, y + payH / 2 - 2.6 * MM, F(700, 2.6));
+    fit(amtTxt, pl, y + payH / 2 + 1.4 * MM, payRX - pl - 1 * MM, 800, 5.2, 3.6);
+  } else if (cod) {
+    text("Collect", pl, y + payH / 2 + 0.3 * MM, F(700, 3.6));
+    ctx.font = F(700, 3.6);
+    const cw = ctx.measureText("Collect").width + 1.6 * MM;
+    fit(amtTxt, pl + cw, y + payH / 2, payRX - pl - cw - 1 * MM, 800, 6.4, 4);
+  } else {
+    text("Prepaid", pl, y + payH / 2, F(800, six ? 4.2 : 5.6));
+  }
+  if (oid) {
+    const bx = payRX + 1.6 * MM;
+    drawCode128(ctx, oid, Math.round(bx), Math.round(y + 1.2 * MM), bcW, Math.round(bcH), { color: "#000" });
+    ls(six ? 0.1 : 0.14, oidMm);
+    text(oid, bx + bcW / 2, y + 1.2 * MM + bcH + 0.3 * MM + oidMm * 0.6 * MM, F(700, oidMm), ink, "center");
+    ls0();
+  }
+  y += payH;
+  hRule(y);
+
+  // ── End: books, note, From, Seller · QR ──
+  const endTop = y + 1.4 * MM;
+  const endBot = H - frame / 2 - 1.4 * MM;
+  const endH = endBot - endTop;
+  const capMm = six ? 1.7 : 1.9;
+  const capH = capMm * 1.2 * MM + 0.4 * MM;
+  const qr = Math.max(12 * MM, Math.min((six ? 26 : 28) * MM, endH - capH));
+  const qrX = W - frame / 2 - padX - qr;
+  const giftQr = v === "gift" && data.giftQrUrl;
+  const pinUrl = String(data.locationUrl || "").trim();
+  const qrTop = endTop + (endH - qr - capH) / 2;
+  drawQrCode(ctx, giftQr ? data.giftQrUrl : pinUrl || REVIEW_URL, qrX, qrTop, qr);
+  ls(0.04, capMm);
+  text(giftQr ? "SCAN TO UNWRAP" : pinUrl ? "CUSTOMER MAP" : "SCAN & RATE US", qrX + qr / 2, qrTop + qr + 0.4 * MM + capMm * 0.6 * MM, F(800, capMm), ink, "center");
+  ls0();
+
+  const lx = padX;
+  const lw = qrX - 2.6 * MM - lx;
+  const bMm = six ? 2.3 : 2.6;
+  const bLh = bMm * 1.3 * MM;
+  const insMm = six ? 2.3 : 2.6;
+  const fromMm = six ? 2.1 : 2.4;
+  const gap = 0.8 * MM;
+  // Note (customer's own) or the standard instruction, up to 2 lines.
+  const dn = deliveryNoteFor(data.note);
+  const insLines = wrapLines(dn.isCustomer ? `Note: ${dn.text}` : "Deliver to the customer — do not return.", lw, F(800, insMm), 2);
+  const fixedH = insLines.length * insMm * 1.25 * MM + 2 * fromMm * 1.25 * MM + gap * 3;
+  // Books: "BM 2 | 5 books: Title | Title …", wrapping as far as the space allows.
+  const books = Array.isArray(data.books) ? data.books : [];
+  const nBooks = books.reduce((n, b) => n + (Math.max(1, Number(b.qty) || 1)), 0);
+  const bm = Number(data.bookmarkQty) || 0;
+  const runs = [];
+  const bold = F(800, bMm);
+  const reg = F(500, bMm);
+  if (bm > 0) runs.push({ text: `BM ${bm}`, font: bold, color: ink }, { sep: true, font: reg, color: soft });
+  if (books.length) {
+    runs.push({ text: `${nBooks} book${nBooks === 1 ? "" : "s"}:`, font: bold, color: ink });
+    books.forEach((b, i) => {
+      if (i) runs.push({ sep: true, font: reg, color: soft });
+      runs.push({ text: `${String(b.name || "").replace(/\s+/g, " ").trim()}${Number(b.qty) > 1 ? ` ×${b.qty}` : ""}`, font: reg, color: "#222" });
+    });
+  }
+  const maxBookLines = Math.max(1, Math.floor((endH - fixedH) / bLh));
+  const bookLines = runs.length ? formRuns(ctx, runs, lw, maxBookLines) : [];
+  const blockH = bookLines.length * bLh + (bookLines.length ? gap : 0) + fixedH - gap;
+  let ty = endTop + Math.max(0, (endH - blockH) / 2);
+  bookLines.forEach((line) => {
+    line.forEach((w) => text(w.text, lx + w.x, ty + bLh / 2, w.font, w.color));
+    ty += bLh;
+  });
+  if (bookLines.length) ty += gap;
+  insLines.forEach((line) => {
+    text(line.map((w) => w.text).join(" "), lx, ty + insMm * 0.625 * MM, F(800, insMm));
+    ty += insMm * 1.25 * MM;
+  });
+  ty += gap;
+  const tagW = (six ? 9 : 10) * MM;
+  const tagMm = six ? 1.9 : 2.1;
+  const fromTxt = six ? "TheBookX, Matunga, Mumbai 400019" : "TheBookX, Maheshwari Udyan Circle, Matunga, Mumbai 400019";
+  [
+    ["FROM", fromTxt],
+    ["SELLER", `☎ ${String(SENDER.mobile).replace(/\b(\d{5})(\d{5})\b/g, "$1 $2")}`],
+  ].forEach(([k, val]) => {
+    const cy = ty + fromMm * 0.625 * MM;
+    ls(0.06, tagMm);
+    text(k, lx, cy, F(800, tagMm), soft);
+    ls0();
+    fit(val, lx + tagW, cy, lw - tagW, 500, fromMm, fromMm - 0.4, "#222");
+    ty += fromMm * 1.25 * MM + gap;
+  });
+  ctx.restore();
+
+  // Frame on top (gift: double line)
+  ctx.strokeStyle = ink;
+  if (v === "gift") {
+    ctx.lineWidth = 0.4 * MM;
+    bwRoundRect(ctx, 0.2 * MM, 0.2 * MM, W - 0.4 * MM, H - 0.4 * MM, rad);
+    ctx.stroke();
+    bwRoundRect(ctx, 1 * MM, 1 * MM, W - 2 * MM, H - 2 * MM, rad - 0.8 * MM);
+    ctx.stroke();
+  } else {
+    ctx.lineWidth = frame;
+    bwRoundRect(ctx, frame / 2, frame / 2, W - frame, H - frame, rad);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 // One A4 landscape page at 300 dpi: 4 labels, 2×2, 8 mm margins and gutters,
 // dashed cut lines only between labels that are on the page.
 const A4_W = 3508;
@@ -3688,9 +4049,15 @@ function buildLabelGridPage(group, { mono, perPage = 4, barcode = false }) {
     const x = A4_PAD + col * (cellW + A4_PAD) + (cellW - lw) / 2;
     const yy = A4_PAD + row * (cellH + A4_PAD) + (cellH - lh) / 2;
     ctx.save();
-    ctx.translate(x, yy);
-    ctx.scale(k, k);
-    drawGridLabel(ctx, d, { mono, height: designH, barcode });
+    if (barcode) {
+      // Barcode labels: the bordered form layout, filling the whole cell.
+      ctx.translate(A4_PAD + col * (cellW + A4_PAD), A4_PAD + row * (cellH + A4_PAD));
+      drawFormLabel(ctx, d, cellW, cellH, six);
+    } else {
+      ctx.translate(x, yy);
+      ctx.scale(k, k);
+      drawGridLabel(ctx, d, { mono, height: designH, barcode });
+    }
     ctx.restore();
   });
   ctx.save();

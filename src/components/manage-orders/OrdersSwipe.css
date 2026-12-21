@@ -159,3 +159,11 @@
 .os-card.top .mo2-nums { justify-content: flex-start !important; }
 .os-card.top .admin-order-card { border-radius: 20px !important; }
 .os-card.ghost { border-radius: 20px; opacity: 0.6; }
+
+/* Phones: the search sits at the bottom, above the swipe buttons (thumb
+   reach). Desktop keeps it in the header. */
+.os-search.bottom { display: none; }
+@media (max-width: 899px) {
+  .os-search.top { display: none; }
+  .os-search.bottom { display: flex; height: 44px; }
+}

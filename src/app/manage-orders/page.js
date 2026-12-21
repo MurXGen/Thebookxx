@@ -50,8 +50,12 @@ const OrdersSwipe = dynamic(
   withReload(() => import("@/components/manage-orders/OrdersSwipe")),
   { ssr: false, loading: () => <PageLoader /> },
 );
+const ScanOrders = dynamic(
+  withReload(() => import("@/components/manage-orders/ScanOrders")),
+  { ssr: false },
+);
 const PasteOrder = dynamic(
-  withReload(() => import("@/components/manage-orders/PasteOrder")),
+  withReload(() => import("@/components/manage-orders/AddOrder")),
   { ssr: false },
 );
 import {
@@ -1020,7 +1024,7 @@ const formatDateForSheet = (date) => {
   const hours = d.getHours().toString().padStart(2, "0");
   const minutes = d.getMinutes().toString().padStart(2, "0");
   const seconds = d.getSeconds().toString().padStart(2, "0");
-  return `${day}/${month}/${year} ${hours}:${minutes}:${seconds}`;
+  return `${day}/${month}/${year}, ${hours}:${minutes}:${seconds}`;
 };
 
 // <input type="datetime-local"> value ("YYYY-MM-DDTHH:mm") for a Date.
@@ -1240,8 +1244,9 @@ function summarizeOrders(list) {
 }
 
 const getOrderDate = (order) =>
-  parseAnyDate(order["Timestamp(D)"]) ||
   parseAnyDate(order["Timestamp"]) ||
+  parseAnyDate(order["Timestamp (D)"]) ||
+  parseAnyDate(order["Timestamp(D)"]) ||
   parseAnyDate(order["Order Date"]);
 
 // Sort orders by date. order = "desc" newest first, "asc" oldest first.
@@ -2697,6 +2702,7 @@ const SECTION_TABS = [
   { key: "collect", view: "collections", label: "Collections", short: "Money", Icon: Wallet },
   { key: "lookup", view: "customer-lookup", label: "Customer lookup", short: "Lookup", Icon: Search },
   { key: "slog", view: "status-log", label: "Status log", short: "Log", Icon: History },
+  { key: "scan", view: "scan-orders", label: "Scan orders", short: "Scan", Icon: ScanLine },
   { key: "product", view: "create-product", label: "Create product", short: "Product", Icon: ShoppingBag },
   { key: "utm", view: "utm-links", label: "UTM links", short: "UTM", Icon: ExternalLink },
 ];
@@ -9969,7 +9975,9 @@ export default function ManageOrdersPage() {
       const parsedOrders = rows.map((row, index) => {
         const order = {};
         row.c.forEach((cell, idx) => {
-          if (headers[idx]) {
+          // Two columns share a header ("Timestamp" in A and B): edits write
+          // the first, so keep the first non-empty value.
+          if (headers[idx] && !(order[headers[idx]] && headers.indexOf(headers[idx]) !== idx)) {
             let value = cell?.v;
             if (
               value &&
@@ -10716,6 +10724,26 @@ export default function ManageOrdersPage() {
       `${kind === "speed" ? "express" : kind === "p24" ? "24h_speedpost" : kind}_labels_${mono ? "bw" : "color"}_${new Date().toISOString().slice(0, 10)}.pdf`,
       { mono, perPage: opt?.perPage },
     ),
+    });
+  };
+
+  // Black & white labels with a Code 128 of the order ID in the footer, for
+  // the Settings → Scan orders page. Same label picker as the other sets.
+  const downloadBarcodeLabels = (list) => {
+    if (!list.length) {
+      showToast("Select orders first.", "error");
+      return;
+    }
+    setLabelPick({
+      list,
+      kind: "addr",
+      title: "Labels · with barcode",
+      run: (pick, opt) =>
+        downloadLabelGridPDF(
+          pick.map((o) => orderFormData(o)),
+          `labels_barcode_${new Date().toISOString().slice(0, 10)}.pdf`,
+          { mono: true, perPage: opt?.perPage, barcode: true },
+        ),
     });
   };
 
@@ -15493,7 +15521,7 @@ export default function ManageOrdersPage() {
       tinyUrl: order["TinyURL"] || "",
       orderStatus: order["Order Status"] || "Processing",
       shippingId: order["Shipping ID"] || "",
-      timestamp: order["Timestamp (D)"] || order["Timestamp"] || "",
+      timestamp: order["Timestamp"] || order["Timestamp (D)"] || "",
       payMode: payModeOf(order["Payment Type"], order["Advance Paid"]),
       billOver: {},
       billShow: [],
@@ -15552,7 +15580,7 @@ export default function ManageOrdersPage() {
       order["Payment Type"] || "",
       order["Order Status"] || "",
       order["Shipping ID"] || "",
-      formatDate(order["Timestamp(D)"] || order["Timestamp"]),
+      formatDate(order["Timestamp"] || order["Timestamp(D)"]),
     ]);
 
     let csvContent = headers.join(",") + "\n";
@@ -15614,7 +15642,7 @@ export default function ManageOrdersPage() {
       o["Shipping ID"] || "",
       (o.parsedBooks || []).length,
       (o.parsedBooks || []).map((b) => `${b.name} x${b.quantity}`).join("; "),
-      formatDate(o["Timestamp(D)"] || o["Timestamp"]),
+      formatDate(o["Timestamp"] || o["Timestamp(D)"]),
     ]);
     let csvContent = headers.join(",") + "\n";
     rows.forEach((row) => {
@@ -17732,46 +17760,42 @@ export default function ManageOrdersPage() {
                               );
                             })()}
 
-                            {/* Contact numbers (login, receiver, alternate): copy or call. */}
+                            {/* Receiver / alternate numbers: one row of chips. Tap a
+                                chip to copy, the phone icon to call. The login
+                                number is already in the header. */}
                             {(() => {
                               const ph = phonesOfOrder(order);
-                              if (!ph.receiver && !ph.alt) return null;
                               const rows = [
-                                { k: "login", tag: "Login", hint: "Placed the order", n: String(order["Phone Number"] || "").trim() },
-                                ph.receiver && { k: "recv", tag: "Receiver", hint: "Courier calls this", n: ph.receiver },
-                                ph.alt && { k: "alt", tag: "Alternate", hint: "Backup number", n: ph.alt },
+                                ph.receiver && { k: "recv", tag: "Receiver", n: ph.receiver },
+                                ph.alt && { k: "alt", tag: "Alt", n: ph.alt },
                               ].filter((x) => x && x.n);
+                              if (!rows.length) return null;
                               return (
-                                <div className="mo2-contacts" onClick={(e) => e.stopPropagation()}>
-                                  <div className="mo2-contacts-h">
-                                    <Phone size={13} aria-hidden="true" /> Contact numbers
-                                  </div>
+                                <div className="mo2-ctrow" onClick={(e) => e.stopPropagation()}>
                                   {rows.map((x) => {
                                     const d = String(x.n).replace(/\D/g, "").slice(-10);
+                                    const cid = `ct-${x.k}-${idx}`;
                                     return (
-                                      <div key={x.k} className={`mo2-ct is-${x.k}`}>
-                                        <span className="mo2-ct-tag">{x.tag}</span>
-                                        <span className="mo2-ct-n">
-                                          <b>{x.n}</b>
-                                          <small>{x.hint}</small>
-                                        </span>
+                                      <span key={x.k} className={`mo2-ctc is-${x.k}`}>
                                         <button
                                           type="button"
-                                          className="mo2-ct-btn"
-                                          aria-label={`Copy ${x.tag} number`}
+                                          className="mo2-ctc-copy"
+                                          aria-label={`Copy ${x.tag} number ${d}`}
                                           onClick={() => {
-                                            copyToClipboard(d || x.n, `ct-${x.k}-${idx}`);
+                                            copyToClipboard(d || x.n, cid);
                                             showToast(`${x.tag} number copied`, "success");
                                           }}
                                         >
-                                          {copiedId === `ct-${x.k}-${idx}` ? <Check size={15} /> : <Copy size={15} />}
+                                          <i>{x.tag}</i>
+                                          <b>{d || x.n}</b>
+                                          {copiedId === cid ? <Check size={13} /> : <Copy size={13} />}
                                         </button>
                                         {d.length === 10 && (
-                                          <a className="mo2-ct-btn call" href={`tel:+91${d}`} aria-label={`Call ${x.tag} number`}>
-                                            <Phone size={15} />
+                                          <a className="mo2-ctc-call" href={`tel:+91${d}`} aria-label={`Call ${x.tag} number`}>
+                                            <Phone size={13} />
                                           </a>
                                         )}
-                                      </div>
+                                      </span>
                                     );
                                   })}
                                 </div>
@@ -19112,6 +19136,7 @@ export default function ManageOrdersPage() {
       {
         title: "Orders & shipping",
         items: [
+          { k: "scan", Icon: ScanLine, tone: "or", title: "Scan orders", sub: "Scan label → tracking → weight, then the next", go: () => goToTab("scan") },
           { k: "dispatch", Icon: Package, tone: "or", title: "Dispatch", sub: "Queue, scan, paste and labels", count: dispatchIds.length, go: () => goToTab("book", "queue") },
           { k: "postbook", Icon: Truck, tone: "or", title: "Post bookings", sub: "India Post charges, cities and weights", go: () => goToTab("postbook") },
           { k: "batch", Icon: Printer, tone: "sl", title: "Batch labels", sub: "Labels for a pasted list of order IDs", go: () => goToTab("batch") },
@@ -19938,6 +19963,8 @@ export default function ManageOrdersPage() {
                                 ? "Every order and wallet entry for a number"
                                 : activeTab === "slog"
                                 ? "Every status change, day by day"
+                                : activeTab === "scan"
+                                ? "Scan, weigh, save, next"
                                 : activeTab === "product"
                                 ? "Add a book to the store"
                                 : activeTab === "utm"
@@ -24345,6 +24372,20 @@ export default function ManageOrdersPage() {
                                         <button
                                           type="button"
                                           onClick={() => {
+                                            downloadBarcodeLabels(scope);
+                                            close();
+                                          }}
+                                        >
+                                          <ScanLine size={17} />
+                                          <span>
+                                            Labels · with barcode
+                                            <em>Black &amp; white · scan the order on Settings → Scan orders</em>
+                                          </span>
+                                          <b>{scope.length}</b>
+                                        </button>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
                                             dl(false);
                                             close();
                                           }}
@@ -25830,6 +25871,45 @@ export default function ManageOrdersPage() {
               setStatusFilter(["all"]);
               goToTab("orders");
             }}
+          />
+        )}
+
+        {/* ===== Scan orders (Settings page): label barcode → tracking → parcel ===== */}
+        {activeTab === "scan" && (
+          <ScanOrders
+            orders={orders}
+            showToast={showToast}
+            defaultsOf={parcelStateOf}
+            estimateWeight={estimateWeight}
+            coverOf={getBookImage}
+            kindOf={(o, w, t) => {
+              const byTrk = productFromTracking(String(t || "").trim());
+              if (byTrk) return { k: byTrk === "speed" ? "speed" : "contract", why: `${byTrk === "speed" ? "E" : "C"}… tracking ID` };
+              if (/faster|express/i.test(String(o["Delivery Type"] || ""))) return { k: "speed", why: "express opted" };
+              const wn = parseInt(w, 10);
+              if (wn > 0) return wn < SPEED_MAX_GRAMS ? { k: "speed", why: `under ${SPEED_MAX_GRAMS} g` } : { k: "contract", why: `${SPEED_MAX_GRAMS} g or more` };
+              return null;
+            }}
+            onSave={(o, v) => {
+              // Same on-phone queue as the Dispatch card's Save: the shipment
+              // bar below pushes it (and has the Speed / Contractual files).
+              const sizes = [v.l, v.b, v.h].every(Boolean) ? `${v.l}x${v.b}x${v.h}` : "";
+              if (v.w) queueShipSize(o, v.w, sizes);
+              const curT = String(o.shippingId || o["Shipping ID"] || "").trim().toUpperCase();
+              if (v.t && v.t !== curT) {
+                queueTracking(o, v.t);
+                markOrderBooked(o["Order ID"], v.t);
+              }
+              setParcelDrafts((p) => {
+                if (!(o["Order ID"] in p)) return p;
+                const n = { ...p };
+                delete n[o["Order ID"]];
+                return n;
+              });
+              showToast(`#${String(o["Order ID"]).replace(/\D/g, "").slice(-4)} saved on this phone · push when done`, "success");
+            }}
+            labelCount={dispatchIds.length}
+            onLabels={() => downloadBarcodeLabels(orders.filter((o) => dispatchIds.includes(o["Order ID"])))}
           />
         )}
 
@@ -28821,6 +28901,21 @@ export default function ManageOrdersPage() {
                                             <b>{labelScope.length}</b>
                                           </button>
                                         ))}
+                                        <button
+                                          type="button"
+                                          disabled={!labelScope.length}
+                                          onClick={() => {
+                                            downloadBarcodeLabels(labelScope);
+                                            close();
+                                          }}
+                                        >
+                                          <ScanLine size={17} />
+                                          <span>
+                                            Address labels · with barcode
+                                            <em>Black &amp; white · scan the order on Settings → Scan orders</em>
+                                          </span>
+                                          <b>{labelScope.length}</b>
+                                        </button>
                                         {(() => {
                                           const gn = labelScope.filter((o) => giftNoteOf(o)).length;
                                           return (
@@ -29299,11 +29394,11 @@ export default function ManageOrdersPage() {
                           type="button"
                           className="mo-place-btn"
                           onClick={() => setPasteOpen(true)}
-                          aria-label="Paste an order message to add it"
-                          title="Paste order"
+                          aria-label="Add an order"
+                          title="Add order (fill in or paste)"
                         >
-                          <ClipboardPaste size={15} />
-                          <span>Paste</span>
+                          <Plus size={15} />
+                          <span>Add</span>
                         </button>
                         <button
                           type="button"
@@ -29360,6 +29455,7 @@ export default function ManageOrdersPage() {
                         <PasteOrder
                           open
                           onClose={() => setPasteOpen(false)}
+                          orders={orders}
                           existingIds={new Set(orders.map((o) => String(o["Order ID"]).toUpperCase()))}
                           onAdd={addPastedOrder}
                           portalTarget={moPortalTarget}
@@ -33972,7 +34068,7 @@ export default function ManageOrdersPage() {
                           </span>
                           <span className="aoc-dot">·</span>
                           <span>
-                            {formatDate(o["Timestamp(D)"] || o["Timestamp"])}
+                            {formatDate(o["Timestamp"] || o["Timestamp(D)"])}
                           </span>
                           <span className="aoc-dot">·</span>
                           <span>

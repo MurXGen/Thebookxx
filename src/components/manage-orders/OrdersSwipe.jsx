@@ -291,6 +291,27 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, po
   const skipN = doneN - yesN;
   if (typeof document === "undefined") return null;
 
+  // Search lives at the top on desktop and above the swipe buttons on phones.
+  const searchBox = (where) => (
+        <label className={`os-search ${where}`}>
+          <Search size={15} aria-hidden="true" />
+          <input
+            type="search"
+            enterKeyHint="search"
+            placeholder="Name, pincode, book or last 4 of order ID"
+            aria-label="Search orders in the deck"
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+          />
+          {q && (
+            <button type="button" aria-label="Clear search" onClick={() => setQ("")}>
+              <X size={14} />
+            </button>
+          )}
+          {q.trim() && <span className="os-search-n">{ids.length}</span>}
+        </label>
+  );
+
   return createPortal(
     <motion.section
       className="os-full"
@@ -363,23 +384,7 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, po
             </select>
           </label>
         </div>
-        <label className="os-search">
-          <Search size={15} aria-hidden="true" />
-          <input
-            type="search"
-            enterKeyHint="search"
-            placeholder="Name, pincode, book or last 4 of order ID"
-            aria-label="Search orders in the deck"
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          {q && (
-            <button type="button" aria-label="Clear search" onClick={() => setQ("")}>
-              <X size={14} />
-            </button>
-          )}
-          {q.trim() && <span className="os-search-n">{ids.length}</span>}
-        </label>
+        {searchBox("top")}
         {view.show === "cod" && stats.cod > 0 && <p className="os-note">COD to collect: <b>{inr(stats.collect)}</b></p>}
       </header>
 
@@ -426,6 +431,7 @@ export default function OrdersSwipe({ orders: allOrders, getDate, renderCard, po
 
       {/* Bottom: skip · back · select */}
       <footer className="os-bottom">
+        {searchBox("bottom")}
         {top ? (
           <>
             <div className="os-acts">

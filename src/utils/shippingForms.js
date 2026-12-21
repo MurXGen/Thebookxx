@@ -3,6 +3,7 @@
 // address labels. Extracted so both the customer bag page and the
 // manage-orders dashboard can export the same shipping documents.
 
+import { drawCode128 } from "./code128";
 import QRCode from "qrcode";
 
 // Draw a QR code for `text` onto the 2D context as filled dark modules, fitting
@@ -3035,7 +3036,7 @@ const labelVariant = (data) =>
             ? "speed"
             : "normal";
 
-function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
+function drawGridLabel(ctx, data, { mono = true, width, height, barcode = false } = {}) {
   // width > BW_W draws a wider label (6-up landscape) — the address column
   // and the strips stretch to fill it; the height stays BW_H.
   const W = width || BW_W;
@@ -3613,7 +3614,21 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
   ctx.textBaseline = "alphabetic";
   ctx.textAlign = "right";
   ctx.font = `600 14px ${BW_FONT}`;
-  const fullW = ctx.measureText(oid).width;
+  let fullW = ctx.measureText(oid).width;
+  // Barcode labels: a Code 128 of the full order ID (scanned on the Scan
+  // orders page) with the ID printed small under it, left of the #last4 box.
+  if (barcode && data.orderId) {
+    const bw = 530; // 3 modules wide per bar for an order ID: ~0.37 mm on 4-up print
+    const bx = boxX - 14 - bw;
+    const by = boxY - 6;
+    const drawn = drawCode128(ctx, String(data.orderId).trim(), bx, by, bw, boxH - 8, { color: "#000", align: "right" });
+    ctx.fillStyle = "#222";
+    ctx.textAlign = "center";
+    ctx.font = `700 13px ${BW_FONT}`;
+    ctx.fillText(oid, boxX - 14 - drawn / 2, by + boxH + 10);
+    ctx.restore();
+    fullW = drawn - 14;
+  } else {
   ctx.fillStyle = BW_SOFT;
   ctx.font = `700 12px ${BW_FONT}`;
   ctx.fillText("ORDER ID", boxX - 14, fy);
@@ -3621,6 +3636,7 @@ function drawGridLabel(ctx, data, { mono = true, width, height } = {}) {
   ctx.font = `600 14px ${BW_FONT}`;
   ctx.fillText(oid, boxX - 14, fy + 24);
   ctx.restore();
+  }
   const oidW = boxW + 14 + Math.max(fullW, 60);
   const fromW = R - L - oidW - 40;
   ctx.save();
@@ -3645,7 +3661,7 @@ const A4_H = 2480;
 const A4_PAD = 94; // 8 mm
 // perPage 4 → A4 landscape, 2×2. perPage 6 → A4 landscape, 3 columns × 2 rows
 // of tall labels. Dashed cut lines between used cells.
-function buildLabelGridPage(group, { mono, perPage = 4 }) {
+function buildLabelGridPage(group, { mono, perPage = 4, barcode = false }) {
   const six = perPage === 6;
   // Both layouts are A4 landscape. 6-up: 3 columns × 2 rows of tall labels
   // that fill each cell edge to edge (no blank space above or below).
@@ -3674,7 +3690,7 @@ function buildLabelGridPage(group, { mono, perPage = 4 }) {
     ctx.save();
     ctx.translate(x, yy);
     ctx.scale(k, k);
-    drawGridLabel(ctx, d, { mono, height: designH });
+    drawGridLabel(ctx, d, { mono, height: designH, barcode });
     ctx.restore();
   });
   ctx.save();
@@ -3704,13 +3720,13 @@ function buildLabelGridPage(group, { mono, perPage = 4 }) {
 
 // Labels → ONE A4 landscape PDF. 4 per page (2×2) by default, or 6 per page
 // (3 columns × 2 rows of tall labels) with { perPage: 6 }. `mono` for black & white.
-export async function downloadLabelGridPDF(dataArray, filename, { mono = false, perPage = 4 } = {}) {
+export async function downloadLabelGridPDF(dataArray, filename, { mono = false, perPage = 4, barcode = false } = {}) {
   if (!dataArray || !dataArray.length) return;
   const per = perPage === 6 ? 6 : 4;
   await ensureBwFonts();
   const pages = [];
   for (let i = 0; i < dataArray.length; i += per) {
-    const cv = buildLabelGridPage(dataArray.slice(i, i + per), { mono, perPage: per });
+    const cv = buildLabelGridPage(dataArray.slice(i, i + per), { mono, perPage: per, barcode });
     const url = cv.toDataURL("image/jpeg", 0.92);
     pages.push({ data: dataUrlToBytes(url), w: cv.width, h: cv.height });
   }

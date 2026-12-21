@@ -11004,9 +11004,18 @@ export default function ManageOrdersPage() {
       );
       return;
     }
-    // Show every copy as its own cover, grouped so identical books cluster.
-    const allBooks = [...items].sort((a, b) =>
-      String(a.name || "").localeCompare(String(b.name || "")),
+    // Show every copy as its own cover, grouped so identical books cluster;
+    // the title with the most copies comes first, then the next, down to 1.
+    const titleKey = (n) => String(n || "").trim().toLowerCase();
+    const copiesOf = {};
+    items.forEach((it) => {
+      const k = titleKey(it.name);
+      copiesOf[k] = (copiesOf[k] || 0) + 1;
+    });
+    const allBooks = [...items].sort(
+      (a, b) =>
+        copiesOf[titleKey(b.name)] - copiesOf[titleKey(a.name)] ||
+        String(a.name || "").localeCompare(String(b.name || "")),
     );
     const uniqueTitles = new Set(items.map((it) => it.name || it.src)).size;
     const totalCopies = items.length;
@@ -32612,8 +32621,16 @@ export default function ManageOrdersPage() {
                     });
                   });
                 });
-                tiles.sort((a, b) =>
-                  String(a.name || "").localeCompare(String(b.name || "")),
+                // Most-ordered title first (by total copies), then down to 1.
+                const tKey = (n) => String(n || "").trim().toLowerCase();
+                const copies = {};
+                tiles.forEach((t) => {
+                  copies[tKey(t.name)] = (copies[tKey(t.name)] || 0) + t.qty;
+                });
+                tiles.sort(
+                  (a, b) =>
+                    copies[tKey(b.name)] - copies[tKey(a.name)] ||
+                    String(a.name || "").localeCompare(String(b.name || "")),
                 );
                 const pickedCount = tiles.filter(
                   (t) => pickChecked[t.key],

@@ -3891,6 +3891,12 @@ function drawFormLabel(ctx, data, W, H, six) {
     ],
     callLabel,
   );
+  // Customer's own note: its own row under the phones, up to 3 lines.
+  const custNote = deliveryNoteFor(data.note);
+  if (custNote.isCustomer) {
+    const noteLines = wrapLines(custNote.text, valW, F(600, fs / MM), 3).map((l) => l.map((w) => w.text).join(" "));
+    kvRow("Note", noteLines);
+  }
 
   // ── Payment (left) · order barcode (right) ──
   const oid = String(data.orderId || "").trim();
@@ -3950,9 +3956,8 @@ function drawFormLabel(ctx, data, W, H, six) {
   const insMm = six ? 2.3 : 2.6;
   const fromMm = six ? 2.1 : 2.4;
   const gap = 0.8 * MM;
-  // Note (customer's own) or the standard instruction, up to 2 lines.
-  const dn = deliveryNoteFor(data.note);
-  const insLines = wrapLines(dn.isCustomer ? `Note: ${dn.text}` : "Deliver to the customer — do not return.", lw, F(800, insMm), 2);
+  // Standard instruction (the customer's note has its own row above).
+  const insLines = wrapLines("Deliver to the customer — do not return.", lw, F(800, insMm), 2);
   const fixedH = insLines.length * insMm * 1.25 * MM + 2 * fromMm * 1.25 * MM + gap * 3;
   // Books: "BM 2 | 5 books: Title | Title …", wrapping as far as the space allows.
   const books = Array.isArray(data.books) ? data.books : [];

@@ -7285,10 +7285,27 @@ export default function ManageOrdersPage() {
       // its Shipping ID so the customer + admin see it without a separate step.
       let pushed = 0;
       let moved = 0;
+      // Cancelled orders in the file still get their tracking ID, but keep
+      // their status unless the operator OKs the change.
+      const ipMove = new Set(
+        guardCancelled(
+          ipBulk.rows
+            .map((r) => ({ oid: String(r.orderId || "").trim(), target: "In Transit" }))
+            .filter((i) => i.oid),
+        ).map((i) => i.oid),
+      );
       ipBulk.rows.forEach((r) => {
         const tid = String(r.barcode || "").trim();
         const oid = String(r.orderId || "").trim();
         if (!oid) return;
+        if (!ipMove.has(oid)) {
+          if (tid) {
+            patchLocalOrder(oid, { "Shipping ID": tid, shippingId: tid });
+            updateOrderRow(oid, { "Shipping ID": tid }).catch(() => {});
+            pushed += 1;
+          }
+          return;
+        }
         const fields = { "Order Status": "In Transit" };
         if (tid) {
           fields["Shipping ID"] = tid;
@@ -7743,21 +7760,27 @@ export default function ManageOrdersPage() {
           );
           return;
         }
+        // Cancelled orders get the tracking ID only, unless OK'd.
+        const bkMove = new Set(
+          guardCancelled(entries.map(([oid]) => ({ oid, target: "In Transit" }))).map(
+            (i) => String(i.oid),
+          ),
+        );
+        const bkFields = (oid, tid) =>
+          bkMove.has(String(oid))
+            ? { "Shipping ID": tid, "Order Status": "In Transit" }
+            : { "Shipping ID": tid };
         // Optimistic local update.
         entries.forEach(([oid, tid]) =>
           patchLocalOrder(oid, {
-            "Shipping ID": tid,
+            ...bkFields(oid, tid),
             shippingId: tid,
-            "Order Status": "In Transit",
-            status: "In Transit",
+            ...(bkMove.has(String(oid)) ? { status: "In Transit" } : {}),
           }),
         );
         await Promise.all(
           entries.map(([oid, tid]) =>
-            updateOrderRow(oid, {
-              "Shipping ID": tid,
-              "Order Status": "In Transit",
-            }).catch((err) =>
+            updateOrderRow(oid, bkFields(oid, tid)).catch((err) =>
               console.error("Booked tracking push failed:", oid, err),
             ),
           ),
@@ -7934,9 +7957,12 @@ export default function ManageOrdersPage() {
   // Bulk-change the Order Status for every currently selected card, writing
   // each change back to the sheet (same path as the per-order dropdown).
   const applyCardBulkStatus = async () => {
-    const ids = [...selectedIds];
     const st = cardBulkStatus;
-    if (ids.length === 0 || !st) return;
+    if (selectedIds.length === 0 || !st) return;
+    const ids = guardCancelled(selectedIds.map((oid) => ({ oid, target: st }))).map(
+      (i) => i.oid,
+    );
+    if (ids.length === 0) return;
     setCardBulkBusy(true);
     for (const id of ids) {
       patchLocalOrder(id, { "Order Status": st, status: st });
@@ -7960,8 +7986,18 @@ export default function ManageOrdersPage() {
   // Push every queued per-card status edit to the sheet in one batch, then
   // refetch once (instead of a write + reload on every single dropdown change).
   const pushPendingStatus = async () => {
-    const entries = Object.entries(pendingStatus);
-    if (entries.length === 0) return;
+    const all = Object.entries(pendingStatus);
+    if (all.length === 0) return;
+    const okIds = new Set(
+      guardCancelled(all.map(([oid, target]) => ({ oid, target }))).map((i) => String(i.oid)),
+    );
+    const entries = all.filter(([id]) => okIds.has(String(id)));
+    if (entries.length === 0) {
+      // Everything was a cancelled order the operator kept — undo the queue.
+      setPendingStatus({});
+      fetchOrders({ force: true });
+      return;
+    }
     setPushingStatus(true);
     try {
       await Promise.all(
@@ -8167,9 +8203,16 @@ export default function ManageOrdersPage() {
       // Optionally also change each order's status (per-row override, else bulk).
       let statusChanged = 0;
       if (trackChangeStatus) {
+        const trOk = new Set(
+          guardCancelled(
+            enriched
+              .map((r) => ({ oid: r.orderId, target: trackRowStatus[r.orderId] || trackBulkStatus }))
+              .filter((i) => i.target),
+          ).map((i) => String(i.oid)),
+        );
         for (const r of enriched) {
           const st = trackRowStatus[r.orderId] || trackBulkStatus;
-          if (!st) continue;
+          if (!st || !trOk.has(String(r.orderId))) continue;
           patchLocalOrder(r.orderId, { "Order Status": st, status: st });
           try {
             await updateOrderRow(r.orderId, { "Order Status": st });
@@ -8675,15 +8718,37 @@ export default function ManageOrdersPage() {
   const pushTrackStatusUpdates = async () => {
     const entries = Object.entries(trackStatusDrafts);
     if (!entries.length) return;
+    const oidOfKey = (key) =>
+      trackList.find((r) => sidUp(r["Shipping ID"]) === sidUp(key))?.["Order ID"];
+    const tsOk = new Set(
+      guardCancelled(
+        entries
+          .map(([key, st]) => ({ oid: oidOfKey(key), target: st }))
+          .filter((i) => i.oid),
+      ).map((i) => String(i.oid)),
+    );
+    // Kept-cancelled cards go back to the sheet's status.
+    const kept = entries.filter(([key]) => {
+      const oid = oidOfKey(key);
+      return oid && !tsOk.has(String(oid));
+    });
+    if (kept.length) {
+      setTrackList((prev) => {
+        const next = prev.map((r) =>
+          kept.some(([k]) => sidUp(k) === sidUp(r["Shipping ID"]))
+            ? { ...r, status: sheetStatusOf(r["Order ID"]) }
+            : r,
+        );
+        persistTrackList(next);
+        return next;
+      });
+    }
     setTrackPushBusy(true);
     try {
       await Promise.all(
         entries.map(([key, st]) => {
-          const row = trackList.find(
-            (r) => sidUp(r["Shipping ID"]) === sidUp(key),
-          );
-          const oid = row?.["Order ID"];
-          if (!oid) return Promise.resolve();
+          const oid = oidOfKey(key);
+          if (!oid || !tsOk.has(String(oid))) return Promise.resolve();
           return updateOrderRow(oid, { "Order Status": st }).catch((e) =>
             console.error("Track status push failed:", oid, e),
           );
@@ -9032,7 +9097,14 @@ export default function ManageOrdersPage() {
     const items = smsAuto?.items || [];
     if (!items.length || smsAutoBusy) return;
     const byOid = new Map(orders.map((o) => [o["Order ID"], o]));
-    const list = items.map((i) => ({ ...i, o: byOid.get(i.oid) })).filter((i) => i.o);
+    const list = guardCancelled(
+      items.map((i) => ({ ...i, o: byOid.get(i.oid) })).filter((i) => i.o),
+    );
+    if (!list.length) {
+      setSmsAuto(null);
+      setSmsAutoOpen(false);
+      return;
+    }
     // Progress: one step per status write + one per email, filled as each finishes.
     const mailable = list.filter((i) => String(i.o["Email"] || "").trim()).length;
     let done = 0;
@@ -9126,8 +9198,11 @@ export default function ManageOrdersPage() {
     return failed;
   };
   const applySmsStatus = async () => {
-    const items = smsStatus?.items || [];
-    if (!items.length) return;
+    const items = guardCancelled(smsStatus?.items || []);
+    if (!items.length) {
+      setSmsStatus(null);
+      return;
+    }
     setSmsStatusBusy(true);
     const failed = (await saveSmsStatuses(items)).length;
     setSmsStatusBusy(false);
@@ -9195,9 +9270,20 @@ export default function ManageOrdersPage() {
   // Bulk-change status for the selected matched-tracking rows, writing each to
   // the sheet in one batch (matched by Order ID), then refetch once.
   const applyTrackBulkStatus = async () => {
-    const keys = [...trackSel];
     const val = trackBulkStat;
-    if (!keys.length || !val) return;
+    if (!trackSel.length || !val) return;
+    const oidOfSid = (k) =>
+      trackList.find((r) => sidUp(r["Shipping ID"]) === sidUp(k))?.["Order ID"];
+    const tbOk = new Set(
+      guardCancelled(
+        trackSel.map((k) => ({ oid: oidOfSid(k), target: val })).filter((i) => i.oid),
+      ).map((i) => String(i.oid)),
+    );
+    const keys = trackSel.filter((k) => {
+      const oid = oidOfSid(k);
+      return !oid || tbOk.has(String(oid));
+    });
+    if (!keys.length) return;
     setTrackBulkBusy(true);
     const isSel = (r) => keys.some((k) => sidUp(k) === sidUp(r["Shipping ID"]));
     setTrackList((prev) => {
@@ -9571,8 +9657,10 @@ export default function ManageOrdersPage() {
     );
   // Push the selected held parcels → HOLD_STATUS.
   const pushHoldUpdates = async () => {
-    const picked = holdMatches.filter((m) =>
-      holdSel.includes(m.order["Order ID"]),
+    const picked = guardCancelled(
+      holdMatches
+        .filter((m) => holdSel.includes(m.order["Order ID"]))
+        .map((m) => ({ ...m, oid: m.order["Order ID"], target: HOLD_STATUS })),
     );
     if (!picked.length) return;
     setDelivBusy(true);
@@ -9694,7 +9782,11 @@ export default function ManageOrdersPage() {
     setCbSkipped({ unmatched: 0, already: 0 });
   };
   const pushCodBillUpdates = async () => {
-    const picked = cbMatches.filter((m) => cbSel.includes(m.order["Order ID"]));
+    const picked = guardCancelled(
+      cbMatches
+        .filter((m) => cbSel.includes(m.order["Order ID"]))
+        .map((m) => ({ ...m, oid: m.order["Order ID"], target: m.newStatus })),
+    );
     if (!picked.length) return;
     setCbBusy(true);
     setOrders((prev) =>
@@ -9730,11 +9822,13 @@ export default function ManageOrdersPage() {
     );
   // Push the selected reverts → "In Transit".
   const pushRevertUpdates = async () => {
-    const picked = revertMatches.filter((m) =>
-      revertSel.includes(m.order["Order ID"]),
+    const target = revertStatus || "In Transit";
+    const picked = guardCancelled(
+      revertMatches
+        .filter((m) => revertSel.includes(m.order["Order ID"]))
+        .map((m) => ({ ...m, oid: m.order["Order ID"], target })),
     );
     if (!picked.length) return;
-    const target = revertStatus || "In Transit";
     setDelivBusy(true);
     setOrders((prev) =>
       prev.map((o) =>
@@ -9778,13 +9872,15 @@ export default function ManageOrdersPage() {
   };
 
   const pushDelivUpdates = async () => {
-    const picked = delivMatches.filter((m) =>
-      delivSel.includes(m.order["Order ID"]),
-    );
-    if (!picked.length) return;
     // When the "mark as Delivered" toggle is on, everything (incl. COD) goes to
     // "Delivered" instead of the default "Money Received".
     const effStatus = (m) => (delivForceDelivered ? "Delivered" : m.newStatus);
+    const picked = guardCancelled(
+      delivMatches
+        .filter((m) => delivSel.includes(m.order["Order ID"]))
+        .map((m) => ({ ...m, oid: m.order["Order ID"], target: effStatus(m) })),
+    );
+    if (!picked.length) return;
     setDelivBusy(true);
     setOrders((prev) =>
       prev.map((o) => {
@@ -10372,6 +10468,46 @@ export default function ManageOrdersPage() {
   );
   const ordersRef = useRef([]);
   ordersRef.current = orders;
+  // Cancelled orders keep their status. Every bulk / automatic status change
+  // runs through guardCancelled: it asks first, and unless the operator says
+  // OK, the cancelled ones are left as they are and the rest go ahead.
+  const isCancelledSt = (s) => /cancel/i.test(String(s || ""));
+  // Refund / return / another cancel status just closes a cancelled order
+  // out, so those don't need the warning.
+  const closesCancelled = (s) => /cancel|refund|return|rto/i.test(String(s || ""));
+  // Status as the sheet has it (a queued edit may already show on screen).
+  const sheetStatusOf = (oid) => {
+    const id = String(oid || "");
+    const known = sheetStatusRef.current.get(id);
+    if (known) return known;
+    const o = (ordersRef.current || []).find((x) => String(x["Order ID"]) === id);
+    return String(o?.["Order Status"] || o?.status || "");
+  };
+  // items: [{ oid, target }] → the items allowed to change.
+  const guardCancelled = (items) => {
+    const hit = items.filter(
+      (i) => isCancelledSt(sheetStatusOf(i.oid)) && !closesCancelled(i.target),
+    );
+    if (!hit.length) return items;
+    const ids = [...new Set(hit.map((i) => String(i.oid)))];
+    const k = ids.length;
+    const one = k === 1;
+    const list = ids.slice(0, 8).join(", ") + (k > 8 ? ` +${k - 8} more` : "");
+    const ok = window.confirm(
+      items.length === 1
+        ? `⚠️ Order ${ids[0]} is ${sheetStatusOf(ids[0]) || "Cancelled"}.\n\nChange it to "${hit[0].target}" anyway?`
+        : `⚠️ ${k} of these order${one ? " is" : "s are"} Cancelled: ${list}\n\n` +
+            `OK = change ${one ? "it" : "them"} too\n` +
+            `Cancel = keep ${one ? "it" : "them"} Cancelled and update the rest`,
+    );
+    if (ok) return items;
+    const skip = new Set(ids);
+    showToast(
+      `Kept ${k} cancelled order${one ? "" : "s"} unchanged`,
+      "info",
+    );
+    return items.filter((i) => !skip.has(String(i.oid)));
+  };
   const alertUrl = (params) => {
     const u = new URL(window.location.href);
     u.search = "";
@@ -13436,7 +13572,8 @@ export default function ManageOrdersPage() {
   // Parcel updates page: status + India Post's live status for each order,
   // in small batches. Returns the order IDs that couldn't be sent.
   // event "" clears the live status, so it can't contradict a hand-picked one.
-  const applyParcelStatuses = async (list) => {
+  const applyParcelStatuses = async (all) => {
+    const list = guardCancelled(all.map((x) => ({ ...x, target: x.status })));
     const now = new Date().toISOString();
     const failed = [];
     for (let i = 0; i < list.length; i += 8) {
@@ -15020,6 +15157,7 @@ export default function ManageOrdersPage() {
     }
     const st = act === "accept" ? "Processing" : act === "reject" ? "Cancelled" : status;
     if (!st) return;
+    if (!guardCancelled([{ oid, target: st }]).length) return false;
     const prev = String(order["Order Status"] || order.status || "Unconfirmed");
     setBusy(oid, true);
     try {
@@ -15424,6 +15562,13 @@ export default function ManageOrdersPage() {
       );
       return;
     }
+    // Moving a cancelled order to another status asks first.
+    if (
+      String(formData.orderStatus || "") !==
+        String(selectedOrder["Order Status"] || selectedOrder.status || "") &&
+      !guardCancelled([{ oid: selectedOrder["Order ID"], target: formData.orderStatus }]).length
+    )
+      return;
 
     // Recompute the bill from the current inputs so the breakdown columns stay
     // correct after an edit. The Apps Script patches only the given columns,
@@ -16376,6 +16521,7 @@ export default function ManageOrdersPage() {
       prev.includes(oid) ? prev.filter((x) => x !== oid) : [...prev, oid],
     );
   const changeUnconfStatus = (oid, val) => {
+    if (!guardCancelled([{ oid, target: val }]).length) return;
     patchLocalOrder(oid, { "Order Status": val, status: val });
     updateOrderRow(oid, { "Order Status": val }).then(() =>
       setTimeout(fetchOrders, 1300),
@@ -18816,6 +18962,7 @@ export default function ManageOrdersPage() {
                                         title="Change & save order status"
                                         onChange={(e) => {
                                           const val = e.target.value;
+                                          if (!guardCancelled([{ oid: orderId, target: val }]).length) return;
                                           patchLocalOrder(orderId, {
                                             "Order Status": val,
                                             status: val,
@@ -33631,6 +33778,7 @@ export default function ManageOrdersPage() {
                                 onChange={(e) => {
                                   const val = e.target.value;
                                   const oid = o["Order ID"];
+                                  if (!guardCancelled([{ oid, target: val }]).length) return;
                                   setMergeStatusDrafts((p) => ({
                                     ...p,
                                     [oid]: val,

@@ -34,3 +34,8 @@
 .bga-head { margin-bottom: 8px; }
 
 .bga-bm-paid { color: #c2410c; font-weight: 800; }
+
+/* Inside the Your books card: no box of its own, rows like the gift row */
+.bga.bga-inline { margin: 6px 0 0; padding: 0; background: none; border: 0; border-radius: 0; display: flex; flex-direction: column; gap: 8px; }
+.bga.bga-inline > * { padding: 10px 12px; border: 1px dashed #e5e7eb; border-radius: 14px; background: #fff; margin: 0 !important; }
+.bga.bga-inline .bga-bm-count { border-color: #fff; }

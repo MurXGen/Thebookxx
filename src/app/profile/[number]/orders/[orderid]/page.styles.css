@@ -3979,3 +3979,95 @@ h2.od-reco-title {
 /* Readers also loved: header keeps clear of the right edge (the rail still bleeds) */
 .od-page .od-reco .od-reco-head { padding-right: 16px; gap: 10px; }
 .od-page .od-reco .od-reco-sub { flex: none; white-space: nowrap; }
+
+/* ── Delivery estimate card (top of the page) ───────────────────── */
+.od-eta2 { position: relative; overflow: hidden; background: #fff; border-radius: 20px; padding: 14px 16px 4px; box-shadow: 0 1px 2px rgba(17, 24, 39, .05), 0 8px 22px -18px rgba(17, 24, 39, .35); }
+.od-eta2-row { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; }
+.od-eta2-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.od-eta2-kick { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; color: #6b7280; letter-spacing: .02em; }
+.od-eta2-kick em { font-style: normal; font-weight: 500; color: #9ca3af; }
+.od-eta2-txt strong { font-size: 17px; line-height: 1.2; color: #111827; letter-spacing: -.01em; }
+.od-eta2-txt > span { font-size: 13px; color: #6b7280; line-height: 1.4; }
+.od-eta2-tile {
+  flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 54px; height: 58px; border-radius: 14px; color: #fff; line-height: 1;
+  background: linear-gradient(160deg, #fb923c, #ea580c); box-shadow: 0 8px 16px -10px rgba(234, 88, 12, .7);
+}
+.od-eta2-tile small { font-size: 9.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; opacity: .92; }
+.od-eta2-tile b { font-size: 22px; font-weight: 900; margin: 2px 0 1px; }
+.od-eta2-tile.done { background: linear-gradient(160deg, #22c55e, #15803d); box-shadow: 0 8px 16px -10px rgba(21, 128, 61, .7); }
+.od-eta2-tile.off { background: #e5e7eb; color: #6b7280; box-shadow: none; }
+.od-eta2-tile.thunder { background: linear-gradient(160deg, #6366f1, #312e81); box-shadow: 0 8px 18px -10px rgba(79, 70, 229, .75); }
+.od-eta2 .od-last-scan { position: relative; z-index: 1; margin: 10px 0 0; }
+.od-eta2-act { position: relative; z-index: 1; display: flex; justify-content: flex-end; margin-top: 10px; }
+.od-eta2-act:empty { display: none; }
+.od-eta2-act .od-map-eta-btn { padding: 7px 14px; font-size: 12.5px; }
+.od-eta2-acc {
+  position: relative; z-index: 1; display: flex; align-items: center; gap: 7px; width: 100%;
+  margin-top: 12px; padding: 12px 0 10px; border: 0; border-top: 1px solid #eef0f3; background: none;
+  font-size: 13.5px; font-weight: 700; color: #111827; cursor: pointer; text-align: left;
+}
+.od-eta2-acc .od-items-chev { margin-left: auto; }
+.od-eta2-trk { position: relative; z-index: 1; overflow: hidden; }
+
+/* From TheBookX → their city */
+.od-trk-route { display: flex; justify-content: space-between; padding: 2px 0 10px; }
+.od-trk-route span { display: flex; flex-direction: column; gap: 1px; }
+.od-trk-route small { font-size: 10px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: #9ca3af; }
+.od-trk-route b { font-size: 14px; color: #111827; }
+.od-trk-route-to { text-align: right; align-items: flex-end; }
+
+/* Steps: one green fill to where it has reached */
+.od-steps { position: relative; padding: 4px 0 12px; }
+.od-steps-track { position: absolute; left: 10%; right: 10%; top: 12px; height: 3px; border-radius: 3px; background: #eceff3; }
+.od-steps-track i { display: block; height: 100%; border-radius: inherit; background: #22c55e; transition: width .6s cubic-bezier(.22, 1, .36, 1); }
+.od-steps ol { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 0; list-style: none; }
+.od-steps li { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; }
+.od-steps-dot { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 2px solid #d9dde3; color: #fff; }
+.od-steps li.on .od-steps-dot { background: #22c55e; border-color: #22c55e; }
+.od-steps li.now .od-steps-dot { box-shadow: 0 0 0 4px rgba(34, 197, 94, .18); }
+.od-steps li.off .od-steps-dot { background: #ef4444; border-color: #ef4444; }
+.od-steps-lbl { font-size: 10.5px; font-weight: 600; color: #9ca3af; line-height: 1.2; }
+.od-steps li.on .od-steps-lbl { color: #15803d; }
+.od-steps li.off .od-steps-lbl { color: #dc2626; }
+.od-steps.is-cancelled .od-steps-track i { background: #fca5a5; }
+
+/* City-by-city, open by default */
+.od-trk-city { border-top: 1px solid #eef0f3; padding: 6px 0 4px; }
+.od-trk-city-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 8px 0; border: 0; background: none; font-size: 12.5px; font-weight: 700; color: #374151; cursor: pointer; }
+.od-trk-city .tk-timeline { margin: 4px 0 8px; }
+
+/* Thunder: a quiet storm behind the card */
+.od-eta2.is-thunder { background: linear-gradient(180deg, #f5f6ff 0%, #fff 70%); }
+.od-storm { position: absolute; inset: 0; pointer-events: none; z-index: 0; animation: odFlash 6s ease-in-out infinite; }
+.od-storm i { position: absolute; top: -20px; width: 1px; height: 16px; background: linear-gradient(180deg, transparent, rgba(99, 102, 241, .35)); animation: odRain 1.6s linear infinite; }
+@keyframes odRain { from { transform: translate(0, 0); opacity: 0; } 20% { opacity: 1; } to { transform: translate(-14px, 150px); opacity: 0; } }
+@keyframes odFlash { 0%, 88%, 100% { background: transparent; } 90% { background: rgba(165, 180, 252, .22); } 92% { background: transparent; } 94% { background: rgba(165, 180, 252, .14); } }
+.od-bolt { color: #6366f1; animation: odBolt 2.4s ease-in-out infinite; }
+@keyframes odBolt { 0%, 100% { opacity: 1; } 45% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .od-storm, .od-storm i, .od-bolt { animation: none !important; } }
+
+/* Balance + payment mode: plain rows with a divider, like the rows above */
+.od-page .od-pay-due { background: transparent !important; border: 0 !important; border-top: 1px dashed #e5e7eb !important; border-radius: 0 !important; padding: 12px 0 !important; margin: 4px 0 0 !important; box-shadow: none !important; }
+.od-page .od-pay-due-lbl, .od-page .od-pay-due-amt { color: #111827 !important; }
+.od-page .od-pay-due-note { color: #6b7280 !important; }
+.od-page .od-paid-row { background: transparent !important; border: 0 !important; border-top: 1px dashed #e5e7eb !important; border-radius: 0 !important; padding: 12px 0 !important; margin: 0 0 10px !important; box-shadow: none !important; }
+
+/* Even spacing between every section */
+.od-page > :is(section, .od-eta2, .od-allorders, .od-app-promo, .od-quick, .od-cancel-note, .od-map-card) { margin-top: 0 !important; margin-bottom: 14px !important; }
+
+/* Header matches the Profile page: boxed back button, 22px title, outlined Help */
+.ord-head { align-items: center !important; gap: 12px !important; }
+.ord-head .ord-back { width: 38px !important; height: 38px !important; flex: 0 0 auto; border-radius: 10px !important; border: 1px solid var(--dark-50) !important; background: #fff !important; color: var(--foreground) !important; display: flex; align-items: center; justify-content: center; box-shadow: none !important; }
+.ord-head .ord-head-titles h1 { font-size: 22px !important; font-weight: 700 !important; line-height: 1.2 !important; margin: 0; }
+.ord-head .ord-sub { font-size: 13px; color: var(--dark-50); }
+.ord-head .ord-support-btn { display: inline-flex !important; align-items: center; gap: 6px; flex-shrink: 0; padding: 9px 16px !important; border-radius: 12px !important; border: 1px solid var(--dark-50) !important; background: #fff !important; color: var(--foreground) !important; font-size: 13px !important; font-weight: 700 !important; box-shadow: none !important; }
+.ord-head .ord-support-btn:hover { border-color: var(--tertiary, #fb8500) !important; color: var(--tertiary, #fb8500) !important; }
+.od-eta2-kick { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
+.od-eta2-kick svg { vertical-align: -2px; margin-right: 4px; }
+.od-eta2-txt .od-eta2-act { justify-content: flex-start; margin-top: 8px; }
+/* Compact city-by-city list */
+.od-trk-city .tk-timeline li { padding-bottom: 12px !important; }
+.od-trk-city .tk-timeline b { font-size: 13.5px !important; }
+.od-trk-city .tk-timeline .tk-tl-date { font-size: 11px !important; padding: 2px 8px !important; margin: 4px 0 2px !important; }
+.od-trk-city .tk-timeline small { font-size: 11.5px !important; }

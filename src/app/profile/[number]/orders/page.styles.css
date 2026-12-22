@@ -55,3 +55,11 @@
 .ol-sk.ol-covers { width: 48px; }
 .ol-sk-line { display: block; height: 11px; margin: 3px 0; border-radius: 5px; }
 @media (prefers-reduced-motion: reduce) { .ol-sk { animation: none; } }
+
+/* Header matches the Profile page: boxed back button, 22px title, outlined Help */
+.ord-head { align-items: center !important; gap: 12px !important; }
+.ord-head .ord-back { width: 38px !important; height: 38px !important; flex: 0 0 auto; border-radius: 10px !important; border: 1px solid var(--dark-50) !important; background: #fff !important; color: var(--foreground) !important; display: flex; align-items: center; justify-content: center; box-shadow: none !important; }
+.ord-head .ord-head-titles h1 { font-size: 22px !important; font-weight: 700 !important; line-height: 1.2 !important; margin: 0; }
+.ord-head .ord-sub { font-size: 13px; color: var(--dark-50); }
+.ord-head .ord-support-btn { display: inline-flex !important; align-items: center; gap: 6px; flex-shrink: 0; padding: 9px 16px !important; border-radius: 12px !important; border: 1px solid var(--dark-50) !important; background: #fff !important; color: var(--foreground) !important; font-size: 13px !important; font-weight: 700 !important; box-shadow: none !important; }
+.ord-head .ord-support-btn:hover { border-color: var(--tertiary, #fb8500) !important; color: var(--tertiary, #fb8500) !important; }

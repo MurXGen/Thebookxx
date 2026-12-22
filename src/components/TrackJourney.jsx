@@ -115,7 +115,7 @@ export function JourneyProgress({ d, showSteps = true, Vehicle = Truck }) {
 }
 
 // City-by-city journey, newest first.
-export function JourneyTimeline({ d }) {
+export function JourneyTimeline({ d, compact = false }) {
   const o = d.order;
   const route = d.route || [];
   const stage = o.stage;
@@ -127,8 +127,8 @@ export function JourneyTimeline({ d }) {
         const label =
           s.kind === "origin"
             ? s.reached
-              ? "Left our Mumbai hub"
-              : "At our Mumbai hub"
+              ? compact ? "Left TheBookX" : "Left our Mumbai hub"
+              : compact ? "At TheBookX" : "At our Mumbai hub"
             : s.kind === "dest"
               ? stage === "delivered"
                 ? `Delivered in ${s.name}`
@@ -160,7 +160,7 @@ export function JourneyTimeline({ d }) {
               )}
               <small>
                 {s.state}
-                {s.km ? ` · ${s.km.toLocaleString("en-IN")} km from Mumbai` : ""}
+                {s.km && !compact ? ` · ${s.km.toLocaleString("en-IN")} km from Mumbai` : ""}
                 {s.kind === "origin" && o.placedAt ? ` · ordered ${fmtTime(o.placedAt)}` : ""}
               </small>
             </div>

@@ -3907,3 +3907,42 @@
 .rlp-bar i { display: block; background: #111827; }
 .rlp-foot { display: flex; justify-content: space-between; margin-top: 4px; font-size: 10.5px; color: #6b7280; font-family: ui-monospace, monospace; }
 .resell-pay-sub { display: block; font-size: 11px; color: #9ca3af; margin-top: 1px; }
+
+/* ── One-page checkout ─────────────────────────────────────────── */
+/* Fluid progress bar under the header */
+.ck-flow { padding: 2px 16px 12px; background: #fff; position: relative; z-index: 2; }
+.ck-flow-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+.ck-flow-lbl { font-size: 12.5px; font-weight: 700; color: #1f2937; }
+.ck-flow-pct { font-size: 11.5px; font-weight: 800; color: #1ba672; font-variant-numeric: tabular-nums; }
+.ck-flow-track { display: block; height: 6px; border-radius: 999px; background: #eef2ef; overflow: hidden; }
+.ck-flow-track i {
+  display: block; height: 100%; border-radius: inherit;
+  background: linear-gradient(90deg, #22c55e, #1ba672);
+  transition: width .55s cubic-bezier(.22, 1, .36, 1);
+  box-shadow: 0 0 10px rgba(34, 197, 94, .45);
+}
+
+/* Sections: one flowing page, no folding cards */
+.addr-modal .ck-sec {
+  background: #fff; border-radius: 20px; padding: 16px 16px 18px; margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(28, 28, 40, .04);
+}
+.ck-h { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 15px; font-weight: 800; color: #111827; }
+.ck-h svg { color: #fb8500; }
+.ck-addr { margin-top: 14px; overflow: hidden; }
+.ck-addr-input { min-height: 84px; resize: none; line-height: 1.45; font-family: inherit; padding-top: 12px !important; }
+.ck-addr-hint { display: block; margin-top: 6px; font-size: 11.5px; color: #6b7280; line-height: 1.45; }
+.ck-dob { margin-top: 14px; padding-top: 12px; border-top: 1px dashed #e5e7eb; }
+
+/* Payment part inline: drop the sheet's box, keep its inner styles */
+.addr-modal .af-inline-pay { display: block; max-height: none; overflow: visible; padding: 0; background: transparent; margin-bottom: 8px; }
+.addr-modal .af-inline-pay .ck-h-pay { padding: 4px 6px 0; }
+.addr-modal .af-inline-pay .pay-sel { overflow: visible !important; flex: none; min-height: 0; padding: 0 !important; background: transparent !important; }
+.addr-modal .af-inline-pay .sw-route { display: none !important; }
+.addr-modal .addr-footer.is-pay { padding: 0; }
+.addr-modal .addr-footer.is-pay .pay-sel-footer { box-shadow: none; }
+/* Name and login number stacked full width; address reads left to right */
+.addr-modal .ck-sec .addr-contact-row { flex-direction: column !important; gap: 12px !important; }
+.addr-modal .ck-sec .addr-contact-row > .input-group { width: 100%; }
+.addr-modal .ck-addr-input { text-align: left !important; }
+.addr-modal .ck-addr-input::placeholder { text-align: left; }

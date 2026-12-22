@@ -166,6 +166,21 @@ const WALLET_MAX_PER_ORDER = 399;
 
 // "Faster checkout" reassurance label shown in every checkout step header.
 // Bag → Address → Pay progress strip shown under the checkout headers.
+// One fluid progress bar for the whole checkout (fills as each box is done).
+function FlowBar({ pct = 0, label = "" }) {
+  return (
+    <div className="ck-flow" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Checkout progress">
+      <span className="ck-flow-row">
+        <span className="ck-flow-lbl">{label}</span>
+        <span className="ck-flow-pct">{pct}%</span>
+      </span>
+      <span className="ck-flow-track">
+        <i style={{ width: `${Math.max(3, pct)}%` }} />
+      </span>
+    </div>
+  );
+}
+
 function SwSteps({ at = 1 }) {
   const steps = ["Bag", "Address", "Payment"];
   return (
@@ -344,7 +359,7 @@ function ReceiverField({ same, onSame, value, onChange, onBlur, err, login, inpu
           readOnly={same}
           tabIndex={same ? -1 : 0}
           maxLength={15}
-          inputMode="tel"
+          inputMode="numeric"
           autoComplete="off"
           aria-invalid={!!err}
           aria-label={title}
@@ -548,7 +563,7 @@ export default function AddressModal({
       .replace(/^[\s,·]+|[\s,·]+$/g, "")
       .trim();
     if (clean)
-      setAddrParts((prev) => (overwrite || !joinParts(prev) ? parseParts(clean) : prev));
+      setAddrParts((prev) => (overwrite || !joinParts(prev) ? { ...EMPTY_PARTS, noHouse: true, street: clean } : prev));
   };
   // Optional map pin → the shopper opens our map (MapPinPicker), drags the
   // pin onto their door, and we save a Google Maps link for those exact
@@ -631,6 +646,11 @@ export default function AddressModal({
   const [showSpeedModal, setShowSpeedModal] = useState(false);
   // Full-page payment selection sheet (UPI / COD / WhatsApp + coins toggle).
   const [showPaySelect, setShowPaySelect] = useState(false);
+  // One-page checkout: the add-ons / delivery / payment part shows inline
+  // once the address and contact are done, and stays for this opening.
+  const [payShown, setPayShown] = useState(false);
+  const [payStarted, setPayStarted] = useState(false);
+  const payBlockRef = useRef(null);
   // Safe packaging: off until the payment screen first opens, then ticked by
   // default. Once the shopper changes it, their choice stays.
   const [packOn, setPackOn] = useState(false);
@@ -1833,7 +1853,7 @@ export default function AddressModal({
       setRecvPhone(normalizePhone(saved.recvPhone || ""));
       setPincode(saved.pincode || stripePincode() || "");
       // The draft keeps its parts; older drafts and shared links are one line.
-      if (saved.parts && joinParts(saved.parts)) setAddrParts({ ...EMPTY_PARTS, ...saved.parts });
+      if (saved.parts && joinParts(saved.parts)) setAddrParts({ ...EMPTY_PARTS, noHouse: true, street: joinParts(saved.parts) });
       else applySavedAddress(saved.address || "", true);
       setAddrType(saved.addrType || "");
       // City / district / state: filled fresh from the pincode lookup.
@@ -2733,8 +2753,10 @@ export default function AddressModal({
   const beginPayment = (method) => {
     if (!isFormValid()) {
       showToast(validationMessage(), "error");
+      nudgeNext();
       return;
     }
+    setPayStarted(true);
     setShowPaySelect(false);
     if (isZeroPayable && method !== "WhatsApp") {
       placeZeroOrder();
@@ -3251,7 +3273,17 @@ export default function AddressModal({
 
 
   // What still stops a courier from finding the door (null = complete).
-  const addrIssue = addressProblem(partsEn, { city });
+  const addrIssue = (() => {
+    const t = address.trim();
+    const letters = (t.match(/\p{L}/gu) || []).length;
+    const words = t.split(/[\s,]+/).filter(Boolean).length;
+    if (!t) return { field: "street", msg: "Enter your full address" };
+    if (city && t.toLowerCase() === city.trim().toLowerCase())
+      return { field: "street", msg: "Add your house, street and area too, not just the city" };
+    if (letters < 10 || words < 3)
+      return { field: "street", msg: "Add a bit more: house / flat no., street and area" };
+    return null;
+  })();
   const fullAddress = address;
   const tidyStreet = () =>
     setAddrParts((p) => ({ ...p, street: cleanStreet(p.street, { city, state, pincode }) }));
@@ -3289,6 +3321,74 @@ export default function AddressModal({
   const [autoStep, setAutoStep] = useState(true); // off once they tap Change
   const [showEmail, setShowEmail] = useState(false);
   const stepMovedRef = useRef(false);
+  // Footer "Continue": take them to the first thing still missing, else down
+  // to the add-ons and payment.
+  const nudgeNext = () => {
+    const body = addrBodyRef.current;
+    const bring = (el) => el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!locOk) {
+      bring(pinInputRef.current);
+      pinInputRef.current?.focus();
+      if (pincode.length === 6) showToast(validationMessage(), "error");
+      return;
+    }
+    if (addrIssue) {
+      setTouched((t) => ({ ...t, street: true }));
+      bring(streetRef.current);
+      streetRef.current?.focus();
+      return;
+    }
+    if (!contactOk) {
+      setTouched((t) => ({ ...t, name: true, phone: true, email: true, recv: true }));
+      const el = !nameOk
+        ? nameInputRef.current
+        : !phoneOk
+          ? phoneInputRef.current
+          : !emailOk
+            ? emailInputRef.current
+            : recvInputRef.current;
+      bring(el);
+      el?.focus();
+      return;
+    }
+    if (payBlockRef.current && body) payBlockRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  // Address + contact done → the add-ons / delivery / payment part appears
+  // below (once per opening; choices stay if they go back and edit).
+  useEffect(() => {
+    if (!open) {
+      setPayShown(false);
+      setPayStarted(false);
+      return;
+    }
+    if (payShown || returning !== "form" || isFetchingLocation) return;
+    if (locOk && addrOk && contactOk) {
+      tidyStreet();
+      goToPaySelect();
+      setPayShown(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, payShown, returning, isFetchingLocation, locOk, addrOk, contactOk]);
+  // One bar from the first box to placing the order, filling per input.
+  const addrLetters = (address.match(/\p{L}/gu) || []).length;
+  const flowParts = [
+    [15, pincodeReady ? (locOk ? 1 : 0.5) : pincode.length / 12],
+    [20, !locOk ? 0 : addrOk ? 1 : Math.min(0.9, addrLetters / 25)],
+    [10, nameOk ? 1 : Math.min(0.8, name.trim().length / 8)],
+    [10, phoneOk ? 1 : phone.length / 12],
+    [5, phoneOk && recvOk ? 1 : 0],
+    [15, payShown ? 1 : 0],
+    [10, payShown && paySel ? 1 : 0],
+    [15, payStarted ? 1 : 0],
+  ];
+  const flowPct = Math.round(flowParts.reduce((n, [w, f]) => n + w * Math.max(0, Math.min(1, f)), 0));
+  const flowLabel = payStarted
+    ? "Placing your order"
+    : payShown
+      ? "Add-ons, delivery & payment"
+      : locOk && addrOk
+        ? "Contact details"
+        : "Delivery address";
   const goStep = (n) => {
     stepMovedRef.current = true;
     setAutoStep(false);
@@ -3337,7 +3437,7 @@ export default function AddressModal({
     setStep(addrStepValid && contactOk ? 0 : firstOpen);
   }, [returning, prefillDone, pincode, isFetchingLocation, city, pincodeError, addrStepValid, contactOk, firstOpen]);
   // Location-first step: shown until they pin, skip, or already have an address.
-  const showLocate = returning === "form" && !geoPos && !locSkipped && !address;
+  const showLocate = false; // map / locate-first step hidden for now
   useEffect(() => {
     if (open) return;
     setLocSkipped(false);
@@ -3402,6 +3502,7 @@ export default function AddressModal({
           : "Indian mobile numbers start with 6, 7, 8 or 9"
         : "",
     email: touched.email && !emailOk ? "That email doesn't look right" : "",
+    addr: touched.street && addrIssue ? addrIssue.msg : "",
     recv:
       touched.recv && !recvOk
         ? !recvPhone
@@ -3445,743 +3546,9 @@ export default function AddressModal({
       ? `${10 - phone.length} more digit${10 - phone.length === 1 ? "" : "s"} needed`
       : "";
 
-  return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="bill-modal-overlay"
-          onClick={onClose}
-          style={{ maxWidth: "980px", margin: "0 auto" }}
-        >
-          <motion.div
-            className="bill-modal addr-modal"
-            onClick={(e) => e.stopPropagation()}
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.4, ease: "easeOut" }}
-          >
-            <div className="bill-header sw-head">
-              <button type="button" className="sw-back" aria-label="Back to bag" onClick={onClose}>
-                <ArrowLeft size={20} />
-              </button>
-              <span className="sw-head-txt">
-                <b>Delivery details</b>
-                <small>
-                  To pay ₹{getTotalWithDelivery(false) + addOnsCharge}
-                  {(offerSaving > 0 || mrpSaving > 0) && (
-                    <em> · ₹{offerSaving > 0 ? offerSaving : mrpSaving} saved</em>
-                  )}
-                </small>
-              </span>
-              <FastCheckout />
-            </div>
-            <SwSteps at={1} />
-            <XmasSnow className="sw-snow" density={0.5} max={40} ink />
-
-            <div className="address-form-content" ref={addrBodyRef}>
-              {/* Returning shopper: skeleton while their details load … */}
-              {returning === "loading" && (
-                <div className="af-card rc-skel" aria-busy="true" aria-label="Loading your details">
-                  <span className="rc-sk rc-sk-t" />
-                  <span className="rc-sk rc-sk-l" />
-                  <span className="rc-sk rc-sk-m" />
-                  <span className="rc-sk rc-sk-s" />
-                  <span className="rc-sk-chips">
-                    <span className="rc-sk" />
-                    <span className="rc-sk" />
-                    <span className="rc-sk" />
-                  </span>
-                </div>
-              )}
-              <div className="af-form" hidden={returning !== "form"}>
-              {/* Three cards, one layout: location → address → contact. */}
-              <StepCard
-                icon={MapPin}
-                title="Delivery location"
-                hint={geoPos ? "Pinned on the map" : showLocate ? "We'll fill in your pincode and area" : "Enter your pincode"}
-                open={step === 1}
-                done={locOk && !showLocate}
-                summary={`${city}, ${state} – ${pincode}`}
-                note={geoPos ? "Location pinned" : ""}
-                onEdit={() => goStep(1)}
-              >
-              {showLocate ? (
-                <LocateFirst
-                  onLocated={(pos) => {
-                    setGpsPos(pos);
-                    setMapPickOpen(true);
-                  }}
-                  onMap={() => {
-                    setGpsPos(null);
-                    setMapPickOpen(true);
-                  }}
-                  onSkip={() => {
-                    setLocSkipped(true);
-                    setAutoStep(true);
-                    requestAnimationFrame(() => pinInputRef.current?.focus());
-                  }}
-                />
-              ) : (
-              <>
-              {/* Pincode → City → State on one equal-width row. City & State
-                  stay collapsed until a valid 6-digit pincode, then glide in. */}
-              <div className={`addr-loc-row${pincodeReady ? " ready" : ""}${locLocked ? " locked" : ""}`}>
-                <div className="input-group addr-loc-cell">
-                  <label htmlFor="addr-pin">Pincode</label>
-                  <span className="af-pin-field">
-                    <input
-                      id="addr-pin"
-                      className={`sec-mid-btn width100 ${!isValidPincode && pincode ? "error-border" : ""}`}
-                      placeholder="6-digit pincode"
-                      value={pincode}
-                      maxLength={6}
-                      onChange={handlePincodeChange}
-                      ref={pinInputRef}
-                      enterKeyHint="done"
-                      onKeyDown={(e) => goNext(e, null)}
-                      inputMode="numeric"
-                      autoComplete="postal-code"
-                      aria-busy={isFetchingLocation}
-                    />
-                    {isFetchingLocation ? (
-                      <Loader2 size={17} className="af-pin-spin" aria-label="Finding your area" />
-                    ) : pincodeReady && city ? (
-                      <CheckCircle2 size={17} className="af-pin-ok" aria-hidden="true" />
-                    ) : null}
-                  </span>
-                </div>
-
-                <div
-                  className={`input-group addr-loc-cell${pincodeReady ? "" : " collapsed"}`}
-                  aria-hidden={!pincodeReady}
-                >
-                  <label>City / District</label>
-                  <input
-                    list="cities"
-                    className={`sec-mid-btn width100${cityAbroad ? " error-border" : ""}${stateAutoFilled && city ? " addr-locked" : ""}`}
-                    placeholder="Enter your city"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    disabled={stateAutoFilled && !!city}
-                    tabIndex={pincodeReady ? 0 : -1}
-                  />
-                  <datalist id="cities">
-                    {CITIES.map((c) => (
-                      <option key={c} value={c} />
-                    ))}
-                  </datalist>
-                </div>
-
-                <div
-                  className={`input-group addr-loc-cell${pincodeReady ? "" : " collapsed"}`}
-                  aria-hidden={!pincodeReady}
-                >
-                  <label className="addr-state-label">
-                    State
-                    {stateAutoFilled && state && (
-                      <span className="addr-state-lock">
-                        <Check size={11} strokeWidth={3} /> auto-filled
-                      </span>
-                    )}
-                  </label>
-                  <input
-                    list="states"
-                    className={`sec-mid-btn width100 ${!state || stateAbroad ? "error-border" : ""}${stateAutoFilled && state ? " addr-locked" : ""}`}
-                    placeholder={
-                      isFetchingLocation ? "Fetching…" : "Type your state"
-                    }
-                    value={state}
-                    onChange={(e) => {
-                      setState(e.target.value);
-                      setStateAutoFilled(false);
-                    }}
-                    disabled={stateAutoFilled && !!state}
-                    tabIndex={pincodeReady ? 0 : -1}
-                  />
-                  <datalist id="states">
-                    {INDIAN_STATES.map((s) => (
-                      <option key={s} value={s} />
-                    ))}
-                  </datalist>
-                </div>
-              </div>
-
-              <AnimatePresence initial={false}>
-                {locLocked && (
-                  <motion.div
-                    className="af-loc-line"
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: 0.22 }}
-                  >
-                    <CheckCircle2 size={14} className="af-loc-ic" aria-hidden="true" />
-                    <span className="af-loc-txt">
-                      Delivering to <b>{city}, {state}</b>
-                    </span>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-              {pincodeReady && !state && (
-                <span className="addr-hint">
-                  Please select your state for smooth delivery.
-                </span>
-              )}
-              {pincodeReady && !locInIndia && (
-                <span className="dd-err">
-                  We deliver only within India. Please enter an Indian city and state.
-                </span>
-              )}
-              {pinFill === "wait" && (
-                <span className="lf-note" role="status">
-                  <Loader2 size={14} className="lf-spin" /> Reading your area from the map…
-                </span>
-              )}
-              {pinFill === "nopin" && pincode.length !== 6 && (
-                <span className="lf-note" role="status">
-                  <MapPin size={14} /> Your spot is saved. Please type your pincode.
-                </span>
-              )}
-              {/* The pin goes to its own "Location URL" column for the courier. */}
-              {geoPos && (
-                <MapPinField
-                  pinned
-                  onOpen={() => setMapPickOpen(true)}
-                  onClear={() => {
-                    setGeoPos(null);
-                    setPinFill("");
-                    setLocSkipped(true);
-                  }}
-                />
-              )}
-              </>
-              )}
-              </StepCard>
-
-              <StepCard
-                icon={Home}
-                title="Full address"
-                hint="House number, street and landmark"
-                open={step === 2}
-                done={addrOk}
-                locked={!locOk || showLocate}
-                summary={address}
-                note={addrType}
-                onEdit={() => goStep(2)}
-              >
-              {/* Saved address from an earlier order that a courier can't use. */}
-              {prefillDone && address && addrIssue && !touched.house && pinFill !== "done" && (
-                <div className="addr-fix">
-                  This is your saved address, but it isn&apos;t complete. {addrIssue.msg}.
-                </div>
-              )}
-              {pinFill === "street" && (
-                <span className="lf-note" role="status">
-                  <Loader2 size={14} className="lf-spin" /> Reading your area from the map…
-                </span>
-              )}
-              {pinFill === "done" && addrParts.street && (
-                <span className="lf-note ok" role="status">
-                  <CheckCircle2 size={14} /> Street filled from your location. Please check it.
-                </span>
-              )}
-              <AddressFields
-                parts={addrParts}
-                onPart={setPart}
-                problem={addrIssue}
-                show={touched}
-                fresh={pinFill === "done"}
-                refs={{ house: houseRef, street: streetRef, mark: markRef, name: nameInputRef }}
-                onNext={goNext}
-                onDone={finishStep}
-                onStreetBlur={tidyStreet}
-                onTouch={touch}
-              >
-                <AreaChips
-                  address={addrParts.street}
-                  city={city}
-                  pincode={pincode}
-                  areas={pinAreas}
-                  pinAddr={pinAddr}
-                  onAdd={addAddrPart}
-                  lead="Tap to add your area"
-                />
-              </AddressFields>
-              {needsEnglish(joinParts(addrParts)) && (
-                <span className="addr-en">
-                  We&apos;ll save this in English as: <b>{address}</b>
-                </span>
-              )}
-              {!geoPos && (
-                <MapPinField pinned={false} onOpen={() => setMapPickOpen(true)} onClear={() => {}} />
-              )}
-              <AddrTypeChips value={addrType} onChange={setAddrType} />
-              </StepCard>
-
-              <StepCard
-                icon={User}
-                title="Contact details"
-                hint="Login number and who receives the parcel"
-                open={step === 3}
-                done={contactOk}
-                locked={!locOk || !addrOk || showLocate}
-                summary={`${name} · +91 ${phone}`}
-                note={
-                  !recvSame && recvOk
-                    ? `Receiver +91 ${recvPhone}${email.trim() ? ` · ${email.trim()}` : ""}`
-                    : email.trim()
-                }
-                onEdit={() => goStep(3)}
-              >
-                    <div className="flex flex-row justify-between gap-12 addr-contact-row">
-                      <div className="input-group">
-                        <label>
-                          Receiver&apos;s full name <span className="red">*</span>
-                        </label>
-                        <span className="dd-field">
-                          <input
-                            className={`sec-mid-btn width100${fieldErr.name ? " error-border" : ""}`}
-                            placeholder="Receiver's full name"
-                            value={nameTyped}
-                            autoComplete="name"
-                            autoCapitalize="words"
-                            ref={nameInputRef}
-                            enterKeyHint="next"
-                            onKeyDown={(e) => goNext(e, phoneInputRef)}
-                            aria-invalid={!!fieldErr.name}
-                            onChange={(e) =>
-                              setName(e.target.value.replace(/[^\p{L}\p{M}\u200C\u200D .']/gu, ""))
-                            }
-                            onBlur={() => touch("name")}
-                          />
-                          <AnimatePresence>
-                            {nameOk && (
-                              <motion.span
-                                className="dd-tick"
-                                initial={{ scale: 0 }}
-                                animate={{ scale: 1 }}
-                                exit={{ scale: 0 }}
-                              >
-                                <Check size={12} strokeWidth={3.5} />
-                              </motion.span>
-                            )}
-                          </AnimatePresence>
-                        </span>
-                        {fieldErr.name && (
-                          <span className="dd-err">{fieldErr.name}</span>
-                        )}
-                        {needsEnglish(nameTyped) && (
-                          <span className="addr-en">
-                            Saved in English as: <b>{name}</b>
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="input-group">
-                        <span className="addr-recv-head">
-                          <label>
-                            Login number <span className="red">*</span>
-                          </label>
-                          <InfoTip text={LOGIN_INFO} label="What is the login number?" />
-                        </span>
-                        <span className="dd-field dd-field-phone">
-                          <span className="dd-prefix" aria-hidden="true">
-                            +91
-                          </span>
-                          <input
-                            className={`sec-mid-btn width100${fieldErr.phone ? " error-border" : ""}`}
-                            placeholder="10-digit mobile"
-                            value={phone}
-                            maxLength={15}
-                            inputMode="tel"
-                            autoComplete="tel-national"
-                            ref={phoneInputRef}
-                            enterKeyHint={normalizePhone(phone).length === 10 ? "next" : "done"}
-                            onKeyDown={(e) => goNext(e, emailInputRef)}
-                            aria-invalid={!!fieldErr.phone}
-                            onChange={handlePhoneChange}
-                            onPaste={handlePhonePaste}
-                            onBlur={() => touch("phone")}
-                          />
-                          <AnimatePresence>
-                            {phoneOk && (
-                              <motion.span
-                                className="dd-tick"
-                                initial={{ scale: 0 }}
-                                animate={{ scale: 1 }}
-                                exit={{ scale: 0 }}
-                              >
-                                <Check size={12} strokeWidth={3.5} />
-                              </motion.span>
-                            )}
-                          </AnimatePresence>
-                        </span>
-                        {fieldErr.phone ? (
-                          <span className="dd-err">{fieldErr.phone}</span>
-                        ) : (
-                          !phoneOk &&
-                          phoneError && (
-                            <span className="dd-hint">{phoneError}</span>
-                          )
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Receiver number — right under the login number. */}
-                    <ReceiverField
-                      same={recvSame}
-                      onSame={setRecvSame}
-                      value={recvPhone}
-                      onChange={setRecvPhone}
-                      onBlur={() => touch("recv")}
-                      err={fieldErr.recv}
-                      login={phone}
-                      inputRef={recvInputRef}
-                    />
-
-                    {/* Alternate number — inline, right under name & phone */}
-                    <AnimatePresence initial={false}>
-                      {(altModalOpen || altPhone) && (
-                        <motion.div
-                          className="input-group addr-alt-inline"
-                          initial={{ opacity: 0, height: 0 }}
-                          animate={{ opacity: 1, height: "auto" }}
-                          exit={{ opacity: 0, height: 0 }}
-                          transition={{ duration: 0.25, ease: "easeOut" }}
-                        >
-                          <label>
-                            Alternate number{" "}
-                            <span className="font-10 gray-500">(optional)</span>
-                          </label>
-                          <span className="addr-alt-field">
-                            <span className="addr-alt-cc">+91</span>
-                            <input
-                              className="sec-mid-btn width100"
-                              placeholder="Second number for delivery"
-                              value={altPhone}
-                              maxLength={15}
-                              inputMode="tel"
-                              autoComplete="tel"
-                              onFocus={() => setAltModalOpen(true)}
-                              onChange={(ev) => setAltPhone(normalizePhone(ev.target.value))}
-                            />
-                            <button
-                              type="button"
-                              className="addr-alt-x"
-                              aria-label="Remove alternate number"
-                              onClick={() => {
-                                setAltPhone("");
-                                setAltModalOpen(false);
-                              }}
-                            >
-                              <X size={15} />
-                            </button>
-                          </span>
-                          {altPhone && altPhone.length > 0 && altPhone.length < 10 && (
-                            <span className="dd-err">Enter all 10 digits</span>
-                          )}
-                        </motion.div>
-                      )}
-                    </AnimatePresence>
-
-                    {/* Email — here only when we already have one to check. A missing
-                        one is asked for once, on the sheet after Proceed. */}
-                    {showEmail && (
-                      <div className="input-group" style={{ marginTop: 12 }}>
-                        <label>
-                          Email{" "}
-                          <span className="font-10 gray-500">(optional)</span>
-                        </label>
-                        <input
-                          className={`sec-mid-btn width100${fieldErr.email ? " error-border" : ""}`}
-                          type="email"
-                          placeholder="you@example.com"
-                          value={email}
-                          inputMode="email"
-                          autoComplete="email"
-                          autoCapitalize="off"
-                          autoCorrect="off"
-                          aria-invalid={!!fieldErr.email}
-                          ref={emailInputRef}
-                          enterKeyHint="done"
-                          onKeyDown={(e) => goNext(e, null)}
-                          onChange={(e) => setEmail(e.target.value)}
-                          onBlur={() => touch("email")}
-                        />
-                        {fieldErr.email ? (
-                          <span className="dd-err">{fieldErr.email}</span>
-                        ) : (
-                          <span className="font-10 gray-500 mt-4">
-                            For order updates &amp; tracking only — no spam.
-                          </span>
-                        )}
-                      </div>
-                    )}
-
-              </StepCard>
-
-              {(step === 3 || step === 0) && (
-                <StepCard icon={Gift} title="Your birthday" hint="Optional" open plain>
-                  {dobField}
-                </StepCard>
-              )}
-
-              <MapPinPicker
-                open={mapPickOpen}
-                initial={geoPos || gpsPos}
-                searchQuery={pincode || city ? [pincode, city, state, "India"].filter(Boolean).join(", ") : ""}
-                onClose={() => setMapPickOpen(false)}
-                onConfirm={(pos) => {
-                  // First pin, or nothing typed yet → let it fill the form.
-                  if (showLocate || (step === 1 && !address)) {
-                    setPinFill("wait");
-                    setAutoStep(true);
-                  } else if (!addrParts.street.trim()) setPinFill("street");
-                  setGeoPos(pos);
-                  setMapPickOpen(false);
-                }}
-              />
-              </div>
-              {/* /af-form */}
-
-              {/* Delivery speed moved to its own step, shown when the shopper
-                  taps "Choose payment method" (see showSpeedModal). */}
-            </div>
-
-
-            {/* Fixed footer — total + proceed stay pinned, form scrolls above */}
-            <div className="addr-footer">
-              {/* One short pinned row: amount + View bill · Proceed */}
-              <div className="af-foot">
-                <span className="af-foot-l">
-                  <span className="af-foot-amt">
-                    <b>₹{getTotalWithDelivery(false) + addOnsCharge}</b>
-                    {(offerSaving > 0 || mrpSaving > 0) && (
-                      <small>₹{offerSaving > 0 ? offerSaving : mrpSaving} saved</small>
-                    )}
-                  </span>
-                  {onViewBill && (
-                    <button
-                      type="button"
-                      className="af-foot-bill"
-                      onClick={() => onViewBill(buildBillSnapshot("UPI", false))}
-                      data-no-busy
-                    >
-                      View bill <ChevronRight size={14} />
-                    </button>
-                  )}
-                </span>
-              {returning !== "loading" && (
-                <LoadingButton
-                  className="pri-mid-btn af-proceed"
-                  disabled={step === 1 && (showLocate || !locOk || isFetchingLocation)}
-                  onClick={() => {
-                    if (finishStep()) return;
-                    if (!isFormValid()) {
-                      showToast(validationMessage(), "error");
-                      return;
-                    }
-                    // No email / alternate number yet → ask once (skippable).
-                    if (maybeAskExtraContact()) return;
-                    goToPaySelect();
-                  }}
-                >
-                  <span className="flex flex-row items-center justify-center gap-6">
-                    {step === 1 || step === 2 ? "Continue" : "Proceed"}
-                    <ArrowRight size={18} strokeWidth={2.5} />
-                  </span>
-                </LoadingButton>
-              )}
-              </div>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-
-      {/* ========== Review & confirm address (slide-up) ========== */}
-      <AnimatePresence>
-        {addrConfirmOpen && (
-          <motion.div
-            className="bill-modal-overlay"
-            style={{
-              zIndex: 2147483000,
-              maxWidth: "980px",
-              margin: "0 auto",
-              background: "rgba(0, 0, 0, 0.55)",
-            }}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={closeAddrConfirm}
-          >
-            <motion.div
-              className="bill-modal ac-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="flex items-center gap-8">
-                  <span className="weight-600 font-16">
-                    Review your details
-                  </span>
-                </span>
-                <span className="cursor-pointer" onClick={closeAddrConfirm}>
-                  <X size={16} />
-                </span>
-              </div>
-
-              <div className="ac-body">
-                <p className="ac-intro">
-                  Please double-check everything below — this is where your order
-                  will be delivered.
-                </p>
-
-                <div className="ac-card">
-                  <div className="ac-row">
-                    <span className="ac-row-ic">
-                      <User size={15} />
-                    </span>
-                    <span className="ac-row-main">
-                      <span className="ac-row-lbl">Name</span>
-                      <span className="ac-row-val">{name || "—"}</span>
-                    </span>
-                  </div>
-                  <div className="ac-row">
-                    <span className="ac-row-ic">
-                      <Phone size={15} />
-                    </span>
-                    <span className="ac-row-main">
-                      <span className="ac-row-lbl">Phone</span>
-                      <span className="ac-row-val">
-                        {phone}
-                        {altPhone && altPhone.length === 10
-                          ? ` · Alt ${altPhone}`
-                          : ""}
-                      </span>
-                    </span>
-                  </div>
-                  {email.trim() && (
-                    <div className="ac-row">
-                      <span className="ac-row-ic">
-                        <Mail size={15} />
-                      </span>
-                      <span className="ac-row-main">
-                        <span className="ac-row-lbl">Email</span>
-                        <span className="ac-row-val">{email.trim()}</span>
-                      </span>
-                    </div>
-                  )}
-                  <div className="ac-row">
-                    <span className="ac-row-ic">
-                      <MapPin size={15} />
-                    </span>
-                    <span className="ac-row-main">
-                      <span className="ac-row-lbl">Delivery address</span>
-                      <span className="ac-row-val">
-                        {address}
-                        {address ? ", " : ""}
-                        {city}
-                        {city ? ", " : ""}
-                        {state} — {pincode}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="ac-row">
-                    <span className="ac-row-ic">
-                      {fasterDelivery ? (
-                        <Zap size={15} />
-                      ) : (
-                        <Truck size={15} />
-                      )}
-                    </span>
-                    <span className="ac-row-main">
-                      <span className="ac-row-lbl">Delivery speed</span>
-                      <span className="ac-row-val">
-                        {fasterDelivery
-                          ? `Faster delivery · ${fasterDays}`
-                          : `Standard delivery · ${standardDays}`}
-                      </span>
-                    </span>
-                  </div>
-                  <div className="ac-row ac-row-total">
-                    <span className="ac-row-ic">
-                      <Tag size={15} />
-                    </span>
-                    <span className="ac-row-main">
-                      <span className="ac-row-lbl">Total payable</span>
-                      <span className="ac-row-val green weight-700">
-                        ₹{getTotalWithDelivery(fasterDelivery) + addOnsCharge}
-                      </span>
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="ac-edit-link"
-                  onClick={closeAddrConfirm}
-                >
-                  Need to change something? Edit details
-                </button>
-              </div>
-
-              <div className="ac-footer">
-                <button
-                  type="button"
-                  className={`pri-big-btn width100 ac-confirm-btn${
-                    addrConfirmReady ? "" : " loading"
-                  }`}
-                  disabled={!addrConfirmReady}
-                  onClick={() => {
-                    if (!addrConfirmReady) return;
-                    closeAddrConfirm();
-                    setPaySel(defaultPaySel());
-                    setShowPaySelect(true);
-                  }}
-                >
-                  {addrConfirmReady ? (
-                    <span className="flex flex-row items-center justify-center gap-6">
-                      Confirm &amp; choose payment
-                      <ArrowRight size={18} strokeWidth={2.5} />
-                    </span>
-                  ) : (
-                    <span className="flex flex-row items-center justify-center gap-8">
-                      <span className="ac-countdown" aria-hidden="true">
-                        {addrConfirmCount}
-                      </span>
-                      Reviewing your details…
-                    </span>
-                  )}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      {/* ========== Payment selection (full-page) ========== */}
-      <AnimatePresence>
-        {showPaySelect && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowPaySelect(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
-          >
-            <motion.div
-              className="bill-modal pay-sel-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
+  // Payment parts, shown inline under the contact details (no second sheet).
+  const giftConfetti = (
+    <>
               {/* Gift wrap on → a light confetti shower; fades out when off. */}
               <AnimatePresence>
                 {giftWrap && (
@@ -4218,39 +3585,9 @@ export default function AddressModal({
                   </motion.div>
                 )}
               </AnimatePresence>
-              <div className="bill-header sw-head">
-                <button
-                  type="button"
-                  className="sw-back"
-                  onClick={() => setShowPaySelect(false)}
-                  aria-label="Back to delivery details"
-                >
-                  <ArrowLeft size={20} />
-                </button>
-                <span className="sw-head-txt">
-                  <b>Payment options</b>
-                  <small>
-                    To pay ₹{isZeroPayable ? 0 : paySel === "COD" ? codTotalWithFee : upiTotalForFlow}
-                    {(offerSaving > 0 || mrpSaving > 0) && (
-                      <em> · ₹{offerSaving > 0 ? offerSaving : mrpSaving} saved</em>
-                    )}
-                  </small>
-                </span>
-                <button
-                  type="button"
-                  className="sw-x"
-                  aria-label="Close checkout"
-                  onClick={() => {
-                    setShowPaySelect(false);
-                    onClose();
-                  }}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <SwSteps at={2} />
-              <XmasSnow className="sw-snow" density={0.5} max={40} ink />
-
+    </>
+  );
+  const paySelBody = (
               <div className="pay-sel" ref={paySelRef}>
                 {/* Where it's going — the route strip, like a delivery app */}
                 <div className="sw-route">
@@ -5020,8 +4357,8 @@ export default function AddressModal({
                   )}
                 </div>
               </div>
-
-              {/* Fixed footer — pay button (full width) + WhatsApp order */}
+  );
+  const payFooter = (
               <div className="pay-sel-footer">
                 <AnimatePresence>
                   {payMore && (
@@ -5142,6 +4479,651 @@ export default function AddressModal({
                   </button>
                 </div>
               </div>
+  );
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          className="bill-modal-overlay"
+          onClick={onClose}
+          style={{ maxWidth: "980px", margin: "0 auto" }}
+        >
+          <motion.div
+            className="bill-modal addr-modal"
+            onClick={(e) => e.stopPropagation()}
+            initial={{ y: "100%" }}
+            animate={{ y: 0 }}
+            exit={{ y: "100%" }}
+            transition={{ duration: 0.4, ease: "easeOut" }}
+          >
+            <div className="bill-header sw-head">
+              <button type="button" className="sw-back" aria-label="Back to bag" onClick={onClose}>
+                <ArrowLeft size={20} />
+              </button>
+              <span className="sw-head-txt">
+                <b>Checkout</b>
+                <small>
+                  To pay ₹{payShown ? (isZeroPayable ? 0 : paySel === "COD" ? codTotalWithFee : upiTotalForFlow) : getTotalWithDelivery(false) + addOnsCharge}
+                  {(offerSaving > 0 || mrpSaving > 0) && (
+                    <em> · ₹{offerSaving > 0 ? offerSaving : mrpSaving} saved</em>
+                  )}
+                </small>
+              </span>
+              <FastCheckout />
+            </div>
+            <FlowBar pct={flowPct} label={flowLabel} />
+            <XmasSnow className="sw-snow" density={0.5} max={40} ink />
+            {giftConfetti}
+
+            <div className="address-form-content" ref={addrBodyRef}>
+              {/* Returning shopper: skeleton while their details load … */}
+              {returning === "loading" && (
+                <div className="af-card rc-skel" aria-busy="true" aria-label="Loading your details">
+                  <span className="rc-sk rc-sk-t" />
+                  <span className="rc-sk rc-sk-l" />
+                  <span className="rc-sk rc-sk-m" />
+                  <span className="rc-sk rc-sk-s" />
+                  <span className="rc-sk-chips">
+                    <span className="rc-sk" />
+                    <span className="rc-sk" />
+                    <span className="rc-sk" />
+                  </span>
+                </div>
+              )}
+              <div className="af-form" hidden={returning !== "form"}>
+              {/* One page, top to bottom: pincode → full address → contact →
+                  add-ons, delivery and payment. Each part appears once the one
+                  above is done; the bar at the top fills as they go. */}
+              <section className="ck-sec">
+                <h3 className="ck-h">
+                  <MapPin size={16} /> Delivery address
+                </h3>
+              {/* Pincode → City → State on one equal-width row. City & State
+                  stay collapsed until a valid 6-digit pincode, then glide in. */}
+              <div className={`addr-loc-row${pincodeReady ? " ready" : ""}${locLocked ? " locked" : ""}`}>
+                <div className="input-group addr-loc-cell">
+                  <label htmlFor="addr-pin">Pincode</label>
+                  <span className="af-pin-field">
+                    <input
+                      id="addr-pin"
+                      className={`sec-mid-btn width100 ${!isValidPincode && pincode ? "error-border" : ""}`}
+                      placeholder="6-digit pincode"
+                      value={pincode}
+                      maxLength={6}
+                      onChange={handlePincodeChange}
+                      ref={pinInputRef}
+                      enterKeyHint="done"
+                      onKeyDown={(e) => goNext(e, null)}
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      aria-busy={isFetchingLocation}
+                    />
+                    {isFetchingLocation ? (
+                      <Loader2 size={17} className="af-pin-spin" aria-label="Finding your area" />
+                    ) : pincodeReady && city ? (
+                      <CheckCircle2 size={17} className="af-pin-ok" aria-hidden="true" />
+                    ) : null}
+                  </span>
+                </div>
+
+                <div
+                  className={`input-group addr-loc-cell${pincodeReady ? "" : " collapsed"}`}
+                  aria-hidden={!pincodeReady}
+                >
+                  <label>City / District</label>
+                  <input
+                    list="cities"
+                    className={`sec-mid-btn width100${cityAbroad ? " error-border" : ""}${stateAutoFilled && city ? " addr-locked" : ""}`}
+                    placeholder="Enter your city"
+                    value={city}
+                    onChange={(e) => setCity(e.target.value)}
+                    disabled={stateAutoFilled && !!city}
+                    tabIndex={pincodeReady ? 0 : -1}
+                  />
+                  <datalist id="cities">
+                    {CITIES.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
+
+                <div
+                  className={`input-group addr-loc-cell${pincodeReady ? "" : " collapsed"}`}
+                  aria-hidden={!pincodeReady}
+                >
+                  <label className="addr-state-label">
+                    State
+                    {stateAutoFilled && state && (
+                      <span className="addr-state-lock">
+                        <Check size={11} strokeWidth={3} /> auto-filled
+                      </span>
+                    )}
+                  </label>
+                  <input
+                    list="states"
+                    className={`sec-mid-btn width100 ${!state || stateAbroad ? "error-border" : ""}${stateAutoFilled && state ? " addr-locked" : ""}`}
+                    placeholder={
+                      isFetchingLocation ? "Fetching…" : "Type your state"
+                    }
+                    value={state}
+                    onChange={(e) => {
+                      setState(e.target.value);
+                      setStateAutoFilled(false);
+                    }}
+                    disabled={stateAutoFilled && !!state}
+                    tabIndex={pincodeReady ? 0 : -1}
+                  />
+                  <datalist id="states">
+                    {INDIAN_STATES.map((s) => (
+                      <option key={s} value={s} />
+                    ))}
+                  </datalist>
+                </div>
+              </div>
+
+              <AnimatePresence initial={false}>
+                {locLocked && (
+                  <motion.div
+                    className="af-loc-line"
+                    initial={{ opacity: 0, height: 0 }}
+                    animate={{ opacity: 1, height: "auto" }}
+                    exit={{ opacity: 0, height: 0 }}
+                    transition={{ duration: 0.22 }}
+                  >
+                    <CheckCircle2 size={14} className="af-loc-ic" aria-hidden="true" />
+                    <span className="af-loc-txt">
+                      Delivering to <b>{city}, {state}</b>
+                    </span>
+                  </motion.div>
+                )}
+              </AnimatePresence>
+              {pincodeReady && !state && (
+                <span className="addr-hint">
+                  Please select your state for smooth delivery.
+                </span>
+              )}
+              {pincodeReady && !locInIndia && (
+                <span className="dd-err">
+                  We deliver only within India. Please enter an Indian city and state.
+                </span>
+              )}
+              {pinFill === "wait" && (
+                <span className="lf-note" role="status">
+                  <Loader2 size={14} className="lf-spin" /> Reading your area from the map…
+                </span>
+              )}
+              {pinFill === "nopin" && pincode.length !== 6 && (
+                <span className="lf-note" role="status">
+                  <MapPin size={14} /> Your spot is saved. Please type your pincode.
+                </span>
+              )}
+                <AnimatePresence initial={false}>
+                  {locOk && (
+                    <motion.div
+                      className="input-group ck-addr"
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                    >
+                      <label htmlFor="ck-full-addr">
+                        Full address <span className="red">*</span>
+                      </label>
+                      <textarea
+                        id="ck-full-addr"
+                        ref={streetRef}
+                        rows={3}
+                        className={`sec-mid-btn width100 ck-addr-input${fieldErr.addr ? " error-border" : ""}`}
+                        placeholder="e.g. Flat 101, SD Residency, 2nd Cross, RG Brindavan Layout, near Wipro Gate"
+                        value={addrParts.street}
+                        autoComplete="street-address"
+                        enterKeyHint="next"
+                        aria-invalid={!!fieldErr.addr}
+                        onChange={(e) =>
+                          setAddrParts({ ...EMPTY_PARTS, noHouse: true, street: e.target.value.replace(/\n+/g, ", ") })
+                        }
+                        onKeyDown={(e) => goNext(e, nameInputRef)}
+                        onBlur={() => {
+                          tidyStreet();
+                          touch("street");
+                        }}
+                      />
+                      {fieldErr.addr ? (
+                        <span className="dd-err">{fieldErr.addr}</span>
+                      ) : (
+                        <span className="ck-addr-hint">
+                          House / flat no., building, street and a landmark. We add {city || "your city"}, {state || "state"} and {pincode} for you.
+                        </span>
+                      )}
+                      {needsEnglish(addrParts.street) && (
+                        <span className="addr-en">
+                          We&apos;ll save this in English as: <b>{address}</b>
+                        </span>
+                      )}
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </section>
+
+              <AnimatePresence initial={false}>
+                {locOk && addrOk && (
+                  <motion.section
+                    className="ck-sec"
+                    initial={{ opacity: 0, y: 14 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: 14 }}
+                    transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+                  >
+                    <h3 className="ck-h">
+                      <User size={16} /> Contact details
+                    </h3>
+                    <div className="flex flex-row justify-between gap-12 addr-contact-row">
+                      <div className="input-group">
+                        <label>
+                          Receiver&apos;s full name <span className="red">*</span>
+                        </label>
+                        <span className="dd-field">
+                          <input
+                            className={`sec-mid-btn width100${fieldErr.name ? " error-border" : ""}`}
+                            placeholder="Receiver's full name"
+                            value={nameTyped}
+                            autoComplete="name"
+                            autoCapitalize="words"
+                            ref={nameInputRef}
+                            enterKeyHint="next"
+                            onKeyDown={(e) => goNext(e, phoneInputRef)}
+                            aria-invalid={!!fieldErr.name}
+                            onChange={(e) =>
+                              setName(e.target.value.replace(/[^\p{L}\p{M}\u200C\u200D .']/gu, ""))
+                            }
+                            onBlur={() => touch("name")}
+                          />
+                          <AnimatePresence>
+                            {nameOk && (
+                              <motion.span
+                                className="dd-tick"
+                                initial={{ scale: 0 }}
+                                animate={{ scale: 1 }}
+                                exit={{ scale: 0 }}
+                              >
+                                <Check size={12} strokeWidth={3.5} />
+                              </motion.span>
+                            )}
+                          </AnimatePresence>
+                        </span>
+                        {fieldErr.name && (
+                          <span className="dd-err">{fieldErr.name}</span>
+                        )}
+                        {needsEnglish(nameTyped) && (
+                          <span className="addr-en">
+                            Saved in English as: <b>{name}</b>
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="input-group">
+                        <span className="addr-recv-head">
+                          <label>
+                            Login number <span className="red">*</span>
+                          </label>
+                          <InfoTip text={LOGIN_INFO} label="What is the login number?" />
+                        </span>
+                        <span className="dd-field dd-field-phone">
+                          <span className="dd-prefix" aria-hidden="true">
+                            +91
+                          </span>
+                          <input
+                            className={`sec-mid-btn width100${fieldErr.phone ? " error-border" : ""}`}
+                            placeholder="10-digit mobile"
+                            value={phone}
+                            maxLength={15}
+                            inputMode="numeric"
+                            autoComplete="tel-national"
+                            ref={phoneInputRef}
+                            enterKeyHint={normalizePhone(phone).length === 10 ? "next" : "done"}
+                            onKeyDown={(e) => goNext(e, emailInputRef)}
+                            aria-invalid={!!fieldErr.phone}
+                            onChange={handlePhoneChange}
+                            onPaste={handlePhonePaste}
+                            onBlur={() => touch("phone")}
+                          />
+                          <AnimatePresence>
+                            {phoneOk && (
+                              <motion.span
+                                className="dd-tick"
+                                initial={{ scale: 0 }}
+                                animate={{ scale: 1 }}
+                                exit={{ scale: 0 }}
+                              >
+                                <Check size={12} strokeWidth={3.5} />
+                              </motion.span>
+                            )}
+                          </AnimatePresence>
+                        </span>
+                        {fieldErr.phone ? (
+                          <span className="dd-err">{fieldErr.phone}</span>
+                        ) : (
+                          !phoneOk &&
+                          phoneError && (
+                            <span className="dd-hint">{phoneError}</span>
+                          )
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Receiver number — right under the login number. */}
+                    <ReceiverField
+                      same={recvSame}
+                      onSame={setRecvSame}
+                      value={recvPhone}
+                      onChange={setRecvPhone}
+                      onBlur={() => touch("recv")}
+                      err={fieldErr.recv}
+                      login={phone}
+                      inputRef={recvInputRef}
+                    />
+
+                    {/* Alternate number — inline, right under name & phone */}
+                    <AnimatePresence initial={false}>
+                      {(altModalOpen || altPhone) && (
+                        <motion.div
+                          className="input-group addr-alt-inline"
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: "auto" }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.25, ease: "easeOut" }}
+                        >
+                          <label>
+                            Alternate number{" "}
+                            <span className="font-10 gray-500">(optional)</span>
+                          </label>
+                          <span className="addr-alt-field">
+                            <span className="addr-alt-cc">+91</span>
+                            <input
+                              className="sec-mid-btn width100"
+                              placeholder="Second number for delivery"
+                              value={altPhone}
+                              maxLength={15}
+                              inputMode="numeric"
+                              autoComplete="tel"
+                              onFocus={() => setAltModalOpen(true)}
+                              onChange={(ev) => setAltPhone(normalizePhone(ev.target.value))}
+                            />
+                            <button
+                              type="button"
+                              className="addr-alt-x"
+                              aria-label="Remove alternate number"
+                              onClick={() => {
+                                setAltPhone("");
+                                setAltModalOpen(false);
+                              }}
+                            >
+                              <X size={15} />
+                            </button>
+                          </span>
+                          {altPhone && altPhone.length > 0 && altPhone.length < 10 && (
+                            <span className="dd-err">Enter all 10 digits</span>
+                          )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+
+                    {/* Email — here only when we already have one to check. A missing
+                        one is asked for once, on the sheet after Proceed. */}
+                    {showEmail && (
+                      <div className="input-group" style={{ marginTop: 12 }}>
+                        <label>
+                          Email{" "}
+                          <span className="font-10 gray-500">(optional)</span>
+                        </label>
+                        <input
+                          className={`sec-mid-btn width100${fieldErr.email ? " error-border" : ""}`}
+                          type="email"
+                          placeholder="you@example.com"
+                          value={email}
+                          inputMode="email"
+                          autoComplete="email"
+                          autoCapitalize="off"
+                          autoCorrect="off"
+                          aria-invalid={!!fieldErr.email}
+                          ref={emailInputRef}
+                          enterKeyHint="done"
+                          onKeyDown={(e) => goNext(e, null)}
+                          onChange={(e) => setEmail(e.target.value)}
+                          onBlur={() => touch("email")}
+                        />
+                        {fieldErr.email ? (
+                          <span className="dd-err">{fieldErr.email}</span>
+                        ) : (
+                          <span className="font-10 gray-500 mt-4">
+                            For order updates &amp; tracking only — no spam.
+                          </span>
+                        )}
+                      </div>
+                    )}
+                    <div className="ck-dob">{dobField}</div>
+                  </motion.section>
+                )}
+              </AnimatePresence>
+
+              {/* Add-ons, delivery speed and payment — right below, no new sheet. */}
+              {payShown && (
+                <div className="pay-sel-modal af-inline-pay" ref={payBlockRef}>
+                  <h3 className="ck-h ck-h-pay">
+                    <Sparkles size={16} /> Add-ons, delivery &amp; payment
+                  </h3>
+                  {paySelBody}
+                </div>
+              )}
+              </div>
+              {/* /af-form */}
+
+              {/* Delivery speed moved to its own step, shown when the shopper
+                  taps "Choose payment method" (see showSpeedModal). */}
+            </div>
+
+
+            {/* Fixed footer — total + proceed stay pinned, form scrolls above */}
+            <div className={`addr-footer${payShown ? " is-pay" : ""}`}>
+              {payShown ? payFooter : (
+              <div className="af-foot">
+                <span className="af-foot-l">
+                  <span className="af-foot-amt">
+                    <b>₹{getTotalWithDelivery(false) + addOnsCharge}</b>
+                    {(offerSaving > 0 || mrpSaving > 0) && (
+                      <small>₹{offerSaving > 0 ? offerSaving : mrpSaving} saved</small>
+                    )}
+                  </span>
+                  {onViewBill && (
+                    <button
+                      type="button"
+                      className="af-foot-bill"
+                      onClick={() => onViewBill(buildBillSnapshot("UPI", false))}
+                      data-no-busy
+                    >
+                      View bill <ChevronRight size={14} />
+                    </button>
+                  )}
+                </span>
+              {returning !== "loading" && (
+                <LoadingButton
+                  className="pri-mid-btn af-proceed"
+                  disabled={isFetchingLocation}
+                  onClick={nudgeNext}
+                >
+                  <span className="flex flex-row items-center justify-center gap-6">
+                    Continue
+                    <ArrowRight size={18} strokeWidth={2.5} />
+                  </span>
+                </LoadingButton>
+              )}
+              </div>
+              )}
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+
+      {/* ========== Review & confirm address (slide-up) ========== */}
+      <AnimatePresence>
+        {addrConfirmOpen && (
+          <motion.div
+            className="bill-modal-overlay"
+            style={{
+              zIndex: 2147483000,
+              maxWidth: "980px",
+              margin: "0 auto",
+              background: "rgba(0, 0, 0, 0.55)",
+            }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={closeAddrConfirm}
+          >
+            <motion.div
+              className="bill-modal ac-modal"
+              initial={{ y: "100%" }}
+              animate={{ y: 0 }}
+              exit={{ y: "100%" }}
+              transition={{ duration: 0.4, ease: "easeOut" }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bill-header">
+                <span className="flex items-center gap-8">
+                  <span className="weight-600 font-16">
+                    Review your details
+                  </span>
+                </span>
+                <span className="cursor-pointer" onClick={closeAddrConfirm}>
+                  <X size={16} />
+                </span>
+              </div>
+
+              <div className="ac-body">
+                <p className="ac-intro">
+                  Please double-check everything below — this is where your order
+                  will be delivered.
+                </p>
+
+                <div className="ac-card">
+                  <div className="ac-row">
+                    <span className="ac-row-ic">
+                      <User size={15} />
+                    </span>
+                    <span className="ac-row-main">
+                      <span className="ac-row-lbl">Name</span>
+                      <span className="ac-row-val">{name || "—"}</span>
+                    </span>
+                  </div>
+                  <div className="ac-row">
+                    <span className="ac-row-ic">
+                      <Phone size={15} />
+                    </span>
+                    <span className="ac-row-main">
+                      <span className="ac-row-lbl">Phone</span>
+                      <span className="ac-row-val">
+                        {phone}
+                        {altPhone && altPhone.length === 10
+                          ? ` · Alt ${altPhone}`
+                          : ""}
+                      </span>
+                    </span>
+                  </div>
+                  {email.trim() && (
+                    <div className="ac-row">
+                      <span className="ac-row-ic">
+                        <Mail size={15} />
+                      </span>
+                      <span className="ac-row-main">
+                        <span className="ac-row-lbl">Email</span>
+                        <span className="ac-row-val">{email.trim()}</span>
+                      </span>
+                    </div>
+                  )}
+                  <div className="ac-row">
+                    <span className="ac-row-ic">
+                      <MapPin size={15} />
+                    </span>
+                    <span className="ac-row-main">
+                      <span className="ac-row-lbl">Delivery address</span>
+                      <span className="ac-row-val">
+                        {address}
+                        {address ? ", " : ""}
+                        {city}
+                        {city ? ", " : ""}
+                        {state} — {pincode}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="ac-row">
+                    <span className="ac-row-ic">
+                      {fasterDelivery ? (
+                        <Zap size={15} />
+                      ) : (
+                        <Truck size={15} />
+                      )}
+                    </span>
+                    <span className="ac-row-main">
+                      <span className="ac-row-lbl">Delivery speed</span>
+                      <span className="ac-row-val">
+                        {fasterDelivery
+                          ? `Faster delivery · ${fasterDays}`
+                          : `Standard delivery · ${standardDays}`}
+                      </span>
+                    </span>
+                  </div>
+                  <div className="ac-row ac-row-total">
+                    <span className="ac-row-ic">
+                      <Tag size={15} />
+                    </span>
+                    <span className="ac-row-main">
+                      <span className="ac-row-lbl">Total payable</span>
+                      <span className="ac-row-val green weight-700">
+                        ₹{getTotalWithDelivery(fasterDelivery) + addOnsCharge}
+                      </span>
+                    </span>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="ac-edit-link"
+                  onClick={closeAddrConfirm}
+                >
+                  Need to change something? Edit details
+                </button>
+              </div>
+
+              <div className="ac-footer">
+                <button
+                  type="button"
+                  className={`pri-big-btn width100 ac-confirm-btn${
+                    addrConfirmReady ? "" : " loading"
+                  }`}
+                  disabled={!addrConfirmReady}
+                  onClick={() => {
+                    if (!addrConfirmReady) return;
+                    closeAddrConfirm();
+                    setPaySel(defaultPaySel());
+                    setShowPaySelect(true);
+                  }}
+                >
+                  {addrConfirmReady ? (
+                    <span className="flex flex-row items-center justify-center gap-6">
+                      Confirm &amp; choose payment
+                      <ArrowRight size={18} strokeWidth={2.5} />
+                    </span>
+                  ) : (
+                    <span className="flex flex-row items-center justify-center gap-8">
+                      <span className="ac-countdown" aria-hidden="true">
+                        {addrConfirmCount}
+                      </span>
+                      Reviewing your details…
+                    </span>
+                  )}
+                </button>
+              </div>
             </motion.div>
           </motion.div>
         )}
@@ -5222,7 +5204,7 @@ export default function AddressModal({
                         placeholder="Second number for delivery"
                         value={altPhone}
                         maxLength={15}
-                        inputMode="tel"
+                        inputMode="numeric"
                         autoComplete="tel"
                         onChange={(ev) => {
                           setAltPhone(normalizePhone(ev.target.value));

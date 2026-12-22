@@ -995,3 +995,16 @@ body:has(.rvx) .bag-fabs-tip, body:has(.rvx-bar) .wa-float { bottom: 140px; }
   .bag-page .bg-cart.gifted::before,
   .bag-page .bg-cart.gifted::after { animation: none; }
 }
+
+/* Your books: a soft orange light running around the border */
+@property --bgang { syntax: "<angle>"; initial-value: 0deg; inherits: false; }
+.bg-cart.bg-cart-glow { position: relative; isolation: isolate; }
+.bg-cart.bg-cart-glow > .bg-cart-ring {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none; z-index: 2;
+  background: conic-gradient(from var(--bgang), transparent 0deg, transparent 250deg, #fdba74 300deg, #fb8500 330deg, #fde68a 345deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: bgSpin 5s linear infinite;
+}
+.bg-cart.bg-cart-glow .bg-gift { margin-top: 8px; }
+@keyframes bgSpin { to { --bgang: 360deg; } }
+@media (prefers-reduced-motion: reduce) { .bg-cart.bg-cart-glow > .bg-cart-ring { animation: none; } }

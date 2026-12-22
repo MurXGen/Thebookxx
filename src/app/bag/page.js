@@ -1900,10 +1900,11 @@ ${itemsBlock}${qrLines}
           {cartBooks.length > 0 && <SavingsGlow amount={totalSaved} mrp={totalOriginal} />}
           {bagBookCount >= 3 && topUpCardEl}
           <div
-            className={`cart-items-panel bg-cart${giftWrap ? " gifted" : ""}${
+            className={`cart-items-panel bg-cart bg-cart-glow${giftWrap ? " gifted" : ""}${
               giftsClaimed && bagBookmarks > 0 ? " freebies" : ""
             }`}
           >
+            <span className="bg-cart-ring" aria-hidden="true" />
             {giftWrap && <span className="bg-gift-band" aria-hidden="true" />}
             <div className="bg-cart-head">
               <b>
@@ -2017,6 +2018,33 @@ ${itemsBlock}${qrLines}
               ))}
             </div>
             {/* Pack as a gift — ticks the same Gift wrap option in checkout */}
+              {/* Add-ons sit inside Your books, above the gift option */}
+            {cartBooks.length > 0 && (
+              <BagAddons
+                inline
+                bookmarks={bagBookmarks}
+                onBookmarks={setBagBookmarks}
+                freeBookmarks={bagFreeBookmarks}
+                faster={billFaster && !thunderActive}
+                onFaster={(on) => {
+                  setBillFaster(on);
+                  setBillThunder(false);
+                }}
+                thunderAvailable={thunderOkBag}
+                thunder={thunderActive}
+                onThunder={(on) => {
+                  setBillFaster(on);
+                  setBillThunder(on);
+                }}
+                thunderFee={Math.max(0, thunderChargeBag - standardDeliveryCharge)}
+                thunderName={bagThunderEta.name}
+                thunderDate={bagThunderEta.days === 1 ? `tomorrow, ${bagThunderEta.dateText}` : bagThunderEta.dateText}
+                standardFee={standardDeliveryCharge}
+                fasterFee={regularFasterCharge}
+                standardEta={etaWin.std}
+                fasterEta={etaWin.fast}
+              />
+            )}
             <button
               type="button"
               className={`bg-gift${giftWrap ? " on" : ""}`}
@@ -2060,32 +2088,6 @@ ${itemsBlock}${qrLines}
           {/* Order-by stripe (follows the Faster add-on) */}
           {cartBooks.length > 0 && <DeliveryEtaStripe faster={billFaster} thunder={thunderActive} className="bag-eta" />}
 
-          {/* Add-ons: their own compact section under the books */}
-          {cartBooks.length > 0 && (
-            <BagAddons
-              bookmarks={bagBookmarks}
-              onBookmarks={setBagBookmarks}
-              freeBookmarks={bagFreeBookmarks}
-              faster={billFaster && !thunderActive}
-              onFaster={(on) => {
-                setBillFaster(on);
-                setBillThunder(false);
-              }}
-              thunderAvailable={thunderOkBag}
-              thunder={thunderActive}
-              onThunder={(on) => {
-                setBillFaster(on);
-                setBillThunder(on);
-              }}
-              thunderFee={Math.max(0, thunderChargeBag - standardDeliveryCharge)}
-              thunderName={bagThunderEta.name}
-              thunderDate={bagThunderEta.days === 1 ? `tomorrow, ${bagThunderEta.dateText}` : bagThunderEta.dateText}
-              standardFee={standardDeliveryCharge}
-              fasterFee={regularFasterCharge}
-              standardEta={etaWin.std}
-              fasterEta={etaWin.fast}
-            />
-          )}
 
           {/* Recent order — below the add-ons */}
           {recentOrder && (

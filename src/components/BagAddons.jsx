@@ -72,6 +72,7 @@ export default function BagAddons({
   thunderFee = 0,
   thunderName = "Thunder 1-day delivery",
   thunderDate = "",
+  inline = false, // drawn inside the Your books card
 }) {
   const fasterExtra = Math.max(0, fasterFee - standardFee);
   const inc = () => {
@@ -89,8 +90,8 @@ export default function BagAddons({
   };
 
   return (
-    <div className="bga" aria-label="Add-ons for this order">
-      <span className="bga-head">Add-ons for this order</span>
+    <div className={`bga${inline ? " bga-inline" : ""}`} aria-label="Add-ons for this order">
+      {!inline && <span className="bga-head">Add-ons for this order</span>}
 
       <div className={`bga-row bga-bm${bookmarks > 0 ? " on" : ""}`}>
         <BookmarkArt count={bookmarks} />

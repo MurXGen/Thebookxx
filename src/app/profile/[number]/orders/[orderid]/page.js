@@ -69,7 +69,6 @@ import CancelOrderSheet from "@/components/profile/CancelOrderSheet";
 import CommunityJoin from "@/components/CommunityJoin";
 import PwaInstallPromo from "@/components/PwaInstallPromo";
 import { AppPromoCard } from "@/components/AppInstall";
-import AddBeforePacking from "@/components/profile/AddBeforePacking";
 import BookCard from "@/components/BookCard";
 import { XmasSnow, XmasTree } from "@/components/XmasDecor";
 import CartConfetti from "@/components/UI/Confetti";
@@ -1087,7 +1086,8 @@ export default function OrderDetailPage() {
   // Simulated journey from /api/track — the same data tracking.thebookx.in
   // shows, so cities, dates and progress match on both pages.
   const [journey, setJourney] = useState(null);
-  const [journeyOpen, setJourneyOpen] = useState(false);
+  const [journeyOpen, setJourneyOpen] = useState(true); // city-by-city open by default
+  const [trkOpen, setTrkOpen] = useState(false); // "Track your order" accordion
   const [ctMore, setCtMore] = useState(false);
   const journeyId = String(order?.["Order ID"] || orderId || "").trim();
   useEffect(() => {
@@ -3378,6 +3378,226 @@ export default function OrderDetailPage() {
         />
       )}
 
+      {/* Delivery estimate first — date on the right, status on the left.
+          "Track your order" opens the steps and city-by-city updates here. */}
+      {order && (() => {
+        const dt = String(order["Delivery Type"] || "");
+        const thunder = (() => {
+          const m = dt.match(/thunder\s*(\d)\s*-?\s*day/i);
+          if (!m) return null;
+          const hrs = Number(m[1]) * 24;
+          const dm = dt.match(/by\s+\w{3}\s+(\d{1,2})\s+([A-Za-z]{3})/i);
+          let by = null;
+          if (dm) {
+            const y = (orderDate || new Date()).getFullYear();
+            by = new Date(`${dm[1]} ${dm[2]} ${y}`);
+            if (orderDate && by.getTime() < orderDate.getTime() - 86400000) by.setFullYear(y + 1);
+            if (isNaN(by)) by = null;
+          }
+          return { hrs, by };
+        })();
+        const isDone = delivered || trackStage?.idx === 4;
+        const tile = thunder?.by
+          ? { top: "By", day: thunder.by.getDate(), mon: thunder.by.toLocaleDateString("en-IN", { month: "short" }) }
+          : etaTile;
+        const st = String(order["Order Status"] || "");
+        const shippedNow = (/shipped/i.test(st) && !/getting/i.test(st)) || !!shippingId;
+        const reached = cancelled || unconfirmed || onHold
+          ? -1
+          : isDone
+            ? 4
+            : outForDelivery
+              ? 3
+              : inTransit
+                ? 2
+                : shippedNow
+                  ? 1
+                  : 0;
+        const steps = ["Packed", "Shipped", "In transit", "Out for delivery", cancelled ? "Cancelled" : "Delivered"];
+        const fill = reached <= 0 ? (reached === 0 ? 4 : 0) : (reached / 4) * 100;
+        const toCity = String(order["City"] || order["District"] || "").trim() || "You";
+        const kicker = thunder
+          ? `Thunder · ${thunder.hrs} hrs`
+          : isFaster
+            ? "Faster delivery"
+            : "Standard delivery";
+        const sub = refundState
+          ? stLabel.sub
+          : cancelled
+            ? "This order was cancelled"
+            : onHold || unconfirmed
+              ? stLabel.sub
+              : isDone
+                ? deliveredOn
+                  ? `Delivered on ${deliveredOn}, enjoy your books!`
+                  : "Your books have arrived, enjoy!"
+                : outForDelivery
+                  ? "Arriving today, keep your phone handy"
+                  : thunder
+                    ? `Reaches you within ${thunder.hrs} hours${thunder.by ? `, by ${fmtDay(thunder.by)}` : ""}`
+                    : etaText;
+        return (
+          <section className={`od-eta2${thunder && !isDone && !cancelled ? " is-thunder" : ""}`}>
+            {thunder && !isDone && !cancelled && (
+              <span className="od-storm" aria-hidden="true">
+                {Array.from({ length: 7 }, (_, k) => (
+                  <i key={k} style={{ left: `${8 + k * 13}%`, animationDelay: `${(k * 0.37) % 1.6}s` }} />
+                ))}
+              </span>
+            )}
+            <div className="od-eta2-row">
+              <div className="od-eta2-txt">
+                <small className="od-eta2-kick">
+                  {thunder ? <Zap size={12} className="od-bolt" /> : isFaster ? <Plane size={12} /> : <Train size={12} />}
+                  {kicker}
+                  {orderDate && (
+                    <em> · Ordered {orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</em>
+                  )}
+                </small>
+                <strong>{(!refundState && trackDetail) || stLabel.title}</strong>
+                <span>{sub}</span>
+            <div className="od-eta2-act">
+                {onHold ? (
+                  <button
+                    type="button"
+                    className="od-map-eta-btn"
+                    onClick={contactSupport}
+                  >
+                    <FaWhatsapp size={12} /> Message us
+                  </button>
+                ) : delivered ? (
+                  <button
+                    type="button"
+                    className="od-map-eta-btn"
+                    onClick={() => setShowRateSheet(true)}
+                  >
+                    <Star size={12} /> Review us
+                  </button>
+                ) : upgradeExtra != null &&
+                  !shippingId &&
+                  /processing|getting shipped/i.test(
+                    order["Order Status"] || "",
+                  ) ? (
+                  <button
+                    type="button"
+                    className="od-map-eta-btn"
+                    onClick={() => setShowUpgradeModal(true)}
+                    disabled={upgrading}
+                  >
+                    <Zap size={12} /> Faster +₹{upgradeExtra}
+                  </button>
+                ) : null}
+                </div>
+              </div>
+              <span
+                className={`od-eta2-tile${isDone ? " done" : cancelled ? " off" : ""}${thunder && !isDone && !cancelled ? " thunder" : ""}`}
+                aria-hidden="true"
+              >
+                {isDone ? (
+                  <Check size={20} strokeWidth={3} />
+                ) : cancelled ? (
+                  <X size={20} strokeWidth={3} />
+                ) : tile ? (
+                  <>
+                    <small>{tile.top}</small>
+                    <b>{tile.day}</b>
+                    <small>{tile.mon}</small>
+                  </>
+                ) : (
+                  <Package size={20} />
+                )}
+              </span>
+            </div>
+            {liveEvent?.lastEvent?.event && !cancelled && (
+              <div className="od-last-scan">
+                <MapPin size={14} />
+                <span className="od-last-scan-txt">
+                  <b>{liveEvent.lastEvent.event}</b>
+                  {liveEvent.lastEvent.office
+                    ? ` · ${liveEvent.lastEvent.office}`
+                    : ""}
+                  {liveEvent.lastEvent.date ? (
+                    <span className="od-last-scan-time">
+                      {" "}
+                      ·{" "}
+                      {new Date(liveEvent.lastEvent.date).toLocaleString("en-IN", {
+                        day: "numeric",
+                        month: "short",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            )}
+            <button
+              type="button"
+              className="od-eta2-acc"
+              onClick={() => setTrkOpen((v) => !v)}
+              aria-expanded={trkOpen}
+            >
+              <Navigation size={14} /> Track your order
+              <ChevronDown size={16} className={`od-items-chev${trkOpen ? " open" : ""}`} />
+            </button>
+            <AnimatePresence initial={false}>
+              {trkOpen && (
+                <motion.div
+                  className="od-eta2-trk"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <div className="od-trk-route">
+                    <span>
+                      <small>From</small>
+                      <b>TheBookX</b>
+                    </span>
+                    <span className="od-trk-route-to">
+                      <small>To</small>
+                      <b>{toCity}</b>
+                    </span>
+                  </div>
+                  <div className={`od-steps${cancelled ? " is-cancelled" : ""}`}>
+                    <span className="od-steps-track">
+                      <i style={{ width: `${fill}%` }} />
+                    </span>
+                    <ol>
+                      {steps.map((label, k) => (
+                        <li
+                          key={label}
+                          className={`${k <= reached ? "on" : ""}${k === reached ? " now" : ""}${cancelled && k === 4 ? " off" : ""}`}
+                        >
+                          <span className="od-steps-dot">
+                            {cancelled && k === 4 ? <X size={10} strokeWidth={3.5} /> : k <= reached ? <Check size={10} strokeWidth={3.5} /> : null}
+                          </span>
+                          <span className="od-steps-lbl">{label}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                  {journey && !cancelled && (
+                    <div className="od-trk-city">
+                      <button
+                        type="button"
+                        className="od-trk-city-btn"
+                        onClick={() => setJourneyOpen((v) => !v)}
+                        aria-expanded={journeyOpen}
+                      >
+                        City-by-city updates
+                        <ChevronDown size={15} className={`od-items-chev${journeyOpen ? " open" : ""}`} />
+                      </button>
+                      {journeyOpen && <JourneyTimeline d={journey} compact />}
+                    </div>
+                  )}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </section>
+        );
+      })()}
+
       {/* Who it's for — name + login number up top with Edit; the address,
           receiver, alternate number and email sit under More details. */}
       {order && (
@@ -3549,6 +3769,8 @@ export default function OrderDetailPage() {
         </section>
       )}
 
+      {/* Map and journey tabs hidden for now. */}
+      {false && (<>
       {/* Map + floating arrival card (Flipkart-style). Once delivered it's
           collapsed behind a toggle — the journey is history by then. */}
       {delivered && (
@@ -3753,205 +3975,7 @@ export default function OrderDetailPage() {
         )}
 
       </section>
-
-      {/* Order status card — moved below the name/address card (standalone). */}
-      {order && (
-        <div className="od-map-eta od-eta-standalone">
-          <div className="od-map-eta-row">
-            <span
-              className={`od-eta-tile${delivered || trackStage?.idx === 4 ? " done" : cancelled ? " off" : ""}`}
-              aria-hidden="true"
-            >
-              {delivered || trackStage?.idx === 4 ? (
-                <>
-                  <Check size={22} strokeWidth={3} />
-                  <small>Done</small>
-                </>
-              ) : cancelled ? (
-                <>
-                  <X size={22} strokeWidth={3} />
-                  <small>Closed</small>
-                </>
-              ) : etaTile ? (
-                <>
-                  <small>{etaTile.top}</small>
-                  <b>{etaTile.day}</b>
-                  <small>{etaTile.mon}</small>
-                </>
-              ) : (
-                <>
-                  <Package size={22} />
-                  <small>Packing</small>
-                </>
-              )}
-            </span>
-            <div className="od-map-eta-txt">
-              <strong>{(!refundState && trackDetail) || stLabel.title}</strong>
-              <span>
-                {refundState ? (
-                  stLabel.sub
-                ) : trackDetail ? (
-                  <>
-                    📍 Live tracking status
-                    {trackUpdatedTxt ? (
-                      <span className="od-track-upd">
-                        {" "}
-                        · last updated {trackUpdatedTxt}
-                      </span>
-                    ) : null}
-                  </>
-                ) : cancelled ? (
-                  "This order was cancelled"
-                ) : onHold || unconfirmed ? (
-                  stLabel.sub
-                ) : delivered ? (
-                  deliveredOn ? (
-                    `Delivered on ${deliveredOn} — enjoy your books!`
-                  ) : (
-                    "Your books have arrived — enjoy!"
-                  )
-                ) : outForDelivery ? (
-                  "Arriving today — keep your phone handy"
-                ) : (
-                  etaText
-                )}
-              </span>
-            </div>
-            {psBadge.toLowerCase() !==
-              String((!refundState && trackDetail) || stLabel.title).toLowerCase() && (
-              <span
-                className={`od-map-eta-badge${delivered || refundDone ? " done" : ""}${cancelled && !refundState ? " cancelled" : ""}`}
-              >
-                {psBadge}
-              </span>
-            )}
-          </div>
-          {liveEvent?.lastEvent?.event && !cancelled && (
-            <div className="od-last-scan">
-              <MapPin size={14} />
-              <span className="od-last-scan-txt">
-                <b>{liveEvent.lastEvent.event}</b>
-                {liveEvent.lastEvent.office
-                  ? ` · ${liveEvent.lastEvent.office}`
-                  : ""}
-                {liveEvent.lastEvent.date ? (
-                  <span className="od-last-scan-time">
-                    {" "}
-                    ·{" "}
-                    {new Date(liveEvent.lastEvent.date).toLocaleString("en-IN", {
-                      day: "numeric",
-                      month: "short",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </span>
-                ) : null}
-              </span>
-            </div>
-          )}
-          {/* Live tracking fetch button temporarily removed. */}
-          {!cancelled && (
-            <div
-              className="od-map-eta-bar"
-              role="progressbar"
-              aria-label="Delivery progress"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={progressPct}
-            >
-              <span style={{ width: `${progressPct}%` }} />
-            </div>
-          )}
-          <div className="od-map-eta-foot">
-            <span className="od-map-eta-deliv">
-              {delivered ? (
-                <>
-                  <Home size={13} />
-                  {orderDate
-                    ? `Ordered ${orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
-                    : "Delivered"}
-                </>
-              ) : (
-                <>
-                  {isFaster ? <Plane size={13} /> : <Train size={13} />}
-                  {isFaster ? "Express" : "Standard"}
-                  {orderDate
-                    ? ` · Ordered ${orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
-                    : " delivery"}
-                </>
-              )}
-            </span>
-            {onHold ? (
-              <button
-                type="button"
-                className="od-map-eta-btn"
-                onClick={contactSupport}
-              >
-                <FaWhatsapp size={12} /> Message us
-              </button>
-            ) : delivered ? (
-              <button
-                type="button"
-                className="od-map-eta-btn"
-                onClick={() => setShowRateSheet(true)}
-              >
-                <Star size={12} /> Review us
-              </button>
-            ) : inTransit &&
-              shippingId &&
-              /^[ce]/i.test(String(shippingId).trim()) ? (
-              <button
-                type="button"
-                className="od-map-eta-btn"
-                onClick={() => setShowTrack(true)}
-              >
-                <Navigation size={12} /> Track
-              </button>
-            ) : upgradeExtra != null &&
-              !shippingId &&
-              /processing|getting shipped/i.test(
-                order["Order Status"] || "",
-              ) ? (
-              <button
-                type="button"
-                className="od-map-eta-btn"
-                onClick={() => setShowUpgradeModal(true)}
-                disabled={upgrading}
-              >
-                <Zap size={12} /> Faster +₹{upgradeExtra}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      )}
-
-      {/* Tracking — where it has reached, the steps with dates and the
-          city-by-city updates, in one card under the status card. */}
-      {journey && !refundState && (
-        <section className="od-block od-track">
-          <div className="od-track-head">
-            <Navigation size={15} /> Tracking
-          </div>
-              <div className="od-reach od-reach-card">
-                <JourneyProgress d={journey} Vehicle={isFaster ? Plane : TrainFront} />
-                <div className="od-reach-foot">
-                  <button
-                    type="button"
-                    className="od-journey-more"
-                    onClick={() => setJourneyOpen((v) => !v)}
-                    aria-expanded={journeyOpen}
-                  >
-                    {journeyOpen ? "Hide city-by-city updates" : "City-by-city updates"}
-                    <ChevronDown size={15} className={`od-items-chev${journeyOpen ? " open" : ""}`} />
-                  </button>
-                  <a className="od-journey-map" href={trackPageUrl(journeyId)} target="_blank" rel="noopener noreferrer">
-                    Tracking page ↗
-                  </a>
-                </div>
-                {journeyOpen && <JourneyTimeline d={journey} />}
-              </div>
-        </section>
-      )}
+      </>)}
 
       {/* Reselling — the price on the label and what they receive. */}
       {order && resellOf(order).on && (() => {
@@ -4803,20 +4827,6 @@ export default function OrderDetailPage() {
           cancelled={cancelled}
         />
       )}
-
-      {/* Add more before packing — at the bottom, only while still packable. */}
-      {order &&
-        !inTransit &&
-        !outForDelivery &&
-        !delivered &&
-        !cancelled &&
-        !shippingId && (
-          <AddBeforePacking
-            order={order}
-            orderId={orderId}
-            phone={order["Phone Number"] || number}
-          />
-        )}
 
       {/* Good to know — cancellation notice, at the bottom */}
       {!delivered && !cancelled && (

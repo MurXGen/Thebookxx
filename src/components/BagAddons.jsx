@@ -1,8 +1,9 @@
 "use client";
 import "./BagAddons.styles.css";
 
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Zap, Check } from "lucide-react";
+import { Zap, Check, Bookmark } from "lucide-react";
 import { showToast } from "@/context/ToastContext";
 
 export const BAG_ADDONS_KEY = "tbx_bag_addons";
@@ -73,6 +74,10 @@ export default function BagAddons({
   thunderName = "Thunder 1-day delivery",
   thunderDate = "",
   inline = false, // drawn inside the Your books card
+  // Thunder check right in the bag: the saved pincode, a setter, and its city.
+  pincode = "",
+  onPincode,
+  thunderCityName = "",
 }) {
   const fasterExtra = Math.max(0, fasterFee - standardFee);
   const inc = () => {
@@ -91,10 +96,23 @@ export default function BagAddons({
 
   return (
     <div className={`bga${inline ? " bga-inline" : ""}`} aria-label="Add-ons for this order">
-      {!inline && <span className="bga-head">Add-ons for this order</span>}
+      {inline ? (
+        <span className="bga-sep" role="presentation">
+          <span>Add-ons</span>
+        </span>
+      ) : (
+        <span className="bga-head">Add-ons for this order</span>
+      )}
 
       <div className={`bga-row bga-bm${bookmarks > 0 ? " on" : ""}`}>
-        <BookmarkArt count={bookmarks} />
+        {inline ? (
+          <span className="bga-ic bga-ic-bm" aria-hidden="true">
+            <Bookmark size={16} />
+            {bookmarks > 0 && <i className="bga-ic-n">{bookmarks}</i>}
+          </span>
+        ) : (
+          <BookmarkArt count={bookmarks} />
+        )}
         <span className="bga-txt">
           <b>Bookmarks</b>
           <small>
@@ -149,9 +167,14 @@ export default function BagAddons({
           onFaster(!faster);
         }}
       >
+        {inline && (
+          <span className="bga-ic bga-ic-fast" aria-hidden="true">
+            <Zap size={16} />
+          </span>
+        )}
         <span className="bga-fast-txt">
           <b>
-            Faster delivery <Zap size={15} aria-hidden="true" />
+            Faster delivery {!inline && <Zap size={15} aria-hidden="true" />}
           </b>
           <small>Arrives in {fasterEta} · +₹{fasterExtra}</small>
         </span>
@@ -159,6 +182,10 @@ export default function BagAddons({
           {faster && <Check size={13} strokeWidth={3.5} />}
         </span>
       </button>
+
+      {inline && onPincode && !thunderAvailable && (
+        <ThunderCheck pincode={pincode} onPincode={onPincode} name={thunderName} />
+      )}
 
       {thunderAvailable && onThunder && (
         <button
@@ -171,21 +198,85 @@ export default function BagAddons({
             onThunder(!thunder);
           }}
         >
+          {inline && (
+            <span className="bga-ic bga-ic-thd" aria-hidden="true">
+              <Zap size={16} strokeWidth={2.4} />
+            </span>
+          )}
           <span className="bga-fast-txt">
             <b>
               {thunderName}{" "}
-              <span className="thd-badge" aria-hidden="true">
-                <Zap size={13} strokeWidth={2.4} />
-              </span>
+              {!inline && (
+                <span className="thd-badge" aria-hidden="true">
+                  <Zap size={13} strokeWidth={2.4} />
+                </span>
+              )}
             </b>
             <small>
-              Arrives {thunderDate} · +₹{thunderFee} · pay online
+              {inline && thunderCityName ? `${thunderCityName} · ` : ""}Arrives {thunderDate} · +₹{thunderFee}
             </small>
           </span>
           <span className="bga-check" aria-hidden="true">
             {thunder && <Check size={13} strokeWidth={3.5} />}
           </span>
         </button>
+      )}
+    </div>
+  );
+}
+
+// Thunder row before we know it's possible: ask for the pincode in place,
+// or say it isn't available there yet.
+function ThunderCheck({ pincode, onPincode, name }) {
+  const pin = String(pincode || "").replace(/\D/g, "");
+  const [editing, setEditing] = useState(false); // "Try another" was tapped
+  const [draft, setDraft] = useState("");
+  const known = pin.length === 6 && !editing;
+  return (
+    <div className={`bga-fast bga-thd bga-thd-check${known ? " is-no" : ""}`}>
+      <span className="bga-ic bga-ic-thd" aria-hidden="true">
+        <Zap size={16} strokeWidth={2.4} />
+      </span>
+      <span className="bga-fast-txt">
+        <b>{name}</b>
+        <small>
+          {known ? (
+            <>
+              Not available at {pin} yet{" "}
+              <button
+                type="button"
+                className="bga-pin-change"
+                onClick={() => {
+                  setDraft("");
+                  setEditing(true);
+                }}
+              >
+                Try another
+              </button>
+            </>
+          ) : (
+            "Enter pincode to check if it reaches you"
+          )}
+        </small>
+      </span>
+      {!known && (
+        <input
+          className="bga-pin-in"
+          inputMode="numeric"
+          autoComplete="postal-code"
+          maxLength={6}
+          placeholder="Pincode"
+          aria-label="Your pincode"
+          value={draft}
+          onChange={(e) => {
+            const v = e.target.value.replace(/\D/g, "").slice(0, 6);
+            setDraft(v);
+            if (v.length === 6) {
+              setEditing(false);
+              onPincode(v);
+            }
+          }}
+        />
       )}
     </div>
   );

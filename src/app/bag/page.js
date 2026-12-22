@@ -3,7 +3,7 @@ import "./page.styles.css";
 
 import BookCard from "@/components/BookCard";
 import { deliveryWindows, isFastRegion, windowText } from "@/lib/deliveryEta";
-import { isThunderPincode, thunderCharge, thunderEta } from "@/lib/thunderDelivery";
+import { isThunderPincode, thunderCity, thunderCharge, thunderEta } from "@/lib/thunderDelivery";
 import { comboPairDiscount } from "@/utils/combos";
 import CartItemRow from "@/components/CartItemRow";
 import LazyBookGrid from "@/components/UI/LazyBookGrid";
@@ -2031,13 +2031,22 @@ ${itemsBlock}${qrLines}
                   setBillThunder(false);
                 }}
                 thunderAvailable={thunderOkBag}
+              pincode={bagPin}
+              thunderCityName={thunderCity(bagPin)}
+              onPincode={(pin) => {
+                setBagPin(pin);
+                try {
+                  localStorage.setItem("delivery_pincode", pin);
+                } catch {}
+                if (isThunderPincode(pin)) showToast(`Thunder delivery is available at ${pin}`, "success");
+              }}
                 thunder={thunderActive}
                 onThunder={(on) => {
                   setBillFaster(on);
                   setBillThunder(on);
                 }}
                 thunderFee={Math.max(0, thunderChargeBag - standardDeliveryCharge)}
-                thunderName={bagThunderEta.name}
+                thunderName="Thunder 1-day delivery"
                 thunderDate={bagThunderEta.days === 1 ? `tomorrow, ${bagThunderEta.dateText}` : bagThunderEta.dateText}
                 standardFee={standardDeliveryCharge}
                 fasterFee={regularFasterCharge}

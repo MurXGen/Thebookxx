@@ -3946,3 +3946,6 @@
 .addr-modal .ck-sec .addr-contact-row > .input-group { width: 100%; }
 .addr-modal .ck-addr-input { text-align: left !important; }
 .addr-modal .ck-addr-input::placeholder { text-align: left; }
+/* Date of birth: three boxes fill the full width (year a bit wider) */
+.addr-modal .ck-dob .dob-row { display: grid !important; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; width: 100%; }
+.addr-modal .ck-dob .dob-row .dob-in { width: 100% !important; max-width: none !important; min-width: 0; }

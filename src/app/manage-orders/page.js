@@ -11515,6 +11515,280 @@ export default function ManageOrdersPage() {
       coversBusyRef.current = false;
     }
   };
+  // Distinct list PDF: every title once with how many copies are needed,
+  // most first. Page 1 is a text list with the total; the next pages show
+  // each distinct cover with a ×count badge.
+  // Checked / unchecked books grouped by title → [{ name, src, count, orders }],
+  // most copies first.
+  const distinctCoverRows = (mode) => {
+    const wantPicked = mode === "picked";
+    const byTitle = new Map();
+    filteredOrders.forEach((o) => {
+      const oid = o["Order ID"] || o._rowIndex;
+      (o.parsedBooks || []).forEach((b, i) => {
+        const isPicked = !!pickChecked[bookKey(oid, i)];
+        if (wantPicked ? !isPicked : isPicked) return;
+        const name = String(b.name || "").trim() || "Untitled";
+        const k = name.toLowerCase();
+        const cur = byTitle.get(k) || { name, src: getBookImage(b.name), count: 0, orders: new Set() };
+        cur.count += Math.max(1, Number(b.quantity) || 1);
+        cur.orders.add(String(o["Order ID"] || oid));
+        byTitle.set(k, cur);
+      });
+    });
+    return [...byTitle.values()].sort(
+      (a, b) => b.count - a.count || a.name.localeCompare(b.name),
+    );
+  };
+  // Plain-text list to copy / send on WhatsApp: just "Book name - count".
+  const distinctCoverText = (mode) =>
+    distinctCoverRows(mode)
+      .map((r) => `${r.name} - ${r.count}`)
+      .join("\n");
+  const downloadCoversCSV = (mode) => {
+    const rows = distinctCoverRows(mode);
+    if (!rows.length) {
+      showToast("Nothing to export.", "error");
+      return;
+    }
+    const q = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const total = rows.reduce((t, r) => t + r.count, 0);
+    const lines = [
+      ["#", "Title", "Copies", "Orders", "Order IDs"].map(q).join(","),
+      ...rows.map((r, i) => [i + 1, r.name, r.count, r.orders.size, [...r.orders].join(" ")].map(q).join(",")),
+      ["", "Total", total, "", ""].map(q).join(","),
+    ];
+    // BOM so Excel opens ₹ / non-English titles correctly.
+    const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    downloadBlob(blob, `${mode === "picked" ? "checked" : "unchecked"}-books-distinct-${new Date().toISOString().slice(0, 10)}.csv`);
+    showToast(`CSV downloaded · ${rows.length} titles, ${total} copies`, "success");
+  };
+  const copyCoversText = async (mode) => {
+    const text = distinctCoverText(mode);
+    if (!text) {
+      showToast("Nothing to copy.", "error");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("List copied · paste it in WhatsApp or anywhere", "success");
+    } catch {
+      showToast("Couldn't copy — use the WhatsApp button instead", "error");
+    }
+  };
+  const whatsappCoversText = (mode) => {
+    const text = distinctCoverText(mode);
+    if (!text) {
+      showToast("Nothing to send.", "error");
+      return;
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
+  };
+  const downloadCoversDistinct = async (mode = "picked") => {
+    if (coversBusyRef.current) return;
+    const wantPicked = mode === "picked";
+    const rows = distinctCoverRows(mode);
+    if (!rows.length) {
+      showToast(wantPicked ? "No books are checked yet." : "All books are already checked.", "error");
+      return;
+    }
+    const total = rows.reduce((t, r) => t + r.count, 0);
+    const label = wantPicked ? "Checked books" : "Unchecked books";
+    const dateStr = new Date().toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+    const summary = `${rows.length} distinct title${rows.length === 1 ? "" : "s"} · ${total} cop${total === 1 ? "y" : "ies"} · ${dateStr}`;
+
+    coversBusyRef.current = true;
+    const units = rows.length + 2;
+    let done = 0;
+    const step = (txt) => {
+      done += 1;
+      setCoversProg({ pct: Math.min(99, Math.round((done / units) * 100)), label: txt });
+    };
+    setCoversProg({ pct: 0, label: "Making the distinct list…" });
+
+    const SC = 2;
+    const PW = 595;
+    const PH = 842;
+    const M = 32;
+    const FONT = "Poppins, system-ui, sans-serif";
+    const newPage = (title, sub) => {
+      const c = document.createElement("canvas");
+      c.width = PW * SC;
+      c.height = PH * SC;
+      const ctx = c.getContext("2d");
+      ctx.scale(SC, SC);
+      ctx.fillStyle = "#fff";
+      ctx.fillRect(0, 0, PW, PH);
+      ctx.fillStyle = "#0a0a0a";
+      ctx.font = `800 18px ${FONT}`;
+      ctx.fillText(title, M, M + 14);
+      ctx.fillStyle = "#6b7280";
+      ctx.font = `500 10.5px ${FONT}`;
+      ctx.fillText(sub, M, M + 32);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#fb8500";
+      ctx.font = `800 13px ${FONT}`;
+      ctx.fillText("TheBookX", PW - M, M + 14);
+      ctx.textAlign = "left";
+      ctx.strokeStyle = "rgba(0,0,0,0.12)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(M, M + 44);
+      ctx.lineTo(PW - M, M + 44);
+      ctx.stroke();
+      return { c, ctx };
+    };
+    const fit = (ctx, txt, maxW) => {
+      let t = String(txt || "");
+      if (ctx.measureText(t).width <= maxW) return t;
+      while (t.length > 1 && ctx.measureText(t + "…").width > maxW) t = t.slice(0, -1);
+      return t + "…";
+    };
+    const load = (src) =>
+      new Promise((res) => {
+        if (!src) return res(null);
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => res(img);
+        img.onerror = () => res(null);
+        img.src = src;
+      });
+
+    try {
+      const pages = [];
+      // ---- Text list ----
+      const ROW = 22;
+      const top = M + 70;
+      const perPage = Math.floor((PH - top - M - 40) / ROW);
+      for (let start = 0; start < rows.length; start += perPage) {
+        const { c, ctx } = newPage(`${label} · distinct list`, summary);
+        ctx.fillStyle = "#6b7280";
+        ctx.font = `700 9.5px ${FONT}`;
+        ctx.fillText("#", M + 4, top - 10);
+        ctx.fillText("TITLE", M + 30, top - 10);
+        ctx.textAlign = "right";
+        ctx.fillText("ORDERS", PW - M - 64, top - 10);
+        ctx.fillText("COPIES", PW - M - 4, top - 10);
+        ctx.textAlign = "left";
+        const slice = rows.slice(start, start + perPage);
+        slice.forEach((r, j) => {
+          const y = top + j * ROW;
+          if (j % 2 === 0) {
+            ctx.fillStyle = "#f6f6f7";
+            ctx.fillRect(M, y - 4, PW - M * 2, ROW);
+          }
+          ctx.fillStyle = "#6b7280";
+          ctx.font = `600 10.5px ${FONT}`;
+          ctx.fillText(String(start + j + 1), M + 4, y + 11);
+          ctx.fillStyle = "#0a0a0a";
+          ctx.font = `600 11px ${FONT}`;
+          ctx.fillText(fit(ctx, r.name, PW - M * 2 - 150), M + 30, y + 11);
+          ctx.textAlign = "right";
+          ctx.fillStyle = "#6b7280";
+          ctx.font = `600 10.5px ${FONT}`;
+          ctx.fillText(String(r.orders.size), PW - M - 64, y + 11);
+          ctx.fillStyle = "#0a0a0a";
+          ctx.font = `800 12px ${FONT}`;
+          ctx.fillText(`×${r.count}`, PW - M - 4, y + 11);
+          ctx.textAlign = "left";
+        });
+        // Total under the last row of the list.
+        if (start + perPage >= rows.length) {
+          const y = top + slice.length * ROW + 8;
+          ctx.strokeStyle = "#0a0a0a";
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(M, y);
+          ctx.lineTo(PW - M, y);
+          ctx.stroke();
+          ctx.fillStyle = "#0a0a0a";
+          ctx.font = `800 12.5px ${FONT}`;
+          ctx.fillText(`Total · ${rows.length} distinct title${rows.length === 1 ? "" : "s"}`, M + 4, y + 20);
+          ctx.textAlign = "right";
+          ctx.fillText(`${total} cop${total === 1 ? "y" : "ies"}`, PW - M - 4, y + 20);
+          ctx.textAlign = "left";
+        }
+        pages.push(c);
+      }
+      step("Text list ready · loading covers…");
+
+      // ---- Distinct covers with counts ----
+      const COLS = 4;
+      const G = 14;
+      const CW = (PW - M * 2 - G * (COLS - 1)) / COLS;
+      const CH = CW * 1.4;
+      const CAP = 30;
+      const gridTop = M + 60;
+      const perRow = Math.max(1, Math.floor((PH - gridTop - M + G) / (CH + CAP + G)));
+      const perSheet = COLS * perRow;
+      const imgs = await Promise.all(
+        rows.map((r) =>
+          load(r.src).then((img) => {
+            step("Loading covers…");
+            return img;
+          }),
+        ),
+      );
+      for (let start = 0; start < rows.length; start += perSheet) {
+        const { c, ctx } = newPage(`${label} · covers`, summary);
+        rows.slice(start, start + perSheet).forEach((r, j) => {
+          const img = imgs[start + j];
+          const x = M + (j % COLS) * (CW + G);
+          const y = gridTop + Math.floor(j / COLS) * (CH + CAP + G);
+          ctx.save();
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(x, y, CW, CH, 8) : ctx.rect(x, y, CW, CH);
+          ctx.clip();
+          if (img) ctx.drawImage(img, x, y, CW, CH);
+          else {
+            ctx.fillStyle = "#ececec";
+            ctx.fillRect(x, y, CW, CH);
+            ctx.fillStyle = "#6b7280";
+            ctx.font = `600 10px ${FONT}`;
+            ctx.textAlign = "center";
+            ctx.fillText(fit(ctx, r.name, CW - 10), x + CW / 2, y + CH / 2);
+            ctx.textAlign = "left";
+          }
+          ctx.restore();
+          ctx.strokeStyle = "rgba(0,0,0,0.15)";
+          ctx.lineWidth = 0.8;
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(x, y, CW, CH, 8) : ctx.rect(x, y, CW, CH);
+          ctx.stroke();
+          // ×count badge
+          const badge = `×${r.count}`;
+          ctx.font = `800 13px ${FONT}`;
+          const bw = ctx.measureText(badge).width + 14;
+          ctx.fillStyle = "#fb8500";
+          ctx.beginPath();
+          ctx.roundRect ? ctx.roundRect(x + 6, y + 6, bw, 22, 11) : ctx.rect(x + 6, y + 6, bw, 22);
+          ctx.fill();
+          ctx.fillStyle = "#fff";
+          ctx.fillText(badge, x + 13, y + 22);
+          ctx.fillStyle = "#0a0a0a";
+          ctx.font = `600 9.5px ${FONT}`;
+          ctx.textAlign = "center";
+          ctx.fillText(fit(ctx, r.name, CW), x + CW / 2, y + CH + 14);
+          ctx.fillStyle = "#6b7280";
+          ctx.font = `500 8.5px ${FONT}`;
+          ctx.fillText(`${r.orders.size} order${r.orders.size === 1 ? "" : "s"}`, x + CW / 2, y + CH + 26);
+          ctx.textAlign = "left";
+        });
+        pages.push(c);
+      }
+      const pdf = await canvasesToPdfBlob(pages);
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadBlob(pdf, `${mode === "picked" ? "checked" : "unchecked"}-books-distinct-${stamp}.pdf`);
+      setCoversProg({ pct: 100, label: `Downloaded · ${rows.length} titles, ${total} copies ✓` });
+      setTimeout(() => setCoversProg(null), 1400);
+    } catch (err) {
+      console.error(err);
+      setCoversProg(null);
+      showToast("Couldn't make the distinct list, try again", "error");
+    } finally {
+      coversBusyRef.current = false;
+    }
+  };
   // Progress bar shown while the cover PDFs are being made.
   const coversProgBar = (extra = "") =>
     coversProg && (
@@ -32992,6 +33266,35 @@ export default function ManageOrdersPage() {
                         <Download size={15} /> Unchecked ({unchecked})
                       </button>
                     </div>
+                    )}
+                    {!coversProg && (
+                      <div className="covers-distinct-wrap">
+                        <div className="covers-distinct-h">
+                          <List size={14} aria-hidden="true" /> Distinct list · each title once with its count + total
+                        </div>
+                        {[
+                          ["picked", "Checked", pickedCount],
+                          ["unpicked", "Unchecked", unchecked],
+                        ].map(([m, lbl, n]) => (
+                          <div key={m} className="covers-distinct">
+                            <span>
+                              {lbl} <small>({n})</small>
+                            </span>
+                            <button type="button" disabled={n === 0} onClick={() => downloadCoversDistinct(m)}>
+                              <Download size={14} /> PDF
+                            </button>
+                            <button type="button" disabled={n === 0} onClick={() => downloadCoversCSV(m)}>
+                              <Download size={14} /> CSV
+                            </button>
+                            <button type="button" disabled={n === 0} onClick={() => copyCoversText(m)}>
+                              <Copy size={14} /> Copy
+                            </button>
+                            <button type="button" className="is-wa" disabled={n === 0} onClick={() => whatsappCoversText(m)}>
+                              <MessageCircle size={14} /> WhatsApp
+                            </button>
+                          </div>
+                        ))}
+                      </div>
                     )}
                   </>
                 );

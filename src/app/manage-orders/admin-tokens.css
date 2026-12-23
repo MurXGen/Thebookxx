@@ -11386,3 +11386,24 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #1f1e1d; }
 }
 .my-orders-page.mo-glass .mo-dispatch-remove:active { background: rgba(220, 38, 38, 0.08) !important; }
 .my-orders-page.mo-glass.mo-dark .mo-dispatch-remove { color: #fca5a5 !important; }
+
+/* Pinned order: the pin icon is filled in the brand orange, in every view. */
+.my-orders-page.mo-glass .mo-crow .mo-crow-pin.on,
+.my-orders-page.mo-glass .mo-crow-pin.on,
+.my-orders-page.mo-glass .mo-frame-ic.mo-frame-pin.on,
+.my-orders-page.mo-glass .mo-frame-pin.on {
+  color: #fb8500 !important;
+}
+.my-orders-page.mo-glass .mo-crow-pin.on svg,
+.my-orders-page.mo-glass .mo-frame-pin.on svg {
+  fill: #fb8500 !important;
+  stroke: #fb8500 !important;
+}
+.my-orders-page.mo-glass .mo-frame-pin.on .mo-act-l {
+  color: #fb8500 !important;
+}
+
+/* Orders → Notes tab: red count when a reminder is due. */
+.my-orders-page .mo-phase-notes.is-due .mo-phase-n {
+  color: #dc2626;
+}

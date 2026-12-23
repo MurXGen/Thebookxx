@@ -12774,6 +12774,133 @@
   cursor: not-allowed;
 }
 
+.covers-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  margin-right: 12px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--g-hairline, var(--hairline, #e5e7eb));
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.covers-clear:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Download progress: label + % above a bar with a moving shimmer. */
+.covers-prog {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 2px;
+}
+
+.covers-prog-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.covers-prog-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.covers-prog-pct {
+  font-size: 15px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.covers-prog-track {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(128, 128, 128, 0.18);
+}
+
+.covers-prog-fill {
+  position: relative;
+  height: 100%;
+  min-width: 10px;
+  border-radius: inherit;
+  background: var(--tertiary, #fb8500);
+  overflow: hidden;
+  transition: width 0.3s ease;
+}
+
+.covers-prog-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.45) 50%,
+    transparent 100%
+  );
+  transform: translateX(-100%);
+  animation: covers-prog-shimmer 1.2s linear infinite;
+}
+
+.covers-prog.done .covers-prog-fill {
+  background: #16a34a;
+}
+
+.covers-prog.done .covers-prog-fill::after {
+  animation: none;
+}
+
+@keyframes covers-prog-shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .covers-prog-fill::after {
+    animation: none;
+  }
+}
+
+.covers-prog-float {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  z-index: 1200;
+  width: min(420px, calc(100vw - 24px));
+  transform: translateX(-50%);
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--g-surface-solid, #fff);
+  color: var(--g-ink, #0a0a0a);
+  border: 1px solid var(--g-hairline, #ececec);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+}
+
+.mo-dark .covers-prog-float {
+  background: var(--g-surface-solid, var(--surface-2, #1c2029));
+  color: var(--g-ink, var(--foreground, #fff));
+}
+
 .orders-bulk-bar {
   display: flex;
   flex-direction: column;

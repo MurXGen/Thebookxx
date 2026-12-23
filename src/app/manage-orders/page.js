@@ -197,6 +197,7 @@ import BarcodeScanner from "@/components/UI/BarcodeScanner";
 import AdminSheet from "@/components/manage-orders/AdminSheet";
 import ParcelUpdatesPanel from "@/components/manage-orders/ParcelUpdatesPanel";
 import StatusLogPanel, { StatusHistoryButton, StatusHistorySheet } from "@/components/manage-orders/StatusLogPanel";
+import NotesPanel, { useAdminNotes } from "@/components/manage-orders/NotesPanel";
 import { recordStatusChange } from "@/components/manage-orders/statusLog";
 import { computeWalletLedger, applyWalletVoids, parseWalletVoid, walletVoidRef } from "@/utils/walletLedger";
 import IpSheetButtons from "@/components/manage-orders/IpSheetButtons";
@@ -5729,6 +5730,9 @@ export default function ManageOrdersPage() {
   // Orders → Log tab. Holds the status filter it was opened from, so picking
   // any other tab or filter (from anywhere) closes it.
   const [logFor, setLogFor] = useState(null);
+  // Orders → Notes tab, same idea: open while the status filter is unchanged.
+  const [notesFor, setNotesFor] = useState(null);
+  const notesStore = useAdminNotes({ showToast });
   const [historyOrder, setHistoryOrder] = useState(null); // order whose history is open
   const [statusFilter, setStatusFilter] = useState(["active"]);
   const toggleStatusFilter = (val) => {
@@ -5900,6 +5904,9 @@ export default function ManageOrdersPage() {
     );
   };
   const [coversModalOpen, setCoversModalOpen] = useState(false); // covers picker
+  // { pct, label } while the cover PDFs are being made; null when idle.
+  const [coversProg, setCoversProg] = useState(null);
+  const coversBusyRef = useRef(false);
   const [pickFilter, setPickFilter] = useState("all"); // all | pending | done
   const [showPicking, setShowPicking] = useState(true);
   const [pickHydrated, setPickHydrated] = useState(false);
@@ -10940,7 +10947,10 @@ export default function ManageOrdersPage() {
 
   // Phone bottom search: Orders searches every order, Dispatch searches the
   // queue. null on other tabs (no bar).
-  const logOpen = activeTab === "orders" && logFor === statusFilter;
+  const logOnly = activeTab === "orders" && logFor === statusFilter;
+  const notesOpen = activeTab === "orders" && notesFor === statusFilter;
+  // Either side view replaces the order list, search and day range.
+  const logOpen = logOnly || notesOpen;
   const bottomSearch = logOpen
     ? null
     : activeTab === "orders"
@@ -11106,6 +11116,7 @@ export default function ManageOrdersPage() {
   // Global single-frame PNG grid of every un-picked book cover (dense grid,
   // fits many covers per sheet). Async: waits for images to load.
   const downloadCoversPNG = async (mode = "unpicked", orderList = null) => {
+    if (coversBusyRef.current) return;
     const wantPicked = mode === "picked";
     const items = [];
     // When an explicit order list is passed (e.g. the Dispatch queue), export
@@ -11154,6 +11165,19 @@ export default function ManageOrdersPage() {
         String(a.name || "").localeCompare(String(b.name || "")),
     );
     const uniqueTitles = new Set(items.map((it) => it.name || it.src)).size;
+    // Progress: one step per cover loaded for the sheets, one per order box,
+    // and one per finished PDF.
+    coversBusyRef.current = true;
+    const totalUnits = items.length + orderGroups.length + 2;
+    let doneUnits = 0;
+    const step = (label) => {
+      doneUnits += 1;
+      setCoversProg({
+        pct: Math.min(99, Math.round((doneUnits / totalUnits) * 100)),
+        label,
+      });
+    };
+    setCoversProg({ pct: 0, label: "Loading covers…" });
     const totalCopies = items.length;
 
     // Each PNG holds at most 20 covers; split into multiple parts if needed.
@@ -11238,7 +11262,18 @@ export default function ManageOrdersPage() {
         ctx.closePath();
       };
 
-      const imgs = await Promise.all(books.map((it) => load(it.src)));
+      const imgs = await Promise.all(
+        books.map((it) =>
+          load(it.src).then((img) => {
+            step(
+              totalParts > 1
+                ? `Loading covers · sheet ${part} of ${totalParts}`
+                : "Loading covers…",
+            );
+            return img;
+          }),
+        ),
+      );
       imgs.forEach((img, idx) => {
         const r = Math.floor(idx / COLS);
         const c = idx % COLS;
@@ -11284,12 +11319,19 @@ export default function ManageOrdersPage() {
       return canvas;
     };
 
-    showToast("Making the cover PDFs…", "info");
     // PDF 1: every cover sheet as one page each, in a single file.
     const sheets = [];
-    for (let p = 0; p < parts.length; p++) {
-      // eslint-disable-next-line no-await-in-loop
-      sheets.push(await renderPart(parts[p], p + 1));
+    try {
+      for (let p = 0; p < parts.length; p++) {
+        // eslint-disable-next-line no-await-in-loop
+        sheets.push(await renderPart(parts[p], p + 1));
+      }
+    } catch (err) {
+      console.error(err);
+      coversBusyRef.current = false;
+      setCoversProg(null);
+      showToast("Couldn't make the cover PDFs, try again", "error");
+      return;
     }
 
     // PDF 2: A4 pages, one bordered box per order with the customer's name,
@@ -11350,6 +11392,7 @@ export default function ManageOrdersPage() {
       };
       newPage();
       for (let gi = 0; gi < orderGroups.length; gi++) {
+        step(`Covers by order · ${gi + 1} of ${orderGroups.length}`);
         const { order: o, books } = orderGroups[gi];
         const maxRowsPerPage = Math.max(1, Math.floor((PH - M - (M + 44) - BOXHEAD - BP * 2 + G) / (CH + CAP + G)));
         // Split a very large order across boxes so nothing is cut off.
@@ -11452,20 +11495,46 @@ export default function ManageOrdersPage() {
       const stamp = new Date().toISOString().slice(0, 10);
       const pdf1 = await canvasesToPdfBlob(sheets);
       downloadBlob(pdf1, `${mode}-book-covers-${stamp}.pdf`);
+      step("Cover sheets PDF saved · making covers by order…");
       const orderPages = await renderOrderPages();
       const pdf2 = await canvasesToPdfBlob(orderPages);
       // Small gap so the browser treats them as two separate downloads.
       await new Promise((r) => setTimeout(r, 600));
       downloadBlob(pdf2, `${mode}-covers-by-order-${stamp}.pdf`);
+      setCoversProg({ pct: 100, label: "Downloaded 2 PDFs ✓" });
+      setTimeout(() => setCoversProg(null), 1400);
       showToast(
         `Downloaded 2 PDFs · ${totalCopies} covers, ${orderGroups.length} order${orderGroups.length === 1 ? "" : "s"}`,
         "success",
       );
     } catch (err) {
       console.error(err);
+      setCoversProg(null);
       showToast("Couldn't make the cover PDFs, try again", "error");
+    } finally {
+      coversBusyRef.current = false;
     }
   };
+  // Progress bar shown while the cover PDFs are being made.
+  const coversProgBar = (extra = "") =>
+    coversProg && (
+      <div
+        className={`covers-prog${coversProg.pct >= 100 ? " done" : ""}${extra}`}
+        role="progressbar"
+        aria-label="Making cover PDFs"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={coversProg.pct}
+      >
+        <div className="covers-prog-top">
+          <span className="covers-prog-label">{coversProg.label}</span>
+          <b className="covers-prog-pct">{coversProg.pct}%</b>
+        </div>
+        <div className="covers-prog-track">
+          <div className="covers-prog-fill" style={{ width: `${coversProg.pct}%` }} />
+        </div>
+      </div>
+    );
 
   // Restore saved filter/search preferences on mount
   useEffect(() => {
@@ -19331,7 +19400,7 @@ export default function ManageOrdersPage() {
       {
         title: "Tools",
         items: [
-          { k: "notes", Icon: StickyNote, tone: "ye", title: "Quick notes", sub: "Notes on this device", count: notes.length, go: () => setShowNotes(true) },
+          { k: "notes", Icon: StickyNote, tone: "ye", title: "Quick notes", sub: "Notes on this device", count: notesStore.notes.filter((n) => !n.done).length, go: () => { goToTab("orders"); setNotesFor(statusFilter); } },
           { k: "calc", Icon: Calculator, tone: "sl", title: "Calculator", sub: "Quick sums and margins", go: () => setShowCalc(true) },
         ],
       },
@@ -22760,6 +22829,27 @@ export default function ManageOrdersPage() {
                 </button>
               );
             })()}
+            {(() => {
+              // "Notes" — the device notepad (photos, files, orders, reminders).
+              const open = notesStore.notes.filter((n) => !n.done).length;
+              const due = notesStore.dueCount;
+              return (
+                <button
+                  type="button"
+                  className={`mo-phase mo-phase-all mo-phase-notes${notesOpen ? " on" : ""}${open ? "" : " empty"}${due ? " is-due" : ""}`}
+                  onClick={() => setNotesFor(notesOpen ? null : statusFilter)}
+                  aria-pressed={notesOpen}
+                  title="Notes on this device · photos, files, orders, reminders"
+                >
+                  <span className="mo-phase-top">
+                    <span className="mo-phase-step">✎</span>
+                    <span className="mo-phase-n">{due ? `${due} due` : open.toLocaleString()}</span>
+                  </span>
+                  <span className="mo-phase-label">Notes</span>
+                  <span className="mo-phase-hint">Photos · orders · reminders</span>
+                </button>
+              );
+            })()}
             {ORDER_PHASES.map((p, i) => {
               const val = `phase:${p.key}`;
               const on =
@@ -22858,7 +22948,22 @@ export default function ManageOrdersPage() {
         )}
 
         {/* Search + Filter row — inside the Orders tab only */}
-        {logOpen && (
+        {notesOpen && (
+          <NotesPanel
+            store={notesStore}
+            orders={orders}
+            showToast={showToast}
+            onOpenOrder={(oid) => {
+              setDateFrom("");
+              setDateTo("");
+              setSelectedDate("");
+              setPaymentFilter("all");
+              setSearchQuery(oid);
+              setStatusFilter(["all"]);
+            }}
+          />
+        )}
+        {logOnly && (
           <StatusLogPanel
             showToast={showToast}
             onOpenOrder={(oid) => {
@@ -32732,6 +32837,9 @@ export default function ManageOrdersPage() {
         )}
       </AnimatePresence>
 
+      {/* Cover PDFs started from Dispatch / labels: floating progress. */}
+      {!coversModalOpen && coversProgBar(" covers-prog-float")}
+
       {/* ===== Covers picker — tap covers to check, then download ===== */}
       <AnimatePresence>
         {coversModalOpen && (
@@ -32796,6 +32904,29 @@ export default function ManageOrdersPage() {
                           Tap a cover to check · {pickedCount}/{total} picked
                         </span>
                       </div>
+                      {pickedCount > 0 && (
+                        <button
+                          type="button"
+                          className="covers-clear"
+                          disabled={!!coversProg}
+                          onClick={() => {
+                            if (
+                              !window.confirm(
+                                `Uncheck all ${pickedCount} checked cover${pickedCount === 1 ? "" : "s"}?`,
+                              )
+                            )
+                              return;
+                            setPickChecked((prev) => {
+                              const next = { ...prev };
+                              tiles.forEach((t) => delete next[t.key]);
+                              return next;
+                            });
+                            showToast(`Unchecked ${pickedCount} cover${pickedCount === 1 ? "" : "s"}`, "info");
+                          }}
+                        >
+                          <X size={13} /> Clear all
+                        </button>
+                      )}
                       <span
                         className="cursor-pointer"
                         onClick={() => setCoversModalOpen(false)}
@@ -32840,6 +32971,9 @@ export default function ManageOrdersPage() {
                       </div>
                     )}
 
+                    {coversProg ? (
+                      <div className="covers-actions">{coversProgBar()}</div>
+                    ) : (
                     <div className="covers-actions">
                       <button
                         type="button"
@@ -32858,6 +32992,7 @@ export default function ManageOrdersPage() {
                         <Download size={15} /> Unchecked ({unchecked})
                       </button>
                     </div>
+                    )}
                   </>
                 );
               })()}

@@ -50,6 +50,10 @@ const OrdersSwipe = dynamic(
   withReload(() => import("@/components/manage-orders/OrdersSwipe")),
   { ssr: false, loading: () => <PageLoader /> },
 );
+const MergeIpFiles = dynamic(
+  withReload(() => import("@/components/manage-orders/MergeIpFiles")),
+  { ssr: false },
+);
 const ScanOrders = dynamic(
   withReload(() => import("@/components/manage-orders/ScanOrders")),
   { ssr: false },
@@ -2704,6 +2708,7 @@ const SECTION_TABS = [
   { key: "lookup", view: "customer-lookup", label: "Customer lookup", short: "Lookup", Icon: Search },
   { key: "slog", view: "status-log", label: "Status log", short: "Log", Icon: History },
   { key: "scan", view: "scan-orders", label: "Scan orders", short: "Scan", Icon: ScanLine },
+  { key: "ipmerge", view: "merge-files", label: "Merge India Post files", short: "Merge", Icon: Layers },
   { key: "product", view: "create-product", label: "Create product", short: "Product", Icon: ShoppingBag },
   { key: "utm", view: "utm-links", label: "UTM links", short: "UTM", Icon: ExternalLink },
 ];
@@ -19638,6 +19643,7 @@ export default function ManageOrdersPage() {
           { k: "scan", Icon: ScanLine, tone: "or", title: "Scan orders", sub: "Scan label → tracking → weight, then the next", go: () => goToTab("scan") },
           { k: "dispatch", Icon: Package, tone: "or", title: "Dispatch", sub: "Queue, scan, paste and labels", count: dispatchIds.length, go: () => goToTab("book", "queue") },
           { k: "postbook", Icon: Truck, tone: "or", title: "Post bookings", sub: "India Post charges, cities and weights", go: () => goToTab("postbook") },
+          { k: "ipmerge", Icon: Layers, tone: "or", title: "Merge India Post files", sub: "Combine Speed / Contractual .xlsx from different devices", go: () => goToTab("ipmerge") },
           { k: "batch", Icon: Printer, tone: "sl", title: "Batch labels", sub: "Labels for a pasted list of order IDs", go: () => goToTab("batch") },
         ],
       },
@@ -20464,6 +20470,8 @@ export default function ManageOrdersPage() {
                                 ? "Every status change, day by day"
                                 : activeTab === "scan"
                                 ? "Scan, weigh, save, next"
+                                : activeTab === "ipmerge"
+                                ? "One file from the ones saved on each device"
                                 : activeTab === "product"
                                 ? "Add a book to the store"
                                 : activeTab === "utm"
@@ -26408,6 +26416,9 @@ export default function ManageOrdersPage() {
             }}
           />
         )}
+
+        {/* ===== Merge India Post files (Settings page) ===== */}
+        {activeTab === "ipmerge" && <MergeIpFiles showToast={showToast} />}
 
         {/* ===== Scan orders (Settings page): label barcode → tracking → parcel ===== */}
         {activeTab === "scan" && (

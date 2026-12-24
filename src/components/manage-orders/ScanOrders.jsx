@@ -68,8 +68,12 @@ export const cue = {
   error: () => (tone([220, 180], { dur: 0.16, type: "square", vol: 0.12 }), buzz([180, 70, 180])), // wrong / not found
 };
 
-// The on-screen frame mapped onto the video (object-fit: cover), upscaled 2×.
-function roi(video, frame, canvas) {
+// The on-screen frame mapped onto the video (object-fit: cover, and any CSS
+// zoom on the video: getBoundingClientRect includes the transform). The crop is
+// scaled so the barcode gets ~1100 px across, never shrunk. With `boost`, it is
+// also turned grey and contrast-stretched: India Post stickers are small, glossy
+// and low-contrast, and that's what zxing misses on iPhones.
+function roi(video, frame, canvas, boost = false) {
   if (!video || !frame || !canvas || video.readyState < 2) return null;
   const vw = video.videoWidth;
   const vh = video.videoHeight;
@@ -83,11 +87,39 @@ function roi(video, frame, canvas) {
   const sy = Math.max(0, (fR.top - vR.top - oy) / k);
   const sw = Math.max(1, Math.min(fR.width / k, vw - sx));
   const sh = Math.max(1, Math.min(fR.height / k, vh - sy));
-  canvas.width = Math.round(sw * 2);
-  canvas.height = Math.round(sh * 2);
-  canvas.getContext("2d", { willReadFrequently: true }).drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  const up = Math.min(3, Math.max(1, 1100 / sw));
+  canvas.width = Math.round(sw * up);
+  canvas.height = Math.round(sh * up);
+  const cx = canvas.getContext("2d", { willReadFrequently: true });
+  cx.imageSmoothingEnabled = up > 1;
+  cx.imageSmoothingQuality = "high";
+  cx.drawImage(video, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  if (boost) {
+    const img = cx.getImageData(0, 0, canvas.width, canvas.height);
+    const d = img.data;
+    let lo = 255;
+    let hi = 0;
+    for (let i = 0; i < d.length; i += 16) {
+      const g = (d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10;
+      if (g < lo) lo = g;
+      if (g > hi) hi = g;
+    }
+    const span = Math.max(24, hi - lo);
+    for (let i = 0; i < d.length; i += 4) {
+      const g = (((d[i] * 3 + d[i + 1] * 6 + d[i + 2]) / 10 - lo) * 255) / span;
+      d[i] = d[i + 1] = d[i + 2] = g < 0 ? 0 : g > 255 ? 255 : g;
+    }
+    cx.putImageData(img, 0, 0);
+  }
   return canvas;
 }
+
+// iPhones can't zoom or macro-focus from the browser, and Pro models can't
+// focus closer than ~15 cm, so small tracking barcodes come out blurry.
+// A 2x on-screen zoom lets the phone be held further back, in focus.
+const IS_IOS =
+  typeof navigator !== "undefined" &&
+  (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
 // ── Camera: one stream for the whole session, decoding only when asked ──
 function useScanCamera({ on, decoding, onCode }) {
@@ -118,7 +150,9 @@ function useScanCamera({ on, decoding, onCode }) {
         hints.set(zx.DecodeHintType.POSSIBLE_FORMATS, [zx.BarcodeFormat.CODE_128, zx.BarcodeFormat.CODE_39]);
         readerRef.current = new BrowserMultiFormatReader(hints);
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } },
+          // 1080p: twice the pixels per bar of 720p, which dense tracking
+          // barcodes need. Phones that can't give less.
+          video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } },
           audio: false,
         });
         if (cancelled) {
@@ -130,7 +164,13 @@ function useScanCamera({ on, decoding, onCode }) {
         v.srcObject = stream;
         await v.play().catch(() => {});
         const track = stream.getVideoTracks?.()[0];
-        const canTorch = !!track?.getCapabilities?.().torch;
+        const caps = track?.getCapabilities?.() || {};
+        const canTorch = !!caps.torch;
+        if (caps.focusMode?.includes?.("continuous")) {
+          try {
+            await track.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+          } catch {}
+        }
         let torch = false;
         if (canTorch) {
           try {
@@ -141,9 +181,12 @@ function useScanCamera({ on, decoding, onCode }) {
         if (cancelled) return;
         setState({ ready: true, error: "", torch, canTorch });
         // Decode the framed box ~8 times a second, only while asked to.
+        // Every other frame gets the grey, contrast-stretched pass.
+        let tick = 0;
         timer = setInterval(() => {
           if (!decodingRef.current || busyRef.current) return;
-          const cv = roi(v, frameRef.current, canvasRef.current);
+          tick += 1;
+          const cv = roi(v, frameRef.current, canvasRef.current, tick % 2 === 0);
           if (!cv) return;
           busyRef.current = true;
           try {
@@ -154,7 +197,7 @@ function useScanCamera({ on, decoding, onCode }) {
           } finally {
             busyRef.current = false;
           }
-        }, 120);
+        }, 110);
       } catch (e) {
         if (cancelled) return;
         setState((s) => ({
@@ -217,6 +260,8 @@ export default function ScanOrders({
   const [flash, setFlash] = useState(null); // { kind: ok|bad, text, at }
   const [trkWarn, setTrkWarn] = useState("");
   const [typeTrk, setTypeTrk] = useState(false);
+  // On-screen zoom for the tracking step (2x by default on iPhones).
+  const [trkZoom, setTrkZoom] = useState(IS_IOS ? 2 : 1);
   const ignoreRef = useRef({ code: "", until: 0 }); // the label still in view right after a read
   const wRef = useRef(null);
   const reScanRef = useRef(false); // tracking re-scan from the parcel form: keep what's typed
@@ -428,7 +473,12 @@ export default function ScanOrders({
         <div className={`my-orders-page mo-glass so-portal${dark ? " mo-dark" : ""}`}>
         <div className={`so-sess m-${mode}`} role="dialog" aria-modal="true" aria-label="Scan orders">
           <div className="so-cam">
-            <video ref={videoRef} playsInline muted />
+            <video
+              ref={videoRef}
+              playsInline
+              muted
+              style={mode === "tracking" && trkZoom > 1 ? { transform: `scale(${trkZoom})` } : undefined}
+            />
             <canvas ref={canvasRef} hidden />
             <div ref={frameRef} className={`so-frame${flash?.kind === "ok" ? " ok" : flash?.kind === "bad" ? " bad" : ""}`} aria-hidden="true">
               {mode !== "parcel" && <span className="so-laser" />}
@@ -453,6 +503,16 @@ export default function ScanOrders({
                 </span>
               </span>
               <span className="so-cam-n">{today.length} today</span>
+              {mode === "tracking" && cam.ready && (
+                <button
+                  type="button"
+                  className={`so-cam-btn so-zoom${trkZoom > 1 ? " on" : ""}`}
+                  onClick={() => setTrkZoom((z) => (z > 1 ? 1 : 2))}
+                  aria-label={trkZoom > 1 ? "Zoom out" : "Zoom in"}
+                >
+                  {trkZoom > 1 ? "2×" : "1×"}
+                </button>
+              )}
               {cam.canTorch && (
                 <button type="button" className={`so-cam-btn${cam.torch ? " on" : ""}`} onClick={cam.toggleTorch} aria-label="Flashlight">
                   <Zap size={17} />
@@ -503,6 +563,7 @@ export default function ScanOrders({
                   </span>
                 </div>
                 <b>Now the India Post tracking barcode</b>
+                <small>Hold the phone about 20 cm away, so the barcode is sharp and fills the box.</small>
                 <div className="so-step-acts">
                   <button type="button" className="so-btn" onClick={() => { setTypeTrk(true); if (reScanRef.current) { reScanRef.current = false; setMode("parcel"); } else toParcel(cur); }}>
                     <Keyboard size={15} /> Type it

@@ -11,6 +11,7 @@
 // the shipment bar at the bottom pushes them to the sheet when you choose.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ScanLine, Check, X, Package, Truck, AlertTriangle, Printer, Timer, ChevronRight, Zap, Keyboard, SkipForward,
@@ -291,9 +292,21 @@ export default function ScanOrders({
   };
 
   const [camRefs, cam] = useScanCamera({ on: session, decoding: session && mode !== "parcel", onCode });
+  // The session is portalled to <body> (the console's containers trap fixed
+  // children under the header / shipment bar). Lock page scroll meanwhile.
+  const [dark, setDark] = useState(false);
+  useEffect(() => {
+    if (!session) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [session]);
   const { videoRef, frameRef, canvasRef } = camRefs;
 
   const startSession = () => {
+    setDark(!!document.querySelector(".my-orders-page.mo-dark"));
     setCur(null);
     setMode("order");
     setFlash(null);
@@ -411,7 +424,8 @@ export default function ScanOrders({
       </section>
 
       {/* ── Scan session: camera on top the whole time, step panel below ── */}
-      {session && (
+      {session && typeof document !== "undefined" && createPortal(
+        <div className={`my-orders-page mo-glass so-portal${dark ? " mo-dark" : ""}`}>
         <div className={`so-sess m-${mode}`} role="dialog" aria-modal="true" aria-label="Scan orders">
           <div className="so-cam">
             <video ref={videoRef} playsInline muted />
@@ -421,7 +435,22 @@ export default function ScanOrders({
             </div>
             <div className="so-cam-top">
               <span className="so-cam-step">
-                {mode === "order" ? "1 · Order barcode" : mode === "tracking" ? "2 · Tracking barcode" : "Paused"}
+                {mode === "order" ? "Scan order barcode" : mode === "tracking" ? "Scan tracking barcode" : cur ? `Packing #${last4(cur["Order ID"])}` : "Packing"}
+                <span className="so-steps" aria-hidden="true">
+                  {[
+                    ["order", "Order"],
+                    ...(withTrk ? [["tracking", "Tracking"]] : []),
+                    ["parcel", "Pack"],
+                  ].map(([k, l], i, arr) => {
+                    const at = arr.findIndex(([x]) => x === mode);
+                    return (
+                      <i key={k} className={i < at ? "done" : i === at ? "on" : ""}>
+                        {i < at ? <Check size={10} strokeWidth={3} /> : null}
+                        {l}
+                      </i>
+                    );
+                  })}
+                </span>
               </span>
               <span className="so-cam-n">{today.length} today</span>
               {cam.canTorch && (
@@ -433,7 +462,13 @@ export default function ScanOrders({
                 <X size={18} />
               </button>
             </div>
-            {!cam.ready && !cam.error && <p className="so-cam-msg">Starting camera…</p>}
+            {!cam.ready && !cam.error && (
+              <div className="so-cam-load" role="status">
+                <span className="so-spin" aria-hidden="true" />
+                <b>Starting camera…</b>
+                <small>Allow camera access if your phone asks</small>
+              </div>
+            )}
             {cam.error && <p className="so-cam-msg bad">{cam.error}</p>}
             <AnimatePresence>
               {flash && (
@@ -535,30 +570,8 @@ export default function ScanOrders({
                   </div>
                 )}
 
-                <label className="so-f">
-                  <span>Tracking ID</span>
-                  <span className="so-box">
-                    <input
-                      autoFocus={typeTrk}
-                      value={f.t}
-                      placeholder={withTrk ? "Scan with the button, or type" : "Type if you have it"}
-                      autoCapitalize="characters"
-                      onChange={(e) => setF((x) => ({ ...x, t: clean(e.target.value) }))}
-                    />
-                    <button
-                      type="button"
-                      aria-label="Scan tracking barcode"
-                      onClick={() => {
-                        reScanRef.current = true;
-                        setMode("tracking");
-                      }}
-                    >
-                      <ScanLine size={16} />
-                    </button>
-                  </span>
-                </label>
                 <div className="so-row">
-                  <label className="so-f so-w">
+                  <label className={`so-f so-w${digits(f.w) ? "" : " need"}`}>
                     <span>Weight</span>
                     <span className="so-box">
                       <input ref={wRef} inputMode="numeric" value={f.w} placeholder="grams" onChange={(e) => setF((x) => ({ ...x, w: digits(e.target.value) }))} />
@@ -586,6 +599,28 @@ export default function ScanOrders({
                     ))}
                   </div>
                 )}
+                <label className="so-f">
+                  <span>Tracking ID</span>
+                  <span className="so-box">
+                    <input
+                      autoFocus={typeTrk}
+                      value={f.t}
+                      placeholder={withTrk ? "Scan with the button, or type" : "Type if you have it"}
+                      autoCapitalize="characters"
+                      onChange={(e) => setF((x) => ({ ...x, t: clean(e.target.value) }))}
+                    />
+                    <button
+                      type="button"
+                      aria-label="Scan tracking barcode"
+                      onClick={() => {
+                        reScanRef.current = true;
+                        setMode("tracking");
+                      }}
+                    >
+                      <ScanLine size={16} />
+                    </button>
+                  </span>
+                </label>
                 {kind && (
                   <p className={`so-kind ${kind.k}`}>
                     {kind.k === "speed" ? <Truck size={14} /> : <Package size={14} />}
@@ -593,6 +628,11 @@ export default function ScanOrders({
                   </p>
                 )}
                 <div className="so-sh-foot">
+                  {books.length > 0 && tickN < books.length && (
+                    <p className="so-foot-warn">
+                      <AlertTriangle size={13} /> {books.length - tickN} book{books.length - tickN === 1 ? "" : "s"} not ticked in the pack check
+                    </p>
+                  )}
                   <button type="button" className="so-btn" onClick={nextParcel}>Skip</button>
                   <button type="button" className="so-btn primary" onClick={save} disabled={!digits(f.w) && !f.t.trim()}>
                     <Check size={17} /> Save &amp; scan next
@@ -602,6 +642,8 @@ export default function ScanOrders({
             )}
           </div>
         </div>
+        </div>,
+        document.body,
       )}
     </div>
   );

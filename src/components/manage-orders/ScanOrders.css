@@ -175,3 +175,75 @@
 }
 .so-chips button em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--adm-ink-3); }
 .so-chips button.on { border-color: var(--adm-accent, #ea580c); background: color-mix(in srgb, var(--adm-accent, #ea580c) 12%, transparent); }
+
+/* ── Mobile layout pass ──
+   The session is portalled to <body> inside a themed wrapper so it covers
+   the header, shipment bar and bottom nav. */
+.my-orders-page.so-portal {
+  position: fixed; inset: 0; z-index: 9400; min-height: 0; margin: 0; padding: 0;
+  background: none; transform: none; display: block;
+}
+.so-portal .so-sess { z-index: auto; }
+
+/* Camera top bar: step + progress */
+.so-cam-step { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.so-steps { display: flex; gap: 4px; }
+.so-steps i {
+  display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px;
+  font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.65); background: rgba(255, 255, 255, 0.12);
+}
+.so-steps i.on { color: #111; background: #fde047; }
+.so-steps i.done { color: #fff; background: rgba(22, 163, 74, 0.85); }
+
+/* Camera starting */
+.so-cam-load {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 8px; color: #fff; text-align: center; background: radial-gradient(circle at 50% 45%, #1f1f1f, #000 70%);
+}
+.so-cam-load b { font-size: 15px; }
+.so-cam-load small { font-size: 12.5px; color: rgba(255, 255, 255, 0.6); }
+.so-spin {
+  width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.18); border-top-color: #fde047;
+  animation: soSpin 0.8s linear infinite;
+}
+@keyframes soSpin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .so-spin { animation-duration: 2.4s; } }
+
+/* Packing: camera shrinks to a slim bar, form fills the rest, Save stays visible */
+.so-sess.m-parcel .so-cam { flex: 0 0 calc(74px + env(safe-area-inset-top, 0px)); }
+.so-sess.m-parcel .so-cam video { filter: brightness(0.3) blur(2px); }
+.so-sess.m-parcel .so-cam-top { background: none; }
+.so-sess.m-parcel .so-flash { display: none; }
+.so-sess.m-parcel .so-panel {
+  display: flex; flex-direction: column; margin-top: -10px; max-height: none;
+  padding-bottom: 0; border-radius: 18px 18px 0 0;
+}
+.so-sess.m-parcel .so-form { flex: 1 0 auto; gap: 14px; }
+.so-sh-foot {
+  position: sticky; bottom: 0; z-index: 2; flex-wrap: wrap; align-items: center;
+  margin: 4px -16px 0; padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: var(--adm-surface, #fff); border-top: 1px solid var(--adm-hairline);
+  box-shadow: 0 -8px 20px rgba(0, 0, 0, 0.08);
+}
+.so-sh-foot .so-btn:not(.primary) { flex: 0 0 auto; }
+.so-foot-warn {
+  flex: 0 0 100%; margin: 0 0 2px; display: flex; align-items: center; gap: 6px;
+  font-size: 12.5px; font-weight: 600; color: #b45309;
+}
+.mo-dark .so-foot-warn { color: #fbbf24; }
+
+/* Smaller covers: 4–5 per row on a phone, one-line titles */
+.so-covers { grid-template-columns: repeat(auto-fill, minmax(70px, 1fr)); gap: 8px; }
+.so-cover-img { border-radius: 8px; outline-width: 2px; }
+.so-cover small { font-size: 11px; -webkit-line-clamp: 1; }
+.so-cover-tick svg { width: 18px; height: 18px; }
+
+/* Weight is the one thing left to fill: show it */
+.so-w.need .so-box { border-color: var(--adm-accent, #ea580c); }
+.so-w.need > span:first-child::after { content: " · needed"; color: var(--adm-accent, #ea580c); }
+.so-row { grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); }
+
+@media (min-width: 720px) {
+  .so-sess { left: 50%; right: auto; width: min(560px, 100vw); transform: translateX(-50%); box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.6); }
+}

@@ -4,7 +4,79 @@
 // one file, empty fields are filled from the other files, and when two files
 // disagree the newest file wins (each disagreement is listed).
 
-import { productFromTracking, SPEED_MAX_GRAMS } from "./indiaPostBulk";
+import { productFromTracking, parseIpWorkbookFile } from "./indiaPostBulk";
+
+// The two files the console downloads:
+//   template: India Post's classic bulk template (ArticleDetails + 3 more tabs)
+//   online:   the one-sheet file uploaded on the India Post website
+//             ("New India Post format": has REG / OTP columns)
+export const FORMATS = {
+  template: { label: "India Post template", noun: "India Post template file" },
+  online: { label: "Online upload", noun: "online upload file" },
+};
+export const PRODUCTS = {
+  speed: { label: "Speed Post", prefix: "E" },
+  contractual: { label: "Contractual", prefix: "C" },
+};
+
+// Which of the two files this is, from its ArticleDetails header row.
+export async function detectFormat(file) {
+  const XLSX = await import("xlsx");
+  const wb = XLSX.read(await file.arrayBuffer(), { type: "array", sheetRows: 2 });
+  const name = wb.SheetNames.find((n) => n.toLowerCase() === "articledetails") || wb.SheetNames[0];
+  const head = (XLSX.utils.sheet_to_json(wb.Sheets[name] || {}, { header: 1 })[0] || []).map((h) =>
+    String(h).trim().toUpperCase(),
+  );
+  const has = (h) => head.includes(h);
+  if (!has("RECEIVER NAME") || !has("RECEIVER PINCODE")) return null; // not an India Post bulk file
+  if (has("REG") || has("OTP")) return "online";
+  if (has("SHAPE OF ARTICLE")) return "template";
+  return null;
+}
+
+// Speed or Contractual from the file itself: barcodes (E… / C…) first, then
+// the file name. { product, mixed, by } — product null when it can't tell.
+export function detectProduct(rows, fileName = "") {
+  let sp = 0;
+  let ct = 0;
+  rows.forEach((r) => {
+    const p = productFromTracking(r.barcode);
+    if (p === "speed") sp += 1;
+    else if (p === "contractual") ct += 1;
+  });
+  if (sp && ct) return { product: null, mixed: true, by: "barcodes" };
+  if (sp) return { product: "speed", by: "E… barcodes" };
+  if (ct) return { product: "contractual", by: "C… barcodes" };
+  if (/speed/i.test(fileName)) return { product: "speed", by: "file name" };
+  if (/contract/i.test(fileName)) return { product: "contractual", by: "file name" };
+  return { product: null, by: "" };
+}
+
+// Read + check one file against the merge it's being added to.
+// set: { product (chosen), format (from the first file, or null) }
+// → { ok, reason?, note?, format, product, rows, sender }
+export async function readForMerge(file, set) {
+  const format = await detectFormat(file).catch(() => null);
+  if (!format) return { ok: false, reason: "Not an India Post bulk file (no ArticleDetails columns)." };
+  if (set.format && format !== set.format)
+    return {
+      ok: false,
+      format,
+      reason: `This is an ${FORMATS[format].noun}. This merge is for ${FORMATS[set.format].noun}s only.`,
+    };
+  const { rows, sender } = await parseIpWorkbookFile(file);
+  const d = detectProduct(rows, file.name);
+  if (d.mixed) return { ok: false, format, reason: "This file has both Speed (E…) and Contractual (C…) barcodes." };
+  if (d.product && d.product !== set.product)
+    return {
+      ok: false,
+      format,
+      product: d.product,
+      reason: `This is a ${PRODUCTS[d.product].label} file (${d.by}). You're merging ${PRODUCTS[set.product].label}.`,
+    };
+  const note = d.product ? "" : `Type not detected: make sure it's a ${PRODUCTS[set.product].label} file.`;
+  return { ok: true, format, product: set.product, rows, sender, note };
+}
 
 // Fields compared / filled. Order matters only for the conflict list.
 export const MERGE_FIELDS = [
@@ -33,25 +105,6 @@ export function rowKey(r) {
   const bc = norm(r.barcode);
   if (bc) return `b:${bc}`;
   return `p:${s(r.mobile).replace(/\D/g, "").slice(-10)}|${s(r.pincode)}|${norm(r.receiverName)}`;
-}
-
-// Speed or Contractual for a whole file: barcodes first (E… / C…), then the
-// file name (our downloads are "indiapost-speed-…" / "indiapost-contractual-…"),
-// then weights (under 500 g → Speed).
-export function detectProduct(rows, fileName = "") {
-  let sp = 0;
-  let ct = 0;
-  rows.forEach((r) => {
-    const p = productFromTracking(r.barcode);
-    if (p === "speed") sp += 1;
-    else if (p === "contractual") ct += 1;
-  });
-  if (sp || ct) return sp >= ct ? "speed" : "contractual";
-  if (/speed/i.test(fileName)) return "speed";
-  if (/contract/i.test(fileName)) return "contractual";
-  const ws = rows.map((r) => parseFloat(r.weight)).filter((w) => w > 0);
-  if (ws.length) return ws.filter((w) => w < SPEED_MAX_GRAMS).length * 2 >= ws.length ? "speed" : "contractual";
-  return "speed";
 }
 
 // sources: [{ id, name, at (ms, newer wins), product, rows }]

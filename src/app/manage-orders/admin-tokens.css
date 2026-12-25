@@ -6588,6 +6588,32 @@ html:has(.my-orders-page.mo-glass) {
   text-align: center;
 }
 
+/* Filters → View: checkbox row */
+.mo-sheet-check { cursor: pointer; min-height: 44px; }
+.mo-sheet-check span { display: flex; flex-direction: column; gap: 2px; }
+.mo-sheet-check em { font-style: normal; font-size: 12px; font-weight: 400; opacity: 0.7; }
+.mo-sheet-check input { flex: none; width: 22px; height: 22px; accent-color: #ea580c; cursor: pointer; }
+
+/* Trustpilot review requests: mark by hand, and who was left out */
+.bulk-wa-item .bulk-wa-meta { flex: 1; }
+.bulk-wa-mark {
+  flex: none;
+  min-height: 36px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  opacity: 0.75;
+  cursor: pointer;
+}
+.bulk-wa-skiphead { margin-top: 8px; font-size: 12px; font-weight: 700; opacity: 0.7; }
+.bulk-wa-item.skipped { border-style: dashed; }
+.bulk-wa-item.skipped .bulk-wa-name { font-weight: 600; opacity: 0.75; }
+
 /* India Post preview: saved COD amount differs from order total − advance */
 .ip-cod-check {
   display: block;

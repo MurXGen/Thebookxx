@@ -141,9 +141,12 @@ export function daysFromToday(d, now = Date.now()) {
 // the same end date: placed time + the region's min/max days (Faster uses the
 // faster window); a date landing on a Sunday (India time) moves to Monday.
 // Returns epoch ms (from / by), or nulls when the order time is unknown.
-export function orderEtaWindow({ placedMs = 0, addr = {}, express = false } = {}) {
+// setMs (a date the shop set for this order, see parseDeliveryDate) replaces
+// the estimate: no "from", just "by" that day.
+export function orderEtaWindow({ placedMs = 0, addr = {}, express = false, setMs = 0 } = {}) {
   const win = deliveryWindows(addr);
   const [min, max] = express ? win.faster : win.standard;
+  if (setMs) return { min, max, from: null, by: setMs };
   if (!placedMs) return { min, max, from: null, by: null };
   const at = (n) => {
     let ms = placedMs + n * DAY;
@@ -159,3 +162,48 @@ export function placedFromOrderId(id) {
   const ms = Number((String(id || "").match(/(\d{13})/) || [])[1]);
   return ms > 1.6e12 && ms < Date.now() + DAY ? ms : 0;
 }
+
+// ── A delivery date set by hand (Manage Orders → Delivery date) ─────────────
+// Sheet column "Delivery Date", one cell: "30 Dec 2026 | Heavy rain in Assam".
+// Blank = use the estimate above. The part after "|" is shown to the customer.
+export const DELIVERY_DATE_COL = "Delivery Date";
+
+// India-time noon of a calendar day, so it reads as that day in any timezone
+// a customer is likely to be in.
+const istNoon = (y, m, d) => {
+  const ms = Date.UTC(y, m, d, 12) - IST_OFFSET_MIN * 60000;
+  const back = new Date(ms + IST_OFFSET_MIN * 60000);
+  return back.getUTCMonth() === m && back.getUTCDate() === d ? ms : 0; // 31 Feb → 0
+};
+
+// order row (or the cell's text) → { ms, note }; ms is 0 when nothing is set.
+// Also reads a plain date typed straight into the sheet.
+export function parseDeliveryDate(orderOrCell) {
+  const raw = orderOrCell && typeof orderOrCell === "object" ? orderOrCell[DELIVERY_DATE_COL] : orderOrCell;
+  const cell = String(raw ?? "").trim();
+  if (!cell) return { ms: 0, note: "" };
+  const cut = cell.indexOf("|");
+  const date = (cut < 0 ? cell : cell.slice(0, cut)).trim();
+  const note = cut < 0 ? "" : cell.slice(cut + 1).trim();
+  let ms = 0;
+  let m;
+  if ((m = date.match(/^Date\((\d+),(\d+),(\d+)/))) ms = istNoon(+m[1], +m[2], +m[3]);
+  else if ((m = date.match(/^(\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -](\d{4})$/))) {
+    const mo = MO.findIndex((x) => x.toLowerCase() === m[2].toLowerCase());
+    if (mo >= 0) ms = istNoon(+m[3], mo, +m[1]);
+  } else if ((m = date.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) ms = istNoon(+m[1], +m[2] - 1, +m[3]);
+  else if ((m = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) ms = istNoon(+m[3], +m[2] - 1, +m[1]);
+  return ms ? { ms, note } : { ms: 0, note: "" };
+}
+
+// ("2026-12-30", "Heavy rain") → "30 Dec 2026 | Heavy rain". The bar stays even
+// without a note, so Sheets keeps the cell as text and never reformats it.
+export function deliveryDateCell(ymd, note = "") {
+  const m = String(ymd || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m || !istNoon(+m[1], +m[2] - 1, +m[3])) return "";
+  const clean = String(note || "").replace(/\s+/g, " ").replace(/\|/g, "/").trim();
+  return `${+m[3]} ${MO[+m[2] - 1]} ${m[1]} | ${clean}`.trim();
+}
+
+// Epoch ms → "2026-12-30" (India date), for a date input.
+export const istYmd = (ms) => key(toIst(ms));

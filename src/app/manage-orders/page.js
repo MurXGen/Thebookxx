@@ -151,6 +151,7 @@ import {
   Mail,
   MailCheck,
   MoreVertical,
+  CalendarClock,
   Calculator,
   Delete,
   Moon,
@@ -240,6 +241,20 @@ import {
 } from "@/utils/orderEmail";
 import { getDeliveryCharge, isCareFeeBand } from "@/utils/cartOffers";
 import { trackingUrl } from "@/utils/trackingLink";
+import { DELIVERY_DATE_COL, parseDeliveryDate } from "@/lib/deliveryEta";
+import DeliveryDateSheet, { currentDelivery, fmtIstDay } from "@/components/manage-orders/DeliveryDateSheet";
+import {
+  TP_KEY,
+  TP_APP_BATCH,
+  trustpilotText,
+  isDeliveredOrder,
+  phone10Of,
+  splitForReview,
+  loadAsked,
+  saveAsked,
+  rememberHandoff,
+  takeHandoffPhones,
+} from "@/utils/trustpilotAsk";
 import { goOrder, GO_PROFILE, GO_REVIEW, GO_STORE } from "@/lib/goLinks";
 import {
   classifyOrderProduct,
@@ -554,7 +569,8 @@ const waMessages = (order) => {
   // Delivery Type column, or an India Post Speed-post tracking ID (starts "E").
   const isFaster = isSpeedShip(order, tracking);
   // Realistic India Post delivery window shown in the shipping messages.
-  const etaWindow = isFaster ? "1–6 days" : "5–9 days";
+  const setDate = parseDeliveryDate(order || {}); // a date we set wins over the usual window
+  const etaWindow = setDate.ms ? `by ${fmtIstDay(setDate.ms)}` : isFaster ? "1–6 days" : "5–9 days";
 
   // Review page link (appended to the delivered/review message).
   const reviewLine = `\n⭐ *Leave a review:* ${REVIEW_URL}`;
@@ -677,14 +693,25 @@ const waMessages = (order) => {
       key: "shipped",
       label: "Shipped",
       text:
-        `🚚 *Shipped*\n\n${hi}\nOn its way! Expected in *${etaWindow}*${isFaster ? " ⚡ (Faster delivery)" : ""} (minor weather delays possible).` +
+        `🚚 *Shipped*\n\n${hi}\nOn its way! Expected ${setDate.ms ? "" : "in "}*${etaWindow}*${isFaster ? " ⚡ (Faster delivery)" : ""} (minor weather delays possible).` +
         linkBlock,
     },
     {
       key: "transit",
       label: "In Transit",
       text:
-        `🛣️ *In transit*\n\n${hi}\nArriving in *${etaWindow}*${isFaster ? " ⚡ (Faster delivery)" : ""}. Thanks for your patience!` +
+        `🛣️ *In transit*\n\n${hi}\nArriving ${setDate.ms ? "" : "in "}*${etaWindow}*${isFaster ? " ⚡ (Faster delivery)" : ""}. Thanks for your patience!` +
+        linkBlock,
+    },
+    {
+      key: "newdate",
+      label: "Delivery date updated",
+      text:
+        `🗓️ *New delivery date*\n\n${hi}\n` +
+        (setDate.ms
+          ? `Your order should now reach you by *${fmtIstDay(setDate.ms)}*.${setDate.note ? ` ${setDate.note.replace(/[.\s]+$/, "")}.` : ""}`
+          : `Your order should reach you *${isFaster ? "within 1–6 days" : "within 5–9 days"}* of ordering.`) +
+        `\n\nSorry for the wait, and thank you for your patience. 🙏` +
         linkBlock,
     },
     {
@@ -724,6 +751,11 @@ const waMessages = (order) => {
       key: "delivered",
       label: "Delivered",
       text: `🎉 *Delivered*\n\n${hi}\nHope you love your books! A quick ⭐ *review* would mean a lot.${reviewLine}${linkBlock}`,
+    },
+    {
+      key: TP_KEY,
+      label: "Trustpilot review",
+      text: trustpilotText(order),
     },
     {
       key: "received",
@@ -766,7 +798,8 @@ const emailMessages = (order) => {
     order?.shippingId || order?.["Shipping ID"] || "",
   ).trim();
   const isFaster = isSpeedShip(order, tracking);
-  const etaWindow = isFaster ? "1–6 days" : "5–9 days";
+  const setDate = parseDeliveryDate(order || {}); // a date we set wins over the usual window
+  const etaWindow = setDate.ms ? `by ${fmtIstDay(setDate.ms)}` : isFaster ? "1–6 days" : "5–9 days";
 
   const phone10 = String(order?.["Phone Number"] || "")
     .replace(/\D/g, "")
@@ -875,7 +908,7 @@ const emailMessages = (order) => {
       subject: `It's on the way! Your TheBookX order has shipped 🚚`,
       body:
         `Hi ${first},\n\n` +
-        `Your books are officially on the move and should reach you in ${etaWindow}${isFaster ? " (⚡ Faster delivery)" : ""}.` +
+        `Your books are officially on the move and should reach you ${setDate.ms ? "" : "in "}${etaWindow}${isFaster ? " (⚡ Faster delivery)" : ""}.` +
         (tracking ? `\n\nTracking ID: ${tracking}\nTrack live: ${trackingUrl(tracking)}` : "") +
         footer,
     },
@@ -885,7 +918,7 @@ const emailMessages = (order) => {
       subject: `Your books are in transit — arriving soon 🛣️`,
       body:
         `Hi ${first},\n\n` +
-        `Just a quick note that your order is in transit and expected in ${etaWindow}${isFaster ? " (⚡ Faster delivery)" : ""}. Thanks for your patience!` +
+        `Just a quick note that your order is in transit and expected ${setDate.ms ? "" : "in "}${etaWindow}${isFaster ? " (⚡ Faster delivery)" : ""}. Thanks for your patience!` +
         footer,
     },
     {
@@ -5754,6 +5787,7 @@ export default function ManageOrdersPage() {
   const [paymentFilter, setPaymentFilter] = useState("all");
   const [copiedId, setCopiedId] = useState(null);
   const [sortOrder, setSortOrder] = useState("desc"); // "desc" = latest first
+  const [fastFirst, setFastFirst] = useState(true); // Thunder, then Express, on top
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [selectedDate, setSelectedDate] = useState(""); // "YYYY-MM-DD" from calendar
@@ -7502,8 +7536,32 @@ export default function ManageOrdersPage() {
   // Orders for the bulk WhatsApp sheet when opened from Track (selected
   // tracking IDs); null = the Orders tab selection.
   const [bulkPool, setBulkPool] = useState(null);
+  const hasDeliveryDateCol = useRef(false); // the sheet has the Delivery Date column
   const bulkOrders = () =>
     bulkPool || orders.filter((o) => selectedIds.includes(o["Order ID"]));
+  // Return/refund requests (Exchange Books tab), keyed by Order ID.
+  const [returnsByOrder, setReturnsByOrder] = useState({});
+  // Trustpilot review requests: who was asked already (this device), and who
+  // the user chose to include anyway in the open sheet.
+  const [tpAsked, setTpAsked] = useState(loadAsked);
+  const [tpForce, setTpForce] = useState([]);
+  const markTpAsked = (phones, asked = true) => setTpAsked(saveAsked(phones, asked));
+  const tpSplit = (list, sheet = false) =>
+    splitForReview(list, {
+      log: tpAsked,
+      returns: returnsByOrder,
+      sentNow: sheet ? bulkSent : [],
+      force: sheet ? tpForce : [],
+    });
+  // Who the open sheet will message: everyone picked, except that a review
+  // request goes only to delivered customers who weren't asked before.
+  const bulkTargets = () =>
+    bulkStage === TP_KEY ? tpSplit(bulkOrders(), true).ready : bulkOrders();
+  const openTrustpilotAsk = () => {
+    setBulkSent([]);
+    setTpForce([]);
+    setBulkStage(TP_KEY);
+  };
   // "Auto next": after each chat, coming back to this page opens the next
   // person's chat by itself (and ticks them as sent). Remembered per device.
   const [bulkAuto, setBulkAuto] = useState(false);
@@ -7570,6 +7628,7 @@ export default function ManageOrdersPage() {
       })
       .filter(Boolean);
     if (!q.length) return;
+    rememberHandoff(bulkStage, list);
     window.location.href =
       "intent://wa#Intent;scheme=tbxadmin;package=in.thebookx.admin;S.q=" +
       encodeURIComponent(JSON.stringify(q)) +
@@ -7582,6 +7641,8 @@ export default function ManageOrdersPage() {
     const split = (k) => String(q.get(k) || "").split(",").filter(Boolean);
     const sent = split("wa_sent");
     const fail = split("wa_fail");
+    const asked = takeHandoffPhones(sent);
+    if (asked.length) markTpAsked(asked);
     const url = new URL(window.location.href);
     ["wa_sent", "wa_fail"].forEach((k) => url.searchParams.delete(k));
     window.history.replaceState(window.history.state, "", url);
@@ -7606,6 +7667,7 @@ export default function ManageOrdersPage() {
     } catch {}
     bulkAwayRef.current = true;
     setBulkSent((prev) => (prev.includes(o["Order ID"]) ? prev : [...prev, o["Order ID"]]));
+    if (bulkStage === TP_KEY) markTpAsked([phone10Of(o)]);
     return true;
   };
   useEffect(() => {
@@ -7613,12 +7675,13 @@ export default function ManageOrdersPage() {
       bulkAwayRef.current = false;
       setBulkBlocked(false);
       setBulkPool(null);
+      setTpForce([]);
       return;
     }
     const onBack = () => {
       if (document.visibilityState !== "visible" || !bulkAwayRef.current || !bulkAuto) return;
       bulkAwayRef.current = false;
-      const next = bulkOrders().find((o) => !bulkSent.includes(o["Order ID"]));
+      const next = bulkTargets().find((o) => !bulkSent.includes(o["Order ID"]));
       if (!next) return;
       setTimeout(() => {
         if (!bulkOpenChat(next)) setBulkBlocked(true);
@@ -7632,7 +7695,7 @@ export default function ManageOrdersPage() {
       window.removeEventListener("focus", onBack);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bulkStage, bulkAuto, bulkSent, selectedIds, orders, bulkPool]);
+  }, [bulkStage, bulkAuto, bulkSent, selectedIds, orders, bulkPool, tpAsked, tpForce, returnsByOrder]);
   const [mergeGroup, setMergeGroup] = useState(null); // customer group under merge preview
   const [merging, setMerging] = useState(false); // merge write in progress
   const [mergeStatusDrafts, setMergeStatusDrafts] = useState({}); // per-order status edits in merge modal
@@ -8564,8 +8627,6 @@ export default function ManageOrdersPage() {
   const [rmOrder, setRmOrder] = useState(null); // order being edited
   const [rmLineIdx, setRmLineIdx] = useState(-1); // which book line to remove
   const [rmBusy, setRmBusy] = useState(false);
-  // Return/refund requests (Exchange Books tab), keyed by Order ID.
-  const [returnsByOrder, setReturnsByOrder] = useState({});
   const [rxReq, setRxReq] = useState(null); // request open in the receive modal
   const [rxAmount, setRxAmount] = useState(""); // approved refund amount input
   const [rxBusy, setRxBusy] = useState(false);
@@ -10053,6 +10114,7 @@ export default function ManageOrdersPage() {
 
       const headers = data.table.cols.map((col) => col.label);
       const rows = data.table.rows;
+      hasDeliveryDateCol.current = headers.includes(DELIVERY_DATE_COL);
       // Guard: if the sheet's "Order Status" header cell gets overwritten
       // (e.g. someone typed "In Transit" into it), find the status column by
       // its values so every order doesn't fall into "Pending".
@@ -11828,6 +11890,7 @@ export default function ManageOrdersPage() {
       if (p.dateFrom) setDateFrom(p.dateFrom);
       if (p.dateTo) setDateTo(p.dateTo);
       if (p.sortOrder) setSortOrder(p.sortOrder);
+      if (p.fastFirst === false) setFastFirst(false);
     } catch (_) {}
     setPrefsLoaded(true);
   }, []);
@@ -11845,6 +11908,7 @@ export default function ManageOrdersPage() {
           dateFrom,
           dateTo,
           sortOrder,
+          fastFirst,
         }),
       );
     } catch (_) {}
@@ -11856,6 +11920,7 @@ export default function ManageOrdersPage() {
     dateFrom,
     dateTo,
     sortOrder,
+    fastFirst,
   ]);
 
   // Apply filters, re-sort at the end so search/filter results stay newest-first
@@ -14011,6 +14076,7 @@ export default function ManageOrdersPage() {
   const [emailingOrder, setEmailingOrder] = useState(""); // template key being sent
   const emailStatusTemplates = (order) => {
     const faster = isSpeedShip(order);
+    const setDate = parseDeliveryDate(order || {}); // a date we set wins
     const eta = faster ? "1–6 days" : "5–9 days";
     // Dates from the order's own timestamp.
     const od = (() => {
@@ -14030,7 +14096,7 @@ export default function ManageOrdersPage() {
             month: "short",
           })
         : "";
-    const expectedBy = fmt(addDays(od, faster ? 5 : 9));
+    const expectedBy = setDate.ms ? fmtIstDay(setDate.ms) : fmt(addDays(od, faster ? 5 : 9));
     const soon = fmt(addDays(new Date(), 1));
     const byLine = expectedBy ? ` — by around ${expectedBy}` : "";
     // COD line (keep the amount ready).
@@ -14091,7 +14157,7 @@ export default function ManageOrdersPage() {
         status: "In Transit",
         heading: "Your order has shipped 🚚",
         subheading:
-          `Your parcel has been handed to India Post and is officially on its way — it usually reaches you in ${eta}${byLine}. Tap "Track live" below to follow every scan on Track91, where you can also switch on delivery alerts. If you won't be home when it arrives, please let a neighbour or family member know so it isn't missed.${codNote}`,
+          `Your parcel has been handed to India Post and is officially on its way — ${setDate.ms ? `it should reach you by ${expectedBy}` : `it usually reaches you in ${eta}${byLine}`}. Tap "Track live" below to follow every scan on Track91, where you can also switch on delivery alerts. If you won't be home when it arrives, please let a neighbour or family member know so it isn't missed.${codNote}`,
       },
       {
         key: "transit",
@@ -14103,10 +14169,10 @@ export default function ManageOrdersPage() {
       },
       {
         key: "transit_eta",
-        label: `⏳ In transit · ~${eta}`,
+        label: setDate.ms ? `⏳ In transit · by ${expectedBy}` : `⏳ In transit · ~${eta}`,
         status: "In Transit",
         heading: "Almost there 📍",
-        subheading: `Your parcel is in your region and should reach you in about ${eta}${byLine}. Deliveries happen anytime between 8 AM and 9 PM, so please keep someone available to collect it, or let a neighbour accept it so it isn't returned.${codNote}`,
+        subheading: `Your parcel is in your region and should reach you ${setDate.ms ? `by ${expectedBy}` : `in about ${eta}${byLine}`}. Deliveries happen anytime between 8 AM and 9 PM, so please keep someone available to collect it, or let a neighbour accept it so it isn't returned.${codNote}`,
       },
       {
         key: "early",
@@ -15237,6 +15303,51 @@ export default function ManageOrdersPage() {
   // ── Inline row edits from the order card (all write in place via the Apps
   // Script). Each does an optimistic local update so the card reflects the
   // change immediately, then re-fetches to reconcile with the sheet.
+  // ── Delivery date: set by hand on open orders, else the estimate ─────────
+  const [ddOrders, setDdOrders] = useState(null); // orders in the sheet
+  const [ddBusy, setDdBusy] = useState(false);
+  const deliveryOf = (o) =>
+    currentDelivery(o, getOrderDate(o)?.getTime() || 0, isSpeedShip(o));
+  const ddItem = (o) => ({ order: o, now: deliveryOf(o) });
+  const canSetDelivery = (o) =>
+    !!o["Order ID"] && !["delivered", "closed", "issues"].includes(phaseOf(o)) && !isDeliveredOrder(o);
+  const saveDeliveryDate = async (cell) => {
+    const list = ddOrders || [];
+    // Writing to a column that isn't there would be lost without a word.
+    if (!hasDeliveryDateCol.current) {
+      showToast(`Add a "${DELIVERY_DATE_COL}" column to the orders sheet, then refresh`, "error");
+      return;
+    }
+    setDdBusy(true);
+    const failed = [];
+    for (let i = 0; i < list.length; i += 8) {
+      await Promise.all(
+        list.slice(i, i + 8).map(async (o) => {
+          const id = o["Order ID"];
+          try {
+            await updateOrderRow(id, { [DELIVERY_DATE_COL]: cell });
+            patchLocalOrder(id, { [DELIVERY_DATE_COL]: cell });
+          } catch (e) {
+            console.error("Delivery date save failed for", id, e);
+            failed.push(o);
+          }
+        }),
+      );
+    }
+    setDdBusy(false);
+    if (failed.length) {
+      setDdOrders(failed); // keep only what still needs saving
+      showToast(`${failed.length} of ${list.length} not saved. Try again.`, "error");
+      return;
+    }
+    setDdOrders(null);
+    showToast(
+      cell
+        ? `Delivery date saved${list.length > 1 ? ` for ${list.length} orders` : ""}. Customers will see it.`
+        : "Back to the estimated date",
+      "success",
+    );
+  };
   const patchLocalOrder = (orderId, patch) => {
     setOrders((prev) =>
       prev.map((o) =>
@@ -16473,11 +16584,18 @@ export default function ManageOrdersPage() {
     setTodoFilter(k);
     goToTab("orders");
   };
-  const visibleOrdersRaw = todoStep
+  const visibleOrdersBase = todoStep
     ? sortByDate(orders.filter((o) => o["Order ID"] && todoStep.test(o)), "asc")
     : packFilter
       ? listOrders.filter((o) => pickStateOf(o) === packFilter)
       : listOrders;
+  // Thunder first, then Express, keeping the date order inside each group.
+  // Delivered and closed orders have nothing left to rush, so they don't move.
+  const fastRank = (o) =>
+    isDeliveredOrder(o) || phaseOf(o) === "issues" ? 2 : isThunderOrder(o) ? 0 : isSpeedShip(o) ? 1 : 2;
+  const visibleOrdersRaw = fastFirst
+    ? [0, 1, 2].flatMap((k) => visibleOrdersBase.filter((o) => fastRank(o) === k))
+    : visibleOrdersBase;
   // Pinned cards first (in pin order), then the rest as sorted.
   const visibleOrders = pinnedIds.length
     ? [
@@ -17284,7 +17402,17 @@ export default function ManageOrdersPage() {
               {nBooks} book{nBooks === 1 ? "" : "s"}
             </span>
           </span>
-          <small>{[place, when].filter(Boolean).join(" · ")}</small>
+          <small>
+            {[
+              place,
+              when,
+              canSetDelivery(order) && parseDeliveryDate(order).ms
+                ? `new date ${fmtIstDay(parseDeliveryDate(order).ms)}`
+                : "",
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </small>
         </span>
         <span className="mo-crow-r">
           <b>₹{total.toLocaleString("en-IN")}</b>
@@ -17919,6 +18047,31 @@ export default function ManageOrdersPage() {
                                     </span>
                                   )}
                                 </div>
+                              );
+                            })()}
+
+                            {/* Delivery date the customer sees; tap to extend it. */}
+                            {canSetDelivery(order) && (() => {
+                              const dl = deliveryOf(order);
+                              return (
+                                <button
+                                  type="button"
+                                  className={`dd-row${dl.isSet ? " set" : ""}${dl.late ? " late" : ""}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setDdOrders([order]);
+                                  }}
+                                >
+                                  <CalendarClock size={17} aria-hidden="true" />
+                                  <span className="dd-row-t">
+                                    <b>{dl.by ? `Delivery by ${fmtIstDay(dl.by)}` : "No delivery date"}</b>
+                                    <small>
+                                      {dl.late ? "Date has passed · " : ""}
+                                      {dl.isSet ? dl.note || "Set by you" : "Estimated"}
+                                    </small>
+                                  </span>
+                                  <span className="dd-row-go">{dl.isSet ? "Change" : "Extend"}</span>
+                                </button>
                               );
                             })()}
 
@@ -24158,6 +24311,20 @@ export default function ManageOrdersPage() {
                                           </button>
                                         </div>
                                       </div>
+                                      <label className="mo-sheet-row mo-sheet-check">
+                                        <span>
+                                          Thunder &amp; Express first
+                                          <em>Undelivered fast orders stay on top</em>
+                                        </span>
+                                        <input
+                                          type="checkbox"
+                                          checked={fastFirst}
+                                          onChange={(e) => {
+                                            setFastFirst(e.target.checked);
+                                            setOrdersPage(0);
+                                          }}
+                                        />
+                                      </label>
                                       {orderView === "cards" && (
                                         <div className="mo-sheet-row">
                                           <span>Card detail</span>
@@ -28712,11 +28879,13 @@ export default function ManageOrdersPage() {
                                             }))
                                           }
                                         >
-                                          {waMessages({}).map((m) => (
-                                            <option key={m.key} value={m.key}>
-                                              {m.label}
-                                            </option>
-                                          ))}
+                                          {waMessages({})
+                                            .filter((m) => m.key !== TP_KEY || isDeliveredOrder(r))
+                                            .map((m) => (
+                                              <option key={m.key} value={m.key}>
+                                                {m.label}
+                                              </option>
+                                            ))}
                                         </select>
                                         <button
                                           type="button"
@@ -28732,6 +28901,7 @@ export default function ManageOrdersPage() {
                                                 r["Phone Number"],
                                                 msg.text,
                                               );
+                                            if (msg?.key === TP_KEY) markTpAsked([phone10Of(r)]);
                                           }}
                                         >
                                           <FaWhatsapp size={15} />
@@ -29167,6 +29337,17 @@ export default function ManageOrdersPage() {
                             </button>
                           );
                         })()}
+                        {bulkOrders().some(isDeliveredOrder) && (
+                          <button
+                            type="button"
+                            className="mo-selbar-wa"
+                            title="Ask for a Trustpilot review on WhatsApp"
+                            aria-label="Ask selected delivered customers for a Trustpilot review on WhatsApp"
+                            onClick={openTrustpilotAsk}
+                          >
+                            <FaWhatsapp size={18} />
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="mo-selbar-primary"
@@ -29295,6 +29476,38 @@ export default function ManageOrdersPage() {
                                           </button>
                                         </div>
                                       )}
+                                    </section>
+
+                                    <section className="mo-sheet-sec">
+                                      <h4>Delivery date</h4>
+                                      <div className="mo-sheet-list">
+                                        {(() => {
+                                          const open = bulkOrders().filter(canSetDelivery);
+                                          return (
+                                            <button
+                                              type="button"
+                                              disabled={!open.length}
+                                              onClick={() => {
+                                                setDdOrders(open);
+                                                close();
+                                              }}
+                                            >
+                                              <CalendarClock size={17} />
+                                              <span>
+                                                Extend delivery date
+                                                <em>
+                                                  {!n
+                                                    ? "Tick orders first"
+                                                    : open.length < n
+                                                      ? `${n - open.length} delivered or closed left out`
+                                                      : "New date and a note for the customer"}
+                                                </em>
+                                              </span>
+                                              <b>{open.length}</b>
+                                            </button>
+                                          );
+                                        })()}
+                                      </div>
                                     </section>
 
                                     {/* Bulk → Dispatch queue (selected, or all in view). */}
@@ -29552,6 +29765,32 @@ export default function ManageOrdersPage() {
                                           </span>
                                           <b>{emailScope.length}</b>
                                         </button>
+                                        {(() => {
+                                          const { ready, skipped } = tpSplit(bulkOrders());
+                                          return (
+                                            <button
+                                              type="button"
+                                              disabled={!n}
+                                              onClick={() => {
+                                                openTrustpilotAsk();
+                                                close();
+                                              }}
+                                            >
+                                              <FaWhatsapp size={17} />
+                                              <span>
+                                                Ask for a Trustpilot review
+                                                <em>
+                                                  {!n
+                                                    ? "Tick delivered orders first"
+                                                    : skipped.length
+                                                      ? `WhatsApp · ${skipped.length} left out (not delivered or already asked)`
+                                                      : "WhatsApp · delivered customers"}
+                                                </em>
+                                              </span>
+                                              <b>{ready.length}</b>
+                                            </button>
+                                          );
+                                        })()}
                                       </div>
                                       {selectedIds.length > 0 && (
                                         <div className="mo-sheet-wa">
@@ -32961,9 +33200,18 @@ export default function ManageOrdersPage() {
 
                 // "Ask for email" only when the order has none — and then first.
                 const hasMail = !!String(waPickerOrder["Email"] || "").trim();
-                const waAll = waMessages(waPickerOrder).filter(
-                  (m) => m.key !== "askemail" || !hasMail,
-                );
+                const tpAskedAt = tpAsked[phone10Of(waPickerOrder)];
+                const waAll = waMessages(waPickerOrder)
+                  .filter((m) => m.key !== "askemail" || !hasMail)
+                  .filter((m) => m.key !== TP_KEY || isDeliveredOrder(waPickerOrder))
+                  .map((m) =>
+                    m.key === TP_KEY && tpAskedAt
+                      ? {
+                          ...m,
+                          label: `${m.label} · asked ${new Date(tpAskedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`,
+                        }
+                      : m,
+                  );
                 const opts = [
                   ...waAll.filter((m) => m.key === "askemail"),
                   ...waAll.filter((m) => m.key !== "askemail"),
@@ -33057,6 +33305,7 @@ export default function ManageOrdersPage() {
                             waPickerOrder["Phone Number"],
                             selOpt.text,
                           );
+                          if (selOpt.key === TP_KEY) markTpAsked([phone10Of(waPickerOrder)]);
                           setWaPickerOrder(null);
                         }}
                       >
@@ -33493,6 +33742,40 @@ export default function ManageOrdersPage() {
                   )}
                 </button>
               </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* ===== Delivery date (one order or many) ===== */}
+      <AnimatePresence>
+        {ddOrders && (
+          <motion.div
+            className="bill-modal-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={() => !ddBusy && setDdOrders(null)}
+          >
+            <motion.div
+              className="bill-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Delivery date"
+              initial={{ y: "100%", opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: "100%", opacity: 0 }}
+              transition={{ duration: 0.3, ease: "easeOut" }}
+              onClick={(e) => e.stopPropagation()}
+              style={{ maxWidth: "480px" }}
+            >
+              <DeliveryDateSheet
+                key={ddOrders.map((o) => o["Order ID"]).join()}
+                items={ddOrders.map(ddItem)}
+                busy={ddBusy}
+                onSave={saveDeliveryDate}
+                onClose={() => setDdOrders(null)}
+              />
             </motion.div>
           </motion.div>
         )}
@@ -34453,7 +34736,11 @@ export default function ManageOrdersPage() {
               onClick={(e) => e.stopPropagation()}
             >
               {(() => {
-                const selectedOrders = bulkOrders();
+                const isTp = bulkStage === TP_KEY;
+                const tp = isTp ? tpSplit(bulkOrders(), true) : null;
+                const selectedOrders = tp ? tp.ready : bulkOrders();
+                const unsent = selectedOrders.filter((o) => !bulkSent.includes(o["Order ID"]));
+                const appBatch = isTp ? unsent.slice(0, TP_APP_BATCH) : unsent;
                 const stageLabel =
                   waMessages({}).find((m) => m.key === bulkStage)?.label ||
                   "Message";
@@ -34471,6 +34758,7 @@ export default function ManageOrdersPage() {
                     setBulkSent((prev) =>
                       prev.includes(o["Order ID"]) ? prev : [...prev, o["Order ID"]],
                     );
+                    if (isTp) markTpAsked([phone10Of(o)]);
                   }
                 };
                 return (
@@ -34486,6 +34774,7 @@ export default function ManageOrdersPage() {
                             onChange={(e) => {
                               setBulkStage(e.target.value);
                               setBulkSent([]);
+                              setTpForce([]);
                             }}
                           >
                             {waMessages({}).map((m) => (
@@ -34512,13 +34801,18 @@ export default function ManageOrdersPage() {
                       <button
                         type="button"
                         className="pri-big-btn width100 bulk-wa-native"
-                        onClick={() =>
-                          nativeWaSendAll(selectedOrders.filter((o) => !bulkSent.includes(o["Order ID"])))
-                        }
+                        onClick={() => nativeWaSendAll(appBatch)}
                       >
-                        <FaWhatsapp size={15} /> Auto-send all{" "}
-                        {selectedOrders.filter((o) => !bulkSent.includes(o["Order ID"])).length} in the app
+                        <FaWhatsapp size={15} />{" "}
+                        {appBatch.length < unsent.length
+                          ? `Auto-send the first ${appBatch.length} of ${unsent.length} in the app`
+                          : `Auto-send all ${unsent.length} in the app`}
                       </button>
+                    )}
+                    {tp && !tp.ready.length && (
+                      <div className="bulk-wa-blocked">
+                        No one to ask here. Pick delivered orders that haven&apos;t been asked yet.
+                      </div>
                     )}
                     <label className="bulk-wa-auto">
                       <input type="checkbox" checked={bulkAuto} onChange={toggleBulkAuto} />
@@ -34565,6 +34859,22 @@ export default function ManageOrdersPage() {
                                 +91 {o["Phone Number"]}
                               </span>
                             </div>
+                            {isTp && (
+                              <button
+                                type="button"
+                                className="bulk-wa-mark"
+                                onClick={() => {
+                                  markTpAsked([phone10Of(o)], !sent);
+                                  setBulkSent((prev) =>
+                                    sent
+                                      ? prev.filter((id) => id !== o["Order ID"])
+                                      : [...prev, o["Order ID"]],
+                                  );
+                                }}
+                              >
+                                {sent ? "Not sent" : "Already asked"}
+                              </button>
+                            )}
                             <button
                               type="button"
                               className={`bulk-wa-send ${sent ? "done" : ""}`}
@@ -34583,6 +34893,30 @@ export default function ManageOrdersPage() {
                           </div>
                         );
                       })}
+                      {tp?.skipped.length > 0 && (
+                        <>
+                          <span className="bulk-wa-skiphead">
+                            Left out · {tp.skipped.length}
+                          </span>
+                          {tp.skipped.map(({ order: o, why, canForce }) => (
+                            <div key={`skip-${o["Order ID"]}`} className="bulk-wa-item skipped">
+                              <div className="bulk-wa-meta">
+                                <span className="bulk-wa-name">{o["Customer Name"] || "—"}</span>
+                                <span className="bulk-wa-phone">{why}</span>
+                              </div>
+                              {canForce && (
+                                <button
+                                  type="button"
+                                  className="bulk-wa-mark"
+                                  onClick={() => setTpForce((prev) => [...prev, o["Order ID"]])}
+                                >
+                                  Include anyway
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </>
+                      )}
                     </div>
                   </>
                 );

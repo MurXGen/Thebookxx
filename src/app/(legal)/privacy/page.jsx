@@ -2,6 +2,7 @@ import { Lock, Ban, Truck, UserCheck, Trash2, MessageCircle } from "lucide-react
 import { POLICY_EFFECTIVE_DATE, SUPPORT, mailto } from "@/lib/policy";
 import {
   LegalGlance,
+  LegalHead,
   LegalToc,
   GrievanceCard,
 } from "@/components/legal/LegalBits";
@@ -62,24 +63,16 @@ const SECTIONS = [
 
 export default function PrivacyPolicy() {
   return (
-    <main className="legal-page">
-      <div className="legal-header">
-        <h1>Privacy Policy</h1>
-        <div className="legal-header-meta">
-          <span className="last-updated">
-            Last updated: {POLICY_EFFECTIVE_DATE}
-          </span>
-          <p className="legal-intro">
-            This policy explains what personal data TheBookX collects when you
-            use <a href="https://thebookx.in">thebookx.in</a> or talk to us on
-            WhatsApp, why we need it, who we share it with and how you can
-            control it. TheBookX is the &ldquo;Data Fiduciary&rdquo; for your
-            data under the Digital Personal Data Protection Act, 2023 (&ldquo;DPDP
-            Act&rdquo;), and this policy also follows the Information Technology
-            Act, 2000 and its rules.
-          </p>
-        </div>
-      </div>
+    <div className="legal-page">
+      <LegalHead title="Privacy Policy" mark="Privacy" updated={POLICY_EFFECTIVE_DATE}>
+          This policy explains what personal data TheBookX collects when you
+          use <a href="https://thebookx.in">thebookx.in</a> or talk to us on
+          WhatsApp, why we need it, who we share it with and how you can
+          control it. TheBookX is the &ldquo;Data Fiduciary&rdquo; for your
+          data under the Digital Personal Data Protection Act, 2023 (&ldquo;DPDP
+          Act&rdquo;), and this policy also follows the Information Technology
+          Act, 2000 and its rules.
+      </LegalHead>
 
       <LegalGlance items={GLANCE} />
       <LegalToc sections={SECTIONS} />
@@ -360,6 +353,6 @@ export default function PrivacyPolicy() {
         </p>
         <GrievanceCard />
       </section>
-    </main>
+    </div>
   );
 }

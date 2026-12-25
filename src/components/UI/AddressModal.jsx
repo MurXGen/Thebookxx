@@ -1,12 +1,12 @@
 "use client";
 import "./AddressModal.styles.css";
+import "@/components/checkout/Checkout.styles.css";
 
 import PlacingOrder from "@/components/UI/PlacingOrder";
 import { isCareFeeBand } from "@/utils/cartOffers";
 import GiftCardPay from "@/components/UI/GiftCardPay";
 import CheckoutAddMore from "@/components/UI/CheckoutAddMore";
 import CheckoutHelp from "@/components/UI/CheckoutHelp";
-import { XmasSnow } from "@/components/XmasDecor";
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useLayoutEffect, useState, useRef, useMemo, Fragment } from "react";
 import { createPortal } from "react-dom";
@@ -94,6 +94,7 @@ import {
   orderWalletReward,
   fetchOrderStatusById,
   fetchWalletBalance,
+  savedOk,
   updateOrderRow,
   deliveryTypeValue,
 } from "@/utils/googleFormOrder";
@@ -112,7 +113,7 @@ import { askNotifyPermission, copyUpiId } from "@/utils/upiApps";
 import { savePendingUpi, clearPendingUpi } from "@/utils/pendingUpi";
 import { rewardNote } from "@/utils/orderRewards";
 import { PAYMENT_PENDING_STATUS, markPaymentPending } from "@/lib/paymentPending";
-import { deliveryWindows, isFastRegion, windowText, etaRangeFor, getDeliveryEta, fmtEtaRange } from "@/lib/deliveryEta";
+import { deliveryWindows, isFastRegion, windowText, etaRangeFor, getDeliveryEta, fmtEtaRange, orderEtaWindow, toIst } from "@/lib/deliveryEta";
 import { isThunderPincode, thunderCharge, thunderEta, thunderDeliveryType } from "@/lib/thunderDelivery";
 
 // WhatsApp buttons on the UPI QR screen are hidden for now; the order page
@@ -1152,6 +1153,10 @@ export default function AddressModal({
                 : pay === "ADV"
                   ? "COD · ₹99 advance"
                   : "UPI",
+            phone: digits,
+            altPhone: altPhone || "",
+            address: { line: address, city, state, pincode },
+            delivery: { text: etaTextFor(fasterDelivery) },
             orderUrl:
               digits.length === 10
                 ? `https://thebookx.in/profile/${digits}/orders/${encodeURIComponent(oid)}`
@@ -1165,6 +1170,7 @@ export default function AddressModal({
               bookmarks: bookmarkCharge,
               packaging: packCharge,
               quickReads: qrAddOn,
+              walletTopUp: topUp,
               offerDiscount: activeOfferDiscount,
               couponDiscount: appliedCoupon ? couponDiscount : 0,
               wallet: walletApplied,
@@ -1422,6 +1428,10 @@ export default function AddressModal({
           cartValue: Math.round(finalPayable),
         }),
       });
+      if (res.status === 429) {
+        setCouponErr("Too many tries. Please wait a minute and try again.");
+        return;
+      }
       const j = await res.json();
       if (j.ok && j.discount > 0) {
         // Store the coupon's RULE (type/value/cap) so the discount is recomputed
@@ -1971,6 +1981,13 @@ export default function AddressModal({
     }
   }, [open]);
 
+  // "Tue 29 Dec – Sat 2 Jan" for the chosen speed (alerts and the email).
+  const etaTextFor = (isFaster) => {
+    if (isFaster && thunderOn) return `By ${tEta.dateText}`;
+    const w = orderEtaWindow({ placedMs: Date.now(), addr: { state, city, district, pincode }, express: isFaster });
+    return fmtEtaRange(toIst(w.from), toIst(w.by));
+  };
+
   // Submit to Google Form (the sheet's source of truth).
   // IMPORTANT: `isFaster` must be passed explicitly when the caller knows the
   // user's delivery-speed choice, because `setFasterDelivery` is async and
@@ -2421,6 +2438,7 @@ export default function AddressModal({
           address,
           district,
           area,
+          ...contactExtra(),
           fasterDelivery,
           giftWrap,
           orderId: placedOrderId || upiOrderRef,
@@ -2461,6 +2479,15 @@ export default function AddressModal({
     notifyCODToTelegram(false);
   };
 
+  // Extra details for the shop's alerts.
+  const contactExtra = () => ({
+    state,
+    altPhone,
+    email,
+    receiver: /^[6-9]\d{9}$/.test(recvNumber) ? recvNumber : "",
+    etaText: etaTextFor(fasterDelivery),
+  });
+
   // Sends the Telegram notification for a COD order (no WhatsApp redirect).
   const notifyCODToTelegram = async (isFaster) => {
     if (!notifyTelegram) return;
@@ -2473,6 +2500,7 @@ export default function AddressModal({
         address: fullAddress,
         district,
         area,
+        ...contactExtra(),
         fasterDelivery: isFaster,
         giftWrap,
         orderId: codConfirmRef.current?.oid || placedOrderId || "",
@@ -2514,6 +2542,7 @@ export default function AddressModal({
         address: fullAddress,
         district,
         area,
+        ...contactExtra(),
         fasterDelivery,
         giftWrap,
         orderId: oid,
@@ -2561,6 +2590,7 @@ export default function AddressModal({
           address,
           district,
           area,
+          ...contactExtra(),
           fasterDelivery,
           giftWrap,
           orderId: placedOrderId,
@@ -2732,6 +2762,7 @@ export default function AddressModal({
           address: fullAddress,
           district,
           area,
+          ...contactExtra(),
           fasterDelivery,
           giftWrap,
           orderId: oid,
@@ -2820,6 +2851,7 @@ export default function AddressModal({
           address,
           district,
           area,
+          ...contactExtra(),
           fasterDelivery,
           giftWrap,
           orderId,
@@ -4490,7 +4522,7 @@ export default function AddressModal({
           style={{ maxWidth: "980px", margin: "0 auto" }}
         >
           <motion.div
-            className="bill-modal addr-modal"
+            className="bill-modal ckm addr-modal"
             onClick={(e) => e.stopPropagation()}
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
@@ -4513,7 +4545,6 @@ export default function AddressModal({
               <FastCheckout />
             </div>
             <FlowBar pct={flowPct} label={flowLabel} />
-            <XmasSnow className="sw-snow" density={0.5} max={40} ink />
             {giftConfetti}
 
             <div className="address-form-content" ref={addrBodyRef}>
@@ -4696,6 +4727,27 @@ export default function AddressModal({
                           House / flat no., building, street and a landmark. We add {city || "your city"}, {state || "state"} and {pincode} for you.
                         </span>
                       )}
+                      <MapPinField
+                        pinned={!!geoPos}
+                        warn={geoPos && pinAddr?.postcode && pincode.length === 6 && pinAddr.postcode !== pincode ? pinAddr.postcode : ""}
+                        onOpen={() => {
+                          trackEvent("map_pin_open", { source: "checkout" });
+                          setMapPickOpen(true);
+                        }}
+                        onClear={() => setGeoPos(null)}
+                      />
+                      <MapPinPicker
+                        open={mapPickOpen}
+                        locate
+                        initial={geoPos}
+                        searchQuery={[pincode, city, state, "India"].filter(Boolean).join(", ")}
+                        onClose={() => setMapPickOpen(false)}
+                        onConfirm={(pos) => {
+                          setGeoPos(pos);
+                          setPinFill("street"); // fills the address only when it is empty
+                          setMapPickOpen(false);
+                        }}
+                      />
                       {needsEnglish(addrParts.street) && (
                         <span className="addr-en">
                           We&apos;ll save this in English as: <b>{address}</b>
@@ -4966,7 +5018,7 @@ export default function AddressModal({
       )}
 
       {/* ========== Review & confirm address (slide-up) ========== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-1">
         {addrConfirmOpen && (
           <motion.div
             className="bill-modal-overlay"
@@ -4982,7 +5034,7 @@ export default function AddressModal({
             onClick={closeAddrConfirm}
           >
             <motion.div
-              className="bill-modal ac-modal"
+              className="bill-modal ckm ac-modal"
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
@@ -5232,7 +5284,7 @@ export default function AddressModal({
       </Fragment>
 
       {/* ========== Delivery-speed step (after "Choose payment method") ====== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-2">
         {showSpeedModal && (
           <motion.div
             className="bill-modal-overlay"
@@ -5243,7 +5295,7 @@ export default function AddressModal({
             onClick={() => setShowSpeedModal(false)}
           >
             <motion.div
-              className="bill-modal addr-modal"
+              className="bill-modal ckm addr-modal"
               onClick={(e) => e.stopPropagation()}
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
@@ -5544,7 +5596,7 @@ export default function AddressModal({
       </Fragment>
 
       {/* ========== Faster Delivery Modal ========== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-3">
         {showFasterDeliveryModal && (
           <motion.div
             className="bill-modal-overlay"
@@ -5555,7 +5607,7 @@ export default function AddressModal({
             style={{ maxWidth: "980px", margin: "0 auto" }}
           >
             <motion.div
-              className="bill-modal"
+              className="bill-modal ckm"
               initial={{ scale: 0.9, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               exit={{ scale: 0.9, opacity: 0 }}
@@ -5666,7 +5718,7 @@ export default function AddressModal({
 
       {/* ========== COD HANDLING FEE MODAL (NEW) ========== */}
       {/* ========== UPSELL: The Art of Clarity ========== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-4">
         {showUpsell && artBook && (
           <motion.div
             className="bill-modal-overlay"
@@ -5677,7 +5729,7 @@ export default function AddressModal({
             style={{ maxWidth: "980px", margin: "0 auto" }}
           >
             <motion.div
-              className="bill-modal upsell-modal"
+              className="bill-modal ckm upsell-modal"
               initial={{ scale: 0.9, opacity: 0, y: 30 }}
               animate={{ scale: 1, opacity: 1, y: 0 }}
               exit={{ scale: 0.9, opacity: 0, y: 30 }}
@@ -5746,7 +5798,7 @@ export default function AddressModal({
       </AnimatePresence>
 
       {/* ===== COD review + confirm (slide-up) ===== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-5">
         {showCodConfirm && (
           <motion.div
             className="bill-modal-overlay"
@@ -5762,7 +5814,7 @@ export default function AddressModal({
             onClick={() => setShowCodConfirm(false)}
           >
             <motion.div
-              className="bill-modal ac-modal"
+              className="bill-modal ckm ac-modal"
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
@@ -5896,7 +5948,7 @@ export default function AddressModal({
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-6">
         {showCODFeeModal && (
           <CODHandlingFeeModal
             codFee={codFeeAmount}
@@ -5911,6 +5963,7 @@ export default function AddressModal({
 
       {/* "Need support?" — pre-purchase help sheet with the bag details ready */}
       <CartSupportSheet
+        key="ck-support"
         open={supportOpen}
         onClose={() => setSupportOpen(false)}
         name={name}
@@ -5944,7 +5997,7 @@ export default function AddressModal({
           (the animated tick now lives inside that modal). No separate splash. */}
 
       {/* ========== Pay-online method chooser ========== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-7">
         {showPayMethod && (
           <motion.div
             className="bill-modal-overlay"
@@ -5955,7 +6008,7 @@ export default function AddressModal({
             style={{ maxWidth: "980px", margin: "0 auto" }}
           >
             <motion.div
-              className="bill-modal paymeth-modal"
+              className="bill-modal ckm paymeth-modal"
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
@@ -5999,7 +6052,6 @@ export default function AddressModal({
                 </button>
               </div>
               <SwSteps at={2} />
-              <XmasSnow className="sw-snow" density={0.5} max={40} ink />
 
               {payMethodStage === "choose" ? (
                 <div className="po">
@@ -6168,7 +6220,7 @@ export default function AddressModal({
       </AnimatePresence>
 
       {/* ========== Apply coupon — full-screen, Swiggy-style sections ========== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-8">
         {showCouponSheet && (
           <motion.div
             className="cpx"
@@ -6299,7 +6351,7 @@ export default function AddressModal({
                         <Gift size={16} />
                       </span>
                       <span className="cpx-reward-tx">
-                        <b>{unlockedOffer.reward} unlocked 🎁</b>
+                        <b>{unlockedOffer.reward} unlocked</b>
                         <small>Save ₹{unlockedOffer.value} on this order</small>
                       </span>
                       <button
@@ -6317,7 +6369,7 @@ export default function AddressModal({
               {/* Coupons */}
               <section className="cpx-sec">
                 <h3 className="cpx-lbl">
-                  Available coupons <small>· 1 offer per order</small>
+                  Available coupons <small>1 offer per order</small>
                 </h3>
                 {couponLoading ? (
                   <div className="cpx-card cpx-empty">
@@ -6393,7 +6445,7 @@ export default function AddressModal({
       </AnimatePresence>
 
       {/* ========== Reselling — add margin (saved to Order Comment) ========== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-9">
         {resellOpen && (
           <motion.div
             className="bill-modal-overlay"
@@ -6404,7 +6456,7 @@ export default function AddressModal({
             style={{ maxWidth: "980px", margin: "0 auto" }}
           >
             <motion.div
-              className="bill-modal resell-modal"
+              className="bill-modal ckm resell-modal"
               initial={{ y: "100%" }}
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
@@ -6576,7 +6628,7 @@ export default function AddressModal({
       </AnimatePresence>
 
       {/* ========== UPI Payment Modal ========== */}
-      <AnimatePresence>
+      <AnimatePresence key="ck-sheet-10">
         {showUPIPayment && (
           <UPIPaymentModal
             helpCtx={{
@@ -6653,7 +6705,7 @@ export default function AddressModal({
       {verifyLoading && (
         <div className="osc-overlay osc-verify-overlay" key="verify-loader" role="status" aria-live="polite">
           <div className="osc-placing">
-            <span className="osc-placing-spinner" aria-hidden="true" />
+            <span className="bxl" style={{ "--s": "36px" }} aria-hidden="true" />
             <span className="osc-placing-txt">Checking your payment status…</span>
             <span className="osc-placing-sub">Hang tight — this takes just a few seconds</span>
           </div>
@@ -6691,7 +6743,7 @@ function CODHandlingFeeModal({
       style={{ maxWidth: "980px", margin: "0 auto" }}
     >
       <motion.div
-        className="bill-modal"
+        className="bill-modal ckm"
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
@@ -7081,7 +7133,7 @@ export function CODSuccessModal({
     if (!t || !canEditOrder) return;
     setNoteSaving(true);
     try {
-      await updateOrderRow(orderRef, { "Order Comment": t });
+      if (!savedOk(await updateOrderRow(orderRef, { "Order Comment": t }))) return;
       setNoteSaved(true);
     } catch (e) {
       console.error("Note save failed:", e);
@@ -7095,11 +7147,11 @@ export function CODSuccessModal({
     if (!canEditOrder) return;
     setUpgrading(true);
     try {
-      await updateOrderRow(orderRef, {
+      if (!savedOk(await updateOrderRow(orderRef, {
         "Delivery Type": "Faster",
         "Delivery Charge": String(fasterDeliveryCharge || 0),
         "Total Amount": String(upgradedTotal),
-      });
+      }))) return;
       setLocalFaster(true);
       setLocalDeliveryCharge(fasterDeliveryCharge || 0);
       setLocalTotal(upgradedTotal);
@@ -7193,7 +7245,7 @@ export function CODSuccessModal({
       style={{ maxWidth: "980px", margin: "0 auto" }}
     >
       <motion.div
-        className="bill-modal cod-success-modal"
+        className="bill-modal ckm cod-success-modal"
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
@@ -7263,20 +7315,7 @@ export function CODSuccessModal({
                         "radial-gradient(circle, var(--tertiary, #fb8500) 0%, transparent 70%)",
                     }}
                   />
-                  <motion.div
-                    animate={{ rotate: 360 }}
-                    transition={{
-                      duration: 1,
-                      repeat: Infinity,
-                      ease: "linear",
-                    }}
-                    style={{
-                      color: "var(--tertiary, #fb8500)",
-                      display: "flex",
-                    }}
-                  >
-                    <Loader2 size={48} strokeWidth={2.5} />
-                  </motion.div>
+                  <span className="bxl" style={{ "--s": "40px" }} aria-hidden="true" />
                 </div>
   
                 <motion.h2
@@ -7967,7 +8006,7 @@ export function UPIPaymentModal({
         style={{ maxWidth: "980px", margin: "0 auto" }}
       >
         <motion.div
-          className="bill-modal upiv3-modal"
+          className="bill-modal ckm upiv3-modal"
           initial={{ y: "100%" }}
           animate={{ y: 0 }}
           exit={{ y: "100%" }}
@@ -8048,7 +8087,7 @@ export function UPIPaymentModal({
       style={{ maxWidth: "980px", margin: "0 auto" }}
     >
       <motion.div
-        className="bill-modal upiv3-modal"
+        className="bill-modal ckm upiv3-modal"
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
@@ -8083,7 +8122,6 @@ export function UPIPaymentModal({
           </span>
         </div>
         <SwSteps at={2} />
-        <XmasSnow className="sw-snow" density={0.5} max={40} ink />
 
         <div className="upiv3 upiv3-scroll" ref={upiScrollRef}>
           {/* Phones: compact pay-to card (the full QR card is too tall). */}

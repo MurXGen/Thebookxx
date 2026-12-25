@@ -1,0 +1,28 @@
+/* Today's goal and the 7-day bars (Reading Tracker) */
+.rpg { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; padding-top: 32px; }
+.rpg p { margin: 0; }
+.rpg-now { margin-top: 10px !important; font-size: 17px; color: var(--soft); }
+.rpg-now b { font: 700 44px/1 var(--lab-display), system-ui, sans-serif; letter-spacing: -.03em; color: var(--ink); }
+.rpg-bar { display: block; height: 14px; margin-top: 10px; overflow: hidden; border-radius: 7px; background: var(--brand-200); }
+.rpg-bar i { display: block; height: 100%; border-radius: 7px; background: var(--orange); transform-origin: 0 50%; transition: transform .7s cubic-bezier(.2, .8, .2, 1); }
+.rpg-say { display: flex; align-items: center; gap: 6px; margin-top: 9px !important; font-size: 16px; font-weight: 600; color: var(--ink); }
+.rpg-say.done { color: var(--green); }
+.rpg-goal { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.rpg-goal span { margin-right: 4px; font-size: 16px; color: var(--soft); }
+.rpg-goal button { min-width: 46px; min-height: 44px; padding: 0 8px; border: 0; border-radius: 12px; background: var(--brand-50); color: var(--ink); font-size: 16px; font-weight: 600; cursor: pointer; }
+.rpg-goal button.on { background: var(--brand-300); font-weight: 700; }
+.rpg-pick { margin-top: 8px !important; font-size: 16px; color: var(--soft); }
+.rpg-pick b { margin-right: 4px; color: var(--ink); }
+.rpg-bars { position: relative; display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; height: 112px; margin-top: 12px; border-bottom: 1px solid var(--line); }
+.rpg-bars button { height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; cursor: pointer; }
+.rpg-bars i { display: block; width: 100%; border-radius: 7px 7px 0 0; background: var(--brand-200); transform-origin: 50% 100%; animation: rpgGrow .55s cubic-bezier(.2, .8, .2, 1) both; transition: height .5s cubic-bezier(.2, .8, .2, 1), background .2s; }
+.rpg-bars .hit i { background: var(--brand-400); }
+.rpg-bars .on i { background: var(--orange); }
+/* The goal, as a dashed line */
+.rpg-line { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--brand-500); pointer-events: none; }
+.rpg-names { display: grid; grid-template-columns: repeat(7, 1fr); gap: 8px; padding-top: 6px; font-size: 14.5px; text-align: center; color: var(--soft); }
+.rpg-names .on { font-weight: 700; color: var(--ink); }
+.rpg-sum { margin-top: 10px !important; font-size: 16px; color: var(--soft); }
+@keyframes rpgGrow { from { transform: scaleY(0); } }
+@media (max-width: 860px) { .rpg { grid-template-columns: 1fr; padding-top: 26px; } .rpg-week { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); } }
+@media (prefers-reduced-motion: reduce) { .rpg-bars i { animation: none; } .rpg-bars i, .rpg-bar i { transition: none; } }

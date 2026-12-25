@@ -5,7 +5,9 @@ import { useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { ArrowLeft, ShoppingBag, ShieldCheck, Truck, Check } from "lucide-react";
+import { ArrowRight, Banknote, ShoppingBag, Truck, Check } from "lucide-react";
+import BrowsePage from "@/components/browse/BrowsePage";
+import NotFoundView from "@/components/NotFoundView";
 import { useStore } from "@/context/StoreContext";
 import { showToast } from "@/context/ToastContext";
 import { registerCustomBook, buildCustomBook } from "@/utils/customBooks";
@@ -24,89 +26,58 @@ export default function CustomProductPage() {
     if (!book) return;
     registerCustomBook(code); // ensure it resolves in the cart/checkout
     if (!inCart) addToCart(book.id);
-    showToast(`Added to your bag 🎉 “${book.name}”`, "success");
+    showToast(`“${book.name}” is in your bag`, "success");
     if (goToBag) router.push("/bag");
   };
 
   if (!book) {
     return (
-      <main className="cp-page">
-        <div className="cp-empty">
-          <p>This product link looks invalid or expired.</p>
-          <Link href="/" className="cp-empty-link">
-            Go to TheBookX →
-          </Link>
-        </div>
-      </main>
+      <NotFoundView
+        code="?"
+        title="This link"
+        mark="isn't valid"
+        text="The product link looks incorrect or expired. Every other book is one tap away."
+        primary={{ href: "/books", label: "See all books" }}
+        secondary={{ href: "/", label: "Home" }}
+      />
     );
   }
 
   return (
-    <main className="cp-page">
-      <header className="cp-head">
-        <button
-          type="button"
-          className="cp-back"
-          onClick={() => router.push("/")}
-          aria-label="Back"
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <span className="cp-head-title">TheBookX</span>
-      </header>
-
-      <div className="cp-card">
+    <BrowsePage>
+      <div className="cp">
         <div className="cp-cover">
           {book.image ? (
-            <Image
-              src={book.image}
-              alt={book.name}
-              width={260}
-              height={340}
-              priority
-            />
+            <Image src={book.image} alt={book.name} width={300} height={400} priority />
           ) : (
-            <BookCoverImg
-              name={book.name}
-              image=""
-              className="cp-cover-fallback"
-            />
+            <BookCoverImg name={book.name} image="" className="cp-cover-fallback" />
           )}
         </div>
         <div className="cp-info">
-          <h1 className="cp-name">{book.name}</h1>
-          <div className="cp-price">₹{book.discountedPrice}</div>
-          <div className="cp-perks">
-            <span>
-              <Truck size={13} /> Free & fast delivery
-            </span>
-            <span>
-              <ShieldCheck size={13} /> Cash on delivery
-            </span>
+          <h1>{book.name}</h1>
+          <p className="cp-price">₹{book.discountedPrice}</p>
+          <div className="cp-actions">
+            <button type="button" className="cp-buy" onClick={() => add(true)}>
+              Buy now <ArrowRight size={19} />
+            </button>
+            <button type="button" className="cp-add" onClick={() => add(false)}>
+              {inCart ? <Check size={19} /> : <ShoppingBag size={19} />}
+              {inCart ? "In your bag" : "Add to bag"}
+            </button>
           </div>
+          <ul className="cp-perks">
+            <li>
+              <Truck size={21} aria-hidden="true" /> Free & fast delivery
+            </li>
+            <li>
+              <Banknote size={21} aria-hidden="true" /> Cash on delivery
+            </li>
+          </ul>
+          <Link href="/books" className="cp-browse">
+            See all books
+          </Link>
         </div>
       </div>
-
-      <div className="cp-actions">
-        <button type="button" className="cp-add" onClick={() => add(false)}>
-          {inCart ? (
-            <>
-              <Check size={17} /> In your bag
-            </>
-          ) : (
-            <>
-              <ShoppingBag size={17} /> Add to bag
-            </>
-          )}
-        </button>
-        <button type="button" className="cp-buy" onClick={() => add(true)}>
-          Buy now
-        </button>
-      </div>
-
-      <Link href="/" className="cp-browse">
-        Browse more books on TheBookX →
-      </Link>
-    </main>
+    </BrowsePage>
   );
 }

@@ -43,7 +43,7 @@
 
 .pdc-skel { pointer-events: none; }
 
-.pdc-skel > span { display: block; border-radius: 8px; background: linear-gradient(100deg, #f1eded 30%, #faf7f7 50%, #f1eded 70%) 0 0 / 300% 100%; animation: laShimmer 1.3s linear infinite; }
+.pdc-skel > span { display: block; border-radius: 8px; background: #f1eeeb; }
 
 .pdc-skel-covers { height: 92px; }
 

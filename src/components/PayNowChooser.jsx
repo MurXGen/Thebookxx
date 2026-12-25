@@ -2,21 +2,9 @@
 import "./PayNowChooser.styles.css";
 
 import { useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import {
-  X,
-  ArrowLeft,
-  ArrowRight,
-  ChevronRight,
-  CreditCard,
-  Smartphone,
-  Gift,
-  Info,
-  Copy,
-  Check,
-  Download,
-} from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Copy, CreditCard, Download, Gift, Smartphone } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
+import Sheet from "@/components/UI/Sheet";
 
 const UPI_ID = "7977960242-1@okbizaxis";
 // VPA copied when launching a UPI app on mobile (paste-and-pay flow).
@@ -26,9 +14,9 @@ const SUPPORT_WA = "917710892108";
 // Mobile UPI-app launchers — open ONLY the app (no payee/amount attached, so no
 // risky collect intent); the UPI ID is copied for the shopper to paste & pay.
 const UPI_APPS = [
-  { key: "gpay", label: "GPay", cls: "gpay", pkg: "com.google.android.apps.nbu.paisa.user", ios: "gpay://" },
-  { key: "phonepe", label: "PhonePe", cls: "phonepe", pkg: "com.phonepe.app", ios: "phonepe://" },
-  { key: "paytm", label: "Paytm", cls: "paytm", pkg: "net.one97.paytm", ios: "paytmmp://" },
+  { key: "gpay", label: "GPay", pkg: "com.google.android.apps.nbu.paisa.user", ios: "gpay://" },
+  { key: "phonepe", label: "PhonePe", pkg: "com.phonepe.app", ios: "phonepe://" },
+  { key: "paytm", label: "Paytm", pkg: "net.one97.paytm", ios: "paytmmp://" },
 ];
 
 // Inline UPI-app brand marks (no PNG assets to host). Rendered inside the
@@ -204,218 +192,132 @@ export default function PayNowChooser({
     );
   };
 
+  const upiApp = method === "Other UPI apps" ? "any UPI app" : method;
   return (
-    <motion.div
-      className="bill-modal-overlay"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      onClick={onClose}
-      style={{ maxWidth: "980px", margin: "0 auto" }}
+    <Sheet
+      onClose={onClose}
+      z={10020}
+      title={stage === "gift" ? giftMethod : `Pay ₹${amount}`}
+      sub={
+        stage === "choose"
+          ? "Choose how you want to pay for this order."
+          : stage === "upi"
+            ? `Scan with ${upiApp}, then tap “I've paid”.`
+            : null
+      }
+      action={
+        stage !== "choose" && (
+          <button type="button" className="sheet-link" onClick={() => setStage("choose")}>
+            Back
+          </button>
+        )
+      }
     >
-      <motion.div
-        className="bill-modal paymeth-modal"
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ duration: 0.35, ease: "easeOut" }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="bill-header">
-          <span className="weight-600 font-16 flex items-center gap-8">
-            {stage !== "choose" ? (
-              <>
-                <button
-                  type="button"
-                  className="paymeth-back"
-                  onClick={() => setStage("choose")}
-                  aria-label="Back"
-                >
-                  <ArrowLeft size={16} />
-                </button>
-                {stage === "upi" ? method : giftMethod}
-              </>
-            ) : (
-              `Pay ₹${amount}`
-            )}
-          </span>
-          <span className="cursor-pointer" onClick={onClose}>
-            <X size={18} />
-          </span>
-        </div>
+      {stage === "choose" && (
+        <>
+          <h3 className="pn-h">UPI</h3>
+          <div className="pn-list">
+            {[
+              { k: "Paytm" },
+              { k: "PhonePe", c: "#5f259f" },
+              { k: "Google Pay" },
+              { k: "Other UPI apps", c: "var(--brand-900)" },
+            ].map((app) => (
+              <button key={app.k} type="button" className="pn-row" onClick={() => chooseUpi(app.k)}>
+                <span className="pn-logo" style={app.c ? { background: app.c } : undefined}>
+                  <UpiLogo app={app.k} />
+                </span>
+                <b>{app.k}</b>
+                <ChevronRight size={19} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+          <h3 className="pn-h">Cards, net banking and vouchers</h3>
+          <div className="pn-list">
+            {["Credit card", "Debit card", "Net banking", "Amazon Gift Voucher"].map((m) => (
+              <button key={m} type="button" className="pn-row" onClick={() => chooseGift(m)}>
+                <span className="pn-ic">{/Gift/.test(m) ? <Gift size={20} /> : <CreditCard size={20} />}</span>
+                <b>
+                  {m}
+                  {/Gift/.test(m) && <small>Already have an Amazon gift card? Redeem it.</small>}
+                </b>
+                <ChevronRight size={19} aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
 
-        {stage === "choose" && (
-          <div className="paymeth">
-            <div className="paymeth-group">
-              <span className="paymeth-group-title">Pay via UPI</span>
-              <div className="paymeth-apps">
-                {[
-                  { k: "Paytm", light: true },
-                  { k: "PhonePe", c: "#5f259f" },
-                  { k: "Google Pay", light: true },
-                  { k: "Other UPI apps", c: "#fb8500" },
-                ].map((app) => (
-                  <button
-                    key={app.k}
-                    type="button"
-                    className="paymeth-app"
-                    onClick={() => chooseUpi(app.k)}
-                  >
-                    <span
-                      className={`paymeth-app-ic${app.light ? " light" : ""}`}
-                      style={app.c ? { background: app.c } : undefined}
-                    >
-                      <UpiLogo app={app.k} />
-                    </span>
-                    <span className="paymeth-app-nm">{app.k}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="paymeth-group">
-              <span className="paymeth-group-title">Cards &amp; net banking</span>
-              <div className="paymeth-cards">
-                {["Credit card", "Debit card", "Net banking"].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className="paymeth-row"
-                    onClick={() => chooseGift(m)}
-                  >
-                    <CreditCard size={18} className="paymeth-row-ic" />
-                    <span className="paymeth-row-nm">{m}</span>
-                    <ChevronRight size={16} className="paymeth-row-chev" />
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <button
-              type="button"
-              className="paymeth-amazon"
-              onClick={() => chooseGift("Amazon Gift Voucher")}
-            >
-              <span className="paymeth-amazon-ic">
-                <Gift size={18} />
-              </span>
-              <span className="paymeth-amazon-txt">
-                <strong>Amazon Gift Voucher</strong>
-                <small>Already have an Amazon gift card? Redeem it.</small>
-              </span>
-              <ChevronRight size={16} className="paymeth-row-chev" />
+      {stage === "upi" && (
+        <>
+          <div className="pn-qr">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/books/uskillbook.png" alt="UPI QR code" />
+          </div>
+          <div className="pn-id">
+            <span>{UPI_ID}</span>
+            <button type="button" onClick={copyUpi}>
+              {upiCopied ? <Check size={17} /> : <Copy size={17} />}
+              {upiCopied ? "Copied" : "Copy"}
             </button>
           </div>
-        )}
-
-        {stage === "upi" && (
-          <div className="paynow-upi">
-            <div className="paynow-upi-amt">Pay ₹{amount} to TheBookX</div>
-            <img
-              src="/books/uskillbook.png"
-              alt="UPI QR code"
-              className="paynow-qr"
-            />
-            <div className="paynow-upi-id-row">
-              <span className="paynow-upi-id">{UPI_ID}</span>
-              <button type="button" className="paynow-upi-copy" onClick={copyUpi}>
-                {upiCopied ? <Check size={14} /> : <Copy size={14} />}
-                {upiCopied ? "Copied" : "Copy"}
-              </button>
-            </div>
-
-            {isNarrow && (
-              <div className="upiv3-open">
-                <span className="upiv3-open-lbl">Pay from your UPI app</span>
-                <div className="upiv3-open-apps">
-                  {UPI_APPS.map((a) => (
-                    <button
-                      key={a.key}
-                      type="button"
-                      className={`upiv3-open-app ${a.cls}`}
-                      onClick={() => openUpiApp(a)}
-                    >
-                      {a.label}
-                    </button>
-                  ))}
-                </div>
-                <span className="upiv3-open-hint">
-                  {upiCopied ? (
-                    <>
-                      <Check size={12} /> UPI ID <b>{APP_PAY_UPI}</b> has been
-                      copied — paste it, enter ₹{amount} and pay.
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={12} /> We&apos;ll open the app and copy UPI ID{" "}
-                      <b>{APP_PAY_UPI}</b> — paste it, enter ₹{amount} and pay.
-                    </>
-                  )}
-                </span>
+          {isNarrow && (
+            <div className="pn-open">
+              <h3 className="pn-h">Or open your UPI app</h3>
+              <div>
+                {UPI_APPS.map((a) => (
+                  <button key={a.key} type="button" onClick={() => openUpiApp(a)}>
+                    {a.label}
+                  </button>
+                ))}
               </div>
-            )}
-            <div className="paynow-upi-btns">
-              <button
-                type="button"
-                className="sec-big-btn paynow-upi-save"
-                onClick={saveQR}
-              >
-                <Download size={15} /> Save QR
-              </button>
-              <button
-                type="button"
-                className="pri-big-btn paynow-upi-done"
-                onClick={confirmUpi}
-              >
-                <FaWhatsapp size={16} /> I&apos;ve paid
-              </button>
-            </div>
-            <p className="paymeth-gift-fine">
-              Scan the QR in any UPI app to pay {method === "Other UPI apps" ? "" : `via ${method}`}. Then tap “I&apos;ve paid” so we can
-              dispatch your order.
-            </p>
-          </div>
-        )}
-
-        {stage === "gift" && (
-          <div className="paymeth-gift">
-            <div className="paymeth-gift-note">
-              <Info size={16} />
               <p>
-                To pay with <strong>{giftMethod}</strong>, buy an{" "}
-                <strong>Amazon gift card worth ₹{amount}</strong> and paste the
-                code below. We&apos;ll verify it and confirm your order on
-                WhatsApp.
+                {upiCopied ? "Copied UPI ID " : "We'll copy UPI ID "}
+                <b>{APP_PAY_UPI}</b>. Paste it in the app, enter ₹{amount} and pay.
               </p>
             </div>
-            <a
-              href="https://www.amazon.in/gift-cards"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="paymeth-gift-buy"
-            >
-              Buy an Amazon gift card
-              <ArrowRight size={15} />
-            </a>
-            <label className="paymeth-gift-label">Gift card code</label>
-            <input
-              className="paymeth-gift-input"
-              value={giftCode}
-              onChange={(e) => setGiftCode(e.target.value)}
-              placeholder="Paste your gift-card code here"
-              autoComplete="off"
-            />
-            <button
-              type="button"
-              className="pri-big-btn paymeth-gift-submit"
-              disabled={giftCode.trim().length < 4}
-              onClick={submitGift}
-            >
-              Submit &amp; confirm · ₹{amount}
+          )}
+          <div className="pn-btns">
+            <button type="button" className="sec-big-btn" onClick={saveQR}>
+              <Download size={18} /> Save QR
+            </button>
+            <button type="button" className="pri-big-btn" onClick={confirmUpi}>
+              <FaWhatsapp size={18} /> I&apos;ve paid
             </button>
           </div>
-        )}
-      </motion.div>
-    </motion.div>
+        </>
+      )}
+
+      {stage === "gift" && (
+        <>
+          <p className="pn-note">
+            To pay with {giftMethod}, buy an <b>Amazon gift card worth ₹{amount}</b> and paste its code below. We&apos;ll
+            check it and confirm your order on WhatsApp.
+          </p>
+          <a href="https://www.amazon.in/gift-cards" target="_blank" rel="noopener noreferrer" className="pn-buy">
+            Buy an Amazon gift card <ArrowRight size={18} />
+          </a>
+          <label className="pn-h" htmlFor="pn-code">
+            Gift card code
+          </label>
+          <input
+            id="pn-code"
+            className="pn-input"
+            value={giftCode}
+            onChange={(e) => setGiftCode(e.target.value)}
+            placeholder="Paste the code here"
+            autoComplete="off"
+          />
+          <button
+            type="button"
+            className="pri-big-btn width100"
+            disabled={giftCode.trim().length < 4}
+            onClick={submitGift}
+          >
+            Submit and confirm ₹{amount}
+          </button>
+        </>
+      )}
+    </Sheet>
   );
 }

@@ -5,8 +5,9 @@
 
 import { books } from "@/utils/book";
 import { slugify } from "@/lib/bookSeo";
-import { trackingUrl, isPostTrackingId } from "@/utils/trackingLink";
+import { isPostTrackingId } from "@/utils/trackingLink";
 import { parseSheetTime } from "@/lib/sheetTime";
+import { fmtEtaDate, parseDeliveryDate, toIst } from "@/lib/deliveryEta";
 
 const SITE = "https://thebookx.in";
 const byId = new Map(books.map((b) => [String(b.id).toLowerCase(), b]));
@@ -51,10 +52,12 @@ export function orderPush(order, name) {
   const hi = first(name || order["Customer Name"]);
   // Daily 2 PM alert: tap → the order page (dates, journey and tracking).
   const moving = sid && isPostTrackingId(sid);
+  const set = parseDeliveryDate(order);
+  const by = set.ms > Date.now() - 86400000 ? `New delivery date: ${fmtEtaDate(toIst(set.ms))}${set.note ? `. ${set.note.replace(/\.$/, "")}` : ""}.` : "";
   return {
-    title: `📦 Track your order · ${oid}`,
-    body: `${hi ? `${hi}, your` : "Your"} order is ${status.toLowerCase()}. ${
-      moving ? "See where your books are right now — tap to track your order here." : "Tap to see your order and delivery dates here."
+    title: `Where your books are · ${oid}`,
+    body: `${hi ? `${hi}, your` : "Your"} order is ${status.toLowerCase()}. ${by ? `${by} ` : ""}${
+      moving ? "Tap to see where it is right now." : "Tap to see your order."
     }`,
     url: orderUrl,
     tag: `order-${oid}`,
@@ -74,8 +77,8 @@ export function cartPush(row, seed = daySeed()) {
   const hi = first(row.Name);
   const lines = [
     {
-      title: `📚 ${top.name}${more} ${count > 1 ? "are" : "is"} waiting in your bag`,
-      body: `${save > 0 ? `You save ${rupee(save)} today.` : `Only ${rupee(total)}.`} Checkout takes under a minute — before someone else grabs the last copy.`,
+      title: `${top.name}${more} ${count > 1 ? "are" : "is"} waiting in your bag`,
+      body: `${save > 0 ? `You save ${rupee(save)} today.` : `Only ${rupee(total)}.`} Checkout takes under a minute.`,
     },
     {
       title: `${hi ? `${hi}, your` : "Your"} reading list is one tap away`,
@@ -96,7 +99,7 @@ export function wishlistPush(row, seed = daySeed()) {
   const off = b.originalPrice > b.discountedPrice ? Math.round(((b.originalPrice - b.discountedPrice) / b.originalPrice) * 100) : 0;
   const url = abs(`/books/${slugify(b.name)}`);
   const lines = [
-    { title: `❤️ ${b.name} is still on your wishlist`, body: `${off ? `${off}% off right now — ` : ""}just ${rupee(b.discountedPrice)}. Make today the day you start it.` },
+    { title: `${b.name} is still on your wishlist`, body: `${off ? `${off}% off right now — ` : ""}just ${rupee(b.discountedPrice)}. Make today the day you start it.` },
     { title: `Your saved book is waiting`, body: `${b.name} for ${rupee(b.discountedPrice)}${off ? ` (${off}% off)` : ""}. Add it to your bag before the deal moves on.` },
   ];
   return { ...pick(lines, seed), url, image: b.image ? abs(b.image) : undefined, tag: "wishlist" };
@@ -166,7 +169,9 @@ export function contactPush(order, name, now = Date.now()) {
 }
 
 // Instant push when manage-orders changes an order (status or tracking ID).
-// `o` = { orderId, phone, name, status, shippingId }. null = nothing worth sending.
+// `o` = { orderId, phone, name, status, shippingId, deliveryDate }. `deliveryDate`
+// (the sheet cell) is sent only when the shop has just set a new date.
+// null = nothing worth sending.
 export function statusPush(o) {
   const oid = String(o?.orderId || "").trim();
   const phone = String(o?.phone || "").replace(/\D/g, "").slice(-10);
@@ -175,48 +180,85 @@ export function statusPush(o) {
   const sid = String(o.shippingId || "").trim().toUpperCase();
   const hi = first(o.name);
   const orderUrl = `${SITE}/profile/${phone}/orders/${encodeURIComponent(oid)}`;
-  const live = sid && isPostTrackingId(sid) ? trackingUrl(sid) : "";
-  const actions = live
-    ? [
-        { action: "track", title: "Track live", url: live },
-        { action: "order", title: "Order details", url: orderUrl },
-      ]
-    : [];
+  // Alerts open our own order page: it shows the parcel's journey, while India
+  // Post's site has no link to a single parcel.
+  const posted = sid && isPostTrackingId(sid);
+  const actions = [{ action: "order", title: posted ? "Track order" : "See order", url: orderUrl }];
   const tag = `order-${oid}`;
+  const set = parseDeliveryDate(o.deliveryDate);
+  if (set.ms) {
+    return {
+      title: `New delivery date: ${fmtEtaDate(toIst(set.ms))}`,
+      body: `${hi ? `${hi}, your` : "Your"} books need a little more time. ${set.note ? `${set.note.replace(/\.$/, "")}.` : "Sorry for the wait."} Tap to see your order ${oid}.`,
+      url: orderUrl,
+      tag,
+      actions,
+    };
+  }
   if (/out\s*for\s*delivery/i.test(status)) {
     return {
-      title: `🛵 Out for delivery today · ${oid}`,
-      body: `${hi ? `${hi}, your` : "Your"} books are with the postman. Keep your phone handy — they may call before delivering.`,
-      url: live || orderUrl,
+      title: `Out for delivery today · ${oid}`,
+      body: `${hi ? `${hi}, your` : "Your"} books are with the postman. Keep your phone handy, they may call first.`,
+      url: orderUrl,
       tag,
       actions,
     };
   }
   if (/deliver/i.test(status)) {
     return {
-      title: `✅ Delivered · ${oid}`,
+      title: `Delivered · ${oid}`,
       body: `${hi ? `${hi}, your` : "Your"} books have arrived. Happy reading! Tap to rate them.`,
       url: orderUrl,
       tag,
     };
   }
   if (/cancel|return|refund|rto|lost|hold/i.test(status)) return null;
-  if (live || /ship|transit|dispatch/i.test(status)) {
-    if (!live) {
+  if (posted || /ship|transit|dispatch/i.test(status)) {
+    if (!posted) {
       return {
-        title: `📦 Shipped · ${oid}`,
-        body: `${hi ? `${hi}, your` : "Your"} books are packed and handed to India Post. Tracking link coming shortly.`,
+        title: `Shipped · ${oid}`,
+        body: `${hi ? `${hi}, your` : "Your"} books are packed and handed to India Post. The tracking ID is coming shortly.`,
         url: orderUrl,
         tag,
       };
     }
     return {
-      title: `📦 On its way · ${oid}`,
-      body: `${hi ? `${hi}, your` : "Your"} parcel is with India Post (${sid}). Tap to see every scan live.`,
-      url: live,
+      title: `On its way · ${oid}`,
+      body: `${hi ? `${hi}, your` : "Your"} parcel is with India Post (${sid}). Tap to see its journey.`,
+      url: orderUrl,
       tag,
       actions,
     };
   }
   return null;
+}
+
+// ── Daily reading reminder (Reading Tracker) ───────────────────────────────
+const clock = (t) => {
+  const [h, m] = t.split(":").map(Number);
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+};
+export const readingSetPush = (time) => ({
+  title: "Reading reminder is set",
+  body: `Every day at ${clock(time)}, India time. Change it any time in your Reading Tracker.`,
+  url: `${SITE}/reading-tracker`,
+  tag: "reading",
+});
+// The half hour this run belongs to, "21:00" (a run may start a little early or late)
+export function readingSlot(d = new Date()) {
+  const ist = new Date(d.getTime() + (330 + 5) * 60000);
+  return `${String(ist.getUTCHours()).padStart(2, "0")}:${ist.getUTCMinutes() < 30 ? "00" : "30"}`;
+}
+export function readingDue(row, slot, today) {
+  const time = String(row["Read Time"] ?? "").match(/\b\d{2}:\d{2}\b/)?.[0];
+  return time === slot && !String(row["Read Logged"] ?? "").includes(today);
+}
+export function readingPush(row, seed = daySeed()) {
+  const name = String(row["Read Book"] || "").trim();
+  const lines = [
+    { title: "Time to read", body: name ? `Pick up ${name} where you left off.` : "Pick up your book where you left off." },
+    { title: "10 quiet minutes?", body: name ? `A few pages of ${name} keep your streak going.` : "A few pages keep your streak going." },
+    { title: "Your book is waiting", body: name ? `Read a little of ${name} and log your pages.` : "Read a little and log your pages." },
+  ];
+  return { ...pick(lines, seed), url: `${SITE}/reading-tracker`, tag: "reading" };
 }

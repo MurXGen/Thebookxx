@@ -6,10 +6,11 @@ import "./OrderLinkClient.styles.css";
 // pincode) and opens checkout — straight to "Choose payment method" when every
 // detail is there. Nothing is ordered until the shopper picks a payment.
 
+import ThemeOnBody from "@/components/lab/ThemeOnBody";
 import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Loader2, AlertCircle } from "lucide-react";
+import { AlertCircle } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import { parseBooksParam, cleanPhone } from "@/lib/agentOrder";
 
@@ -99,6 +100,7 @@ export default function OrderLinkClient() {
 
   return (
     <main className="olink">
+      <ThemeOnBody />
       {status.step === "error" ? (
         <div className="olink-card">
           <AlertCircle size={28} className="olink-err-ic" />
@@ -110,7 +112,7 @@ export default function OrderLinkClient() {
         </div>
       ) : (
         <div className="olink-card">
-          <Loader2 size={28} className="lb-spinner olink-spin" />
+          <span className="bxl" style={{ "--s": "36px" }} aria-hidden="true" />
           <b>Setting up your order…</b>
           <p>Adding your books and delivery details.</p>
           {status.step === "note" && <p className="olink-note">{status.msg}</p>}

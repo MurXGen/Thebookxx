@@ -1,5 +1,6 @@
 "use client";
 import "./ClickFeedback.styles.css";
+import "./BrandLoader.styles.css";
 
 // Site-wide "something is happening" feedback, so a tap never feels dead:
 //  1. A thin top progress bar while a page navigation is in flight (link taps
@@ -10,6 +11,7 @@ import "./ClickFeedback.styles.css";
 
 import { useEffect, useRef } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
+import { noteLimit } from "@/lib/limitToast";
 
 const CLICK_WINDOW = 450; // a fetch started this soon after a tap belongs to it
 const SHOW_DELAY = 160; // don't flash a spinner for instant work
@@ -87,8 +89,8 @@ export default function ClickFeedback() {
     screen.className = "cf-screen";
     screen.setAttribute("role", "status");
     screen.setAttribute("aria-label", "Loading");
-    // Just a rotating ring over a blurred page.
-    screen.innerHTML = '<span class="cf-ring" aria-hidden="true"></span>';
+    // The TheBookX logo over a blurred page.
+    screen.innerHTML = '<span class="bxl" aria-hidden="true"></span>';
     let shown = 0;
     const syncScreen = () => {
       if (shown > 0) {
@@ -187,7 +189,16 @@ export default function ClickFeedback() {
         if (rsc) barStart(); // router.push / link navigation
         if (recent) release = markBusy(lastTap.el);
       }
-      const p = origFetch.apply(this, arguments);
+      // Runs before the caller's own code, so its error message can step aside.
+      const p = origFetch.apply(this, arguments).then((res) => {
+        try {
+          noteLimit(res, input, init, !!recent);
+          // An admin action refused: Manage Orders asks for the code again.
+          if (res.status === 401 && /^(https?:\/\/[^/]+)?\/api\//.test(url) && new URL(url, location.href).origin === location.origin)
+            window.dispatchEvent(new Event("tbx:signed-out"));
+        } catch {}
+        return res;
+      });
       if (release) p.finally(release).catch(() => {});
       return p;
     };

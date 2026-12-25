@@ -3,14 +3,14 @@
 
 .toast-container {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 16px);
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
   left: 0;
   right: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 10px;
-  z-index: 2147483000;
+  z-index: 2147483300; /* over every header, sheet and pop-up */
   width: 100%;
   padding: 0 14px;
   pointer-events: none; /* let clicks pass through gaps between toasts */
@@ -84,4 +84,15 @@
   color: #fff;
 }
 
-.toast-container { z-index: 2147483300; }
+/* ── The store ("Marker" theme) ── */
+/* Manage Orders keeps the dark one above. */
+body:not(:has(.mo-glass)) .toast { border: 0; width: 100%; max-width: 400px; padding: 12px 6px 12px 12px; gap: 12px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(31, 18, 6, .07), 0 18px 44px -14px rgba(31, 18, 6, .34); -webkit-backdrop-filter: none; backdrop-filter: none; font-family: var(--lab-sans), system-ui, sans-serif; color: var(--brand-900); }
+body:not(:has(.mo-glass)) .toast .toast-badge { flex-basis: 40px; width: 40px; height: 40px; border-radius: 12px; background: var(--brand-200); color: var(--brand-900); }
+body:not(:has(.mo-glass)) .toast-error .toast-badge { background: #fde3e1; color: #b3261e; }
+body:not(:has(.mo-glass)) .toast :is(.toast-title, .toast-sub.solo) { font-size: 15.5px; font-weight: 600; color: var(--brand-900); }
+body:not(:has(.mo-glass)) .toast .toast-sub { -webkit-line-clamp: 3; font-size: 14.5px; color: var(--brand-800); }
+body:not(:has(.mo-glass)) .toast .toast-close { width: 44px; height: 44px; margin: -6px 0; padding: 0; border-radius: 12px; color: var(--brand-800); }
+body:not(:has(.mo-glass)) .toast .toast-close:hover { background: #f3f3f4; color: var(--brand-900); }
+body:not(:has(.mo-glass)) .toast .toast-sub:not(.solo) { -webkit-line-clamp: 1; }
+.toast-go { flex: none; display: grid; place-items: center; height: 44px; margin-right: 6px; padding: 0 16px; border-radius: 13px; background: var(--brand-900); font-size: 15px; font-weight: 600; color: #fff; text-decoration: none; transition: background .2s, color .2s; }
+.toast-go:is(:hover, :focus-visible) { background: var(--brand-500); color: var(--brand-900); }

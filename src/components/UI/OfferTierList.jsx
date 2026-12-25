@@ -14,36 +14,39 @@ export default function OfferTierList({ offers = [], amount = 0, hasOneRupee = f
   const applied = resolveAppliedOffer(amount, hasOneRupee, appliedOfferValue);
 
   return (
-    <ul className="offer-sheet-list otl" aria-label="Cart rewards">
-      {offers.map((o) => {
+    <ul className="otl" aria-label="Cart rewards">
+      {offers.map((o, i) => {
+        // The line down to this step fills as the bag moves from the last step to it
+        const from = offers[i - 1]?.target ?? 0;
+        const prevFill = Math.min(100, Math.max(0, ((amount - from) / (o.target - from)) * 100));
         const unlocked = amount >= o.target;
         const left = Math.max(o.target - amount, 0);
         const isFlat = o.type === "flat";
         const isApplied = isFlat && applied?.value === o.value;
         const state = !unlocked ? "locked" : isApplied ? "applied" : isFlat ? "ready" : "auto";
         return (
-          <li key={`${o.type}-${o.target}`} className={`offer-tier otl-${state}`}>
+          <li key={`${o.type}-${o.target}`} className={`offer-tier${unlocked ? " done" : ""}`} style={{ "--fill": `${prevFill}%` }}>
             <span className="offer-tier-ic" aria-hidden="true">
               {state === "locked" ? (
-                <Lock size={13} />
+                <Lock size={19} />
               ) : state === "ready" ? (
-                <Sparkles size={14} />
+                <Sparkles size={20} />
               ) : isFlat ? (
-                <Check size={14} />
+                <Check size={20} />
               ) : (
-                <Truck size={14} />
+                <Truck size={20} />
               )}
             </span>
             <span className="offer-tier-main">
               <span className="offer-tier-reward">{o.reward}</span>
               <span className="offer-tier-note">
                 {state === "locked"
-                  ? `Add ₹${left} more to unlock (spend ₹${o.target})`
+                  ? `Add ₹${left} more (from ₹${o.target})`
                   : state === "applied"
-                    ? `Applied — you save ₹${o.value}`
+                    ? `Applied. You save ₹${o.value}`
                     : state === "ready"
-                      ? "Unlocked — tap Apply to use it"
-                      : "Unlocked · applied automatically"}
+                      ? "Unlocked, ready to use"
+                      : "Unlocked and already applied"}
               </span>
             </span>
             {state === "ready" && (
@@ -68,23 +71,8 @@ export default function OfferTierList({ offers = [], amount = 0, hasOneRupee = f
                 }}
                 aria-label={`Remove ${o.reward}`}
               >
-                <Check size={13} strokeWidth={3} /> Applied
+                <Check size={16} strokeWidth={3} /> Applied
               </button>
-            )}
-            {state === "locked" && isFlat && (
-              <button
-                type="button"
-                className="otl-btn"
-                disabled
-                aria-label={`${o.reward} locked — add ₹${left} more`}
-              >
-                <Lock size={11} /> Apply
-              </button>
-            )}
-            {state === "locked" && !isFlat && (
-              <span className="otl-lock-tag" aria-hidden="true">
-                Locked
-              </span>
             )}
           </li>
         );

@@ -1,36 +1,9 @@
-/* Styles used only by loading.js (split out of globals.css so other pages
-   don't download them). */
-
-.skel-title {
-  height: 34px;
-  width: 260px;
-  max-width: 70%;
-  margin: 0 auto;
-}
-
-.skel-sub {
-  height: 15px;
-  width: 420px;
-  max-width: 80%;
-  margin: 12px auto 0;
-}
-
-.skel-hero {
-  pointer-events: none;
-}
-
-.skel-hero-media {
-  height: 300px;
-  border-radius: 0;
-}
-
-.skel-card-media {
-  height: 180px;
-  border-radius: 0;
-}
-
-.w30 { width: 30%; }
-
-.w80 { width: 80%; }
-
-.w90 { width: 90%; }
+.bj-load { min-height: 100vh; margin-inline: calc(50% - 50vw); overflow-x: clip; }
+.bj-load i { display: block; border-radius: 9px; background: var(--brand-100); animation: bjLoad 1.3s ease-in-out infinite alternate; }
+.bj-load-top { padding: 90px max(20px, calc(50vw - 580px)) 44px; background: var(--brand-100); }
+.bj-load .bj-load-top i { background: var(--brand-200); }
+.bj-load-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px 28px; max-width: 1160px; margin: 0 auto; padding: 44px 20px; }
+.bj-load-text { max-width: 720px; margin: 0 auto; padding: 44px 20px; }
+@keyframes bjLoad { to { opacity: .5; } }
+@media (max-width: 640px) { .bj-load-grid { grid-template-columns: minmax(0, 1fr); padding: 28px 16px; } }
+@media (prefers-reduced-motion: reduce) { .bj-load i { animation: none; } }

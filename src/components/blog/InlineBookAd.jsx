@@ -1,46 +1,33 @@
 import "./InlineBookAd.styles.css";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { optImg } from "@/lib/optImg";
 import { slugifyText } from "@/utils/blogExtras";
 
-// In-article book promo — dropped between sections like a native ad, but for
-// our own catalogue. Cover + pitch + price + buy button, links to the PDP.
+// A book from the post, shown between two sections of it.
 export default function InlineBookAd({ book, label = "Editor's pick" }) {
   if (!book) return null;
-  const slug = slugifyText(book.name);
+  const href = `/books/${slugifyText(book.name)}`;
   return (
-    <aside className="blog-inline-ad" aria-label="Recommended book">
-      <Link href={`/books/${slug}`} className="bia-cover">
-        {book.image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={book.image} alt={book.name} loading="lazy" />
-        ) : (
-          <div className="bia-ph" />
-        )}
-      </Link>
-      <div className="bia-body">
-        <span className="bia-tag">{label}</span>
-        <Link href={`/books/${slug}`} className="bia-title">
-          {book.name}
-        </Link>
-        {book.author && <span className="bia-author">by {book.author}</span>}
-        <p className="bia-pitch">
-          A reader favourite on TheBookX — free delivery from ₹249 &amp; Cash on Delivery
-          across India.
-        </p>
-        <div className="bia-cta-row">
+    <aside className="pst-book" aria-label="Recommended book">
+      <Link href={href}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {book.image && <img src={optImg(book.image, 96)} alt={book.name} loading="lazy" />}
+        <span className="pst-book-tx">
+          <small>{label}</small>
+          <b>{book.name}</b>
+          {book.author && <span>by {book.author}</span>}
           {book.discountedPrice != null && (
-            <span className="bia-price">
-              ₹{book.discountedPrice}
-              {book.originalPrice > book.discountedPrice && (
-                <span className="bia-mrp">₹{book.originalPrice}</span>
-              )}
+            <span className="pst-book-pr">
+              <strong>₹{book.discountedPrice}</strong>
+              {book.originalPrice > book.discountedPrice && <s>₹{book.originalPrice}</s>}
             </span>
           )}
-          <Link href={`/books/${slug}`} className="bia-btn">
-            Grab your copy →
-          </Link>
-        </div>
-      </div>
+        </span>
+        <span className="pst-book-go">
+          See book <ArrowRight size={18} aria-hidden="true" />
+        </span>
+      </Link>
     </aside>
   );
 }

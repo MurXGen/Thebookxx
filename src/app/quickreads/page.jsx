@@ -1,12 +1,15 @@
 import "./page.styles.css";
 // app/quickreads/page.jsx — QuickReads hub (server component for SEO).
 import Script from "next/script";
+import Link from "next/link";
+import { BookOpen, ChevronRight } from "lucide-react";
 import Navbar from "@/components/Navbar";
 import CartBar from "@/components/CartBar";
-import HomeTabs from "@/components/quickreads/HomeTabs";
+import ThemeOnBody from "@/components/lab/ThemeOnBody";
+import { Marked } from "@/components/browse/BrowsePage";
 import QuickReadsSection from "@/components/quickreads/QuickReadsSection";
 import { books } from "@/utils/book";
-import { quickReadBookIds, quickReadFrameCount, QUICKREAD_PRICE } from "@/data/quickreadsMeta";
+import { quickReadBookIds, quickReadFrameCount, QUICKREAD_PRICE, QUICKREAD_FREE_FRAMES } from "@/data/quickreadsMeta";
 
 function slugify(text) {
   return text
@@ -15,6 +18,9 @@ function slugify(text) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)/g, "");
 }
+
+// Width of each line on the hero's book page, and when the marker reaches it.
+const PAGE_LINES = [[92], [100], [78, ".5s"], [96], [88], [100, ".95s"], [54, "1.25s"], [94], [100], [82], [70, "1.6s"], [98], [60]];
 
 const SITE = "https://thebookx.in";
 const PAGE_URL = `${SITE}/quickreads`;
@@ -146,35 +152,67 @@ export default function QuickReadsPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productsSchema) }}
       />
 
-      <Navbar />
+      <main className="lab br book-theme qh">
+        <ThemeOnBody />
+        <Navbar />
 
-      {/* Books / QuickReads primary tabs (Books navigates back to /) */}
-      <HomeTabs active="quickreads" />
+        <header className="br-hero">
+          <nav className="br-crumbs" aria-label="Breadcrumb">
+            <Link href="/">Home</Link>
+            <span>
+              <ChevronRight size={15} aria-hidden="true" />
+              <b aria-current="page">QuickReads</b>
+            </span>
+          </nav>
+          <h1 className="sr-only">
+            QuickReads by TheBookX — Key Insights &amp; Book Summaries in Minutes
+          </h1>
+          <div className="br-hero-in">
+            <div className="br-say">
+              <h2 className="qh-title">
+                <Marked text="Big ideas from great books, in minutes" mark="in minutes" />
+              </h2>
+              <p>
+                Skip the 200+ pages. Get the most valuable lessons, frameworks and
+                insights, beautifully bite-sized.
+              </p>
+              <p className="br-facts">
+                <span>
+                  <b>₹{QUICKREAD_PRICE}</b> a book
+                </span>
+                <span>
+                  First <b>{QUICKREAD_FREE_FRAMES}</b> insights free
+                </span>
+              </p>
+              <Link href="/my-quickreads" className="qh-mine">
+                <BookOpen size={19} aria-hidden="true" /> Open my QuickReads
+              </Link>
+            </div>
+            {/* A book page with its key lines highlighted */}
+            <div className="qh-page" aria-hidden="true">
+              {PAGE_LINES.map(([w, at], i) => (
+                <i key={i} className={at ? "on" : ""} style={{ "--w": `${w}%`, "--at": at || "0s" }} />
+              ))}
+            </div>
+          </div>
+        </header>
 
-      {/* Visible H1 for the page (QuickReadsSection renders an h2 sub-head). */}
-      <h1 className="sr-only">
-        QuickReads by TheBookX — Key Insights &amp; Book Summaries in Minutes
-      </h1>
+        <QuickReadsSection />
 
-      <QuickReadsSection />
+        {/* Internal linking — helps crawlers reach every QuickReads book page. */}
+        <nav className="br-words qh-links" aria-label="All QuickReads">
+          <h2>Browse all QuickReads</h2>
+          <ul>
+            {items.map((book) => (
+              <li key={book.id}>
+                <a href={`/quickreads/${slugify(book.name)}`}>{book.name} QuickReads</a>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-      {/* Internal linking — helps crawlers reach every QuickReads book page. */}
-      <nav className="qr-seo-links section-1200" aria-label="All QuickReads">
-        <h2 className="qr-seo-links-title">Browse all QuickReads</h2>
-        <div className="qr-seo-links-grid">
-          {items.map((book) => (
-            <a
-              key={book.id}
-              href={`/quickreads/${slugify(book.name)}`}
-              className="qr-seo-link"
-            >
-              {book.name} QuickReads
-            </a>
-          ))}
-        </div>
-      </nav>
-
-      <CartBar tab="quickreads" />
+        <CartBar tab="quickreads" />
+      </main>
     </>
   );
 }

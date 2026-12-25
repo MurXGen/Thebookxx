@@ -2,15 +2,15 @@
 // device's push subscription as a row in the "Web Push" tab with a Device ID
 // starting "adm_" and every customer topic off, so customer broadcasts and
 // reminders never reach it. /api/admin/push-check sends to these rows.
-// POST { action: "subscribe" | "off", deviceId, subscription? }  (x-admin-code)
+// POST { action: "subscribe" | "off", deviceId, subscription? }  (admin sign-in cookie)
 
-import { isValidAdminCode } from "@/lib/adminCode";
+import { isAdmin } from "@/lib/adminAuth";
 import { pushRowAppend, pushRowUpdate, pushRowExists, PUSH_TOPIC_KEYS } from "@/lib/webPushServer";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request) {
-  if (!isValidAdminCode(request.headers.get("x-admin-code")))
+  if (!isAdmin(request))
     return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   let b;
   try {

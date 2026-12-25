@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { Home } from "lucide-react";
 
 /**
- * Full-screen "Placing order to …" loader: a green progress ring sweeping
+ * Full-screen "Placing order to …" loader: a progress ring sweeping
  * around a little map, a bouncing home pin that sends out "tap" ripples (with
  * a light haptic buzz on each of the first few), then where the order is going.
  */
@@ -44,15 +44,15 @@ export default function PlacingOrder({
         </svg>
         <div className="po-map" aria-hidden="true">
           <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice">
-            <rect width="100" height="100" fill="#eef2f0" />
+            <rect width="100" height="100" fill="#fff3e3" />
             <path
               d="M-5 30 L105 22 M-5 64 L105 70 M24 -5 L30 105 M62 -5 L56 105 M80 -5 L88 105 M8 46 L44 48 M66 40 L100 44"
               stroke="#fff"
               strokeWidth="5"
               fill="none"
             />
-            <path d="M36 74 h14 v12 h-14z M66 12 h16 v10 h-16z M6 80 h12 v14 h-12z" fill="#dfe7e3" />
-            <path d="M70 52 q8 -4 14 2 q-2 8 -12 6z" fill="#cfe9dc" />
+            <path d="M36 74 h14 v12 h-14z M66 12 h16 v10 h-16z M6 80 h12 v14 h-12z" fill="#ffd9ab" />
+            <path d="M70 52 q8 -4 14 2 q-2 8 -12 6z" fill="#ffc68a" />
           </svg>
           {/* Tap ripples spreading from where the pin lands */}
           <span className="po-ripple" />
@@ -63,8 +63,8 @@ export default function PlacingOrder({
             <svg viewBox="0 0 48 60" className="po-pin2-shape" aria-hidden="true">
               <defs>
                 <linearGradient id="poPinG" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0" stopColor="#22c55e" />
-                  <stop offset="1" stopColor="#15803d" />
+                  <stop offset="0" stopColor="#ff9d2e" />
+                  <stop offset="1" stopColor="#fb8500" />
                 </linearGradient>
               </defs>
               <path
@@ -75,7 +75,7 @@ export default function PlacingOrder({
               />
             </svg>
             <span className="po-pin2-ic">
-              <Home size={18} strokeWidth={2.6} />
+              <Home size={18} strokeWidth={2.6} color="#1f1204" />
             </span>
           </span>
         </div>

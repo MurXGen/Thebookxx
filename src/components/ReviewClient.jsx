@@ -1,20 +1,21 @@
 "use client";
 import "./ReviewClient.styles.css";
 
-// Review page (festive theme). Sectioned like a Swiggy feedback flow:
+// Review page ("Marker" theme), one numbered form:
 //   1 What are you reviewing → 2 Rate it → 3 Tell us more → 4 Reward details
-// A sticky bar tracks progress and submits. On submit: confetti, then a
+// The bar under the form (sticky on phones) submits. Then confetti and a
 // scratch card. The card holds ₹40–₹47 wallet cashback when the server says
 // this phone qualifies (wallet below ₹50, has an order, not claimed before).
 
 import { books } from "@/utils/book";
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Star, BookOpen, Store, Mail, Phone, Check, Wallet, ShieldCheck } from "lucide-react";
+import { Star, BookOpen, Store, Mail, Check, Gift, Search } from "lucide-react";
+import AccountFrame from "@/components/account/AccountFrame";
+import QuickCover from "@/components/quickreads/QuickCover";
+import "@/components/quickreads/QuickReadsSection.styles.css";
 import ReviewsShowcase from "@/components/ReviewsShowcase";
 import ScratchRewardSheet from "@/components/UI/ScratchRewardSheet";
-import { XmasSnow, XmasGarland } from "@/components/XmasDecor";
 import { getSavedPhone } from "@/utils/userPhone";
 import { trackEvent } from "@/lib/ga";
 import {
@@ -24,7 +25,7 @@ import {
   recordReviewSubmission,
 } from "@/utils/reviewForm";
 
-const RATING_LABEL = ["", "Not good", "Could be better", "It was okay", "Loved it!", "Absolutely loved it! ✨"];
+const RATING_LABEL = ["", "Not good", "Could be better", "It was okay", "Loved it!", "Absolutely loved it!"];
 const TAGS = {
   store: ["Fast delivery", "Neat packaging", "Great prices", "Genuine books", "Easy checkout", "Helpful support"],
   book: ["Couldn't put it down", "Life-changing", "Easy to read", "Great print quality", "Worth the price", "Perfect gift"],
@@ -34,7 +35,7 @@ const MAX_LEN = 500;
 function burst(big = true) {
   import("canvas-confetti")
     .then(({ default: confetti }) => {
-      const colors = ["#d62828", "#f4c430", "#2a9d5c", "#ffffff"];
+      const colors = ["#fb8500", "#ffb972", "#1f1206", "#0f7049"];
       confetti({ particleCount: big ? 140 : 70, spread: 90, startVelocity: 42, origin: { y: 0.65 }, colors, zIndex: 3000 });
       if (big) {
         setTimeout(() => confetti({ particleCount: 60, angle: 60, spread: 60, origin: { x: 0, y: 0.7 }, colors, zIndex: 3000 }), 180);
@@ -44,39 +45,18 @@ function burst(big = true) {
     .catch(() => {});
 }
 
-// A wrapped present that shakes on its own (lid hops, ribbon + bow).
-function GiftBox({ box, ribbon, size = 64, delay = 0, className = "" }) {
-  return (
-    <span className={`rvx-gift ${className}`} style={{ "--d": `${delay}s`, width: size, height: size }} aria-hidden="true">
-      <svg viewBox="0 0 64 64" width={size} height={size}>
-        <ellipse cx="32" cy="61" rx="22" ry="3" fill="rgba(0,0,0,.18)" />
-        <rect x="9" y="28" width="46" height="32" rx="4" fill={box} />
-        <rect x="9" y="28" width="46" height="32" rx="4" fill="url(#rvxShade)" />
-        <rect x="28" y="28" width="8" height="32" fill={ribbon} />
-        <g className="rvx-gift-lid">
-          <rect x="6" y="19" width="52" height="11" rx="3" fill={box} />
-          <rect x="6" y="19" width="52" height="11" rx="3" fill="rgba(255,255,255,.18)" />
-          <rect x="28" y="19" width="8" height="11" fill={ribbon} />
-          <path d="M32 19c-6-11-17-9-14-2 2 4 9 3 14 2z" fill={ribbon} />
-          <path d="M32 19c6-11 17-9 14-2-2 4-9 3-14 2z" fill={ribbon} />
-          <circle cx="32" cy="18" r="3.2" fill={ribbon} stroke="rgba(0,0,0,.15)" />
-        </g>
-      </svg>
-    </span>
-  );
-}
-
+// One numbered step; the number turns into a tick when it is filled in.
 function Section({ n, title, sub, done, children }) {
   return (
     <section className={`rvx-sec${done ? " done" : ""}`}>
-      <header className="rvx-sec-head">
-        <span className="rvx-sec-n">{done ? <Check size={14} strokeWidth={3} /> : n}</span>
-        <span className="rvx-sec-t">
-          <b>{title}</b>
-          {sub && <small>{sub}</small>}
-        </span>
-      </header>
-      {children}
+      <span className="rvx-n" aria-hidden="true">
+        {done ? <Check size={18} strokeWidth={3} /> : n}
+      </span>
+      <div className="rvx-sec-in">
+        <h2>{title}</h2>
+        {sub && <p className="rvx-hint">{sub}</p>}
+        {children}
+      </div>
     </section>
   );
 }
@@ -97,6 +77,23 @@ export default function ReviewClient() {
   const [reward, setReward] = useState(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [scratched, setScratched] = useState(false);
+
+  const [query, setQuery] = useState("");
+  // Books this shopper ordered (saved on the device by the order pages): the
+  // first suggestions, before they type anything.
+  const [mine, setMine] = useState([]);
+  useEffect(() => {
+    let ids = [];
+    try {
+      ids = JSON.parse(localStorage.getItem("user_ordered_books") || "[]").map((b) => String(b.id));
+    } catch {}
+    const t = setTimeout(() => setMine(books.filter((b) => ids.includes(String(b.id))).slice(0, 5)), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const words = query.trim().toLowerCase();
+  const picks = words
+    ? books.filter((b) => `${b.name} ${b.author || ""}`.toLowerCase().includes(words)).slice(0, 6)
+    : mine;
 
   const selectedBookData = books.find((b) => b.id.trim() === selectedBook.trim());
 
@@ -230,7 +227,7 @@ export default function ReviewClient() {
   const drawNote = (
     <div className="rvx-draw">
       <p>
-        🎁 Winners are revealed on <strong>{drawDate}</strong> along with their reward.
+        Winners are revealed on <strong>{drawDate}</strong> along with their reward.
       </p>
       {emailOk || drawSaved ? (
         <p className="rvx-draw-ok">
@@ -256,190 +253,190 @@ export default function ReviewClient() {
     </div>
   );
 
-  const StarRow = (
-    <div className="rvx-stars" role="radiogroup" aria-label="Rating">
-      {[1, 2, 3, 4, 5].map((s) => (
-        <button
-          key={s}
-          type="button"
-          role="radio"
-          aria-checked={rating === s}
-          className={`rvx-star${s <= rating ? " on" : ""}`}
-          onClick={() => setRating(s)}
-          aria-label={`${s} star${s > 1 ? "s" : ""}`}
-        >
-          <Star size={34} strokeWidth={1.8} fill={s <= rating ? "currentColor" : "none"} />
-        </button>
-      ))}
-    </div>
-  );
+  const ask = activeTab === "book" ? "How was the book?" : "How was your experience?";
 
   return (
-    <div className="rvx">
-      {/* ── Hero ── */}
-      <header className="rvx-hero">
-        <svg width="0" height="0" style={{ position: "absolute" }} aria-hidden="true">
-          <defs>
-            <linearGradient id="rvxShade" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stopColor="#fff" stopOpacity=".22" />
-              <stop offset="1" stopColor="#000" stopOpacity=".18" />
-            </linearGradient>
-          </defs>
-        </svg>
-        <XmasGarland className="rvx-garland" />
-        <XmasSnow className="rvx-snow" density={0.7} max={60} />
-        <div className="rvx-gifts">
-          <GiftBox box="#2a9d5c" ribbon="#f4c430" size={54} delay={0.4} className="g1" />
-          <GiftBox box="#ffffff" ribbon="#d62828" size={74} delay={0} className="g2" />
-          <GiftBox box="#f4c430" ribbon="#d62828" size={50} delay={0.9} className="g3" />
-        </div>
-        <span className="rvx-kicker">⭐ Reader reviews</span>
-        <h1 className="rvx-title">Share your story, unwrap a gift</h1>
-        <p className="rvx-sub">
-          Every review gets a <b>scratch card</b> with a surprise reward
-        </p>
-        <ol className="rvx-steps" aria-label="How it works">
-          <li><span>1</span>Rate</li>
-          <li><span>2</span>Review</li>
-          <li><span>3</span>Scratch &amp; win</li>
-        </ol>
-      </header>
-
-      <div className="rvx-body">
-        <Section n={1} title="What are you reviewing?" done={step1}>
-          <div className="rvx-seg" role="tablist">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "store"}
-              className={activeTab === "store" ? "on" : ""}
-              onClick={() => switchTab("store")}
-            >
-              <Store size={16} /> TheBookX store
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={activeTab === "book"}
-              className={activeTab === "book" ? "on" : ""}
-              onClick={() => switchTab("book")}
-            >
-              <BookOpen size={16} /> A book
-            </button>
-          </div>
-          {activeTab === "book" && (
-            <div className="rvx-book">
-              <select className="rvx-select" value={selectedBook} onChange={(e) => setSelectedBook(e.target.value)} aria-label="Choose a book">
-                <option value="">Choose a book…</option>
-                {books.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}
-                  </option>
-                ))}
-              </select>
-              {selectedBookData && (
-                <div className="rvx-book-card">
-                  {selectedBookData.image && (
-                    <Image src={selectedBookData.image} alt="" width={46} height={66} className="rvx-book-cover" />
-                  )}
+    <AccountFrame title="Share your story, unwrap a gift" mark="unwrap a gift" className="rvx">
+      <div className="rvx-cols">
+        <div className="rvx-form">
+          <Section n={1} title="What are you reviewing?" done={step1}>
+            <div className="rvx-seg" role="tablist">
+              {[
+                ["store", Store, "Our store"],
+                ["book", BookOpen, "A book"],
+              ].map(([key, Icon, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={activeTab === key}
+                  className={activeTab === key ? "on" : ""}
+                  onClick={() => switchTab(key)}
+                >
+                  <Icon size={21} /> {label}
+                </button>
+              ))}
+            </div>
+            {activeTab === "book" &&
+              (selectedBookData ? (
+                <div className="rvx-book">
+                  <QuickCover book={selectedBookData} className="rvx-cov" sizes="80px" />
                   <span>
                     <b>{selectedBookData.name}</b>
-                    <small>by {selectedBookData.author || "Unknown"}</small>
+                    {selectedBookData.author && <small>{selectedBookData.author}</small>}
                   </span>
+                  <button type="button" onClick={() => setSelectedBook("")}>
+                    Change
+                  </button>
                 </div>
-              )}
+              ) : (
+                <>
+                  <label className="rvx-input rvx-search">
+                    <Search size={20} aria-hidden="true" />
+                    <input
+                      type="search"
+                      placeholder="Search the book"
+                      aria-label="Search the book you're reviewing"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </label>
+                  {!words && mine.length > 0 && <p className="rvx-hint">Books you ordered</p>}
+                  {words && !picks.length && <p className="rvx-hint">No book found. Check the spelling.</p>}
+                  {picks.length > 0 && (
+                    <ul className="rvx-picks">
+                      {picks.map((b) => (
+                        <li key={b.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedBook(b.id);
+                              setQuery("");
+                            }}
+                          >
+                            <QuickCover book={b} className="rvx-cov sm" sizes="60px" />
+                            <span>
+                              <b>{b.name}</b>
+                              {b.author && <small>{b.author}</small>}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              ))}
+          </Section>
+
+          <Section n={2} title={ask} done={step2}>
+            <div className="rvx-rate">
+              <div className="rvx-stars" role="radiogroup" aria-label="Rating">
+                {[1, 2, 3, 4, 5].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    role="radio"
+                    aria-checked={rating === s}
+                    className={s <= rating ? "on" : ""}
+                    onClick={() => setRating(s)}
+                    aria-label={`${s} star${s > 1 ? "s" : ""}`}
+                  >
+                    <Star size={42} strokeWidth={1.6} fill={s <= rating ? "currentColor" : "none"} />
+                  </button>
+                ))}
+              </div>
+              <p className="rvx-hint" aria-live="polite">
+                {rating ? RATING_LABEL[rating] : "Tap a star"}
+              </p>
             </div>
-          )}
-        </Section>
+          </Section>
 
-        <Section
-          n={2}
-          title={activeTab === "book" ? "How was the book?" : "How was your experience?"}
-          done={step2}
-        >
-          {StarRow}
-          <p className={`rvx-rate-label${rating ? " on" : ""}`}>{rating ? RATING_LABEL[rating] : "Tap a star to rate"}</p>
-        </Section>
-
-        <Section n={3} title="Tell us more" sub="Pick what stood out, add a line if you like" done={step3}>
-          <div className="rvx-tags">
-            {TAGS[activeTab].map((t) => (
-              <button
-                key={t}
-                type="button"
-                className={`rvx-tag${tags.includes(t) ? " on" : ""}`}
-                aria-pressed={tags.includes(t)}
-                onClick={() => toggleTag(t)}
-              >
-                {tags.includes(t) && <Check size={13} strokeWidth={3} />}
-                {t}
-              </button>
-            ))}
-          </div>
-          <div className="rvx-ta-wrap">
+          <Section n={3} title="Tell us more" sub="Pick what stood out, or write a few words." done={step3}>
+            <div className="rvx-tags">
+              {TAGS[activeTab].map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  className={tags.includes(t) ? "on" : ""}
+                  aria-pressed={tags.includes(t)}
+                  onClick={() => toggleTag(t)}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
             <textarea
-              className="rvx-ta"
               rows={4}
               maxLength={MAX_LEN}
-              placeholder={activeTab === "book" ? "What did you think of this book?" : "How was your experience with TheBookX?"}
+              aria-label="Your review"
+              placeholder={activeTab === "book" ? "What did you think of this book?" : "What went well? What could be better?"}
               value={review}
               onChange={(e) => setReview(e.target.value)}
             />
-            <span className="rvx-count">
-              {review.length}/{MAX_LEN}
-            </span>
-          </div>
-        </Section>
+            {review.length > MAX_LEN - 100 && (
+              <p className="rvx-hint">{MAX_LEN - review.length} letters left</p>
+            )}
+          </Section>
 
-        <Section n={4} title="Where should your reward go?" sub="Cashback lands in the wallet on this number" done={step4}>
-          <label className="rvx-input">
-            <Phone size={16} />
-            <span className="rvx-cc">+91</span>
-            <input
-              type="tel"
-              inputMode="numeric"
-              placeholder="10-digit mobile number"
-              value={phone}
-              maxLength={10}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
-            />
-            {phoneOk && <Check size={16} className="rvx-ok" strokeWidth={3} />}
-          </label>
-          <label className="rvx-input">
-            <Mail size={16} />
-            <input type="email" placeholder="Email (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
-          </label>
-          <div className="rvx-perk">
-            <Wallet size={16} />
-            <span>
-              <b>Surprise wallet cashback</b> on your scratch card · plus a chance to win a free book
-            </span>
-          </div>
-        </Section>
+          <Section n={4} title="Where should your reward go?" sub="Cashback lands in the wallet on this number." done={step4}>
+            <div className="rvx-two">
+              <label className="rvx-input">
+                <span>+91</span>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  autoComplete="tel-national"
+                  placeholder="Mobile number"
+                  aria-label="Mobile number"
+                  value={phone}
+                  maxLength={10}
+                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, "").slice(0, 10))}
+                />
+                {phoneOk && <Check size={19} className="rvx-ok" strokeWidth={3} aria-label="Looks right" />}
+              </label>
+              <label className="rvx-input">
+                <Mail size={20} aria-hidden="true" />
+                <input
+                  type="email"
+                  autoComplete="email"
+                  placeholder="Email (optional)"
+                  aria-label="Email, optional"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                />
+              </label>
+            </div>
+          </Section>
+        </div>
 
-        <section className="rvx-showcase">
-          <ReviewsShowcase />
-        </section>
+        <aside className="rvx-side">
+          <svg viewBox="0 0 220 132" aria-hidden="true">
+            <g transform="rotate(-5 110 66)">
+              <rect x="22" y="14" width="176" height="104" rx="14" fill="#fff" />
+              <rect x="36" y="28" width="148" height="76" rx="8" fill="var(--brand-300)" />
+              <path className="rvx-scratch" d="M46 88 78 40l8 50 26-52 6 52 28-50 4 46 24-40" fill="none" stroke="#fff" strokeWidth="15" strokeLinecap="round" strokeLinejoin="round" />
+              <text x="110" y="78" textAnchor="middle" className="rvx-won">₹ ?</text>
+            </g>
+          </svg>
+          <h2>Every review gets a scratch card</h2>
+          <ul>
+            <li>It can hold wallet cashback for your next order</li>
+            <li>No cashback this time? You join the monthly free-book draw</li>
+          </ul>
+        </aside>
       </div>
 
-      {/* ── Sticky submit bar ── */}
-      <div className="rvx-bar">
-        {message ? (
-          <p className="rvx-msg" role="alert">{message}</p>
-        ) : (
-          <div className="rvx-prog" aria-label={`${doneCount} of 4 steps done`}>
-            <span className="rvx-prog-track">
-              <i style={{ width: `${(doneCount / 4) * 100}%` }} />
-            </span>
-            <small>
-              <ShieldCheck size={12} /> {doneCount}/4 done
-            </small>
-          </div>
-        )}
-        <button type="button" className="rvx-submit" onClick={handleSubmit} disabled={loading}>
-          {loading ? "Wrapping your gift…" : "Submit & unwrap your gift 🎁"}
+      <div className={`rvx-bar${message ? " has-err" : ""}`}>
+        <p className={message ? "err" : ""} role={message ? "alert" : undefined}>
+          {message || (doneCount === 4 ? "All set" : `${doneCount} of 4 done`)}
+        </p>
+        <button type="button" onClick={handleSubmit} disabled={loading}>
+          <Gift size={21} aria-hidden="true" />
+          {loading ? "Sending…" : "Submit and scratch"}
         </button>
       </div>
+
+      <ReviewsShowcase />
 
       <ScratchRewardSheet
         open={sheetOpen}
@@ -451,9 +448,8 @@ export default function ReviewClient() {
           setScratched(true);
           if (won) burst(true);
         }}
-        xmas
         badge="Your scratch card"
-        loseTitle="You're in the draw! 🎁"
+        loseTitle="You're in the draw"
         loseSub={loseSub}
         wonSub="Cashback added to your TheBookX wallet"
         note={
@@ -468,6 +464,6 @@ export default function ReviewClient() {
         onViewProfile={won ? () => router.push("/wallet") : undefined}
         ctaLabel={won ? "View my wallet" : "Done"}
       />
-    </div>
+    </AccountFrame>
   );
 }

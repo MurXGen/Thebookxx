@@ -12,11 +12,13 @@ import {
   trackingIdUpdate,
 } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
+import { isAdmin, denyAdmin } from "@/lib/adminAuth";
 
 const clean = (s) => String(s || "").trim().toUpperCase();
 const isUsed = (s) => /used/i.test(String(s || "")) && !/not\s*used/i.test(String(s || ""));
 
 export async function GET(request) {
+  if (!isAdmin(request)) return denyAdmin();
   const ip = clientIp(request);
   const rl = rateLimit(`trk-get:${ip}`, { limit: 60, windowMs: 60000 });
   if (!rl.allowed) return tooMany(rl.retryAfter);
@@ -43,6 +45,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  if (!isAdmin(request)) return denyAdmin();
   const ip = clientIp(request);
   const rl = rateLimit(`trk-post:${ip}`, { limit: 30, windowMs: 60000 });
   if (!rl.allowed) return tooMany(rl.retryAfter);

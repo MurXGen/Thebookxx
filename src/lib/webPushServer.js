@@ -2,7 +2,8 @@
 // and the sender. Create the tab with these headers before going live:
 //   Device ID | Phone | Name | Status | Subscription | Pref orders |
 //   Pref arrivals | Pref offers | Pref cart | Pref wishlist | Cart |
-//   Cart Updated | Wishlist | Wishlist Updated | Created At | Updated At
+//   Cart Updated | Wishlist | Wishlist Updated | Created At | Updated At |
+//   Read Time | Read Book | Read Logged   (daily reading reminder)
 // Env: NEXT_PUBLIC_VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT,
 //      PUSH_CRON_SECRET (guards the daily + broadcast endpoints).
 
@@ -54,6 +55,17 @@ export async function pushAllRows() {
   } catch {
     return [];
   }
+}
+
+// Is this header in the tab? (the Apps Script quietly skips unknown ones)
+const seenColumns = new Set();
+export async function pushHasColumn(name) {
+  if (seenColumns.has(name)) return true;
+  try {
+    const table = await gvizQuery({ sheet: WEB_PUSH_SHEET_NAME, headers: 1, tq: "select * limit 1" });
+    for (const c of table.cols || []) seenColumns.add(String(c.label).trim());
+  } catch {}
+  return seenColumns.has(name);
 }
 
 export async function pushRowExists(deviceId) {

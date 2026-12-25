@@ -13,11 +13,3 @@
   color: var(--dark-50, #6b7280);
 }
 
-.lazy-spinner {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  border: 2px solid var(--hairline, #e5e7eb);
-  border-top-color: var(--tertiary, #fb8500);
-  animation: lazy-spin 0.7s linear infinite;
-}

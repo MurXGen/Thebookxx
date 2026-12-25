@@ -3847,11 +3847,8 @@
 .addr-modal .af-sec-find .map-pin-field, .addr-modal .af-sec-find > * + * { margin-top: 10px; }
 .addr-modal .af-sec-dob .dob-plain { margin-top: 0; }
 .addr-modal .af-sec-dob .dob-lbl { display: none; }
-.addr-modal .af-sec-find .af-geo-opt { display: none; }
-.addr-modal .af-sec-find .af-geo { margin-top: 0; }
 .addr-modal .af-sec-dob .dob-row { display: grid; grid-template-columns: 1fr 1fr 1.4fr; gap: 10px; width: 100%; }
 .addr-modal .af-sec-dob .dob-in, .addr-modal .af-sec-dob .dob-in-y { width: 100% !important; min-width: 0; }
-.addr-modal .af-sec-find .af-geo-lbl > svg { display: none; }
 
 /* Login number / receiver number (contact step + gift note editor) */
 .addr-recv-head { display: flex; align-items: center; gap: 4px; position: relative; flex-wrap: wrap; }

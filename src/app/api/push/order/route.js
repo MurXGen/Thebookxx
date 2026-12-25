@@ -1,10 +1,10 @@
 // Instant order pushes from manage-orders: when an order's status changes
 // (shipped / in transit / out for delivery / delivered) or a tracking ID is
 // pushed, send it to every device saved under that customer's phone with
-// "Order & tracking updates" on. Admin only (x-admin-code).
+// "Order & tracking updates" on. Admin only (admin sign-in cookie).
 // POST { items: [{ orderId, phone, name, status, shippingId }], dry? }
 
-import { isValidAdminCode } from "@/lib/adminCode";
+import { isAdmin } from "@/lib/adminAuth";
 import { pushAllRows, pushRowUpdate, sendPush, pool, prefOn, rowActive, pushConfigured } from "@/lib/webPushServer";
 import { statusPush } from "@/lib/pushMessages";
 
@@ -14,7 +14,7 @@ export const maxDuration = 26;
 const digits = (v) => String(v ?? "").replace(/\D/g, "").slice(-10);
 
 export async function POST(request) {
-  if (!isValidAdminCode(request.headers.get("x-admin-code")))
+  if (!isAdmin(request))
     return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   let b;
   try {

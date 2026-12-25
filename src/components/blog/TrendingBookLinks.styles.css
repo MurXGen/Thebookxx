@@ -1,0 +1,5 @@
+.pst-hot { grid-column: 1 / -1; }
+.pst-hot ul { display: grid; grid-template-columns: 1fr 1fr; gap: 0 56px; margin-top: 6px !important; }
+.br .pst-hot li { padding: 12px 0; font-size: 16.5px; line-height: 1.4; color: var(--soft); }
+.br .pst-hot li a { display: inline; padding: 0; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--brand-300); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+@media (max-width: 760px) { .pst-hot ul { grid-template-columns: minmax(0, 1fr); } }

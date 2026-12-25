@@ -1,0 +1,439 @@
+/* Checkout ("Marker" theme): every slide-up from the address step to payment
+   carries .ckm. The older rules in AddressModal.styles.css and globals.css use
+   !important a lot, so the ones that must win over them do too. #ckm is never
+   in the page: inside :is() it only lifts these rules above the older ones. */
+.ckm, .cdp {
+  --ink: var(--brand-900); --soft: var(--brand-800); --line: var(--brand-200);
+  --orange: var(--brand-500); --green: #0f7049; --mint: #e6f3ec; --red: #b3261e;
+  --sw-bg: #fff; --sw-line: var(--brand-200); --sw-ink: var(--brand-900); --sw-mute: var(--brand-800);
+  --sw-green: #0f7049; --sw-orange: var(--brand-500); --foreground: var(--brand-900); --tertiary: var(--brand-500);
+}
+:is(.ckm, .cdp, #ckm), :is(.ckm, .cdp, #ckm) :is(p, span, b, small, em, s, a, li, label, button, input, textarea, div) { font-family: var(--lab-sans), system-ui, sans-serif; }
+:is(.ckm, #ckm) { background: #fff !important; color: var(--ink); }
+:is(.ckm, .cdp, #ckm) :is(button, a):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* ── Head: cream stripe ── */
+:is(.ckm, #ckm) :is(.sw-head, .bill-header) { min-height: 68px; padding: 10px 18px !important; border: 0 !important; background: var(--brand-100) !important; box-shadow: none; }
+:is(.ckm, #ckm) :is(.sw-back, .sw-x) { flex: none; width: 44px; height: 44px; display: grid; place-items: center; margin-left: -10px; border: 0; border-radius: 13px; background: none; color: var(--ink); cursor: pointer; }
+:is(.ckm, #ckm) .sw-x { margin: 0 -10px 0 0; }
+:is(.ckm, #ckm) :is(.sw-back, .sw-x):hover { background: var(--brand-200); }
+:is(.ckm, #ckm) :is(.sw-back, .sw-x) svg { width: 23px; height: 23px; }
+:is(.ckm, #ckm) .sw-head-txt b, :is(.ckm, #ckm) .bill-header .font-16 { font-family: var(--lab-display), system-ui, sans-serif; font-size: 23px; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; color: var(--ink); }
+:is(.ckm, #ckm) .sw-head-txt small { margin-top: 2px; font-size: 15px; color: var(--soft); }
+:is(.ckm, #ckm) .sw-head-txt small em { font-style: normal; font-weight: 600; color: var(--green); }
+:is(.ckm, #ckm) .bill-header > .cursor-pointer { min-width: 44px; min-height: 44px; display: grid; place-items: center; margin-right: -10px; }
+:is(.ckm, #ckm) .bill-header > .cursor-pointer svg { width: 22px; height: 22px; color: var(--ink); }
+:is(.ckm, #ckm) .fc-badge { display: none; }
+
+/* How far along */
+:is(.ckm, #ckm) .ck-flow { padding: 0 18px 14px; border: 0; background: var(--brand-100); }
+:is(.ckm, #ckm) .ck-flow-row { margin-bottom: 7px; font-size: 15px; }
+:is(.ckm, #ckm) :is(.ck-flow-lbl, .ck-flow-pct) { font-size: 15px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .ck-flow-track { height: 7px; border-radius: 4px; background: #fff; }
+:is(.ckm, #ckm) .ck-flow-track i { border-radius: 4px; background: var(--orange); }
+:is(.ckm, #ckm) .sw-steps { border: 0; background: var(--brand-100); }
+:is(.ckm, #ckm) .sw-dot { border: 0 !important; background: #fff !important; color: var(--soft) !important; font-size: 14px; font-weight: 700; box-shadow: none !important; }
+:is(.ckm, #ckm) .sw-step.done .sw-dot { background: var(--ink) !important; color: #fff !important; }
+:is(.ckm, #ckm) .sw-step.on .sw-dot { background: var(--orange) !important; color: var(--ink) !important; }
+:is(.ckm, #ckm) .sw-name { font-size: 14.5px; font-weight: 600; color: var(--ink) !important; }
+:is(.ckm, #ckm) .sw-link { background: #fff; }
+:is(.ckm, #ckm) .sw-link.full i { background: var(--ink); }
+
+/* ── Sections: titles and lines, no boxes ── */
+:is(.ckm, #ckm) .address-form-content { padding: 6px 18px 28px !important; }
+:is(.ckm, #ckm) :is(.ck-sec, .pa-grid-block, .dtype, .pay-methods, .cam, .af-card) { margin: 0 !important; padding: 22px 0 24px !important; border: 0 !important; border-bottom: 1px solid var(--line) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+:is(.ckm, #ckm) .af-form > .ck-sec:last-child { border-bottom: 0 !important; }
+:is(.ckm, #ckm) .cam { border-bottom: 0 !important; }
+:is(.ckm, #ckm) .ck-h, :is(.ckm, #ckm) :is(.deliv-addon-head, .dtype-head, .pay-methods-head) { display: flex; align-items: center; gap: 9px; margin: 0 0 14px !important; padding: 0 !important; font-family: var(--lab-display), system-ui, sans-serif; font-size: 21px !important; font-weight: 700 !important; line-height: 1.2; letter-spacing: -.02em !important; text-transform: none !important; color: var(--ink) !important; }
+:is(.ckm, #ckm) .ck-h svg, :is(.ckm, #ckm) .ck-h.ck-h-pay { display: none; }
+
+/* ── Fields ── */
+:is(.ckm, .cdp, #ckm) .input-group > label, :is(.ckm, .cdp, #ckm) .addr-recv-head label, :is(.ckm, .cdp, #ckm) .addr-state-label, :is(.ckm, #ckm) :is(.dob-lbl, .ck-dob label) { font-size: 16px !important; font-weight: 600 !important; color: var(--ink) !important; }
+:is(.ckm, .cdp, #ckm) .input-group:focus-within > label { color: var(--ink) !important; }
+:is(.ckm, #ckm) .red { color: var(--red); }
+:is(.ckm, #ckm) :is(.dob-opt, .ck-dob label span), :is(.ckm, .cdp, #ckm) label span:is(.gray-500, .font-10) { font-size: 14.5px; font-weight: 400; color: var(--soft); }
+:is(.ckm, .cdp, #ckm) :is(.input-group input, .input-group textarea, .dd-field input, .addr-alt-field input, .dob-in, .gift-msg-input) { min-height: 54px; border: 2px solid var(--line) !important; border-radius: 14px !important; background: #fff !important; color: var(--ink) !important; font-size: 17px !important; font-weight: 500; letter-spacing: 0; box-shadow: none !important; }
+:is(.ckm, .cdp, #ckm) :is(input, textarea)::placeholder { color: #7d6a55 !important; font-weight: 400; opacity: 1; }
+:is(.ckm, .cdp, #ckm) :is(.input-group input, .input-group textarea, .dd-field input, .addr-alt-field input, .dob-in, .gift-msg-input):hover { border-color: var(--brand-400) !important; }
+:is(.ckm, .cdp, #ckm) :is(.input-group input, .input-group textarea, .dd-field input, .addr-alt-field input, .dob-in, .gift-msg-input):focus { border-color: var(--ink) !important; box-shadow: none !important; }
+:is(.ckm, .cdp, #ckm) :is(input, textarea).error-border { border-color: var(--red) !important; box-shadow: none !important; }
+:is(.ckm, .cdp, #ckm) .dd-field-phone input, :is(.ckm, .cdp, #ckm) .addr-alt-field input { padding-left: 58px !important; }
+:is(.ckm, .cdp, #ckm) :is(.dd-prefix, .addr-alt-cc) { font-size: 17px; font-weight: 500; color: var(--soft); }
+:is(.ckm, #ckm) .dd-field.is-same input { background: var(--brand-50) !important; }
+:is(.ckm, .cdp, #ckm) :is(.dd-tick) { width: 24px; height: 24px; background: var(--green); }
+:is(.ckm, #ckm) .af-pin-ok { width: 22px; height: 22px; color: var(--green); }
+:is(.ckm, #ckm) :is(.af-loc-line, .af-loc-txt) { font-size: 16px; color: var(--ink); }
+:is(.ckm, #ckm) .af-loc-line b { font-weight: 600; }
+:is(.ckm, #ckm) .af-loc-ic { color: var(--green); }
+:is(.ckm, .cdp, #ckm) :is(.dd-err) { font-size: 15px; font-weight: 500; color: var(--red); }
+:is(.ckm, #ckm) :is(.ck-addr-hint, .addr-hint, .dd-hint, .addr-en, .lf-note, .dob-note, .ck-dob small, .ck-dob p, .input-group .mt-4) { font-size: 15px; line-height: 1.45; color: var(--soft); }
+:is(.ckm, #ckm) .addr-state-lock { font-size: 14px; color: var(--green); }
+:is(.ckm, #ckm) .addr-recv-same { min-height: 40px; font-size: 16px; font-weight: 500; color: var(--ink); }
+:is(.ckm, #ckm) .addr-recv-box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--orange); background: #fff; color: var(--ink); }
+:is(.ckm, #ckm) .addr-recv-same input:checked + .addr-recv-box { background: var(--orange); }
+:is(.ckm, #ckm) .addr-recv { border-color: var(--line); }
+:is(.ckm, #ckm) :is(.addr-info, .fdx-info) { color: var(--soft); }
+:is(.ckm, #ckm) .addr-info svg { width: 18px; height: 18px; }
+:is(.ckm, #ckm) .addr-info-pop, :is(.ckm, #ckm) .fdx-tip { padding: 12px 14px; border: 0; border-radius: 13px; background: var(--ink); color: #fff; font-size: 15px; line-height: 1.45; box-shadow: 0 10px 28px rgba(60, 42, 10, .25); }
+
+/* ── Extras: two-up tiles ── */
+:is(.ckm, #ckm) .pa-grid { gap: 12px; }
+:is(.ckm, #ckm) .pa-card { gap: 3px; min-height: 0; padding: 14px !important; border: 2px solid var(--line) !important; border-radius: 16px !important; background: #fff !important; box-shadow: none !important; animation: none !important; }
+:is(.ckm, #ckm) .pa-card:hover { border-color: var(--brand-400) !important; }
+:is(.ckm, #ckm) .pa-card.on { border-color: var(--orange) !important; background: var(--brand-50) !important; }
+:is(.ckm, #ckm) .pa-card::before, :is(.ckm, #ckm) .pa-card::after { display: none !important; }
+:is(.ckm, #ckm) .pa-card .pa-card-ic { width: auto !important; height: 28px !important; background: none !important; color: var(--ink) !important; }
+:is(.ckm, #ckm) .pa-card .pa-card-ic svg { width: 23px; height: 23px; }
+:is(.ckm, #ckm) .pa-card-name { font-size: 17px !important; font-weight: 600 !important; line-height: 1.3; color: var(--ink) !important; white-space: normal; }
+:is(.ckm, #ckm) .pa-card-sub { display: block; overflow: visible; font-size: 15px !important; font-weight: 400 !important; line-height: 1.35; white-space: normal !important; color: var(--soft) !important; }
+:is(.ckm, #ckm) .pa-card-price { padding: 0 !important; border: 0 !important; background: none !important; font-size: 16px !important; font-weight: 600 !important; color: var(--ink) !important; }
+:is(.ckm, #ckm) :is(.pa-card-price.free, .pa-card-save) { color: var(--green) !important; }
+:is(.ckm, #ckm) .pa-check { width: 26px !important; height: 26px !important; border: 2px solid var(--brand-400) !important; border-radius: 8px !important; background: #fff !important; color: var(--ink) !important; }
+:is(.ckm, #ckm) .pa-check.on { border-color: var(--orange) !important; background: var(--orange) !important; }
+:is(.ckm, #ckm) .pa-check svg { width: 16px; height: 16px; }
+:is(.ckm, #ckm) .pa-card-chev { width: 20px; height: 20px; color: var(--ink) !important; }
+:is(.ckm, #ckm) .pa-stepper { width: fit-content; margin-top: 8px; padding: 0; border: 0; border-radius: 12px; background: var(--brand-100); overflow: hidden; }
+:is(.ckm, #ckm) .pa-step-btn { width: 42px; height: 40px; border: 0; border-radius: 12px; background: none; box-shadow: none; color: var(--ink); font-size: 21px; }
+:is(.ckm, #ckm) .pa-step-btn:disabled { opacity: .35; }
+:is(.ckm, #ckm) .pa-step-n { min-width: 24px; font-size: 17px; font-weight: 700; }
+:is(.ckm, #ckm) :is(.pa-gift-cta, .pa-card-link) { min-height: 34px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 15px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+:is(.ckm, #ckm) .gift-msg { grid-column: 1 / -1; padding: 16px; border: 0; border-radius: 16px; background: var(--brand-100); }
+:is(.ckm, #ckm) :is(.gift-recv-note, .gift-msg-count) { font-size: 15px; color: var(--soft); }
+:is(.ckm, #ckm) .gift-msg-label { font-size: 16px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .gift-msg-input { width: 100%; padding: 13px 14px; }
+:is(.ckm, #ckm) .gift-msg-save { min-height: 46px; padding: 0 20px; border: 0; border-radius: 13px; background: var(--ink); color: #fff; font-size: 16px; font-weight: 600; }
+
+/* ── Delivery type and payment: one list of choices each ── */
+:is(.ckm, #ckm) .dtype { display: flex; flex-direction: column; gap: 10px !important; }
+:is(.ckm, #ckm) .dtype :is(.dstripe.dstripe, .fdx.fdx.fdx), :is(.ckm, #ckm) .pay-methods .pay-method.pay-method { margin: 0 !important; border: 2px solid var(--line) !important; border-radius: 16px !important; background: #fff !important; box-shadow: none !important; opacity: 1 !important; animation: none; }
+:is(.ckm, #ckm) .dtype :is(.dstripe.dstripe, .fdx.fdx.fdx):hover, :is(.ckm, #ckm) .pay-methods .pay-method.pay-method:hover { border-color: var(--brand-400) !important; }
+:is(.ckm, #ckm) .dtype :is(.dstripe.dstripe, .fdx.fdx.fdx).on, :is(.ckm, #ckm) .pay-methods .pay-method.pay-method.selected { border-color: var(--orange) !important; background: var(--brand-50) !important; }
+:is(.ckm, #ckm) .fdx::before, :is(.ckm, #ckm) .fdx::after { display: none !important; }
+:is(.ckm, #ckm) .dtype .dstripe.dstripe { min-height: 74px; padding: 12px 14px !important; }
+:is(.ckm, #ckm) .dtype .fdx { padding: 0 !important; }
+:is(.ckm, #ckm) .dtype .fdx-main { min-height: 70px; padding: 12px 0 12px 14px !important; }
+:is(.ckm, #ckm) .fdx-title { flex-wrap: nowrap; font-size: 17px !important; font-weight: 600 !important; line-height: 1.3; color: var(--ink) !important; }
+:is(.ckm, #ckm) .fdx-title :is(svg, .thd-badge) { display: none; }
+:is(.ckm, #ckm) .fdx-sub { font-size: 15px !important; font-weight: 400 !important; color: var(--soft) !important; }
+:is(.ckm, #ckm) .fdx-price { font-size: 17px !important; font-weight: 700 !important; color: var(--ink) !important; }
+:is(.ckm, #ckm) .fdx-price.std { color: var(--green) !important; }
+:is(.ckm, #ckm) .fdx-info { min-width: 44px; min-height: 44px; }
+:is(.ckm, #ckm) .fdx-info svg { width: 19px; height: 19px; }
+:is(.ckm, #ckm) .fdx-tip { margin: 0 10px 10px !important; background: var(--brand-100); color: var(--ink); box-shadow: none; }
+:is(.ckm, #ckm) :is(.dstripe-radio, .pay-method-radio, .po-radio).dstripe-radio.dstripe-radio, :is(.ckm, #ckm) :is(.pay-method-radio, .po-radio) { flex: none; width: 26px !important; height: 26px !important; display: grid; place-items: center; border: 2px solid var(--brand-400) !important; border-radius: 50%; background: #fff !important; color: var(--ink) !important; box-shadow: none !important; }
+:is(.ckm, #ckm) .dstripe-radio.on.on.on, :is(.ckm, #ckm) :is(.pay-method-radio, .po-radio).on.on { border-color: var(--orange) !important; background: var(--orange) !important; }
+
+:is(.ckm, #ckm) .pay-methods { display: flex; flex-direction: column; gap: 10px; }
+:is(.ckm, #ckm) .pay-methods[hidden] { display: none; }
+:is(.ckm, #ckm) .pay-methods .pm2 { gap: 14px; padding: 15px 14px !important; }
+:is(.ckm, #ckm) .pay-methods .pay-method-split { padding: 0 !important; }
+:is(.ckm, #ckm) .pm2-upi { display: none; }
+:is(.ckm, #ckm) .pm2-title { font-size: 17px !important; font-weight: 600 !important; color: var(--ink) !important; }
+:is(.ckm, #ckm) .pay-perks { gap: 2px 12px; margin: 4px 0 0; padding: 0; }
+:is(.ckm, #ckm) .pay-perk.pay-perk { height: auto; padding: 0 !important; border: 0; border-radius: 0; background: none; font-size: 15px; font-weight: 400; line-height: 1.4; white-space: normal; color: var(--soft); }
+:is(.ckm, #ckm) .pay-perk svg { width: 16px; height: 16px; }
+:is(.ckm, #ckm) .pay-perk-pop { animation: none; background: none; color: var(--orange); box-shadow: none; width: auto; height: auto; }
+:is(.ckm, #ckm) .pm2-price { font-size: 20px !important; font-weight: 700 !important; color: var(--ink) !important; }
+:is(.ckm, #ckm) .pm2-strike { font-size: 15px; color: var(--soft); }
+:is(.ckm, #ckm) .pm2-pricenote { font-size: 14.5px; font-weight: 500; color: var(--soft); }
+:is(.ckm, #ckm) .pay-split2 { margin: 0 14px 14px; padding: 0; gap: 8px; background: none; }
+:is(.ckm, #ckm) .pay-split2-seg { padding: 9px 12px; border: 0; border-radius: 11px; background: var(--brand-100); box-shadow: none; }
+:is(.ckm, #ckm) .pay-split2-seg.on { background: var(--brand-300); }
+:is(.ckm, #ckm) .pay-split2-seg b { font-size: 17px; font-weight: 700; color: var(--ink); }
+:is(.ckm, #ckm) .pay-split2-seg { flex: 1; min-width: 0; flex-direction: column; align-items: center; gap: 0; line-height: 1.3; }
+:is(.ckm, #ckm) .pay-split2-seg small { overflow: visible; font-size: 14.5px; color: var(--ink); }
+:is(.ckm, #ckm) .pay-split2-plus { position: static; width: auto; height: auto; background: none; box-shadow: none; font-size: 17px; color: var(--soft); }
+:is(.ckm, #ckm) .pm2-blocked { opacity: 1; }
+:is(.ckm, #ckm) .pm2-cod-ask { font-size: 15.5px; color: var(--ink); }
+:is(.ckm, #ckm) .pay-zero { border: 0; border-radius: 16px; background: var(--mint); color: var(--ink); font-size: 15.5px; }
+:is(.ckm, #ckm) .pay-sel-coins { min-height: 66px; margin: 16px 0; padding: 12px 14px; border: 2px solid var(--line); border-radius: 16px; background: #fff; box-shadow: none; }
+:is(.ckm, #ckm) .wc-bal { font-size: 16px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .wc-apply-note { font-size: 14.5px; color: var(--soft); }
+:is(.ckm, #ckm) .wc-icon { background: none; color: var(--ink); }
+:is(.ckm, #ckm) .wc-switch.on { background: var(--orange); }
+
+/* When it arrives */
+:is(.ckm, #ckm) .eta-stripe { min-height: 54px; margin: 18px 0 0; padding: 10px 14px; gap: 12px; border: 0; border-radius: 14px; background: var(--brand-100); color: var(--ink); font-size: 16px; }
+:is(.ckm, #ckm) .eta-stripe::after { display: none; }
+:is(.ckm, #ckm) .eta-ic { width: auto; height: auto; background: none; color: var(--ink); }
+:is(.ckm, #ckm) .eta-ic svg { width: 22px; height: 22px; }
+:is(.ckm, #ckm) .eta-tx { white-space: normal; }
+:is(.ckm, #ckm) .eta-tx b { font-weight: 700; color: var(--ink) !important; }
+:is(.ckm, #ckm) .eta-days { display: none; }
+
+/* One more book */
+:is(.ckm, #ckm) .cam-head { align-items: flex-start; }
+:is(.ckm, #ckm) .cam-head b { font-family: var(--lab-display), system-ui, sans-serif; font-size: 21px; font-weight: 700; letter-spacing: -.02em; color: var(--ink); }
+:is(.ckm, #ckm) .cam-head b svg { display: none; }
+:is(.ckm, #ckm) .cam-head small { font-size: 15.5px; color: var(--soft); }
+:is(.ckm, #ckm) .cam-pill { padding: 5px 10px; border: 0; border-radius: 9px; background: var(--brand-200); color: var(--ink); font-size: 14px; font-weight: 600; }
+
+/* the row of book cards inside checkout */
+:is(.ckm, #ckm) .cam .or1-card { padding: 0 0 4px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+:is(.ckm, #ckm) .cam .or1-card::before, :is(.ckm, #ckm) .cam .or1-card::after, :is(.ckm, #ckm) .cam .or1-cover::before, :is(.ckm, #ckm) .cam .or1-cover::after { display: none; }
+:is(.ckm, #ckm) .cam .or1-cover { border-radius: 12px; background: var(--brand-50); }
+:is(.ckm, #ckm) .cam .or1-add { border: 0; background: var(--orange); color: var(--ink); }
+:is(.ckm, #ckm) .cam .or1-qty { border: 0; background: var(--orange); }
+:is(.ckm, #ckm) .cam :is(.or1-qty-btn, .or1-qty-n) { color: var(--ink); }
+:is(.ckm, #ckm) .cam .or1-name { font-size: 15.5px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .cam .or1-now { font-size: 17px; font-weight: 700; color: var(--ink); }
+:is(.ckm, #ckm) .cam .or1-mrp { font-size: 14.5px; color: var(--soft); }
+:is(.ckm, #ckm) .cam .or1-save-tag { padding: 0; border: 0; background: none; font-size: 14.5px; font-weight: 600; color: var(--green); }
+:is(.ckm, #ckm) .cam .or1-nav { border: 0; background: var(--ink); color: #fff; }
+
+/* ── Foot: amount and the one big button ── */
+:is(.ckm, #ckm) :is(.addr-footer, .pay-sel-footer) { border: 0; background: #fff; box-shadow: none; }
+:is(.ckm, #ckm) .addr-footer { padding-inline: 18px !important; box-shadow: 0 -8px 26px rgba(60, 42, 10, .12); }
+:is(.ckm, #ckm) .addr-footer .pay-sel-footer { padding: 0 !important; }
+:is(.ckm, #ckm) .af-foot-amt b { font-size: 22px; font-weight: 700; color: var(--ink); }
+:is(.ckm, #ckm) .af-foot-amt small { font-size: 14.5px; font-weight: 600; color: var(--green); }
+:is(.ckm, #ckm) .af-foot-bill { min-height: 28px; font-size: 15px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+:is(.ckm, #ckm) .af-foot-bill svg { display: none; }
+:is(.ckm, #ckm) :is(.af-foot .af-proceed, .pri-big-btn, .po-pay, .pri-mid-btn).af-proceed.af-proceed.af-proceed, :is(.ckm, #ckm) :is(.pri-big-btn, .po-pay), :is(.cdp, #ckm) .cdp-save { min-height: 54px !important; padding: 0 22px !important; border: 0 !important; border-radius: 15px !important; background: var(--orange) !important; color: var(--ink) !important; font-size: 17.5px !important; font-weight: 700 !important; box-shadow: none !important; }
+:is(.ckm, #ckm) :is(.af-foot .af-proceed.af-proceed.af-proceed, .pri-big-btn, .po-pay):hover, :is(.cdp, #ckm) .cdp-save:hover { background: var(--brand-400) !important; }
+:is(.ckm, #ckm) :is(.af-proceed, .pri-big-btn):disabled { background: var(--line) !important; }
+:is(.ckm, #ckm) .pay-sel-wa-ic { width: 54px; height: 54px; border: 2px solid var(--line); border-radius: 15px; background: #fff; box-shadow: none; }
+:is(.ckm, #ckm) .scroll-more { height: 36px !important; border: 0 !important; background: var(--ink) !important; color: #fff !important; font-size: 14.5px !important; font-weight: 600 !important; }
+
+/* ── Payment options ── */
+:is(.ckm, #ckm) .po { padding: 18px !important; }
+:is(.ckm, #ckm) .po-route { padding: 0 0 4px !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; font-size: 16px; color: var(--ink); }
+:is(.ckm, #ckm) .po-route::before, :is(.ckm, #ckm) .po-route::after { display: none !important; }
+:is(.ckm, #ckm) .po-route-txt span { font-size: 16px; color: var(--soft); }
+:is(.ckm, #ckm) .po-route-txt b { font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .po-route-line i { border-color: var(--orange); background: #fff; }
+:is(.ckm, #ckm) .po-cap { margin: 26px 0 10px !important; font-family: var(--lab-display), system-ui, sans-serif; font-size: 20px !important; font-weight: 700 !important; letter-spacing: -.02em; text-transform: none; color: var(--ink) !important; }
+:is(.ckm, #ckm) .po-card { padding: 0 14px !important; border: 2px solid var(--line) !important; border-radius: 18px !important; background: #fff !important; box-shadow: none !important; }
+:is(.ckm, #ckm) .po-row { min-height: 64px; }
+:is(.ckm, #ckm) .po-row + .po-row, :is(.ckm, #ckm) .po-opt + .po-opt, :is(.ckm, #ckm) .po-more + .po-more { border-top: 1px solid var(--line) !important; }
+:is(.ckm, #ckm) .po-row-nm, :is(.ckm, #ckm) .po-more-txt b { font-size: 17px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .po-more { min-height: 70px; }
+:is(.ckm, #ckm) .po-more-txt small { font-size: 15px; color: var(--soft); }
+:is(.ckm, #ckm) .po-more-ic { border: 0; background: none; color: var(--ink); }
+:is(.ckm, #ckm) .po-more-ic svg { width: 23px; height: 23px; }
+:is(.ckm, #ckm) .po-more-chev { width: 20px; height: 20px; color: var(--ink); }
+:is(.ckm, #ckm) .po-app-ic { width: 38px; height: 38px; border-radius: 11px; font-size: 17px; }
+:is(.ckm, #ckm) .po-pay { width: 100%; margin-bottom: 14px; }
+:is(.ckm, #ckm) :is(.po-safe, .po-foot, .po-note) { font-size: 15px; color: var(--soft); }
+
+/* ── Short pop-ups that ask one thing (COD ships by Standard, email…) ── */
+:is(.cdp, #ckm) { padding: 24px 20px 20px; border: 0; background: #fff; color: var(--ink); }
+:is(.cdp, #ckm) h3 { font-family: var(--lab-display), system-ui, sans-serif; font-size: 23px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; color: var(--ink); }
+:is(.cdp, #ckm) .psh-head svg { color: var(--ink); }
+:is(.cdp, #ckm) p { font-size: 16px; line-height: 1.5; color: var(--soft); }
+:is(.cdp, #ckm) .cdp-x { width: 44px; height: 44px; border: 0; background: none; color: var(--ink); }
+:is(.cdp, #ckm) .cdp-skip { min-height: 46px; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+:is(.cdp, #ckm) .psh-bill { padding: 6px 16px; border: 0; border-radius: 16px; background: var(--brand-50); }
+:is(.cdp, #ckm) .psh-bill li { padding: 10px 0; border-color: var(--line); font-size: 16px; color: var(--ink); }
+:is(.cdp, #ckm) .psh-bill li b { font-weight: 600; color: var(--ink); }
+:is(.cdp, #ckm) .psh-bill .is-total { font-size: 18px; }
+
+/* ── Reselling ── */
+:is(.ckm, #ckm) .resell-body { gap: 16px; padding: 18px; }
+:is(.ckm, #ckm) .resell-toggle-row { font-size: 17px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .resell-toggle { padding: 3px; border: 0; border-radius: 13px; background: var(--brand-100); }
+:is(.ckm, #ckm) .resell-tg { min-width: 54px; min-height: 40px; border: 0; border-radius: 11px; background: none; color: var(--ink); font-size: 16px; font-weight: 600; }
+:is(.ckm, #ckm) .resell-tg.on { background: var(--ink); color: #fff; }
+:is(.ckm, #ckm) .resell-final { border: 0; border-radius: 16px; background: var(--brand-50); }
+:is(.ckm, #ckm) .resell-final-lbl { font-size: 17px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) :is(.resell-final-eq, .resell-note, .resell-pay-sub) { font-size: 15px; font-weight: 400; color: var(--soft); }
+:is(.ckm, #ckm) .resell-input-wrap { min-height: 56px; border: 2px solid var(--line); border-radius: 14px; background: #fff; }
+:is(.ckm, #ckm) .resell-input-wrap:focus-within { border-color: var(--ink); box-shadow: none; }
+:is(.ckm, #ckm) .resell-input { font-size: 21px; font-weight: 700; color: var(--ink); }
+:is(.ckm, #ckm) .resell-margin { font-size: 16px; font-weight: 600; color: var(--green); }
+:is(.ckm, #ckm) .resell-pay { padding: 6px 16px; border: 0; border-radius: 16px; background: var(--brand-50); }
+:is(.ckm, #ckm) .resell-pay > div { font-size: 15.5px; color: var(--ink); border-color: var(--line); }
+:is(.ckm, #ckm) .resell-pay-total { font-size: 17px; font-weight: 700; }
+:is(.ckm, #ckm) .resell-pay-total b { color: var(--green); }
+:is(.ckm, #ckm) .resell-prev-btn { min-height: 48px; border: 2px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font-size: 16px; font-weight: 600; }
+
+/* ── Check your details ── */
+:is(.ckm, #ckm) .ac-body { padding: 18px; }
+:is(.ckm, #ckm) .ac-intro { font-size: 16px; color: var(--soft); }
+:is(.ckm, #ckm) .ac-card { border: 0; border-radius: 16px; background: var(--brand-50); }
+:is(.ckm, #ckm) .ac-row { border-color: var(--line); }
+:is(.ckm, #ckm) .ac-row-ic { background: none; color: var(--ink); }
+:is(.ckm, #ckm) .ac-row-lbl { font-size: 14.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--soft); }
+:is(.ckm, #ckm) .ac-row-val { font-size: 16.5px; font-weight: 600; color: var(--ink); }
+
+@media (max-width: 430px) {
+  :is(.ckm, #ckm) .addr-footer.is-pay .af-foot-amt small { display: none; }
+  :is(.ckm, #ckm) .addr-footer.is-pay .af-proceed.af-proceed.af-proceed { flex: 1 !important; padding: 0 12px !important; font-size: 17px !important; white-space: nowrap; }
+  :is(.ckm, #ckm) .addr-footer.is-pay .af-foot-l { flex: none; min-width: 0; }
+}
+@media (max-width: 380px) {
+  :is(.ckm, #ckm) .address-form-content { padding-inline: 16px !important; }
+  :is(.ckm, #ckm) .addr-footer { padding-inline: 16px !important; }
+  :is(.ckm, #ckm) :is(.af-foot .af-proceed).af-proceed.af-proceed { padding: 0 16px !important; font-size: 16.5px !important; }
+}
+
+/* ── Scan & pay, UPI steps, gift card: flat sections split by a line ── */
+:is(.ckm, #ckm) :is(.sw-headr-wa, .upiv3-wa, .ckh-btn.ckh-btn) { border: 0 !important; background: #fff !important; color: #12763b !important; }
+:is(.ckm, #ckm) :is(.upg-card, .gcp-sec, .gcp-hero, .upiv3-qr-card) { border: 0; border-radius: 0; background: none; box-shadow: none; }
+:is(.ckm, #ckm) .gcp { gap: 0; padding: 0 18px 22px; }
+:is(.ckm, #ckm) :is(.gcp-sec, .gcp-hero) { padding: 20px 0; border-bottom: 1px solid var(--line); }
+:is(.ckm, #ckm) :is(.upg-payto-k, .upg-deskqr-k) { font-size: 16px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--soft); }
+:is(.ckm, #ckm) :is(.upg-payto-amt, .upg-deskqr-amt, .gcp-hero-tx b, #ckm) { font-family: var(--lab-display), system-ui, sans-serif !important; font-size: 30px !important; font-weight: 700; letter-spacing: -.02em; color: var(--ink); }
+:is(.ckm, #ckm) :is(.upg-h2-qr, .upg-deskqr-img, .upg-qrthumb) { border: 2px solid var(--line); border-radius: 18px; background: #fff; box-shadow: none; }
+:is(.ckm, #ckm) .upg-payto-name { font-size: 15px; color: var(--soft); }
+:is(.ckm, #ckm) .upg-payto-name b { color: var(--ink); }
+:is(.ckm, #ckm) .upg-payto-name svg { color: var(--green); }
+:is(.ckm, #ckm) :is(.upg-h2-btn, .upg-dlbtn, .upg-deskqr-alt button, .upiopen-chip, .gcp-copy, .gcp-paste, .gcp-chip) { min-height: 48px !important; height: auto !important; border: 2px solid var(--line) !important; border-radius: 14px; background: #fff !important; color: var(--ink) !important; font-size: 15.5px !important; font-weight: 600 !important; }
+:is(.ckm, #ckm) :is(.upg-h2-btn.ok, .upg-dlbtn.ok, .gcp-copy.on, .gcp-chip.on) { border-color: var(--mint) !important; background: var(--mint) !important; color: var(--green) !important; }
+:is(.ckm, #ckm) .upg-dlbtn.fail { border-color: var(--red) !important; color: var(--red) !important; }
+:is(.ckm, #ckm) .upg-h2-id { padding: 0; background: none; font-size: 15px; color: var(--ink); }
+:is(.ckm, #ckm) .upg-payto.hero2 .upg-payto-how { padding: 0; background: none; font-size: 15.5px; font-weight: 400; color: var(--soft); }
+:is(.ckm, #ckm) .upg-payto-how b { color: var(--ink); }
+:is(.ckm, #ckm) .upg-opt { font-size: 15px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--brand-700); }
+:is(.ckm, #ckm) .upg-h h3, :is(.ckm, #ckm) :is(.gcp-sec-h, .gcp-code label) { font-family: var(--lab-display), system-ui, sans-serif; font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -.015em; text-transform: none; color: var(--ink); }
+:is(.ckm, #ckm) .upg-or { font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: lowercase; color: var(--soft); }
+:is(.ckm, #ckm) .upg-or::before, :is(.ckm, #ckm) .upg-or::after { background: var(--line); }
+:is(.ckm, #ckm) .upg-or span { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; }
+:is(.ckm, #ckm) :is(.cg-t) { font-size: 15.5px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .cg-t small { font-size: 14.5px; font-weight: 400; color: var(--soft); }
+:is(.ckm, #ckm) .cg-steps li:not(.on) .cg-t { color: var(--soft); }
+:is(.ckm, #ckm) .cg-n { background: var(--brand-100); color: var(--ink); }
+:is(.ckm, #ckm) .cg-steps li.on .cg-n { background: var(--orange); color: var(--ink); }
+:is(.ckm, #ckm) .cg-phone { border-color: var(--ink); background: var(--brand-100); }
+:is(.ckm, #ckm) .cg-notch { background: var(--ink); }
+:is(.ckm, #ckm) :is(.upg-safe, .upg-busy small, .gcp-fine li, .gcp-sub-note, .gcp-hint) { font-size: 15px; color: var(--soft); }
+:is(.ckm, #ckm) .upg-busy { border: 0; border-radius: 16px; background: var(--brand-50); color: var(--soft); }
+:is(.ckm, #ckm) .upg-busy b { font-size: 16px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) :is(.gcp-fine svg, .upg-safe svg) { color: var(--green); }
+:is(.ckm, #ckm) .gcp-hero-ic { width: auto; height: auto; background: none; color: var(--ink); }
+:is(.ckm, #ckm) .gcp-hero-tx small { font-size: 15.5px; font-weight: 400; color: var(--soft); }
+:is(.ckm, #ckm) .gcp-amz { height: 48px; border: 0; border-radius: 14px; font-size: 16px; font-weight: 600; }
+:is(.ckm, #ckm) .gcp-amz::after { display: none; }
+:is(.ckm, #ckm) .gcp-alt { color: var(--ink) !important; font-size: 15px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+:is(.ckm, #ckm) .gcp-field input { height: 54px; border: 2px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); }
+:is(.ckm, #ckm) .gcp-field input:focus { border-color: var(--ink); }
+:is(.ckm, #ckm) .gcp-field .gcp-paste { height: 54px !important; }
+:is(.ckm, #ckm) .gcp-code.bad .gcp-field input { border-color: var(--red); }
+:is(.ckm, #ckm) .gcp-code.ok .gcp-field input { border-color: var(--green); }
+:is(.ckm, #ckm) .gcp button.gcp-submit { height: 56px !important; margin: 20px 0 16px; background: var(--orange); color: var(--ink); font-size: 18px !important; font-weight: 700; }
+:is(.ckm, #ckm) .gcp button.gcp-submit:not(.ready) { background: var(--brand-100); color: var(--soft); opacity: 1; }
+:is(.ckm, #ckm) .gcp button.gcp-submit::after { display: none; }
+
+/* Bottom of Scan & pay */
+:is(.ckm, #ckm) .upiv3-footer { border-top: 1px solid var(--line); background: #fff; box-shadow: none; }
+:is(.ckm, #ckm).upiv3-modal .upiopen-btn.upiopen-btn { min-height: 56px; margin-top: 0; border-radius: 15px; background: var(--orange) !important; color: var(--ink) !important; font-size: 18px; box-shadow: none; animation: none; }
+:is(.ckm, #ckm).upiv3-modal .upiopen-btn.upiopen-btn::before, :is(.ckm, #ckm).upiv3-modal .upiopen-btn.upiopen-btn::after { display: none; }
+:is(.ckm, #ckm) .upiopen-more-toggle { min-height: 44px; font-size: 16px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .upiv3-verify { min-height: 50px; border: 2px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); font-size: 16px; font-weight: 600; }
+:is(.ckm, #ckm) :is(.upiv3-verify.is-loading, .upiv3-verify:disabled) { border-color: transparent; background: var(--brand-50); color: var(--soft); }
+:is(.ckm, #ckm) .upiv3-links button { min-height: 40px; font-size: 16px; color: var(--ink); text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+:is(.ckm, #ckm) .upiv3-deskscan { border: 0; background: var(--brand-50); }
+:is(.ckm, #ckm) .upiv3-deskscan-ic { background: none; color: var(--ink); }
+:is(.ckm, #ckm) .upiv3-deskscan b { font-size: 16px !important; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .upiv3-deskscan small { font-size: 14.5px !important; color: var(--soft); }
+
+/* Parcel label sample in Reselling, field inside field */
+:is(.ckm, #ckm) .resell-input-wrap { padding-left: 16px; }
+:is(.ckm, #ckm) .resell-input-wrap .resell-input { border: 0 !important; background: none !important; box-shadow: none !important; }
+:is(.ckm, #ckm) .resell-final { padding: 16px; }
+:is(.ckm, #ckm) .resell-pay > div { gap: 14px; padding: 9px 0; }
+:is(.ckm, #ckm) .resell-pay > div > :last-child { flex: none; white-space: nowrap; }
+
+/* ── Coupons ── */
+.cpx { --ink: var(--brand-900); --soft: var(--brand-800); --line: var(--brand-200); --orange: var(--brand-500); --green: #0f7049; --red: #b3261e; }
+:is(.cpx, #ckm), :is(.cpx, #ckm) :is(b, small, span, p, input, button) { font-family: var(--lab-sans), system-ui, sans-serif; }
+:is(.cpx, #ckm).cpx { background: #fff; color: var(--ink); }
+:is(.cpx, #ckm) .cpx-top { min-height: 72px; padding-inline: 16px; background: var(--brand-100); box-shadow: none; }
+:is(.cpx, #ckm) .cpx-back { width: 44px; height: 44px; margin-left: -8px; border-radius: 13px; color: var(--ink); }
+:is(.cpx, #ckm) .cpx-top-t b { font-family: var(--lab-display), system-ui, sans-serif; font-size: 23px; font-weight: 700; letter-spacing: -.02em; }
+:is(.cpx, #ckm) .cpx-top-t small { margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--soft); }
+:is(.cpx, #ckm) .cpx-scroll { gap: 28px; padding: 20px 16px calc(28px + env(safe-area-inset-bottom, 0px)); }
+:is(.cpx, #ckm) .cpx-card { border-radius: 0; background: none; box-shadow: none; }
+:is(.cpx, #ckm) .cpx-entry { padding: 0; }
+:is(.cpx, #ckm) .cpx-field { min-height: 58px; padding: 0 6px 0 16px; border: 2px solid var(--line); border-radius: 15px; }
+:is(.cpx, #ckm) .cpx-field:focus-within { border-color: var(--ink); }
+:is(.cpx, #ckm) .cpx-entry.err .cpx-field { border-color: var(--red); }
+:is(.cpx, #ckm) .cpx-field-ic { width: 20px; height: 20px; color: var(--soft); }
+:is(.cpx, #ckm) .cpx-field input { height: 54px; font-size: 17px; font-weight: 600; color: var(--ink); }
+:is(.cpx, #ckm) .cpx-field input::placeholder { color: var(--soft); font-weight: 400; }
+:is(.cpx, #ckm) :is(.cpx-apply-txt, .cpx-act) { height: 44px; min-width: 76px; padding: 0 16px; border-radius: 12px; background: var(--orange); color: var(--ink); font-size: 16px; font-weight: 600; letter-spacing: 0; text-transform: lowercase; }
+:is(.cpx, #ckm) :is(.cpx-apply-txt, .cpx-act)::first-letter { text-transform: uppercase; }
+:is(.cpx, #ckm) :is(.cpx-apply-txt, .cpx-act):disabled { background: var(--brand-50); color: var(--soft); }
+:is(.cpx, #ckm) .cpx-act.muted { background: var(--brand-100); color: var(--ink); }
+:is(.cpx, #ckm) .cpx-err { margin: 10px 2px 0; padding: 0; border: 0; font-size: 15.5px; color: var(--red); }
+:is(.cpx, #ckm) .cpx-lbl { margin: 0; font-family: var(--lab-display), system-ui, sans-serif; font-size: 21px; font-weight: 700; letter-spacing: -.02em; text-transform: none; color: var(--ink); }
+:is(.cpx, #ckm) .cpx-lbl small { display: block; margin-top: 2px; font-size: 15px; font-weight: 400; color: var(--soft); }
+:is(.cpx, #ckm) .cpx-sec { gap: 8px; }
+:is(.cpx, #ckm) .cpx-reward { padding: 10px 0; }
+:is(.cpx, #ckm) .cpx-reward-ic { width: 44px; height: 44px; border-radius: 13px; background: var(--brand-100); color: var(--ink); }
+:is(.cpx, #ckm) .cpx-reward-ic svg { width: 21px; height: 21px; }
+:is(.cpx, #ckm) .cpx-reward.on .cpx-reward-ic { background: #e6f3ec; color: var(--green); }
+:is(.cpx, #ckm) .cpx-reward-tx b { font-size: 17px; font-weight: 600; }
+:is(.cpx, #ckm) .cpx-reward-tx small { font-size: 15px; color: var(--soft); }
+:is(.cpx, #ckm) .cpx-reward.on .cpx-reward-tx small { color: var(--green); font-weight: 600; }
+:is(.cpx, #ckm) .cpx-coupon { border-radius: 16px; background: var(--brand-50); box-shadow: none; }
+:is(.cpx, #ckm) .cpx-stub { width: 82px; background: var(--brand-400); color: var(--ink); }
+:is(.cpx, #ckm) .cpx-stub b { font-family: var(--lab-display), system-ui, sans-serif; font-size: 21px; }
+:is(.cpx, #ckm) .cpx-stub small { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: lowercase; opacity: 1; }
+:is(.cpx, #ckm) .cpx-stub::before, :is(.cpx, #ckm) .cpx-stub::after { background: #fff; }
+:is(.cpx, #ckm) .cpx-coupon.on .cpx-stub { background: var(--green); color: #fff; }
+:is(.cpx, #ckm) .cpx-coupon.off .cpx-stub { background: var(--brand-200); color: var(--soft); }
+:is(.cpx, #ckm) .cpx-code { font-size: 18px; font-weight: 700; letter-spacing: .02em; }
+:is(.cpx, #ckm) .cpx-coupon-t { font-size: 15.5px; color: var(--soft); }
+:is(.cpx, #ckm) .cpx-coupon-s { border-color: var(--line); font-size: 15px; font-weight: 600; color: var(--green); }
+:is(.cpx, #ckm) .cpx-coupon-s.bad { color: var(--red); }
+:is(.cpx, #ckm) :is(.cpx-coupon.off .cpx-code, .cpx-coupon.off .cpx-coupon-t) { color: var(--soft); }
+:is(.cpx, #ckm) .cpx-empty { justify-content: flex-start; padding: 6px 0; font-size: 16px; color: var(--soft); }
+
+/* ── Payment didn't go through / confirmed ── */
+:is(.ckm, #ckm) .upiv3-result { padding: 34px 20px 24px; }
+:is(.ckm, #ckm) .upiv3-result .upiv3-result-icon.upiv3-result-icon { width: 78px; height: 78px; background: var(--orange) !important; color: var(--ink) !important; box-shadow: none; }
+:is(.ckm, #ckm) .pf-kicker { margin: 16px 0 6px; font-size: 16.5px; color: var(--soft); }
+:is(.ckm, #ckm) .upiv3-result-title.upiv3-result-title { max-width: 380px !important; font-family: var(--lab-display), system-ui, sans-serif; font-size: 27px !important; font-weight: 700; line-height: 1.18; letter-spacing: -.03em; color: var(--ink); text-wrap: balance; }
+:is(.ckm, #ckm) .upiv3-result-sub { font-size: 16.5px; color: var(--soft); }
+:is(.ckm, #ckm) .pf-steps { max-width: 420px; padding: 8px 18px; border: 0; border-radius: 16px; background: var(--brand-50); }
+:is(.ckm, #ckm) .pf-step { padding: 11px 0; border-color: var(--line) !important; font-size: 16px; color: var(--soft); }
+:is(.ckm, #ckm) .pf-step b { font-size: 16.5px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .pf-dot { border-color: var(--brand-400); }
+:is(.ckm, #ckm) .pf-step.done .pf-dot { border-color: var(--orange); background: var(--orange); }
+:is(.ckm, #ckm) .pf-step.done::after { display: none; }
+:is(.ckm, #ckm) .pf-sum { max-width: 420px; font-size: 16px; color: var(--ink); }
+:is(.ckm, #ckm) .pf-sum-names { color: var(--soft); font-weight: 400; }
+:is(.ckm, #ckm) :is(.pf-primary, .pf-secondary) { max-width: 420px; min-height: 56px; border-radius: 15px; font-size: 17px; font-weight: 700; }
+:is(.ckm, #ckm) .pf-primary { background: var(--orange); color: var(--ink); }
+:is(.ckm, #ckm) .pf-secondary { border: 2px solid var(--line); background: #fff; color: var(--ink); font-weight: 600; }
+:is(.ckm, #ckm) .pf-skip { min-height: 44px; font-size: 16px; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+:is(.ckm, #ckm) .pf-note { font-size: 15px; color: var(--soft); }
+
+/* Checking a payment */
+.osc-verify-overlay, .osc-verify-overlay span { font-family: var(--lab-sans), system-ui, sans-serif; }
+.osc-verify-overlay .osc-placing-txt { font-size: 20px; font-weight: 700; color: var(--brand-900); }
+.osc-verify-overlay .osc-placing-sub { font-size: 16px; color: var(--brand-800); }
+
+/* ── Cash on Delivery or UPI ── */
+:is(.ckm, #ckm) .cod-choice { border: 2px solid var(--line); border-radius: 16px; background: #fff; box-shadow: none; }
+:is(.ckm, #ckm) .cod-choice-upi { border-color: var(--orange); background: var(--brand-100); }
+:is(.ckm, #ckm) .cod-choice-badge { background: var(--orange); font-size: 14px; font-weight: 700; color: var(--ink); }
+:is(.ckm, #ckm) .cod-choice-ic { background: none; color: var(--ink); }
+:is(.ckm, #ckm) .cod-choice-title { font-size: 16px; font-weight: 600; color: var(--ink); }
+:is(.ckm, #ckm) .cod-choice-amt { font-size: 21px; font-weight: 700; color: var(--ink); }
+:is(.ckm, #ckm) .cod-choice-sub { font-size: 14.5px; color: var(--soft); }
+
+/* ── Email and second number after ordering ── */
+:is(.cdp, #ckm) .cdp-field { gap: 7px; margin-bottom: 16px; }
+:is(.cdp, #ckm) .cdp-field > span:first-child { gap: 7px; font-size: 16px; font-weight: 600; color: var(--ink); }
+:is(.cdp, #ckm) .cdp-field > span:first-child svg { display: none; }
+:is(.cdp, #ckm) .cdp-field input { height: 52px; border: 2px solid var(--line); border-radius: 14px; font-size: 17px; color: var(--ink); }
+:is(.cdp, #ckm) .cdp-phone { border: 2px solid var(--line); border-radius: 14px; }
+:is(.cdp, #ckm) .cdp-phone i { font-weight: 600; color: var(--ink); }
+:is(.cdp, #ckm) :is(.cdp-field input:focus, .cdp-phone:focus-within) { border-color: var(--ink); }
+:is(.cdp, #ckm) .cdp-err { margin: 0; font-size: 15px; font-weight: 500; color: var(--red); }
+
+/* ── Delivery speed picker ── */
+.ckm .dspick-lead { margin: 0; font-size: 17px; color: var(--brand-800); }
+.ckm .dspick-list { display: grid; gap: 10px; }
+.ckm .dspick-opt { padding: 15px 16px; border: 2px solid var(--brand-200); border-radius: 17px; background: #fff; box-shadow: none; }
+.ckm .dspick-opt.on { border-color: var(--brand-500); background: var(--brand-100); }
+.ckm :is(.dspick-ic, .dspick-ic.paid) { background: none; color: var(--brand-900); }
+.ckm .dspick-name, .ckm .dspick-price { font-size: 17px; font-weight: 600; color: var(--brand-900); }
+.ckm .dspick-tag { display: none; }
+.ckm .dspick-sub { font-size: 15px; color: var(--brand-800); }
+.ckm .dspick-radio { border-color: var(--brand-400); }
+.ckm .dspick-radio.on { border-color: var(--brand-500); background: var(--brand-500); color: var(--brand-900); }
+.ckm .dspick-total { padding: 14px 0 4px; border: 0; border-top: 2px dashed var(--brand-300); background: none; font-size: 18px; font-weight: 600; color: var(--brand-900); }
+.ckm .dspick-total-amt { font-size: 24px; font-weight: 700; }

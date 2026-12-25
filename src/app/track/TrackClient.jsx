@@ -2,12 +2,14 @@
 import { useEffect, useState } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { trackingUrl } from "@/utils/trackingLink";
+import ThemeOnBody from "@/components/lab/ThemeOnBody";
+import "@/components/lab/Lab.styles.css";
+import "./TrackTheme.styles.css";
 import { JourneyProgress, JourneyTimeline, JourneyMap, fmtDay } from "@/components/TrackJourney";
 import {
   Package,
   MapPin,
   Search,
-  Loader2,
   BookOpen,
   Zap,
   AlertTriangle,
@@ -71,7 +73,8 @@ export default function TrackClient() {
   const error = initial && !loading ? res.error : "";
 
   return (
-    <main className="tk-page">
+    <main className="lab tk-page">
+      <ThemeOnBody />
       <header className="tk-top">
         <a href="https://thebookx.in" className="tk-brand">
           <img src="/icon-black-192.png" alt="" width={30} height={30} />
@@ -97,7 +100,7 @@ export default function TrackClient() {
 
       {loading && (
         <div className="tk-card tk-center">
-          <Loader2 size={22} className="tk-spin" /> Finding your parcel…
+          <span className="bxl" style={{ "--s": "25px" }} aria-hidden="true" /> Finding your parcel…
         </div>
       )}
       {!loading && error && (
@@ -268,6 +271,11 @@ function Tracking({ d }) {
               <>
                 Reaches you by <b>{fmtDay(o.eta)}</b>
               </>
+            )}
+            {o.etaUpdated && (
+              <small className="tk-eta-note">
+                <b>New date.</b> {o.etaNote || "Your parcel needs a little more time. Sorry for the wait."}
+              </small>
             )}
           </div>
         )}

@@ -1,34 +1,15 @@
-/* Styles used only by BlogCover.jsx (split out of globals.css so other pages
-   don't download them). */
-
-.blogcover-wrap {
-  background: #f3f4f6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-}
-
-.blogcover-wrap > img {
-  display: block;
-}
-
-.blogcover-ph {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  background: linear-gradient(135deg, #fff3e0 0%, #eef0f2 100%);
-  color: var(--tertiary, #fb8500);
-}
-
-.blogcover-ph-brand {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #9aa1ab;
-}
+/* Picture of a blog post: its own, or the covers of the books in it */
+.bcv { position: relative; width: 100%; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 18px; background: var(--brand-100); container-type: size; }
+.bcv :is(.bcv-main, .bcv-full) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.bcv .bcv-main { opacity: 0; transition: opacity .3s; }
+.bcv .bcv-main.on { opacity: 1; }
+.bcv-fan img { position: absolute; bottom: -9cqh; left: 50%; height: 88cqh; width: 58.6cqh; margin-left: -29.3cqh; object-fit: cover; border-radius: 4px 7px 0 0; box-shadow: 0 6px 18px rgba(31, 18, 6, .28); transform: translateX(var(--at, 0)) rotate(var(--r, -2deg)); transition: transform .35s cubic-bezier(.2, .9, .3, 1); }
+.bcv-fan img:nth-child(1) { z-index: 3; }
+.bcv-fan img:nth-child(2) { --at: -42cqh; --r: -9deg; z-index: 2; }
+.bcv-fan img:nth-child(3) { --at: 42cqh; --r: 8deg; }
+.bcv-fan.n2 img:nth-child(1) { --at: 22cqh; --r: 4deg; }
+.bcv-fan.n2 img:nth-child(2) { --at: -22cqh; --r: -5deg; }
+@media (hover: hover) { a:hover .bcv-fan img { transform: translateX(var(--at, 0)) translateY(-5cqh) rotate(var(--r, -2deg)); } }
+.bcv .bcv-word { position: absolute; inset: 0; display: grid; grid-auto-flow: column; place-content: center; align-items: center; font: 700 30px/1 var(--lab-display), system-ui, sans-serif; letter-spacing: -.03em; color: var(--brand-900); }
+.bcv .bcv-word .lab-mark { padding: .12em .14em; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .bcv-fan img, .bcv .bcv-main { transition: none; } }

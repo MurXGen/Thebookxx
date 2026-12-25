@@ -9,8 +9,9 @@ import "./ShareSheet.styles.css";
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { X, Link2, Check, Mail, Send } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { FaWhatsapp, FaFacebookF, FaXTwitter, FaTelegram, FaLinkedinIn } from "react-icons/fa6";
 
 const EVENT = "tbx:share";
@@ -50,13 +51,6 @@ export default function ShareSheetHost() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!data) return;
-    const onKey = (e) => e.key === "Escape" && setData(null);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [data]);
-
   if (!mounted) return null;
 
   const url = data?.url || "";
@@ -92,67 +86,39 @@ export default function ShareSheetHost() {
   return createPortal(
     <AnimatePresence>
       {data && (
-        <motion.div
-          className="shs-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={() => setData(null)}
-        >
-          <motion.div
-            className="shs"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="shs-title"
-            initial={{ y: 40, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 30, opacity: 0 }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="shs-head">
-              <span className="shs-head-txt">
-                <b id="shs-title">Share</b>
-                {data.title && <small>{data.title}</small>}
-              </span>
-              <button type="button" className="shs-x" aria-label="Close" onClick={() => setData(null)}>
-                <X size={18} />
-              </button>
-            </div>
+        <Sheet onClose={() => setData(null)} title="Share" sub={data.title} z={10000}>
+          <div className="shs-apps">
+            {apps.map(({ name, Icon, color, href }) => (
+              <a
+                key={name}
+                href={href}
+                target={href.startsWith("http") ? "_blank" : undefined}
+                rel="noopener noreferrer"
+                className="shs-app"
+                onClick={() => setTimeout(() => setData(null), 150)}
+              >
+                <span className="shs-app-ic" style={{ color }}>
+                  <Icon size={24} />
+                </span>
+                <span className="shs-app-name">{name}</span>
+              </a>
+            ))}
+          </div>
 
-            <div className="shs-apps">
-              {apps.map(({ name, Icon, color, href }) => (
-                <a
-                  key={name}
-                  href={href}
-                  target={href.startsWith("http") ? "_blank" : undefined}
-                  rel="noopener noreferrer"
-                  className="shs-app"
-                  onClick={() => setTimeout(() => setData(null), 150)}
-                >
-                  <span className="shs-app-ic" style={{ color }}>
-                    <Icon size={24} />
-                  </span>
-                  <span className="shs-app-name">{name}</span>
-                </a>
-              ))}
-            </div>
-
-            <div className="shs-link">
-              <Link2 size={16} className="shs-link-ic" aria-hidden="true" />
-              <span className="shs-link-url">{url.replace(/^https?:\/\//, "")}</span>
-              <button type="button" className={`shs-copy${copied ? " done" : ""}`} onClick={copy} data-no-busy>
-                {copied ? (
-                  <>
-                    <Check size={14} strokeWidth={3} /> Copied
-                  </>
-                ) : (
-                  "Copy"
-                )}
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
+          <div className="shs-link">
+            <Link2 size={16} className="shs-link-ic" aria-hidden="true" />
+            <span className="shs-link-url">{url.replace(/^https?:\/\//, "")}</span>
+            <button type="button" className={`shs-copy${copied ? " done" : ""}`} onClick={copy} data-no-busy>
+              {copied ? (
+                <>
+                  <Check size={14} strokeWidth={3} /> Copied
+                </>
+              ) : (
+                "Copy"
+              )}
+            </button>
+          </div>
+        </Sheet>
       )}
     </AnimatePresence>,
     document.body,

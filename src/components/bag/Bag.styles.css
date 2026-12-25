@@ -1,0 +1,293 @@
+/* Bag ("Marker" theme). Everything is scoped to .bagm so checkout, orders and
+   other pages that share a component keep their own look. */
+.bagm { --x: max(20px, calc(50vw - 580px)); --green: #0f7049; font-family: var(--lab-sans), system-ui, sans-serif; padding-bottom: 72px; }
+.bagm :is(p, a, li, b, s, em, small, span, button, input) { font-family: inherit; }
+.bagm :is(h1, h2, h3), .bagm h1 span { font-family: var(--lab-display), system-ui, sans-serif; color: var(--ink); }
+.bagm :is(h1, h2, h3, p) { margin: 0; }
+.bagm :is(a, button):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.bagm-in, .bagm-head { position: relative; }
+.bagm-in { padding: 0 var(--x); }
+
+/* ── Cream stripe: title, count, savings ── */
+.bagm-head { padding: 14px var(--x) 16px; background: var(--brand-100); }
+.bagm-bar { display: flex; align-items: center; gap: 6px; }
+.bagm h1 { font-size: clamp(25px, 3.4vw, 40px); font-weight: 700; line-height: 1.15; letter-spacing: -.035em; }
+.bagm-ic { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 14px; background: none; color: var(--ink); cursor: pointer; transition: background .2s; }
+.bagm-ic:hover { background: var(--brand-200); }
+.bagm-back { margin-left: -10px; }
+.bagm-ic:last-child { margin-right: -10px; }
+.bagm-wa { color: #12763b; }
+.bagm-ttl { flex: 1; min-width: 0; margin-left: 4px; }
+.bagm-ttl p { margin-top: 3px; font-size: 16px; line-height: 1.2; color: var(--soft); }
+
+/* Stripe under it: savings */
+.bagm-save { position: relative; display: flex; align-items: center; width: 100%; min-height: 54px; padding: 8px var(--x); border: 0; font-size: 18px; }
+.bagm-save { justify-content: space-between; gap: 14px; background: var(--green); color: #fff; }
+.bagm-save-tx { font-weight: 500; }
+.bagm-save-tx b { display: inline-block; margin-left: 3px; font-family: var(--lab-display), system-ui, sans-serif !important; font-size: 23px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.bagm-save-pct { position: relative; isolation: isolate; flex: none; padding: 4px 13px 5px; font-weight: 700; color: var(--ink); }
+.bagm-save-pct::before { content: ""; position: absolute; z-index: -1; inset: 0; background: var(--mark); clip-path: polygon(3% 5%, 100% 0, 97% 95%, 0 100%); transform-origin: 0 50%; animation: labMark .7s .35s cubic-bezier(.65, 0, .2, 1) both; }
+@media (prefers-reduced-motion: reduce) { .bagm-save-pct::before { animation: none; } }
+
+/* ── Buttons ── */
+.bagm-ctas { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+.bagm-btn { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 52px; padding: 0 24px; border: 2px solid var(--orange); border-radius: 15px; background: var(--orange); color: var(--ink); font-size: 17px; font-weight: 700; text-decoration: none; cursor: pointer; }
+.bagm-btn.ghost { border-color: var(--line); background: #fff; }
+.bagm-btn.ghost:hover { border-color: var(--ink); }
+
+/* ── Two columns from 960px ── */
+.bagm-cols { display: grid; grid-template-columns: minmax(0, 1fr); }
+.bagm-main, .bagm-side { min-width: 0; }
+
+/* ── Books ── */
+.bagm .bg-cart.cart-items-panel { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.bagm .bg-cart-head { align-items: center; padding: 26px 0 4px; }
+.bagm .bg-cart-head b { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 21px; font-weight: 700; color: var(--ink); }
+.bagm .bg-cart-head > a { padding: 8px 0; font-size: 16px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 5px; white-space: nowrap; }
+.bagm .bg-gift-tag { border: 0; display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 8px; background: var(--brand-300); color: var(--ink); font-size: 14px; font-weight: 600; animation: none; transform: none; box-shadow: none; }
+.bagm .cart-items-list { padding: 0; }
+.bagm .cart-row { gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--line); }
+.bagm .cart-row:last-child { border-bottom: 0; }
+.bagm .cart-row .cart-row-cover { width: 76px; height: 112px; flex: none; border: 0; border-radius: 4px 8px 8px 4px; background: var(--wash); box-shadow: 0 5px 14px rgba(60, 42, 10, .18); }
+.bagm .cart-row-info { gap: 5px; }
+.bagm .cart-row-title { font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.bagm .cart-row-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.bagm .cart-row-cat { font-size: 14.5px; font-weight: 400; color: var(--soft); text-decoration: none; }
+.bagm .cart-row-cat:hover { text-decoration: underline; }
+.bagm .cart-row-combo { padding: 3px 9px; border: 0; border-radius: 7px; background: var(--brand-200); color: var(--ink); font-size: 14px; font-weight: 600; }
+.bagm .cart-row-combo-star { display: none; }
+.bagm .cart-row-aside-now { font-size: 19px; font-weight: 700; color: var(--ink); }
+.bagm .cart-row-aside-was { font-size: 15px; color: var(--soft); }
+.bagm :is(.cart-row-aside-save, .cart-row-aside-combo) { margin: 0; padding: 0; background: none; font-size: 14.5px; font-weight: 600; color: var(--green); }
+
+/* Quantity: one pill */
+.bagm :is(.cart-stepper, .bga-stepper) { display: inline-flex; align-items: center; gap: 0; width: fit-content; border: 0; border-radius: 12px; background: var(--brand-100); overflow: hidden; }
+.bagm .cart-stepper { margin-top: 7px; }
+.bagm :is(.cart-step-btn, .bga-stepper button) { width: 42px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--ink); font-size: 21px; font-weight: 500; }
+.bagm :is(.cart-step-btn, .bga-stepper button):hover { background: var(--brand-200); }
+.bagm .bga-stepper button:is(:disabled, [aria-disabled="true"]) { color: var(--ink); opacity: .35; }
+.bagm :is(.cart-step-qty, .bga-step-n) { min-width: 24px; font-size: 17px; font-weight: 700; color: var(--ink); text-align: center; }
+
+/* Pincode box in the add-on line */
+.bagm .bga-pin-in { width: 112px; height: 46px; border: 2px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font-size: 16px; font-weight: 600; letter-spacing: .04em; }
+.bagm .bga-pin-in::placeholder { color: var(--soft); font-size: 16px; font-weight: 400; }
+.bagm .bga-pin-in:focus { border-color: var(--ink); box-shadow: none; }
+.bagm .bg-cart-foot { padding: 14px 0 20px; border: 0; font-size: 16px; color: var(--soft); white-space: normal; }
+.bagm .bg-cart-foot button { gap: 7px; min-height: 40px; font-size: 16px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+
+/* ── Notes under the books: delivery, last order, how to checkout ── */
+.bagm .eta-stripe { min-height: 56px; margin: 0 0 14px; padding: 10px 16px; gap: 12px; border: 0; border-radius: 16px; background: var(--brand-100); color: var(--ink); font-size: 16px; }
+.bagm .eta-stripe::after { display: none; }
+.bagm .eta-ic { width: auto; height: auto; border-radius: 0; background: none; color: var(--ink); }
+.bagm .eta-ic svg { width: 22px; height: 22px; }
+.bagm .eta-tx { white-space: normal; }
+.bagm .eta-tx b { font-weight: 700; color: var(--ink); }
+.bagm .eta-cd { color: var(--ink) !important; }
+.bagm .eta-dot { color: var(--soft); }
+.bagm .eta-days { display: none; }
+.bagm .bg-recent { min-height: 56px; margin: 0 0 14px; padding: 10px 16px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: none; font-size: 16px; color: var(--ink); }
+.bagm .bg-recent-ic { background: none; color: var(--ink); }
+.bagm .bg-recent-ic svg { width: 21px; height: 21px; }
+.bagm .bg-recent-tx, .bagm .bg-recent-go { font-size: 16px; color: var(--ink); }
+.bagm .bg-recent-go { font-weight: 600; }
+.bagm .cg { margin: 0 0 14px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 16px; box-shadow: none; --sw-orange: var(--brand-500); --sw-green: #0f7049; }
+.bagm .cg-head { min-height: 40px; }
+.bagm .cg-label { font-size: 17px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.bagm .cg-chev { color: var(--ink); }
+.bagm .cg-t b { font-size: 16px; font-weight: 600; color: var(--soft); }
+.bagm .cg-t small { font-size: 14.5px; }
+.bagm .cg-steps li.on .cg-t b { color: var(--ink); }
+.bagm .cg-steps li.on .cg-t small { max-height: 64px; color: var(--soft); }
+.bagm .cg-n { width: 24px; height: 24px; font-size: 14px; background: var(--brand-100); color: var(--soft); }
+.bagm .cg-steps li.on .cg-n, .bagm .cg-btn.or, .bagm .cg-badge { color: var(--ink); }
+.bagm .cg-phone { border-color: var(--ink); background: var(--brand-50); }
+.bagm .cg-notch { background: var(--ink); }
+
+/* ── Wallet top-up and ₹1 unlock ── */
+.bagm :is(.bg-topup, .r1u) { margin: 18px 0 14px; padding: 16px; border: 0; border-radius: 16px; background: var(--brand-100); box-shadow: none; }
+.bagm .bg-topup.on { background: #e6f3ec; }
+.bagm .bg-topup-tag, .bagm .bg-topup.on .bg-topup-tag { margin: 0 0 10px; padding: 0; border-radius: 0; background: none; color: var(--ink); font-size: 18px; font-weight: 700; }
+.bagm .bg-topup-tag svg { width: 20px; height: 20px; }
+.bagm .bg-topup-pts li { font-size: 15.5px; color: var(--ink); }
+.bagm .bg-topup-pts svg, .bagm .bg-topup.on .bg-topup-pts svg { color: var(--ink); }
+.bagm .bg-topup-act { flex-direction: column; gap: 4px; }
+.bagm .bg-topup-btn { min-width: 92px; height: 46px; border: 0; border-radius: 13px; background: var(--ink); color: #fff; font-size: 16px; font-weight: 700; letter-spacing: 0; box-shadow: none; }
+.bagm .bg-topup-btn.on { background: var(--green); }
+.bagm .bg-topup-amt { font-size: 15px; font-weight: 600; }
+.bagm .bg-topup-note { font-size: 14.5px; color: var(--soft); }
+.bagm .bg-topup-note button { color: var(--ink); }
+.bagm .r1u-ic { background: var(--brand-300); color: var(--ink); }
+.bagm .r1u-txt b { font-size: 17px; font-weight: 700; color: var(--ink); }
+.bagm .r1u-txt small { font-size: 15px; color: var(--soft); }
+.bagm .r1u-pick { border: 0; background: #fff; }
+.bagm :is(.r1u-name, .r1u-price) { color: var(--ink); font-size: 14px; font-weight: 600; }
+.bagm .r1u-price s { font-size: 14px; color: var(--soft); }
+.bagm .r1u-add { border: 0; background: var(--orange); color: var(--ink); font-size: 14px; font-weight: 700; border-radius: 9px; padding: 5px 12px; }
+
+/* ── Checkouts they left open ── */
+.bagm .pending-orders { margin: 0 0 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: none; }
+.bagm .pending-orders-title { font-size: 17px; font-weight: 700; color: var(--ink); }
+.bagm .pending-orders-title b { min-width: 24px; height: 24px; background: var(--brand-300); color: var(--ink); font-size: 14px; }
+.bagm .pending-clear-all { min-height: 36px; font-size: 15px; font-weight: 600; color: var(--soft); text-decoration: underline; text-underline-offset: 3px; }
+.bagm .pending-card { padding: 12px 0 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+.bagm .pending-name { font-size: 16px; font-weight: 600; color: var(--ink); }
+.bagm .pending-meta { font-size: 14.5px; color: var(--soft); }
+.bagm .pending-continue { min-height: 42px; border-radius: 12px; background: var(--ink); font-size: 15px; font-weight: 600; }
+.bagm .pending-clear { width: 38px; height: 42px; border: 0; color: var(--soft); }
+
+/* ── Bill: a paper receipt ── */
+.bagm .bg-bill { position: relative; margin: 10px 0 0; padding: 22px 20px 26px; border: 0; border-radius: 16px 16px 0 0; background: var(--brand-50);
+  -webkit-mask: linear-gradient(#000 0 0) top / 100% calc(100% - 9px) no-repeat, radial-gradient(9px at 50% 0, #000 97%, transparent) bottom left / 18px 9px repeat-x;
+  mask: linear-gradient(#000 0 0) top / 100% calc(100% - 9px) no-repeat, radial-gradient(9px at 50% 0, #000 97%, transparent) bottom left / 18px 9px repeat-x; }
+.bagm .bg-cap { margin: 0 0 10px; font-size: 21px; font-weight: 700; letter-spacing: -.01em; text-transform: none; }
+.bagm .bg-bill-row { padding: 7px 0; font-size: 16px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bagm :is(.bg-bill-row, .bg-bill-total) s { color: var(--soft); }
+.bagm .bg-bill-row > span:last-child { white-space: nowrap; }
+.bagm :is(.bg-bill-row.green, .bg-bill-row .green, .bg-coupon.on, .bg-coupon.on > span:last-child, .bg-total-new) { color: var(--green); }
+.bagm .bg-bill-row.dashed { margin: 0; padding-top: 7px; border: 0; }
+.bagm .bg-dot { text-decoration: none; }
+.bagm .bg-bill-hint { font-size: 15px; color: var(--soft); }
+.bagm .bg-bill-total { margin-top: 12px; padding-top: 14px; border-top: 2px dashed var(--brand-300); font-size: 21px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.bagm .bg-bill-total s { font-size: 17px; }
+.bagm .bg-coupon .bg-coupon-tag { padding: 2px 7px; border-color: currentColor; background: none; color: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0; }
+.bagm .bg-coupon-x { font-size: 14.5px; color: var(--soft); }
+.bagm .bg-coupon-save { padding: 10px 12px; background: #e6f3ec; color: var(--green); font-size: 15px; font-weight: 600; }
+.bagm .bg-link { min-height: 36px; margin-top: 8px; font-size: 16px; font-weight: 600; color: var(--ink) !important; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.bagm .bg-note { padding: 18px 0 0; border: 0; border-radius: 0; background: none; }
+.bagm .bg-note p { display: block; font-size: 15px; line-height: 1.5; color: var(--soft); }
+.bagm .bg-note p svg { display: none; }
+.bagm .bg-note b { color: var(--ink); font-weight: 600; }
+
+/* ── Pay bar ── */
+.bagm .fixed-bill-bar { padding: 12px 20px calc(12px + env(safe-area-inset-bottom)) !important; border: 0; border-radius: 20px 20px 0 0; background: #fff; box-shadow: 0 -8px 30px rgba(60, 42, 10, .14); }
+.bagm .bag-offer-dock { flex: 0 0 calc(100% + 40px); margin: -12px -20px 0; }
+.bagm .bag-offer-dock .offer-strip { padding: 11px 20px 12px; border-radius: 20px 20px 0 0; background: var(--ink); color: #fff; }
+.bagm .bag-offer-dock .offer-message { font-size: 15px; font-weight: 400; }
+.bagm :is(.highlight-amount, .highlight-reward) { font-size: inherit; font-weight: 700; color: var(--brand-400); animation: none; }
+.bagm .offer-see-all { font-size: 14px; font-weight: 600; color: #fff; }
+.bagm .progress-bar { height: 5px; background: rgba(255, 255, 255, .2); }
+.bagm .progress-fill { background: var(--orange); }
+.bagm .progress-dot { display: none; }
+.bagm .offer-cart { display: none; }
+.bagm .bg-paybar-left small { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--soft); }
+.bagm .bg-paybar-split b { font-size: 21px; font-weight: 700; color: var(--ink); }
+.bagm .bg-paybar-split b.bg-paybar-new { color: var(--green); }
+.bagm .bg-paybar-plus { font-size: 15px; color: var(--soft); }
+.bagm .bg-paybar-del { font-size: 15px; font-weight: 600; color: var(--ink); }
+.bagm .bg-paybar-del.free { color: var(--green); }
+.bagm .bg-paybar-free { display: none; }
+.bagm .bg-paybar-left em { font-size: 14.5px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.bagm :is(.bg-paybar > .bg-paybar-btn, .fixed-bill-bar .pri-big-btn) { width: auto; min-height: 54px; padding: 0 22px; border: 0; border-radius: 15px; background: var(--orange); color: var(--ink); font-size: 18px; font-weight: 700; box-shadow: none; }
+.bagm .bg-paybar > .bg-paybar-btn:hover { background: var(--brand-400); }
+.bagm .bg-paybar > .bg-paybar-btn[aria-disabled="true"] { background: var(--line); }
+.bagm .bill-left span { font-size: 15px; }
+.bagm .bag-fabs .pdp-dock-btn { color: var(--ink); }
+
+/* ── Rows of books below ── */
+.bagm .wl-strip { margin-top: 44px; }
+.bagm .bqa { gap: 40px; margin-top: 44px; }
+.bagm .bqa-row, .bagm .bqa-row--reward { padding: 0; border: 0; border-radius: 0; background: none; }
+.bagm :is(.bqa-head b, .wl-strip-title, .bagm-more > h2) { font-family: var(--lab-display), system-ui, sans-serif; font-size: 25px; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; color: var(--ink); }
+.bagm .bqa-head small { margin-top: 4px; font-size: 16px; color: var(--soft); }
+.bagm :is(.bqa-scroll, .wl-row) { gap: 16px; margin: 16px -20px 0; padding: 2px 20px 12px; max-width: none; scroll-padding-left: 20px; scrollbar-width: none; }
+.bagm .wl-row::-webkit-scrollbar { display: none; }
+.bagm .bqa-card { flex-basis: 138px; gap: 5px; }
+.bagm .bqa-cover { aspect-ratio: 2 / 3; border-radius: 4px 9px 9px 4px; background: var(--wash); box-shadow: 0 5px 14px rgba(60, 42, 10, .16); }
+.bagm .bqa-name { margin-top: 7px; font-size: 15.5px; color: var(--ink); }
+.bagm .bqa-price { font-size: 17px; font-weight: 700; color: var(--ink); }
+.bagm .bqa-price s { font-size: 15px; font-weight: 400; color: var(--soft); }
+.bagm .bqa-add { height: 42px; margin-top: 3px; border: 2px solid var(--line); border-radius: 12px; color: var(--ink); font-size: 16px; font-weight: 600; }
+.bagm .bqa-add:hover { border-color: var(--ink); }
+.bagm .bqa-add.on { border-color: transparent; background: #e6f3ec; color: var(--green); }
+.bagm .wl-strip-head { margin: 0; padding: 0; }
+.bagm .wl-strip-title svg { width: 21px; height: 21px; fill: var(--orange); }
+.bagm .wl-strip-count { min-width: 26px; height: 26px; background: var(--brand-200); color: var(--ink); font-size: 15px; font-weight: 600; }
+.bagm .wl-card { width: 274px; padding: 10px; border: 1px solid var(--line); border-radius: 16px; box-shadow: none; }
+.bagm .wl-card:hover { transform: none; border-color: var(--brand-400); box-shadow: none; }
+.bagm .wl-card-img { width: 50px; height: 74px; border-radius: 3px 7px 7px 3px; background: var(--wash); }
+.bagm .wl-card-name { font-size: 15.5px; font-weight: 600; color: var(--ink); }
+.bagm .wl-card-price { font-size: 16px; font-weight: 700; color: var(--ink); }
+.bagm .wl-card-add { width: 44px; height: 44px; border-radius: 13px; background: var(--ink); color: #fff; }
+.bagm-more { margin-top: 48px; }
+
+/* ── Empty bag ── */
+.bagm-pair { display: grid; gap: 14px; margin-top: 26px; }
+.bagm .beo { gap: 14px; margin: 0; }
+.bagm-ctas + .beo { margin-top: 26px; }
+.bagm :is(.beo-latest, .beo-all) { padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; box-shadow: none; }
+.bagm :is(.beo-latest, .beo-all):hover { border-color: var(--brand-400); }
+.bagm .beo-tx small { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--soft); }
+.bagm :is(.beo-tx, .beo-all-tx) b { font-size: 17px; font-weight: 600; color: var(--ink); }
+.bagm :is(.beo-tx em, .beo-all-tx small) { font-size: 14.5px; color: var(--soft); }
+.bagm .beo-go { height: 42px; border: 0; border-radius: 12px; background: var(--brand-200); color: var(--ink); font-size: 15px; font-weight: 600; }
+.bagm .beo-all-ic { width: 44px; height: 44px; border-radius: 13px; background: var(--brand-100); color: var(--ink); }
+.bagm .beo-all-arrow { color: var(--ink); }
+.bagm .orw { padding: 16px 16px 8px; border: 1px solid var(--line); border-radius: 16px; background: #fff; box-shadow: none; }
+.bagm .orw-strip-txt b { font-size: 17px; font-weight: 600; color: var(--ink); }
+.bagm .orw-sub { font-size: 14.5px; font-weight: 400; color: var(--soft); }
+.bagm .orw-next { padding: 5px 10px; border: 0; border-radius: 9px; background: var(--brand-100); color: var(--ink); font-size: 14px; font-weight: 600; }
+.bagm .orw-track { background: var(--brand-200); height: 5px; margin-bottom: 44px; }
+.bagm .orw-fill { background: var(--orange); }
+.bagm .orw-dot { border-color: var(--brand-300); }
+.bagm .orw-dot.on { border-color: var(--orange); background: var(--orange); color: var(--ink); box-shadow: none; }
+.bagm .orw-strip .orw-dot small, .bagm .orw-strip .orw-dot small b { font-size: 14px; color: var(--soft); }
+.bagm .orw-lvl { border-top: 1px solid var(--line); }
+.bagm .orw-lvl-top b { font-size: 16px; color: var(--ink); }
+.bagm :is(.orw-lvl-top em, .orw-perk, .orw-away, .orw-foot) { font-size: 14.5px; font-weight: 400; color: var(--soft); }
+.bagm-ask { display: flex; align-items: center; justify-content: space-between; gap: 14px 20px; margin-top: 48px; padding: 20px; border-radius: 18px; background: var(--brand-100); }
+.bagm-ask > span { display: flex; flex-direction: column; gap: 3px; }
+.bagm-ask b { font-size: 19px; font-weight: 700; color: var(--ink); }
+.bagm-ask small { font-size: 16px; color: var(--soft); }
+.bagm-ask a { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 18px; border-radius: 14px; background: #12763b; color: #fff; font-size: 16px; font-weight: 600; text-decoration: none; }
+
+@media (max-width: 959px) {
+  .bagm:has(.fixed-bill-bar) { padding-bottom: calc(210px + env(safe-area-inset-bottom)); }
+  .bagm .fixed-bill-bar { max-width: 680px; }
+}
+@media (max-width: 480px) {
+  .bagm { --x: 16px; }
+  .bagm-head { padding: 10px 16px 12px; }
+  .bagm-ic { width: 40px; }
+  .bagm-bar { gap: 2px; }
+  .bagm-ctas .bagm-btn { flex: 1; padding: 0 12px; white-space: nowrap; }
+  .bagm :is(.bqa-scroll, .wl-row) { margin-inline: -16px; padding-inline: 16px; scroll-padding-left: 16px; }
+  .bagm .fixed-bill-bar { padding-inline: 16px !important; }
+  .bagm .bag-offer-dock { flex-basis: calc(100% + 32px); margin-inline: -16px; }
+  .bagm .bag-offer-dock .offer-strip { padding-inline: 16px; }
+  .bagm-pair .orw-next { display: none; }
+  .bagm-ask { flex-direction: column; align-items: stretch; }
+  .bagm-ask a { justify-content: center; }
+}
+@media (min-width: 960px) {
+  .bagm-cols { grid-template-columns: minmax(0, 1fr) 400px; gap: 0 64px; align-items: start; }
+  .bagm-side { position: sticky; top: 24px; display: flex; flex-direction: column; padding-top: 26px; }
+  .bagm-side > * { order: 3; }
+  .bagm-side > .bg-bill { order: 1; margin: 0; }
+  /* The pay bar is part of the bill here, not stuck to the screen */
+  .bagm-side > .fixed-bill-bar { order: 2; position: static; max-width: none; width: 100%; margin: 14px 0 0; padding: 0 !important; border-radius: 0; box-shadow: none; background: none; transition: none; }
+  .bagm-side .bag-offer-dock { flex: 0 0 100%; margin: 0; }
+  .bagm-side .bag-offer-dock .offer-strip { border-radius: 14px; padding: 12px 16px 14px; }
+  .bagm-side .bg-paybar-left { display: none; }
+  .bagm-side .bg-paybar > .bg-paybar-btn { flex: 1 0 100% !important; margin: 4px 0 0; min-height: 58px; }
+  .bagm .bag-fabs { position: fixed; right: 24px; bottom: 24px; }
+  .bagm .cart-row .cart-row-cover { width: 92px; height: 136px; }
+  .bagm .cart-row { gap: 22px; padding: 22px 0; }
+  .bagm .cart-row-title { font-size: 19px; }
+  .bagm-pair { grid-template-columns: 1fr 1fr; align-items: start; }
+  .bagm :is(.bqa-scroll, .wl-row) { margin-inline: 0; padding-inline: 0; }
+  .bagm .bqa-card { flex-basis: 158px; }
+}
+
+/* ── Shared bag sheets ── */
+.sharebag-sheet .ep-hint { margin: 0 0 8px; font-size: 16px; line-height: 1.45; color: var(--brand-800); }
+.sharebag-sheet .sharebag-list { gap: 0; padding: 0; }
+.sharebag-sheet :is(.sharebag-item, .sharebag-row) { display: flex; align-items: center; gap: 14px; padding: 12px 0; border: 0; border-bottom: 1px solid var(--brand-200); border-radius: 0; background: none; }
+.sharebag-sheet :is(.sharebag-img, .sharebag-cover) { flex: none; width: 48px; height: 70px; object-fit: cover; border: 0; border-radius: 5px; box-shadow: 0 2px 7px rgba(31, 18, 4, .16); }
+.sharebag-sheet :is(.sharebag-info, div.sharebag-meta) { flex: 1; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.sharebag-sheet .sharebag-name { font-size: 16.5px; font-weight: 600; line-height: 1.3; white-space: normal; color: var(--brand-900); }
+.sharebag-sheet :is(span.sharebag-meta, .sharebag-cat, .sharebag-q) { font-size: 15px; color: var(--brand-800); }
+.sharebag-sheet :is(.sharebag-amt, .sharebag-p) { font-size: 17px; font-weight: 700; color: var(--brand-900); }
+.sharebag-sheet .sharebag-cta { border: 0; }
+.sharebag-sheet button { min-height: 56px; border-radius: 16px; font-size: 17px; font-weight: 700; }
+.sharebag-sheet button.sharebag-cta { width: 100%; margin-top: 18px; padding: 0 20px; justify-content: center; align-items: center; background: var(--brand-500); }
+.sharebag-sheet .sec-mid-btn { border: 2px solid var(--brand-200); background: #fff; color: var(--brand-900); }

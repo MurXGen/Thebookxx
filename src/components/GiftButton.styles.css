@@ -1,0 +1,16 @@
+/* Gift still to claim, in the store navbar and the bag's header: on a marker
+   stroke, with a short shake every few seconds. */
+button.giftb.giftb.giftb { position: relative; isolation: isolate; padding: 0; border: 0; background: none; color: var(--brand-900); cursor: pointer; }
+.giftb::before { content: ""; position: absolute; z-index: -1; inset: 4px 1px; background: var(--brand-400); clip-path: polygon(6% 6%, 100% 0, 94% 95%, 0 100%); transition: transform .2s; animation: giftGlow 4s 1s ease-in-out infinite; }
+.giftb:hover::before { transform: scale(1.08); }
+.giftb svg { transform-origin: 50% 90%; animation: giftShake 4s 1s ease-in-out infinite; }
+.giftb b { position: absolute; top: -3px; right: -3px; min-width: 19px; height: 19px; box-sizing: border-box; padding: 0 4px; display: grid; place-items: center; border-radius: 10px; background: var(--brand-900); color: #fff; font-size: 13px; font-weight: 700; line-height: 1; }
+/* One second of shaking, three of rest */
+@keyframes giftShake {
+  0%, 26%, 100% { transform: none; }
+  4%, 12% { transform: rotate(-13deg) scale(1.1); }
+  8%, 16% { transform: rotate(13deg) scale(1.1); }
+  21% { transform: rotate(-5deg) scale(1.04); }
+}
+@keyframes giftGlow { 0%, 26%, 100% { transform: none; } 10% { transform: scale(1.12) rotate(-3deg); } }
+@media (prefers-reduced-motion: reduce) { .giftb svg, .giftb::before { animation: none; } }

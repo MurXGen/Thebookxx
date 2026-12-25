@@ -1,8 +1,8 @@
 // Manage-orders → Visitors. One record per Device ID, joined across the
-// "Pincodes", "Timers" and "Abandoned Cart" tabs. Admin only (x-admin-code).
+// "Pincodes", "Timers" and "Abandoned Cart" tabs. Admin only (admin sign-in cookie).
 // Read-only.
 
-import { isValidAdminCode } from "@/lib/adminCode";
+import { isAdmin } from "@/lib/adminAuth";
 import {
   gvizQuery,
   tableToObjects,
@@ -24,7 +24,7 @@ async function rowsOf(sheet) {
 }
 
 export async function GET(request) {
-  if (!isValidAdminCode(request.headers.get("x-admin-code")))
+  if (!isAdmin(request))
     return Response.json({ success: false, error: "unauthorized" }, { status: 401 });
 
   const [pins, timers, carts] = await Promise.all([

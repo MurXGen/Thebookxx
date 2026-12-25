@@ -1,5 +1,6 @@
 "use client";
 import "./SupportSheet.styles.css";
+import "@/components/account/AccountSheets.styles.css";
 
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -17,6 +18,7 @@ import {
   Package,
   ChevronRight,
 } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import Link from "next/link";
 import { FaWhatsapp } from "react-icons/fa";
 
@@ -162,260 +164,232 @@ export default function SupportSheet({
   };
 
   return (
-    <motion.div
-      className="bill-modal-overlay"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      onClick={onClose}
+    <Sheet
+      onClose={onClose}
+      icon={paidOpen ? undefined : <MessageCircle />}
+      title={paidOpen ? undefined : "How can we help?"}
+      sub="Pick a reason, then reach us on WhatsApp or email. We'll have your details ready."
+      label="Paid, but not verified yet?"
+      className="support-sheet"
     >
-      <motion.div
-        className="bill-modal support-sheet"
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ duration: 0.34, ease: "easeOut" }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* "Paid but not verified" swaps the sheet's content (one sheet, no
-            stacked modals); the reasons come back with the ✕. */}
-        {!paidOpen && (
-        <>
-        <div className="support-head">
-          <div className="support-head-titles">
-            <span className="support-head-title">
-              <MessageCircle size={18} /> How can we help?
-            </span>
-            <p className="support-head-sub">
-              Pick a reason, then reach us on WhatsApp or email — we&apos;ll
-              have your details ready.
-            </p>
-          </div>
+      {/* "Paid but not verified" swaps the sheet's content (one sheet, no
+          stacked modals); the reasons come back with the ✕. */}
+      {!paidOpen && (
+      <>
+      {autoReply ? (
+        <div className="support-auto">
+          <span className="support-auto-ic">
+            <Truck size={22} />
+          </span>
+          <p className="support-auto-msg">{autoMsg}</p>
+          <p className="support-auto-note">
+            <MapPin size={13} /> Close this to watch it live on the map on your
+            order page.
+          </p>
           <button
             type="button"
-            className="support-head-x"
+            className="support-auto-close"
             onClick={onClose}
-            aria-label="Close"
+          >
+            Got it{onDetail ? " · view map" : ""}
+          </button>
+          <button
+            type="button"
+            className="support-auto-chat"
+            onClick={escalateWhatsApp}
+          >
+            <FaWhatsapp size={15} /> Still need help? Chat with us
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="support-reasons">
+            {topics.map((t, i) => (
+              <button
+                key={t.label}
+                type="button"
+                className={`support-reason${selected === i ? " active" : ""}`}
+                onClick={() => {
+                  setSelected(i);
+                  if (t.label === "Paid but not verified") {
+                    // Scroll the sheet to the top so the panel sits flush.
+                    document.querySelector(".support-sheet")?.scrollTo?.({ top: 0 });
+                    setPaidOpen(true);
+                  }
+                }}
+              >
+                <span
+                  className={`support-reason-radio${selected === i ? " on" : ""}`}
+                >
+                  {selected === i && <Check size={12} strokeWidth={3} />}
+                </span>
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+
+          {isCancel ? (
+            <div className="support-cancel">
+              {!canCancel ? (
+                <div className="support-cancel-blocked">
+                  <Ban size={18} />
+                  <p>
+                    This order can&apos;t be cancelled online anymore
+                    {inTransit ? " — it's already on the way" : ""}. Please
+                    chat with us and we&apos;ll help.
+                  </p>
+                  <button
+                    type="button"
+                    className="sec-big-btn support-wa"
+                    onClick={() =>
+                      window.open(
+                        `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(
+                          `Hi TheBookX, I need help cancelling my order ${orderId}.${sig}${linkLine}`,
+                        )}`,
+                        "_blank",
+                        "noopener,noreferrer",
+                      )
+                    }
+                  >
+                    <FaWhatsapp size={16} /> Chat with us
+                  </button>
+                </div>
+              ) : isCOD ? (
+                <>
+                  <p className="support-cancel-lead">
+                    Cancelling a Cash-on-Delivery order needs a one-time{" "}
+                    <b>₹{CANCEL_FEE} cancellation fee</b> (it covers the
+                    packing &amp; handling already done). Scan &amp; pay ₹
+                    {CANCEL_FEE}, then request cancellation below.
+                  </p>
+                  <div className="support-cancel-qr">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src="/books/uskillbook.png"
+                      alt="Scan to pay the cancellation fee"
+                      width={180}
+                      height={216}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    className="support-cancel-upi"
+                    onClick={copyUpi}
+                  >
+                    <Copy size={13} /> {upiCopied ? "Copied!" : UPI_ID}
+                  </button>
+                  <button
+                    type="button"
+                    className="sec-big-btn support-cancel-confirm"
+                    onClick={() => requestCancellation(true)}
+                  >
+                    <FaWhatsapp size={16} /> I&apos;ve paid ₹{CANCEL_FEE} —
+                    cancel my order
+                  </button>
+                </>
+              ) : (
+                <>
+                  <div className="support-cancel-refund">
+                    <Wallet size={18} />
+                    <div>
+                      <p className="support-cancel-lead">
+                        Your order is prepaid (₹{grandTotal}). On cancellation,
+                        a <b>₹{CANCEL_FEE} fee</b> is retained and the
+                        remaining <b>₹{refundAfterFee}</b> is refunded to your
+                        TheBookX wallet.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="sec-big-btn support-cancel-confirm"
+                    onClick={() => requestCancellation(false)}
+                  >
+                    <FaWhatsapp size={16} /> Confirm cancellation
+                  </button>
+                </>
+              )}
+            </div>
+          ) : (
+            <div className="support-actions">
+              <button
+                type="button"
+                className="sec-big-btn support-wa"
+                onClick={openWhatsApp}
+              >
+                <FaWhatsapp size={17} /> WhatsApp
+              </button>
+              <button
+                type="button"
+                className="sec-big-btn support-email"
+                onClick={openEmail}
+              >
+                <Mail size={16} /> Email us
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      </>
+      )}
+
+      {/* Paid but not verified — replaces the reasons in the same sheet */}
+      {paidOpen && (
+        <motion.div
+          className="sps-paid"
+          aria-labelledby="sps-paid-h"
+          initial={{ opacity: 0, y: 24 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+        >
+          <button
+            type="button"
+            className="sps-paid-x"
+            onClick={() => setPaidOpen(false)}
+            aria-label="Back"
           >
             <X size={18} />
           </button>
-        </div>
-
-        {autoReply ? (
-          <div className="support-auto">
-            <span className="support-auto-ic">
-              <Truck size={22} />
-            </span>
-            <p className="support-auto-msg">{autoMsg}</p>
-            <p className="support-auto-note">
-              <MapPin size={13} /> Close this to watch it live on the map on your
-              order page.
-            </p>
+          <span className="sps-paid-ic" aria-hidden="true">
+            <ShieldCheck size={24} />
+          </span>
+          <h3 id="sps-paid-h">Paid, but not verified yet?</h3>
+          <p className="sps-paid-lead">
+            Don&apos;t worry, your payment is safe. It usually gets matched to
+            your order within a few minutes.
+          </p>
+          <ul className="sps-paid-steps">
+            <li>
+              <b>1</b> Check your order history. A paid order often shows up as
+              a separate, confirmed order.
+            </li>
+            <li>
+              <b>2</b> Still not there? Message us your payment screenshot and
+              we&apos;ll confirm it right away.
+            </li>
+          </ul>
+          <div className="sps-paid-ctas">
+            {num ? (
+              <Link
+                href={`/profile/${num}/orders`}
+                className="sps-paid-orders"
+                onClick={() => onClose && onClose()}
+              >
+                <Package size={17} /> See my orders
+                <ChevronRight size={16} />
+              </Link>
+            ) : null}
             <button
               type="button"
-              className="support-auto-close"
-              onClick={onClose}
+              className="sps-paid-wa"
+              onClick={openWhatsApp}
+              aria-label="Chat with us on WhatsApp"
             >
-              Got it{onDetail ? " · view map" : ""}
-            </button>
-            <button
-              type="button"
-              className="support-auto-chat"
-              onClick={escalateWhatsApp}
-            >
-              <FaWhatsapp size={15} /> Still need help? Chat with us
+              <FaWhatsapp size={18} /> WhatsApp
             </button>
           </div>
-        ) : (
-          <>
-            <div className="support-reasons">
-              {topics.map((t, i) => (
-                <button
-                  key={t.label}
-                  type="button"
-                  className={`support-reason${selected === i ? " active" : ""}`}
-                  onClick={() => {
-                    setSelected(i);
-                    if (t.label === "Paid but not verified") {
-                      // Scroll the sheet to the top so the panel sits flush.
-                      document.querySelector(".support-sheet")?.scrollTo?.({ top: 0 });
-                      setPaidOpen(true);
-                    }
-                  }}
-                >
-                  <span
-                    className={`support-reason-radio${selected === i ? " on" : ""}`}
-                  >
-                    {selected === i && <Check size={12} strokeWidth={3} />}
-                  </span>
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
-
-            {isCancel ? (
-              <div className="support-cancel">
-                {!canCancel ? (
-                  <div className="support-cancel-blocked">
-                    <Ban size={18} />
-                    <p>
-                      This order can&apos;t be cancelled online anymore
-                      {inTransit ? " — it's already on the way" : ""}. Please
-                      chat with us and we&apos;ll help.
-                    </p>
-                    <button
-                      type="button"
-                      className="sec-big-btn support-wa"
-                      onClick={() =>
-                        window.open(
-                          `https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(
-                            `Hi TheBookX, I need help cancelling my order ${orderId}.${sig}${linkLine}`,
-                          )}`,
-                          "_blank",
-                          "noopener,noreferrer",
-                        )
-                      }
-                    >
-                      <FaWhatsapp size={16} /> Chat with us
-                    </button>
-                  </div>
-                ) : isCOD ? (
-                  <>
-                    <p className="support-cancel-lead">
-                      Cancelling a Cash-on-Delivery order needs a one-time{" "}
-                      <b>₹{CANCEL_FEE} cancellation fee</b> (it covers the
-                      packing &amp; handling already done). Scan &amp; pay ₹
-                      {CANCEL_FEE}, then request cancellation below.
-                    </p>
-                    <div className="support-cancel-qr">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src="/books/uskillbook.png"
-                        alt="Scan to pay the cancellation fee"
-                        width={180}
-                        height={216}
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      className="support-cancel-upi"
-                      onClick={copyUpi}
-                    >
-                      <Copy size={13} /> {upiCopied ? "Copied!" : UPI_ID}
-                    </button>
-                    <button
-                      type="button"
-                      className="sec-big-btn support-cancel-confirm"
-                      onClick={() => requestCancellation(true)}
-                    >
-                      <FaWhatsapp size={16} /> I&apos;ve paid ₹{CANCEL_FEE} —
-                      cancel my order
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <div className="support-cancel-refund">
-                      <Wallet size={18} />
-                      <div>
-                        <p className="support-cancel-lead">
-                          Your order is prepaid (₹{grandTotal}). On cancellation,
-                          a <b>₹{CANCEL_FEE} fee</b> is retained and the
-                          remaining <b>₹{refundAfterFee}</b> is refunded to your
-                          TheBookX wallet.
-                        </p>
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      className="sec-big-btn support-cancel-confirm"
-                      onClick={() => requestCancellation(false)}
-                    >
-                      <FaWhatsapp size={16} /> Confirm cancellation
-                    </button>
-                  </>
-                )}
-              </div>
-            ) : (
-              <div className="support-actions">
-                <button
-                  type="button"
-                  className="sec-big-btn support-wa"
-                  onClick={openWhatsApp}
-                >
-                  <FaWhatsapp size={17} /> WhatsApp
-                </button>
-                <button
-                  type="button"
-                  className="sec-big-btn support-email"
-                  onClick={openEmail}
-                >
-                  <Mail size={16} /> Email us
-                </button>
-              </div>
-            )}
-          </>
-        )}
-        </>
-        )}
-
-        {/* Paid but not verified — replaces the reasons in the same sheet */}
-        {paidOpen && (
-          <motion.div
-            className="sps-paid"
-            aria-labelledby="sps-paid-h"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-          >
-            <button
-              type="button"
-              className="sps-paid-x"
-              onClick={() => setPaidOpen(false)}
-              aria-label="Back"
-            >
-              <X size={18} />
-            </button>
-            <span className="sps-paid-ic" aria-hidden="true">
-              <ShieldCheck size={24} />
-            </span>
-            <h3 id="sps-paid-h">Paid, but not verified yet?</h3>
-            <p className="sps-paid-lead">
-              Don&apos;t worry, your payment is safe. It usually gets matched to
-              your order within a few minutes.
-            </p>
-            <ul className="sps-paid-steps">
-              <li>
-                <b>1</b> Check your order history. A paid order often shows up as
-                a separate, confirmed order.
-              </li>
-              <li>
-                <b>2</b> Still not there? Message us your payment screenshot and
-                we&apos;ll confirm it right away.
-              </li>
-            </ul>
-            <div className="sps-paid-ctas">
-              {num ? (
-                <Link
-                  href={`/profile/${num}/orders`}
-                  className="sps-paid-orders"
-                  onClick={() => onClose && onClose()}
-                >
-                  <Package size={17} /> See my orders
-                  <ChevronRight size={16} />
-                </Link>
-              ) : null}
-              <button
-                type="button"
-                className="sps-paid-wa"
-                onClick={openWhatsApp}
-                aria-label="Chat with us on WhatsApp"
-              >
-                <FaWhatsapp size={18} /> WhatsApp
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </motion.div>
-    </motion.div>
+        </motion.div>
+      )}
+    </Sheet>
   );
 }

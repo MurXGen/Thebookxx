@@ -1,8 +1,8 @@
 "use client";
 import "./OrderSuccessCard.styles.css";
+import "@/components/checkout/Success.styles.css";
 
 import PlacingOrder from "@/components/UI/PlacingOrder";
-import { XmasSnow, XmasGarland, XmasTree } from "@/components/XmasDecor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "framer-motion";
 import {
@@ -28,7 +28,7 @@ import { FaWhatsapp } from "react-icons/fa";
 import CommunityJoin from "@/components/CommunityJoin";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { getDeliveryCharge } from "@/utils/cartOffers";
-import { updateOrderRow } from "@/utils/googleFormOrder";
+import { savedOk, updateOrderRow } from "@/utils/googleFormOrder";
 import { encodeAddonsField, BOOKMARK_UNIT } from "@/utils/addonsField";
 import { showToast } from "@/context/ToastContext";
 import ContactDetailsPrompt from "@/components/UI/ContactDetailsPrompt";
@@ -173,7 +173,7 @@ export default function OrderSuccessCard({
     const t = note.trim();
     setSavingKey("note");
     try {
-      await updateOrderRow(orderId, { "Order Comment": t });
+      if (!savedOk(await updateOrderRow(orderId, { "Order Comment": t }))) return;
       setNoteSaved(true);
       setNoteOpen(false);
       showToast("Note added to your order 📝", "success");
@@ -195,7 +195,7 @@ export default function OrderSuccessCard({
     const p = addr.phone.replace(/\D/g, "").slice(-10);
     if (p.length === 10) fields["Phone Number"] = p;
     try {
-      await updateOrderRow(orderId, fields);
+      if (!savedOk(await updateOrderRow(orderId, fields))) return;
       setAddrView({
         address: fields.Address,
         city: fields.City,
@@ -218,11 +218,11 @@ export default function OrderSuccessCard({
     const fasterCharge = getDeliveryCharge(orderValue, true, hasOneRupee);
     const newTotal = total + upgradeExtra;
     try {
-      await updateOrderRow(orderId, {
+      if (!savedOk(await updateOrderRow(orderId, {
         "Delivery Type": "Faster Delivery",
         "Delivery Charge": String(fasterCharge),
         "Total Amount": String(newTotal),
-      });
+      }))) return;
       setIsFaster(true);
       setTotal(newTotal);
       showToast(`Upgraded to faster delivery ⚡ (+₹${upgradeExtra})`, "success");
@@ -239,14 +239,14 @@ export default function OrderSuccessCard({
     const newCharge = Math.max(0, bmQty - freeBookmarks) * BOOKMARK_UNIT;
     const newTotal = total - prevCharge + newCharge;
     try {
-      await updateOrderRow(orderId, {
+      if (!savedOk(await updateOrderRow(orderId, {
         "Gift Wrap": encodeAddonsField({
           giftOn: false,
           bookmarkQty: bmQty,
           bookmarkFree: Math.min(bmQty, freeBookmarks),
         }),
         "Total Amount": String(newTotal),
-      });
+      }))) return;
       setCommittedBm(bmQty);
       setTotal(newTotal);
       showToast(`${bmQty} bookmark${bmQty === 1 ? "" : "s"} added 🔖`, "success");
@@ -285,10 +285,10 @@ export default function OrderSuccessCard({
     const addSum = added.reduce((s, b) => s + b.price * b.qty, 0);
     const newTotal = total + addSum;
     try {
-      await updateOrderRow(orderId, {
+      if (!savedOk(await updateOrderRow(orderId, {
         "Books List": fullList(added),
         "Total Amount": String(newTotal),
-      });
+      }))) return;
       setTotal(newTotal);
       setOrderBooks((prev) => [...prev, ...added]);
       setAdded([]);
@@ -441,23 +441,10 @@ export default function OrderSuccessCard({
 
   return (
     <>
-    <div className={`osc-overlay osc-full osc-xmas${pending ? " osc-pending" : ""}`}>
+    <div className={`osc-overlay osc-full${pending ? " osc-pending" : ""}`}>
       <div className="osc-modal">
-        {/* Christmas: light snowfall over the whole page */}
-        <XmasSnow className="osc-snow" density={0.6} max={50} ink />
         {/* ── Top: animated success tick + message ── */}
         <div className="osc-top">
-          <XmasGarland
-            className="osc-garland"
-            baubles={[
-              { l: 7, len: 16, c: "red", d: 0 },
-              { l: 22, len: 26, c: "gold", d: 0.5 },
-              { l: 78, len: 22, c: "red", d: 0.3 },
-              { l: 93, len: 14, c: "gold", d: 0.8 },
-            ]}
-          />
-          <XmasTree size={64} gifts={false} className="osc-tree l" />
-          <XmasTree size={78} className="osc-tree r" />
           {/* Light one-time confetti over the summary */}
           {!pending && (
           <span className="osc-confetti" aria-hidden="true">
@@ -469,7 +456,7 @@ export default function OrderSuccessCard({
                   left: `${(i * 41) % 100}%`,
                   animationDelay: `${0.45 + ((i * 0.13) % 0.9)}s`,
                   animationDuration: `${1.9 + ((i * 7) % 9) / 10}s`,
-                  background: ["#fb8500", "#ffb703", "#16a34a", "#e11d48", "#3b82f6", "#a855f7"][i % 6],
+                  background: ["#fb8500", "#1f1204", "#ffb56b", "#0f7049"][i % 4],
                   "--rot": `${(i * 53) % 360}deg`,
                   "--drift": `${((i % 5) - 2) * 16}px`,
                 }}
@@ -640,7 +627,7 @@ export default function OrderSuccessCard({
             </span>
             <span className="osc-help-txt">
               <strong>Any questions? Ask us</strong>
-              <span>We reply on WhatsApp — your order details are sent along</span>
+              <span>We reply on WhatsApp and get your order details with it</span>
             </span>
             <ChevronRight size={18} className="osc-help-arrow" />
           </a>
@@ -683,7 +670,7 @@ export default function OrderSuccessCard({
             onClick={() => setNoteOpen(true)}
           >
             <StickyNote size={16} />
-            {noteSaved ? "Note added — edit" : "Add a note for delivery"}
+            {noteSaved ? "Note added, edit it" : "Add a note for delivery"}
             <ArrowRight size={15} className="osc-note-arrow" />
           </button>
 
@@ -695,7 +682,7 @@ export default function OrderSuccessCard({
               </div>
               <div className="osc-up-main">
                 <span className="osc-up-title">
-                  Get it faster — add ₹{upgradeExtra}
+                  Get it faster for +₹{upgradeExtra}
                 </span>
                 <span className="osc-up-sub">
                   <b>1–6 days</b> instead of 5–9 · priority dispatch by air ·

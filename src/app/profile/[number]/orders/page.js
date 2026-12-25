@@ -1,12 +1,15 @@
 "use client";
+import { fmtEtaDate, parseDeliveryDate, toIst } from "@/lib/deliveryEta";
 import "./page.styles.css";
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { ArrowLeft, Package, ChevronRight, MessageCircle } from "lucide-react";
+import { Package, ChevronRight } from "lucide-react";
+import { FaWhatsapp } from "react-icons/fa";
 import { AnimatePresence } from "framer-motion";
+import AccountFrame from "@/components/account/AccountFrame";
 import SupportSheet from "@/components/profile/SupportSheet";
 import ReviewRewardCard from "@/components/ReviewRewardCard";
 import PwaInstallPromo from "@/components/PwaInstallPromo";
@@ -279,51 +282,39 @@ export default function OrdersListPage() {
   const showTabs = tabs.length > 2;
 
   return (
-    <main className="ord-page">
-      <header className="ord-head">
-        <button
-          type="button"
-          className="ord-back"
-          onClick={() => router.push("/profile")}
-          aria-label="Back"
-        >
-          <ArrowLeft size={20} />
+    <AccountFrame
+      title="Your orders"
+      mark="orders"
+      note={`+91 ${number}`}
+      back="/profile"
+      className="ol"
+      right={
+        <button type="button" className="acct-help" onClick={() => setShowSupport(true)}>
+          <FaWhatsapp size={19} /> Help
         </button>
-        <div className="ord-head-titles">
-          <h1>My orders</h1>
-          <span className="ord-sub">+91 {number}</span>
-        </div>
-        <button
-          type="button"
-          className="ord-support-btn"
-          onClick={() => setShowSupport(true)}
-        >
-          <MessageCircle size={16} />
-          Help
-        </button>
-      </header>
-
+      }
+    >
       {loading ? (
         <div className="ol-list" aria-busy="true" aria-label="Loading your orders">
           {[0, 1, 2].map((i) => (
             <div className="ol-row" key={i}>
-              <span className="ol-covers ol-sk" />
+              <span className="ol-covers acct-sk" />
               <span className="ol-main">
-                <span className="ol-sk ol-sk-line" style={{ width: "30%" }} />
-                <span className="ol-sk ol-sk-line" style={{ width: "75%" }} />
-                <span className="ol-sk ol-sk-line" style={{ width: "45%" }} />
+                <span className="acct-sk ol-sk-line" style={{ width: "30%" }} />
+                <span className="acct-sk ol-sk-line" style={{ width: "75%" }} />
+                <span className="acct-sk ol-sk-line" style={{ width: "45%" }} />
               </span>
             </div>
           ))}
         </div>
       ) : error ? (
-        <div className="ol-empty">{error}</div>
+        <div className="acct-empty">{error}</div>
       ) : orders.length === 0 ? (
-        <div className="ol-empty">
-          <Package size={30} strokeWidth={1.5} />
-          <strong>No orders yet</strong>
-          <span>Your orders will show up here.</span>
-          <Link href="/books" className="ol-empty-btn">
+        <div className="acct-empty">
+          <Package size={34} strokeWidth={1.7} />
+          <h2>No orders yet</h2>
+          <p>Your orders will show up here.</p>
+          <Link href="/books" className="acct-btn">
             Browse books
           </Link>
         </div>
@@ -361,6 +352,8 @@ export default function OrdersListPage() {
                   `${count} book${count === 1 ? "" : "s"}`,
                   pay,
                 ].filter(Boolean);
+                // A date the shop set by hand; the reason is on the order page.
+                const newDate = /deliver|cancel|return|refund|rto|unconfirmed/i.test(o._status) ? 0 : parseDeliveryDate(o).ms;
                 return (
                   <Link
                     key={oid || i}
@@ -383,6 +376,7 @@ export default function OrdersListPage() {
                         {more > 0 && <i>+{more} more</i>}
                       </span>
                       <span className="ol-meta">{meta.join(" · ")}</span>
+                      {newDate > 0 && <span className="ol-note">New delivery date: {fmtEtaDate(toIst(newDate))}</span>}
                       {o._isUnconfirmed && (
                         <span className="ol-note">Not confirmed yet. Tap to get help.</span>
                       )}
@@ -407,6 +401,6 @@ export default function OrdersListPage() {
       </AnimatePresence>
 
       <PwaInstallPromo variant="bar" />
-    </main>
+    </AccountFrame>
   );
 }

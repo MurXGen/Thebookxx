@@ -1,4 +1,4 @@
-// Manage-orders → Offer timers. Admin only (x-admin-code header, same check as
+// Manage-orders → Offer timers. Admin only (signed-in cookie, same check as
 // the console lock).
 //
 // GET                                   → every row of the Timers tab, newest first
@@ -7,14 +7,14 @@
 //
 // The shopper's site re-reads "Ends At" on its next page load / tab focus.
 
-import { isValidAdminCode } from "@/lib/adminCode";
+import { isAdmin } from "@/lib/adminAuth";
 import { parseSheetTime, fmtTs } from "@/lib/sheetTime";
 import { gvizQuery, tableToObjects, timerUpdate, timerRowByDevice, TIMERS_SHEET_NAME } from "@/lib/serverSheets";
 
 
 
 const deny = () => Response.json({ success: false, error: "unauthorized" }, { status: 401 });
-const authed = (req) => isValidAdminCode(req.headers.get("x-admin-code"));
+const authed = isAdmin;
 
 export async function GET(request) {
   if (!authed(request)) return deny();

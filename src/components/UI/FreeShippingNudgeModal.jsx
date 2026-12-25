@@ -4,7 +4,8 @@ import "./FreeShippingNudgeModal.styles.css";
 import BookCard from "@/components/BookCard";
 import { books } from "@/utils/book";
 import { motion, AnimatePresence } from "framer-motion";
-import { X, Truck, Check, ArrowRight, Sparkles, Loader2 } from "lucide-react";
+import { X, ArrowRight, Sparkles } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { useEffect, useMemo, useState, useRef, useCallback } from "react";
 
 const FREE_SHIPPING_THRESHOLD = 499;
@@ -59,19 +60,6 @@ export default function FreeShippingNudgeModal({
   }, [open]);
 
   // ESC + body scroll lock
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handler);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", handler);
-      document.body.style.overflow = "";
-    };
-  }, [open, onClose]);
-
   // Categories from cart (for relevance-based suggestions)
   const cartCategories = useMemo(() => {
     const cats = new Set();
@@ -231,208 +219,178 @@ export default function FreeShippingNudgeModal({
   return (
     <AnimatePresence>
       {open && (
-        <motion.div
-          className="bill-modal-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          style={{ maxWidth: "980px", margin: "0 auto" }}
+        <Sheet
+          onClose={onClose}
+          title={hasUnlocked ? "Free delivery unlocked" : "Almost there"}
         >
-          <motion.div
-            className="bill-modal"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.4, ease: "easeOut" }}
-            onClick={(e) => e.stopPropagation()}
+          <div
             style={{
-              maxHeight: "92vh",
               display: "flex",
               flexDirection: "column",
+              gap: 20,
             }}
           >
-            <div className="bill-header">
-              <span className="weight-600 font-16">
-                {hasUnlocked ? "Free delivery unlocked" : "Almost there"}
-              </span>
-              <span className="cursor-pointer" onClick={onClose}>
-                <X size={16} />
-              </span>
-            </div>
-
-            <div
-              style={{
-                display: "flex",
-                flexDirection: "column",
-                gap: 20,
-                flex: 1,
-                minHeight: 0,
-                overflowY: "auto",
-              }}
-            >
-              {/* ===== Price Filter — homepage underlined-tab style ===== */}
-              {!hasUnlocked && filteredBooks.length > 0 && (
-                <div className="cb-tabbar">
-                  <div className="cb-tabs" role="tablist">
-                    {priceFilterOptions.map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        role="tab"
-                        aria-selected={priceFilter === option.value}
-                        className={`cb-tab${priceFilter === option.value ? " on" : ""}`}
-                        onClick={() => {
-                          setPriceFilter(option.value);
-                          setDisplayCount(INITIAL_DISPLAY_COUNT);
-                        }}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* ===== Suggestions (BookCard grid) with lazy loading ===== */}
-              {!hasUnlocked && displayedBooks.length > 0 && (
-                <div className="flex flex-col gap-12">
-                  <div className="flex flex-row items-center gap-6">
-                    <Sparkles size={14} style={{ color: "var(--tertiary)" }} />
-                    <span className="font-12 weight-600">
-                      {cartCategories.length > 0
-                        ? "Picked for you, based on your cart"
-                        : "Popular books (lowest price first)"}
-                    </span>
-                  </div>
-
-                  <div className="grid-2">
-                    {displayedBooks.map((book, idx) => (
-                      <motion.div
-                        key={book.id}
-                        initial={{ opacity: 0, y: 20 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        transition={{ delay: Math.min(idx * 0.05, 0.5) }}
-                      >
-                        <BookCard book={book} />
-                      </motion.div>
-                    ))}
-                  </div>
-
-                  {/* Lazy loading trigger */}
-                  {hasMoreBooks && (
-                    <div ref={observerRef} className="load-more-trigger">
-                      {isLoadingMore ? (
-                        <div className="loading-spinner">
-                          <Loader2 size={24} className="spinning" />
-                          <span>Loading more books...</span>
-                        </div>
-                      ) : (
-                        <button
-                          onClick={loadMoreBooks}
-                          className="load-more-btn"
-                        >
-                          Load more books
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* No books message */}
-              {!hasUnlocked && displayedBooks.length === 0 && (
-                <div className="no-books-message">
-                  <p>No books available at the moment.</p>
-                  <button onClick={onSkip} className="sec-mid-btn mt-12">
-                    Continue with delivery charges
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* ===== Fixed footer: minimal progress + CTA ===== */}
-            <div
-              className="flex flex-col gap-8 items-stretch"
-              style={{
-                flexShrink: 0,
-                paddingTop: 10,
-                marginTop: 4,
-                borderTop: "1px solid var(--hairline, #ececec)",
-                background: "#fff",
-              }}
-            >
-              {/* Minimal free-delivery progress strip */}
-              <div style={{ marginBottom: 2 }}>
-                <div
-                  className="flex flex-row justify-between items-center"
-                  style={{ marginBottom: 5, fontSize: 11, fontWeight: 600 }}
-                >
-                  <span
-                    style={{ color: hasUnlocked ? "var(--success, #008f0c)" : "var(--tertiary, #fb8500)" }}
-                  >
-                    {hasUnlocked
-                      ? "🎉 Free delivery unlocked"
-                      : `Add ₹${remaining} more for FREE delivery`}
-                  </span>
-                  <span className="dark-50">
-                    ₹{totalDiscounted} / ₹{FREE_SHIPPING_THRESHOLD}
-                  </span>
-                </div>
-                <div
-                  style={{
-                    height: 4,
-                    background: "var(--dark-10, #eee)",
-                    borderRadius: 999,
-                    overflow: "hidden",
-                  }}
-                >
-                  <motion.div
-                    initial={{ width: 0 }}
-                    animate={{ width: `${progressPct}%` }}
-                    transition={{ duration: 0.6, ease: "easeOut" }}
-                    style={{
-                      height: "100%",
-                      borderRadius: 999,
-                      background: hasUnlocked
-                        ? "var(--success, #008f0c)"
-                        : "linear-gradient(90deg, var(--tertiary, #fb8500), var(--tertiary-light, #ffb703))",
-                    }}
-                  />
+            {/* ===== Price Filter — homepage underlined-tab style ===== */}
+            {!hasUnlocked && filteredBooks.length > 0 && (
+              <div className="cb-tabbar">
+                <div className="cb-tabs" role="tablist">
+                  {priceFilterOptions.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      role="tab"
+                      aria-selected={priceFilter === option.value}
+                      className={`cb-tab${priceFilter === option.value ? " on" : ""}`}
+                      onClick={() => {
+                        setPriceFilter(option.value);
+                        setDisplayCount(INITIAL_DISPLAY_COUNT);
+                      }}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
                 </div>
               </div>
+            )}
 
-              {hasUnlocked ? (
-                <motion.button
-                  initial={{ scale: 0.95, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  whileTap={{ scale: 0.97 }}
-                  onClick={onProceedAfterUnlock}
+            {/* ===== Suggestions (BookCard grid) with lazy loading ===== */}
+            {!hasUnlocked && displayedBooks.length > 0 && (
+              <div className="flex flex-col gap-12">
+                <div className="flex flex-row items-center gap-6">
+                  <Sparkles size={14} style={{ color: "var(--tertiary)" }} />
+                  <span className="font-12 weight-600">
+                    {cartCategories.length > 0
+                      ? "Picked for you, based on your cart"
+                      : "Popular books (lowest price first)"}
+                  </span>
+                </div>
+
+                <div className="grid-2">
+                  {displayedBooks.map((book, idx) => (
+                    <motion.div
+                      key={book.id}
+                      initial={{ opacity: 0, y: 20 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ delay: Math.min(idx * 0.05, 0.5) }}
+                    >
+                      <BookCard book={book} />
+                    </motion.div>
+                  ))}
+                </div>
+
+                {/* Lazy loading trigger */}
+                {hasMoreBooks && (
+                  <div ref={observerRef} className="load-more-trigger">
+                    {isLoadingMore ? (
+                      <div className="loading-spinner">
+                        <span className="bxl" style={{ "--s": "19px" }} aria-hidden="true" />
+                        <span>Loading more books...</span>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={loadMoreBooks}
+                        className="load-more-btn"
+                      >
+                        Load more books
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* No books message */}
+            {!hasUnlocked && displayedBooks.length === 0 && (
+              <div className="no-books-message">
+                <p>No books available at the moment.</p>
+                <button onClick={onSkip} className="sec-mid-btn mt-12">
+                  Continue with delivery charges
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* ===== Fixed footer: minimal progress + CTA ===== */}
+          <div
+            className="flex flex-col gap-8 items-stretch"
+            style={{
+              flexShrink: 0,
+              paddingTop: 10,
+              marginTop: 4,
+              borderTop: "1px solid var(--hairline, #ececec)",
+              background: "#fff",
+            }}
+          >
+            {/* Minimal free-delivery progress strip */}
+            <div style={{ marginBottom: 2 }}>
+              <div
+                className="flex flex-row justify-between items-center"
+                style={{ marginBottom: 5, fontSize: 11, fontWeight: 600 }}
+              >
+                <span
+                  style={{ color: hasUnlocked ? "var(--success, #008f0c)" : "var(--tertiary, #fb8500)" }}
+                >
+                  {hasUnlocked
+                    ? "🎉 Free delivery unlocked"
+                    : `Add ₹${remaining} more for FREE delivery`}
+                </span>
+                <span className="dark-50">
+                  ₹{totalDiscounted} / ₹{FREE_SHIPPING_THRESHOLD}
+                </span>
+              </div>
+              <div
+                style={{
+                  height: 4,
+                  background: "var(--dark-10, #eee)",
+                  borderRadius: 999,
+                  overflow: "hidden",
+                }}
+              >
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${progressPct}%` }}
+                  transition={{ duration: 0.6, ease: "easeOut" }}
+                  style={{
+                    height: "100%",
+                    borderRadius: 999,
+                    background: hasUnlocked
+                      ? "var(--success, #008f0c)"
+                      : "linear-gradient(90deg, var(--tertiary, #fb8500), var(--tertiary-light, #ffb703))",
+                  }}
+                />
+              </div>
+            </div>
+
+            {hasUnlocked ? (
+              <motion.button
+                initial={{ scale: 0.95, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+                whileTap={{ scale: 0.97 }}
+                onClick={onProceedAfterUnlock}
+                className="pri-big-btn width100 flex flex-row items-center justify-center gap-8"
+              >
+                Continue to checkout
+                <ArrowRight size={16} />
+              </motion.button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={onSkip}
                   className="pri-big-btn width100 flex flex-row items-center justify-center gap-8"
                 >
-                  Continue to checkout
-                  <ArrowRight size={16} />
-                </motion.button>
-              ) : (
-                <>
-                  <button
-                    type="button"
-                    onClick={onSkip}
-                    className="pri-big-btn width100 flex flex-row items-center justify-center gap-8"
-                  >
-                    I'm fine to pay shipping charges
-                  </button>
-                  <span
-                    className="font-10 dark-50"
-                    style={{ textAlign: "center" }}
-                  >
-                    Add a book above, or proceed with delivery charges
-                  </span>
-                </>
-              )}
-            </div>
-          </motion.div>
-        </motion.div>
+                  I'm fine to pay shipping charges
+                </button>
+                <span
+                  className="font-10 dark-50"
+                  style={{ textAlign: "center" }}
+                >
+                  Add a book above, or proceed with delivery charges
+                </span>
+              </>
+            )}
+          </div>
+        </Sheet>
       )}
     </AnimatePresence>
   );

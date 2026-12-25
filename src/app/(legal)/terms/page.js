@@ -3,6 +3,7 @@ import { BookOpen, ShieldCheck, XCircle, Wallet, Scale, MessageCircle } from "lu
 import { POLICY_EFFECTIVE_DATE, SUPPORT, RETURNS, WALLET } from "@/lib/policy";
 import {
   LegalGlance,
+  LegalHead,
   LegalToc,
   BusinessCard,
   GrievanceCard,
@@ -70,21 +71,13 @@ const SECTIONS = [
 
 export default function TermsAndConditions() {
   return (
-    <main className="legal-page">
-      <div className="legal-header">
-        <h1>Terms &amp; Conditions</h1>
-        <div className="legal-header-meta">
-          <span className="last-updated">
-            Last updated: {POLICY_EFFECTIVE_DATE}
-          </span>
-          <p className="legal-intro">
-            These terms explain how buying from TheBookX works and what each of
-            us can expect from the other. We&apos;ve kept them as plain as we
-            can. The summary below is a quick guide; the numbered sections are
-            the full terms.
-          </p>
-        </div>
-      </div>
+    <div className="legal-page">
+      <LegalHead title="Terms & Conditions" mark="Conditions" updated={POLICY_EFFECTIVE_DATE}>
+          These terms explain how buying from TheBookX works and what each of
+          us can expect from the other. We&apos;ve kept them as plain as we
+          can. The summary below is a quick guide; the numbered sections are
+          the full terms.
+      </LegalHead>
 
       <LegalGlance items={GLANCE} />
       <LegalToc sections={SECTIONS} />
@@ -338,6 +331,6 @@ export default function TermsAndConditions() {
         <BusinessCard />
         <GrievanceCard />
       </section>
-    </main>
+    </div>
   );
 }

@@ -2,67 +2,41 @@
 import "./LiveOrdersStrip.styles.css";
 
 import { useEffect, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { BookOpen } from "lucide-react";
-import {
-  getLiveOrders,
-  getLast10MinSummary,
-  fetchLiveOrders,
-} from "@/utils/liveOrders";
+import { ShoppingBag } from "lucide-react";
+import { fetchRealOrders } from "@/utils/liveOrders";
 
-/**
- * Slim auto-rotating "live orders" social-proof ticker. Shows real recent
- * orders pulled from the store's order sheet (first name + city only); starts
- * with sample data so it renders instantly, then swaps in the real feed.
- */
+// One line of recent orders above the buy bar, changing every few seconds.
+// Real orders only (first name and city, see /api/live-orders). None to show
+// = no line.
 export default function LiveOrdersStrip() {
-  const [orders, setOrders] = useState(() => getLiveOrders());
-  const [summary, setSummary] = useState(() => getLast10MinSummary());
+  const [orders, setOrders] = useState([]);
   const [i, setI] = useState(0);
 
   useEffect(() => {
     let alive = true;
-    fetchLiveOrders().then((data) => {
-      if (!alive || !data?.orders?.length) return;
-      setOrders(data.orders);
-      setSummary(data.summary);
-      setI(0);
-    });
+    fetchRealOrders().then((list) => alive && setOrders(list));
     return () => {
       alive = false;
     };
   }, []);
 
   useEffect(() => {
-    if (orders.length <= 1) return;
-    const t = setInterval(() => setI((p) => (p + 1) % orders.length), 3600);
+    if (orders.length < 2) return;
+    const t = setInterval(() => !document.hidden && setI((p) => (p + 1) % orders.length), 4200);
     return () => clearInterval(t);
   }, [orders.length]);
 
-  if (!orders.length) return null;
   const o = orders[i];
-
-  // Full-bleed peach strip with a book icon + one rotating order line.
+  if (!o) return null;
   return (
-    <div className="lo-bar" aria-live="polite">
-      <span className="lo-bar-ic" aria-hidden="true">
-        <BookOpen size={16} />
+    <p className="lo">
+      <ShoppingBag size={17} aria-hidden="true" />
+      <span className="lo-row" key={i}>
+        <span className="lo-say">
+          <b>{o.name}</b> ordered ₹{o.amount} of books
+        </span>
+        <time>{o.timeLabel}</time>
       </span>
-      <div className="lo-bar-track">
-        <AnimatePresence mode="wait">
-          <motion.span
-            key={i}
-            className="lo-bar-row"
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.35, ease: "easeOut" }}
-          >
-            <strong>{o.name}</strong> ordered books worth ₹{o.amount}
-            <span className="lo-bar-time"> · {o.timeLabel}</span>
-          </motion.span>
-        </AnimatePresence>
-      </div>
-    </div>
+    </p>
   );
 }

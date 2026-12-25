@@ -1,4 +1,3 @@
-import "./page.styles.css";
 import Link from "next/link";
 
 import {
@@ -16,7 +15,7 @@ import {
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import { SUPPORT, mailto } from "@/lib/policy";
-import { BusinessCard, GrievanceCard } from "@/components/legal/LegalBits";
+import { BusinessCard, GrievanceCard, LegalHead } from "@/components/legal/LegalBits";
 
 export const metadata = {
   title: "Contact Us",
@@ -27,19 +26,14 @@ export const metadata = {
 
 export default function ContactUs() {
   return (
-    <main className="legal-page">
+    <div className="legal-page wide">
       {/* Header */}
-      <div className="legal-header">
-        <h1>Contact Us</h1>
-        <div className="legal-header-meta">
-          <p className="legal-intro">
-            We&apos;re here to help. Whether you have a question about an order, a
-            product, a return, or a general inquiry, our customer support team
-            is available through the channels listed below. We aim to respond to
-            all queries within one business day.
-          </p>
-        </div>
-      </div>
+      <LegalHead title="Contact Us" mark="Contact">
+          We&apos;re here to help. Whether you have a question about an order, a
+          product, a return, or a general inquiry, our customer support team
+          is available through the channels listed below. We aim to respond to
+          all queries within one business day.
+      </LegalHead>
 
       {/* Primary contact methods, visual grid */}
       <section id="contact-channels">
@@ -53,9 +47,7 @@ export default function ContactUs() {
             rel="noopener noreferrer"
             className="contact-card-link"
           >
-            <div className="contact-card-icon contact-icon-whatsapp">
-              <FaWhatsapp size={22} />
-            </div>
+            <FaWhatsapp size={27} color="#0f7049" aria-hidden="true" />
             <div className="contact-card-body">
               <span className="contact-card-title">WhatsApp</span>
               <span className="contact-card-value">+91 77108 92108</span>
@@ -67,9 +59,7 @@ export default function ContactUs() {
 
           {/* Email */}
           <a href={mailto} className="contact-card-link">
-            <div className="contact-card-icon contact-icon-email">
-              <Mail size={20} />
-            </div>
+            <Mail size={26} strokeWidth={1.8} aria-hidden="true" />
             <div className="contact-card-body">
               <span className="contact-card-title">Email</span>
               <span className="contact-card-value">{SUPPORT.email}</span>
@@ -81,9 +71,7 @@ export default function ContactUs() {
 
           {/* Phone */}
           <a href="tel:+917710892108" className="contact-card-link">
-            <div className="contact-card-icon contact-icon-phone">
-              <Phone size={20} />
-            </div>
+            <Phone size={26} strokeWidth={1.8} aria-hidden="true" />
             <div className="contact-card-body">
               <span className="contact-card-title">Phone</span>
               <span className="contact-card-value">+91 77108 92108</span>
@@ -134,7 +122,7 @@ export default function ContactUs() {
 
         <div className="contact-topics-grid">
           <div className="contact-topic">
-            <Package size={18} className="contact-topic-icon" />
+            <Package size={24} strokeWidth={1.8} className="contact-topic-icon" />
             <div>
               <span className="contact-topic-title">Order Status</span>
               <p>Where is my order? When will it ship?</p>
@@ -142,7 +130,7 @@ export default function ContactUs() {
           </div>
 
           <div className="contact-topic">
-            <Truck size={18} className="contact-topic-icon" />
+            <Truck size={24} strokeWidth={1.8} className="contact-topic-icon" />
             <div>
               <span className="contact-topic-title">Delivery Issues</span>
               <p>
@@ -153,7 +141,7 @@ export default function ContactUs() {
           </div>
 
           <div className="contact-topic">
-            <Wallet size={18} className="contact-topic-icon" />
+            <Wallet size={24} strokeWidth={1.8} className="contact-topic-icon" />
             <div>
               <span className="contact-topic-title">Refunds &amp; Returns</span>
               <p>
@@ -164,7 +152,7 @@ export default function ContactUs() {
           </div>
 
           <div className="contact-topic">
-            <FileText size={18} className="contact-topic-icon" />
+            <FileText size={24} strokeWidth={1.8} className="contact-topic-icon" />
             <div>
               <span className="contact-topic-title">Order Questions</span>
               <p>Help with placing or modifying an order</p>
@@ -172,7 +160,7 @@ export default function ContactUs() {
           </div>
 
           <div className="contact-topic">
-            <ShieldCheck size={18} className="contact-topic-icon" />
+            <ShieldCheck size={24} strokeWidth={1.8} className="contact-topic-icon" />
             <div>
               <span className="contact-topic-title">Privacy &amp; Data</span>
               <p>
@@ -183,7 +171,7 @@ export default function ContactUs() {
           </div>
 
           <div className="contact-topic">
-            <Building2 size={18} className="contact-topic-icon" />
+            <Building2 size={24} strokeWidth={1.8} className="contact-topic-icon" />
             <div>
               <span className="contact-topic-title">Bulk Orders</span>
               <p>
@@ -232,6 +220,6 @@ export default function ContactUs() {
         </p>
         <GrievanceCard />
       </section>
-    </main>
+    </div>
   );
 }

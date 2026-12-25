@@ -1,4 +1,4 @@
-// Manage-orders → Post bookings. Admin only (x-admin-code header).
+// Manage-orders → Post bookings. Admin only (admin sign-in cookie).
 //
 // GET                    → every row of the "Post Bookings" tab
 // POST { rows: [...] }   → append new rows; tracking IDs already saved are skipped
@@ -6,7 +6,7 @@
 // One row per India Post article. The admin page uploads the India Post
 // "exported data" xlsx / CSV (or adds one by hand).
 
-import { isValidAdminCode } from "@/lib/adminCode";
+import { isAdmin } from "@/lib/adminAuth";
 import {
   gvizQuery,
   tableToObjects,
@@ -38,7 +38,7 @@ const HEADERS = [
 ];
 
 const deny = () => Response.json({ success: false, error: "unauthorized" }, { status: 401 });
-const authed = (req) => isValidAdminCode(req.headers.get("x-admin-code"));
+const authed = isAdmin;
 const ART = /^[A-Z]{2}\d{9}[A-Z]{2}$/;
 
 // gviz falls back to the FIRST tab when the named one doesn't exist, so a

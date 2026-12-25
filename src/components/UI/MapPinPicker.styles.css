@@ -132,3 +132,14 @@
 .mpp-sheet .leaflet-control-attribution {
   font-size: 9px;
 }
+
+/* "Marker" theme */
+body .mpp-sheet p { margin: 0 0 12px; font-size: 16px; line-height: 1.4; color: var(--brand-800); }
+.mpp-map-wrap { border: 0; background: var(--brand-50); }
+.mpp-state { font-size: 16px; color: var(--brand-900); }
+.mpp-layers { border-radius: 13px; }
+.mpp-layers button { min-height: 38px; padding: 0 13px; border-radius: 10px; font-size: 15px; color: var(--brand-900); }
+.mpp-layers button.on { background: var(--brand-300); color: var(--brand-900); }
+.mpp-locate { min-height: 46px; padding: 0 16px; border-radius: 14px; font-size: 15.5px; color: var(--brand-900); }
+.mpp-locate svg { width: 19px; height: 19px; color: var(--brand-600); }
+.mpp-err { margin-top: 10px; font-size: 15px; line-height: 1.4; font-weight: 600; color: #b3261e; }

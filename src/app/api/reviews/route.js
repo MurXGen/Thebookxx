@@ -10,6 +10,7 @@
 //   Sub ID | Timestamp | Phone Number | Order ID | Platform | Post Link |
 //   Status | Amount | Note | Reviewed At
 
+import { tgText, tgTime } from "@/lib/telegramText";
 import {
   reviewRewardRows,
   reviewRewardAppend,
@@ -18,6 +19,7 @@ import {
   walletAppend,
 } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
+import { isAdmin, denyAdmin } from "@/lib/adminAuth";
 
 const TELEGRAM_PROXY = "https://api.journalx.app/api/bookxTelegram/order";
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || "";
@@ -44,6 +46,7 @@ export async function GET(request) {
 
   // Admin: full list for the Users tab review manager.
   if (searchParams.get("all")) {
+    if (!isAdmin(request)) return denyAdmin();
     const all = await reviewRewardAllRows();
     const list = all
       .map((r) => ({
@@ -85,12 +88,12 @@ export async function GET(request) {
 
 async function notifyTelegram({ phone, orderId, platform, link, image }) {
   const msg =
-    `🎥 *Review reward submission*\n\n` +
-    `📞 ${phone}\n` +
-    (orderId ? `📦 Order: ${orderId}\n` : "") +
-    (platform ? `📱 Platform: ${platform}\n` : "") +
-    `🔗 Post: ${link}\n\n` +
-    `➡️ Verify the post, then set *Status* + *Amount* in the *Reviews* tab.`;
+    `🎥 *Review video for a reward*\n🕐 ${tgTime()}\n\n` +
+    `📞 ${tgText(phone)}\n` +
+    (orderId ? `🆔 ${tgText(orderId)}\n` : "") +
+    (platform ? `📱 ${tgText(platform)}\n` : "") +
+    `🔗 ${tgText(link)}\n\n` +
+    `Watch the post, then set *Status* and *Amount* in the *Reviews* tab.`;
 
   // Text notification via the proxy (always).
   try {
@@ -144,6 +147,7 @@ export async function POST(request) {
 
   // Admin: update a submission's status/amount/note (+ credit wallet on approval)
   if (String(body.action || "").toLowerCase() === "update") {
+    if (!isAdmin(request)) return denyAdmin();
     const subId = String(body.subId || "").trim();
     if (!subId)
       return Response.json({ ok: false, error: "no subId" }, { status: 400 });

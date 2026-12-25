@@ -71,7 +71,7 @@ const IST_OFFSET_MIN = 330; // UTC+5:30, no daylight saving
 const DAY = 86400000;
 
 // A Date whose UTC fields read as India wall-clock time.
-const toIst = (ms) => new Date(ms + IST_OFFSET_MIN * 60000);
+export const toIst = (ms) => new Date(ms + IST_OFFSET_MIN * 60000);
 const key = (d) => d.toISOString().slice(0, 10);
 const isWorkingDay = (d) => d.getUTCDay() !== 0 && !HOLIDAYS.has(key(d));
 

@@ -1,0 +1,14 @@
+/* Daily reading reminder sheet (Reading Tracker) */
+.rrm-ask { display: grid; justify-items: center; gap: 14px; padding: 18px 10px 44px; text-align: center; color: var(--brand-900); }
+.rrm-ask svg { color: var(--brand-600, var(--brand-500)); animation: rrmRing 1.6s ease-in-out infinite; transform-origin: 50% 10%; }
+.rrm-ask p { max-width: 30ch; margin: 0; font-size: 17px; line-height: 1.5; }
+.rtk-sheet .rrm-times { margin-top: 6px; }
+body .sheet .rrm-other { margin-top: 16px; }
+body .sheet .rrm-other select { width: 100%; height: 54px; padding: 0 14px; border: 1.5px solid var(--brand-300); border-radius: 14px; background: #fff; font-size: 17px !important; color: var(--brand-900); }
+.rrm-fine { margin: 0 0 6px; font-size: 15px; line-height: 1.5; color: var(--brand-800); }
+.rrm-bad { margin: 8px 0; font-size: 15.5px; font-weight: 600; color: #b3261e; }
+.rrm-steps { margin: 0 0 10px; padding-left: 24px; font-size: 17px; line-height: 1.5; color: var(--brand-900); }
+.rrm-steps li { padding: 6px 0 6px 4px; }
+.rrm-steps li::marker { font-weight: 700; }
+@keyframes rrmRing { 0%, 60%, 100% { transform: rotate(0); } 10%, 30%, 50% { transform: rotate(12deg); } 20%, 40% { transform: rotate(-12deg); } }
+@media (prefers-reduced-motion: reduce) { .rrm-ask svg { animation: none; } }

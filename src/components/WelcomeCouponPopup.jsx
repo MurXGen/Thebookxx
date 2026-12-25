@@ -1,116 +1,91 @@
 "use client";
 import "./WelcomeCouponPopup.styles.css";
 
-// Swiggy-style "Congratulations!" coupon popup for the bag. One clear rupee
-// saving, one button, and a 5-second bar draining underneath. When the bar
-// runs out the popup closes without applying (the code stays in the coupon list).
-
-import { useEffect, useRef } from "react";
+// One saving, one button, and a line that runs out underneath. When it does,
+// the sheet closes without applying anything (the offer stays on top of the bag).
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { BadgePercent, Bookmark, Truck, Check, Gift } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { Gift, Tag } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
+import useInBrowser from "@/lib/useInBrowser";
 
-const DURATION = 5000;
-const GIFT_DURATION = 10000; // the free delivery + bookmarks card stays longer
+const SECONDS = 10;
+const GIFT_SECONDS = 6; // only the line runs out, no number
 
-// variant "coupon" (WELCOME10) or "bookmark" (below the coupon's minimum:
-// a free bookmark the shopper can claim in one tap).
-export default function WelcomeCouponPopup({
-  open,
-  code,
-  save,
-  short = 0,
-  onApply,
-  onClose,
-  variant = "coupon",
-  freeBookmarks = 1,
-  deliveryFree = false,
-  deliveryShort = 0,
-  freeAt = 179,
-}) {
-  const bm = variant === "bookmark";
-  const duration = bm ? GIFT_DURATION : DURATION;
-  // Keep the latest onClose without restarting the 5s timer on re-renders.
-  const closeRef = useRef(onClose);
+// variant "coupon" (WELCOME10) or "bookmark" (free delivery and a free bookmark
+// the shopper can claim in one tap).
+export default function WelcomeCouponPopup({ open, code, save, short = 0, onApply, onClose, variant = "coupon" }) {
+  const gifts = variant === "bookmark";
+  const seconds = gifts ? GIFT_SECONDS : SECONDS;
+  const inBrowser = useInBrowser();
+  // Keep the latest onClose without restarting the timer on re-renders.
+  const close = useRef(onClose);
   useEffect(() => {
-    closeRef.current = onClose;
+    close.current = onClose;
   });
   useEffect(() => {
     if (!open) return;
-    const t = setTimeout(() => closeRef.current?.(), duration);
+    const t = setTimeout(() => close.current?.(), seconds * 1000);
     return () => clearTimeout(t);
-  }, [open, duration]);
+  }, [open, seconds]);
 
-  if (!open || typeof document === "undefined") return null;
-
+  if (!inBrowser) return null;
   return createPortal(
-    <div className="wcp-back" role="presentation" onClick={onClose}>
-      <div
-        className={`wcp${bm ? " wcp-bm" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="wcp-h"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="wcp-badge" aria-hidden="true">
-          <span className="wcp-burst" />
-          {bm ? <Gift size={30} strokeWidth={2.2} /> : <BadgePercent size={30} strokeWidth={2.2} />}
-          {Array.from({ length: 10 }).map((_, i) => (
-            <i key={i} className="wcp-conf" style={{ "--i": i }} />
-          ))}
-        </div>
-        {bm ? (
-          <>
-            <p className="wcp-k">2 gifts unlocked for you!</p>
-            <h2 id="wcp-h" className="wcp-h">
-              Free delivery <span className="wcp-plus">+</span> free bookmarks
-            </h2>
-            <div className="wcg-row">
-              <div className="wcg-tile del on">
-                <span className="wcg-ic">
-                  <Truck size={22} strokeWidth={2.2} className="wcg-truck" />
-                </span>
-                <b>FREE delivery</b>
-                <span className="wcg-st ok">
-                  <Check size={12} strokeWidth={3.2} /> Unlocked
-                </span>
-                <small>On orders from ₹{freeAt}</small>
-              </div>
-              <div className="wcg-tile bm on">
-                <span className="wcg-ic">
-                  <Bookmark size={22} strokeWidth={2.2} className="wcg-bmk" />
-                </span>
-                <b>FREE bookmarks</b>
-                <span className="wcg-st ok">
-                  <Check size={12} strokeWidth={3.2} /> Yours to claim
-                </span>
-                <small>Collectible, ships with your books</small>
-              </div>
-            </div>
-            <button type="button" className="bg-paybar-btn wcp-btn" onClick={onApply}>
-              Claim my free gifts
-            </button>
-          </>
-        ) : (
-          <>
-            <p className="wcp-k">Congratulations!</p>
-            <h2 id="wcp-h" className="wcp-h">
-              {save > 0 ? <>Save ₹{save} on this bag</> : <>Extra 10% off your books</>}
-            </h2>
-            <p className="wcp-sub">
-              Use code <b>{code}</b> for 10% off
-              {short > 0 ? ` · add ₹${short} more to unlock it` : " · applied instantly"}
-            </p>
-            <button type="button" className="bg-paybar-btn wcp-btn" onClick={onApply}>
-              YAY! Apply {code}
-            </button>
-          </>
-        )}
-        <button type="button" className="wcp-skip" onClick={onClose}>
-          Maybe later
-        </button>
-        <span className="wcp-bar" style={{ "--d": `${duration}ms` }} aria-hidden="true" />
-      </div>
-    </div>,
+    <AnimatePresence>
+      {open && (
+        <Sheet
+          onClose={onClose}
+          z={10050}
+          icon={gifts ? <Gift aria-hidden="true" /> : <Tag aria-hidden="true" />}
+          title={gifts ? "2 gifts for you" : "Congratulations!"}
+          sub={
+            gifts ? undefined : (
+              <>
+                Code <b>{code}</b> takes 10% off{short > 0 ? `. Add ₹${short} more to unlock it.` : ", right away."}
+              </>
+            )
+          }
+        >
+          {gifts ? (
+            <ul className="wcp-gifts">
+              <li>
+                <b>Free delivery</b>
+                <em>Free</em>
+              </li>
+              <li>
+                <b>Free bookmarks</b>
+                <em>Free</em>
+              </li>
+            </ul>
+          ) : (
+            <p className="wcp-save">{save > 0 ? `₹${save} off` : "10% off"}</p>
+          )}
+          <button type="button" className="pri-big-btn width100" onClick={onApply}>
+            {gifts ? "Claim my free gifts" : `Apply ${code}`}
+          </button>
+          <button type="button" className="wcp-skip" onClick={onClose}>
+            Maybe later
+          </button>
+          <Countdown seconds={seconds} number={!gifts} />
+        </Sheet>
+      )}
+    </AnimatePresence>,
     document.body,
+  );
+}
+
+function Countdown({ seconds, number }) {
+  const [left, setLeft] = useState(seconds);
+  useEffect(() => {
+    if (!number) return;
+    const t = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
+    return () => clearInterval(t);
+  }, [number]);
+  return (
+    <div className="wcp-time" aria-hidden="true">
+      <span className="wcp-bar" style={{ "--d": `${seconds}s` }} />
+      {number && <b>{left}s</b>}
+    </div>
   );
 }

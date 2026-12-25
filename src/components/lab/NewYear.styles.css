@@ -1,0 +1,71 @@
+/* The New Year banner: first look and countdown. The scene and the blast are in
+   NewYearScene.styles.css, which only loads when they play. */
+.ny { --t: 4s; position: relative; z-index: 2; background: var(--brand-100); color: var(--brand-900); text-align: center; }
+/* Edge to edge, inside the hero's column */
+.lh > .ny { margin: 14px calc(50% - 50vw) 0; }
+.lab .ny-btn { position: absolute; inset: 0; z-index: 3; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lab .ny-btn:focus-visible { outline-offset: -5px; }
+.ny-in { position: relative; padding: clamp(74px, 7vw, 112px) 16px clamp(56px, 5.4vw, 84px); pointer-events: none; }
+.ny-say { position: relative; display: grid; }
+.ny-say p { grid-area: 1 / 1; margin: 0; }
+.ny-say b { display: block; font: 700 clamp(23px, 2.4vw, 30px)/1.15 var(--lab-display), system-ui, sans-serif; letter-spacing: -.03em; }
+.ny-say span { display: block; margin-top: 3px; font: 400 clamp(16.5px, 1.4vw, 18px)/1.35 var(--lab-sans), system-ui, sans-serif; color: var(--brand-800); }
+.ny-stage { position: relative; display: grid; justify-items: center; margin-top: 14px; font: 800 clamp(104px, 14vw, 190px)/.74 var(--lab-display), system-ui, sans-serif; letter-spacing: -.045em; }
+.ny-stage :is(i, b) { display: block; font: inherit; font-style: normal; }
+.ny-ring { position: absolute; left: calc(50% - 1.6em); bottom: -.08em; width: .82em; height: .82em; border: .035em solid var(--brand-500); border-radius: 50%; opacity: 0; }
+/* Behind the numbers: light rays and fireworks, kept inside the stripe */
+.ny-sky { position: absolute; inset: 0; overflow: hidden; isolation: isolate; }
+.ny-sky::after { content: ""; position: absolute; inset: auto 0 -1px; height: 62%; background: linear-gradient(to top, #fff 4%, rgb(255 255 255 / .86) 22%, rgb(255 255 255 / .5) 48%, rgb(255 255 255 / .16) 76%, rgb(255 255 255 / 0)); }
+.ny-sky::before { content: ""; position: absolute; z-index: 1; inset: -1px 0 auto; height: clamp(96px, 9vw, 150px); background: linear-gradient(#fff 3%, rgb(255 255 255 / .82) 24%, rgb(255 255 255 / .45) 52%, rgb(255 255 255 / .14) 78%, rgb(255 255 255 / 0)); }
+.ny-sun { position: absolute; left: 50%; bottom: 0; width: max(130vw, 900px); aspect-ratio: 1; margin: 0 0 calc(max(130vw, 900px) / -2) calc(max(130vw, 900px) / -2); border-radius: 50%; background: repeating-conic-gradient(var(--brand-200) 0 7.5deg, transparent 7.5deg 15deg); opacity: .75; }
+
+/* ---- Before midnight: a marker line crosses 2026 out, 2027 looks round the edge ---- */
+.ny-cut { position: relative; }
+.ny-cut::after { content: ""; position: absolute; left: -.1em; top: .33em; width: calc(100% + .2em); height: .13em; background: var(--brand-500); clip-path: polygon(0 18%, 100% 0, 99.4% 84%, .4% 100%); transform: rotate(-3deg) scaleX(var(--cut)); transform-origin: 0 50%; }
+.ny-wait { position: absolute; top: 0; right: calc(50% + 50vw - clamp(.36em, 20vw - .31em, .62em)); color: var(--brand-500); transform: rotate(6deg); transform-origin: 100% 100%; }
+.ny-time { font-variant-numeric: tabular-nums; }
+.ny-time em { font-style: normal; font-weight: 600; }
+.ny-time em.near { padding: 1px 9px 2px; background: var(--brand-500); color: var(--brand-900); font-weight: 700; clip-path: polygon(1.5% 6%, 100% 0, 98.5% 94%, 0 100%); }
+/* The last minute */
+.ny-units { position: relative; isolation: isolate; display: flex; }
+.ny-units::before { content: ""; position: absolute; z-index: -1; inset: .16em -.13em .07em; background: var(--brand-500); clip-path: polygon(1.5% 5%, 100% 0, 98.5% 94%, 0 100%); }
+.ny-units i { min-width: .64em; text-align: center; }
+.ny-count .ny-sun { rotate: calc(var(--n) * 7.5deg); }
+.ny-count:is(.ten, .three) .ny-units { transform: scale(1.22); }
+.ny.hot { background: var(--brand-500); }
+.ny.hot .ny-say span { color: var(--brand-900); }
+.ny.hot .ny-units::before { display: none; }
+.ny.hot .ny-sun { background: repeating-conic-gradient(var(--brand-400) 0 7.5deg, transparent 7.5deg 15deg); }
+.ny.hot .ny-ring { left: calc(50% - .5em); bottom: -.12em; width: 1em; height: 1em; border-color: var(--brand-900); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ny-cut::after { transition: transform 1.3s .3s cubic-bezier(.6, 0, .2, 1); }
+  .ny-time { animation: nyTime .5s both; }
+  /* One 5.5s clock: the line runs right through the 6, 2026 shivers and 2027
+     leans in to go... then the line springs back. Not yet. */
+  .ny-cross.on .ny-cut { animation: nyShiver 5.5s 1.2s infinite; }
+  .ny-cross.on .ny-cut::after { animation: nyAlmost 5.5s 1.2s infinite; }
+  .ny-cross.on .ny-wait { animation: nyPeek 5.5s 1.2s infinite; }
+  .ny-count .ny-sun { transition: rotate .45s cubic-bezier(.2, 1.5, .4, 1); }
+  .ny-units i { animation: nyDrop .38s cubic-bezier(.2, 1.4, .4, 1); }
+  .ny-count.ten .ny-units i { animation: nyBeat .5s cubic-bezier(.2, 1.5, .4, 1); }
+  .ny-count.three .ny-units i { animation: nyThree .98s both; }
+  .ny-count.three .ny-stage { animation: nyJolt .4s; }
+  .ny.hot .ny-ring { animation: nyWave .8s both; }
+}
+@keyframes nyTime { from { opacity: 0; transform: translateY(5px); } }
+@keyframes nyAlmost {
+  0%, 34% { transform: rotate(-3deg) scaleX(var(--cut)); animation-timing-function: ease-in-out; }
+  40% { transform: rotate(-3deg) scaleX(calc(var(--cut) - .04)); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
+  56%, 63% { transform: rotate(-3deg) scaleX(1); animation-timing-function: cubic-bezier(.5, 0, .4, 1); }
+  72% { transform: rotate(-3deg) scaleX(calc(var(--cut) - .07)); animation-timing-function: ease-in-out; }
+  78% { transform: rotate(-3deg) scaleX(calc(var(--cut) + .025)); animation-timing-function: ease-in-out; }
+  84%, 100% { transform: rotate(-3deg) scaleX(var(--cut)); }
+}
+@keyframes nyShiver { 0%, 52%, 66%, 100% { transform: none; } 54% { transform: translateX(-2px) rotate(-.5deg); } 56.5% { transform: translateX(2px) rotate(.5deg); } 59% { transform: translateX(-2px) rotate(-.4deg); } 61.5% { transform: translateX(2px) rotate(.4deg); } }
+@keyframes nyPeek { 0%, 44%, 84%, 100% { transform: rotate(6deg); animation-timing-function: cubic-bezier(.4, 0, .3, 1); } 56%, 63% { transform: translateX(.09em) rotate(13deg); animation-timing-function: cubic-bezier(.5, 0, .4, 1); } 73% { transform: translateX(-.05em) rotate(3deg); } }
+@keyframes nyDrop { from { opacity: 0; transform: translateY(-.32em); } }
+@keyframes nyBeat { from { transform: scale(1.55); opacity: .2; } }
+@keyframes nyThree { 0% { opacity: 0; transform: scale(3.6) rotate(-10deg); animation-timing-function: cubic-bezier(.5, 0, .9, .6); } 20% { opacity: 1; transform: scale(.88); } 32% { transform: scale(1.1); } 42%, 74% { opacity: 1; transform: none; } 100% { opacity: 0; transform: scale(.55); } }
+@keyframes nyJolt { 0%, 48% { transform: none; } 58% { transform: translateY(7px); } 76% { transform: translateY(-4px); } 100% { transform: none; } }
+@keyframes nyWave { 0% { opacity: 0; transform: scale(.3); } 18% { opacity: 1; } 100% { opacity: 0; transform: scale(4.2); } }

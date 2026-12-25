@@ -1,54 +1,54 @@
 "use client";
+import "./page.styles.css";
 
+import Link from "next/link";
+import { useSyncExternalStore } from "react";
+import { Heart } from "lucide-react";
+import AccountFrame from "@/components/account/AccountFrame";
 import BookCard from "@/components/BookCard";
-import PageHeader from "@/components/UI/PageHeader";
+import CartBar from "@/components/CartBar";
+import MobileBottomNav from "@/components/MobileBottomNav";
 import { useStore } from "@/context/StoreContext";
 import { books } from "@/utils/book";
-import { ArrowLeft } from "lucide-react";
-import { useRouter } from "next/navigation";
+
+const noop = () => () => {};
 
 export default function WishlistPage() {
   const { wishlist } = useStore();
-  const router = useRouter();
-
-  const wishlistBooks = books.filter((b) => wishlist.includes(b.id));
-
-  if (!wishlistBooks.length) {
-    return (
-      <>
-        <div className="section-680">
-          <PageHeader
-            title="Your Wishlist"
-            subtitle={`${wishlistBooks.length} book${wishlistBooks.length === 1 ? "" : "s"} in wishlist`}
-          />
-        </div>
-
-        <div
-          className="flex flex-col gap-12 justify-center items-center"
-          style={{ height: "90vh" }}
-        >
-          <span className="font-16">Save books you like to see them here</span>
-
-          <button onClick={() => router.push("/")} className="pri-big-btn">
-            Browse Books
-          </button>
-        </div>
-      </>
-    );
-  }
+  // The wishlist lives in the browser, so the server can only draw the frame.
+  const ready = useSyncExternalStore(noop, () => true, () => false);
+  const wishlistBooks = ready ? books.filter((b) => wishlist.includes(b.id)) : [];
+  const n = wishlistBooks.length;
 
   return (
-    <section className="section-680 flex flex-col gap-24">
-      <PageHeader
-        title="Your Wishlist"
-        subtitle={`${wishlistBooks.length} book${wishlistBooks.length === 1 ? "" : "s"} in wishlist`}
-      />
-
-      <div className="grid-2 flex flex-col gap-24">
-        {wishlistBooks.map((b) => (
-          <BookCard key={b.id} book={b} />
-        ))}
-      </div>
-    </section>
+    <>
+      <AccountFrame
+        title="Your wishlist"
+        mark="wishlist"
+        className="wish"
+        note={n ? `${n} book${n === 1 ? "" : "s"} saved` : ready ? "Nothing saved yet" : "Loading your books"}
+      >
+        {n > 0 ? (
+          <div className="wish-grid">
+            {wishlistBooks.map((b) => (
+              <BookCard key={b.id} book={b} />
+            ))}
+          </div>
+        ) : (
+          ready && (
+            <div className="acct-empty">
+              <Heart size={34} strokeWidth={1.7} />
+              <h2>Save books for later</h2>
+              <p>Tap the heart on any book and it will wait for you here.</p>
+              <Link href="/books" className="acct-btn">
+                Browse books
+              </Link>
+            </div>
+          )
+        )}
+      </AccountFrame>
+      <CartBar />
+      <MobileBottomNav />
+    </>
   );
 }

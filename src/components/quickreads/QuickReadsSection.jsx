@@ -1,11 +1,9 @@
 "use client";
 import "./QuickReadsSection.styles.css";
 
-import { useEffect, useState } from "react";
-import { motion } from "framer-motion";
-import Image from "next/image";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Zap, BookOpen, Sparkles } from "lucide-react";
+import { BookOpen, Check, Plus, Search, X } from "lucide-react";
 import { books } from "@/utils/book";
 import {
   quickReadBookIds,
@@ -15,7 +13,7 @@ import {
 } from "@/data/quickreadsMeta";
 import { showToast } from "@/context/ToastContext";
 import { useStore } from "@/context/StoreContext";
-import { Check, Plus } from "lucide-react";
+import QuickCover from "./QuickCover";
 
 // Slug used by the /quickreads/[slug] route.
 function slugify(text) {
@@ -28,6 +26,7 @@ function slugify(text) {
 
 export default function QuickReadsSection() {
   const { addQuickRead, isInQrCart } = useStore();
+  const [find, setFind] = useState("");
   // When arriving from a book card's ⚡ badge (/quickreads?book=<id>), scroll to
   // and highlight that book's QuickReads card instead of jumping straight in.
   const [highlightSlug, setHighlightSlug] = useState(null);
@@ -53,97 +52,86 @@ export default function QuickReadsSection() {
     };
   }, []);
 
-  const seenNames = new Set();
-  const items = quickReadBookIds()
-    .map((id) => books.find((b) => b.id === id))
-    .filter(Boolean)
-    // Same title can exist under multiple catalogue ids — show it once.
-    .filter((b) => {
-      const key = (b.name || "").trim().toLowerCase();
-      if (seenNames.has(key)) return false;
-      seenNames.add(key);
-      return true;
-    });
+  const items = useMemo(() => {
+    const seenNames = new Set();
+    return quickReadBookIds()
+      .map((id) => books.find((b) => b.id === id))
+      .filter(Boolean)
+      // Same title can exist under multiple catalogue ids — show it once.
+      .filter((b) => {
+        const key = (b.name || "").trim().toLowerCase();
+        if (seenNames.has(key)) return false;
+        seenNames.add(key);
+        return true;
+      });
+  }, []);
+
+  const q = find.trim().toLowerCase();
+  const shown = q
+    ? items.filter((b) => `${b.name} ${b.author || ""}`.toLowerCase().includes(q))
+    : items;
 
   return (
-    <section className="qr-section section-1200">
-      <div className="qr-section-head">
-        <span className="qr-section-kicker">
-          <Sparkles size={14} /> QuickReads by TheBookX
-        </span>
-        <h2 className="qr-section-title">
-          Big ideas from great books — in minutes
-        </h2>
-        <p className="qr-section-sub">
-          Skip the 200+ pages. Get the most valuable lessons, frameworks and
-          insights, beautifully bite-sized.
+    <section className="qh-books" id="all-quickreads" aria-label="QuickReads books">
+      <div className="qh-tools">
+        <label className="br-find">
+          <Search size={20} aria-hidden="true" />
+          <input
+            type="search"
+            placeholder="Search QuickReads"
+            aria-label="Search QuickReads"
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+          />
+          {find && (
+            <button type="button" onClick={() => setFind("")} aria-label="Clear search">
+              <X size={18} />
+            </button>
+          )}
+        </label>
+        <p role="status">
+          {shown.length} {shown.length === 1 ? "book" : "books"}
         </p>
       </div>
 
-      {items.length === 0 ? (
-        <div className="qr-empty-state">No QuickReads available yet.</div>
+      {shown.length === 0 ? (
+        <p className="qh-none">
+          {q ? `No QuickRead found for “${find.trim()}”.` : "No QuickReads available yet."}
+        </p>
       ) : (
-        <div className="qr-grid">
-          {items.map((book, i) => {
-            const count = quickReadFrameCount(book.id);
+        <ul className="qh-grid">
+          {shown.map((book, i) => {
             const slug = slugify(book.name);
-            const isHighlighted = highlightSlug === slug;
+            const href = `/quickreads/${slug}`;
             return (
-              <motion.article
+              <li
                 key={book.id}
                 id={`qr-card-${slug}`}
-                className={`qr-book-card${isHighlighted ? " qr-highlight" : ""}`}
-                initial={{ opacity: 0, y: 18 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.2 }}
-                transition={{ duration: 0.4, delay: i * 0.05 }}
+                className={`qh-card${highlightSlug === slug ? " is-found" : ""}`}
               >
-                <Link
-                  href={`/quickreads/${slugify(book.name)}`}
-                  className="qr-book-cover"
-                  aria-label={`Read QuickReads for ${book.name}`}
-                >
-                  {book.image ? (
-                    <Image
-                      src={book.image}
-                      alt={book.name}
-                      width={150}
-                      height={210}
-                      className="qr-book-img"
-                    />
-                  ) : (
-                    <div className="qr-book-img qr-book-ph">
-                      <BookOpen size={26} />
-                    </div>
-                  )}
-                  <span className="qr-badge">
-                    <Zap size={11} /> QuickReads
-                  </span>
+                <Link href={href} className="qh-open" aria-label={`Read QuickReads for ${book.name}`}>
+                  <QuickCover book={book} sizes="(max-width: 640px) 48vw, 220px" priority={i < 4} />
                 </Link>
-
-                <div className="qr-book-info">
-                  <h3 className="qr-book-name">{book.name}</h3>
-                  <span className="qr-book-author">{book.author}</span>
-                  <span className="qr-book-meta">{count} insights</span>
-                </div>
-
-                <div className="qr-book-foot">
-                  <span className="qr-book-price">
-                    <s className="qr-book-mrp">₹{QUICKREAD_MRP}</s> ₹
-                    {QUICKREAD_PRICE}
-                    <span className="qr-book-ltd">Limited time</span>
-                  </span>
+                <h3>
+                  <Link href={href}>{book.name}</Link>
+                </h3>
+                <span className="qh-by">{book.author}</span>
+                <span className="qh-count">{quickReadFrameCount(book.id)} insights</span>
+                <span className="qh-price">
+                  <b>₹{QUICKREAD_PRICE}</b> <s>₹{QUICKREAD_MRP}</s>
+                </span>
+                <div className="qh-acts">
+                  <Link href={href} className="qh-read">
+                    <BookOpen size={17} /> Read
+                  </Link>
                   {isInQrCart(book.id) ? (
-                    <span
-                      className="qr-cart-icon added"
-                      title="Added to cart"
-                      aria-label="Added to cart"
-                    >
-                      <Check size={17} />
-                    </span>
+                    <Link href="/bag?tab=quickreads" className="qh-add is-in" aria-label="In your bag. Go to bag" title="In your bag">
+                      <Check size={20} />
+                    </Link>
                   ) : (
                     <button
-                      className="qr-cart-icon"
+                      type="button"
+                      className="qh-add"
                       onClick={() => {
                         addQuickRead(book.id);
                         showToast("Added to QuickReads cart", "success");
@@ -151,20 +139,14 @@ export default function QuickReadsSection() {
                       title="Add to cart"
                       aria-label={`Add ${book.name} to cart`}
                     >
-                      <Plus size={17} />
+                      <Plus size={20} />
                     </button>
                   )}
                 </div>
-                <Link
-                  href={`/quickreads/${slugify(book.name)}`}
-                  className="qr-read-full"
-                >
-                  <BookOpen size={15} /> Read
-                </Link>
-              </motion.article>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
     </section>
   );

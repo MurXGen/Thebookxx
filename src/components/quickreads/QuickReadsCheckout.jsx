@@ -3,20 +3,10 @@ import "./QuickReadsCheckout.styles.css";
 
 import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { FaWhatsapp } from "react-icons/fa";
-import {
-  X,
-  Zap,
-  User,
-  Phone,
-  Check,
-  ArrowRight,
-  ArrowLeft,
-  TrendingDown,
-  Smartphone,
-  Info,
-} from "lucide-react";
+import { ArrowRight, Info, Smartphone, User } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import {
   QUICKREAD_PRICE,
   QUICKREAD_MRP,
@@ -37,16 +27,12 @@ import { showToast } from "@/context/ToastContext";
 import OrderPlacedSuccess from "@/components/UI/OrderPlacedSuccess";
 import dynamic from "next/dynamic";
 
+const QR_LAYER = 2147483000; // above the full-screen reader
+
 // The UPI screen is shared with the book checkout; load it only when needed.
 const UPIPaymentModal = dynamic(
   () => import("@/components/UI/AddressModal").then((m) => m.UPIPaymentModal),
   { ssr: false },
-);
-
-const FastCheckout = () => (
-  <span className="fc-badge">
-    <Zap size={11} strokeWidth={2.6} /> Faster checkout
-  </span>
 );
 
 const UPI_ID = "7977960242-1@okbizaxis";
@@ -61,9 +47,7 @@ export default function QuickReadsCheckout({
   onClose,
   onPaid,
   plan = "single", // "single" (per-book) · "monthly" · "yearly"
-  variant = "sheet", // "sheet" = bottom bill-modal · "center" = centered dialog
 }) {
-  const isCenter = variant === "center";
   const isSub = plan === "monthly" || plan === "yearly";
   const planLabel = plan === "yearly" ? "Unlimited · Yearly" : "Unlimited · Monthly";
   const [step, setStep] = useState("details"); // details | paysel | upi | success
@@ -293,290 +277,175 @@ export default function QuickReadsCheckout({
 
   if (!mounted) return null;
 
-  const footerTotal = (
-    <div className="ps-foot-total">
-      <span className="ps-foot-total-l">
-        <small>Total payable</small>
-        <b>₹{amount}</b>
+  const total = (
+    <div className="qck-total">
+      <span>
+        Total payable
+        {mrpSaving > 0 && <em>₹{mrpSaving} saved on MRP</em>}
       </span>
-      {mrpSaving > 0 && (
-        <span className="ps-foot-saved ps-foot-mrp">
-          <TrendingDown size={13} /> ₹{mrpSaving} saved
-          <small>on MRP</small>
-        </span>
-      )}
+      <b>₹{amount}</b>
     </div>
   );
 
   const summary = (
-    <div className="qrc-items">
+    <ul className="qck-items">
       {isSub ? (
-        <div className="qrc-item">
-          <span className="qrc-item-name">
-            {planLabel} · every QuickRead unlocked
-          </span>
-          <span className="qrc-item-price">₹{amount}</span>
-        </div>
+        <li>
+          <span>{planLabel}, every QuickRead unlocked</span>
+          <b>₹{amount}</b>
+        </li>
       ) : (
         items.map((b) => (
-          <div key={b.id} className="qrc-item">
-            <span className="qrc-item-name">{b.name}</span>
-            <span className="qrc-item-price">
-              <s className="qrc-item-mrp">₹{QUICKREAD_MRP}</s> ₹{QUICKREAD_PRICE}
-            </span>
-          </div>
+          <li key={b.id}>
+            <span>{b.name}</span>
+            <b>
+              <s>₹{QUICKREAD_MRP}</s> ₹{QUICKREAD_PRICE}
+            </b>
+          </li>
         ))
       )}
-    </div>
+    </ul>
   );
 
-  const sheet = (
-    <motion.div
-      className={`bill-modal-overlay qrc-overlay${isCenter ? " qrc-overlay-center" : ""}`}
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      onClick={onClose}
+  const sheet = step === "success" ? (
+    <div className="qck-done">
+      <OrderPlacedSuccess
+        title="Payment successful"
+        subtitle="Unlocking your QuickReads…"
+        onDone={() => {
+          if (typeof window !== "undefined")
+            window.location.assign("/my-quickreads");
+        }}
+      />
+    </div>
+  ) : (
+    <Sheet
+      key="qck"
+      onClose={onClose}
+      z={QR_LAYER}
+      className="qck"
+      title={step === "details" ? "Your details" : "How to pay"}
+      sub={step === "details" ? "Step 1 of 2" : "Step 2 of 2"}
+      action={
+        step === "paysel" ? (
+          <button type="button" className="sheet-link" onClick={() => setStep("details")}>
+            Back
+          </button>
+        ) : null
+      }
     >
-      <motion.div
-        className={`bill-modal pay-sel-modal qrc-flow${isCenter ? " qrc-modal-center" : " qrc-modal-sheet"}`}
-        initial={
-          isCenter ? { scale: 0.92, y: 24, opacity: 0 } : { y: "100%", opacity: 0 }
-        }
-        animate={isCenter ? { scale: 1, y: 0, opacity: 1 } : { y: 0, opacity: 1 }}
-        exit={
-          isCenter ? { scale: 0.94, y: 16, opacity: 0 } : { y: "100%", opacity: 0 }
-        }
-        transition={
-          isCenter
-            ? { type: "spring", stiffness: 260, damping: 26 }
-            : { duration: 0.38, ease: "easeOut" }
-        }
-        onClick={(e) => e.stopPropagation()}
-      >
-        {step === "details" && (
-          <>
-            <div className="bill-header">
-              <span className="flex items-center gap-8">
-                <span className="weight-600 font-16">Your details</span>
-                <span className="ps-step-badge">Step 1/2</span>
-                <FastCheckout />
+      {step === "details" && (
+        <>
+          {summary}
+          <p className="qck-note">
+            <Smartphone size={19} aria-hidden="true" />
+            Opens on your mobile number. Nothing is shipped.
+          </p>
+          {prefilled ? (
+            <div className="qck-who">
+              <User size={21} aria-hidden="true" />
+              <span>
+                <strong>{name}</strong>
+                +91 {mobile}
               </span>
-              <button
-                type="button"
-                className="bm2-x"
-                aria-label="Close"
-                onClick={onClose}
-              >
-                <X size={18} />
+              <button type="button" onClick={() => setPrefilled(false)}>
+                Change
               </button>
             </div>
-
-            <div className="pay-sel qrc-body">
-              {summary}
-              <div className="qrc-digital">
-                <Zap size={14} />
-                <span>
-                  Digital · unlocks on your mobile number, nothing is shipped
-                </span>
-              </div>
-
-              <div className="dd-sec-title">
-                <span className="dd-sec-ic">
-                  <User size={15} />
-                </span>
-                Who&apos;s reading?
-              </div>
-              {prefilled ? (
-                <div className="qrc-payingas">
-                  <span className="qrc-payingas-ic">
-                    <User size={16} />
-                  </span>
-                  <div className="qrc-payingas-txt">
-                    <strong>{name}</strong>
-                    <small>+91 {mobile}</small>
-                  </div>
-                  <button
-                    type="button"
-                    className="qrc-payingas-change"
-                    onClick={() => setPrefilled(false)}
-                  >
-                    Change
-                  </button>
-                </div>
-              ) : (
-                <div className="qrc-fields">
-                  <div className="input-group">
-                    <label className="flex flex-row gap-4 items-center">
-                      <User size={14} /> Name <span className="red">*</span>
-                    </label>
-                    <input
-                      className={`sec-mid-btn width100${touched && !nameOk ? " error-border" : ""}`}
-                      placeholder="Your name"
-                      autoComplete="name"
-                      value={name}
-                      onChange={(e) => setName(e.target.value)}
-                    />
-                  </div>
-                  <div className="input-group">
-                    <label className="flex flex-row gap-4 items-center">
-                      <Phone size={14} /> Mobile number <span className="red">*</span>
-                    </label>
-                    <input
-                      className={`sec-mid-btn width100${touched && !phoneOk ? " error-border" : ""}`}
-                      placeholder="10-digit mobile"
-                      inputMode="tel"
-                      autoComplete="tel-national"
-                      maxLength={10}
-                      value={mobile}
-                      onChange={(e) =>
-                        setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))
-                      }
-                    />
-                  </div>
-                  <p className="qrc-hint">
-                    <Smartphone size={13} /> Your QuickReads unlock on this
-                    number. Use it to sign in on any device.
-                  </p>
-                </div>
-              )}
-            </div>
-
-            <div className="pay-sel-footer">
-              {footerTotal}
-              <button
-                type="button"
-                className="pri-big-btn width100"
-                onClick={() => {
-                  if (!canContinue) {
-                    setTouched(true);
-                    showToast(
-                      !nameOk
-                        ? "Please enter your name"
-                        : "Please enter a valid 10-digit mobile number",
-                      "error",
-                    );
-                    return;
+          ) : (
+            <div className="qck-fields">
+              <label className={touched && !nameOk ? "bad" : ""}>
+                Name
+                <input
+                  placeholder="Your name"
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+              <label className={touched && !phoneOk ? "bad" : ""}>
+                Mobile number
+                <input
+                  placeholder="10-digit mobile"
+                  inputMode="tel"
+                  autoComplete="tel-national"
+                  maxLength={10}
+                  value={mobile}
+                  onChange={(e) =>
+                    setMobile(e.target.value.replace(/\D/g, "").slice(0, 10))
                   }
-                  setStep("paysel");
-                }}
-              >
-                <span className="flex flex-row items-center justify-center gap-6">
-                  Continue to payment <ArrowRight size={18} strokeWidth={2.5} />
-                </span>
-              </button>
+                />
+              </label>
+              <p>Use this number to open your QuickReads on any device.</p>
             </div>
-          </>
-        )}
+          )}
+          <div className="qck-foot">
+            {total}
+            <button
+              type="button"
+              className="pri-big-btn width100"
+              onClick={() => {
+                if (!canContinue) {
+                  setTouched(true);
+                  showToast(
+                    !nameOk
+                      ? "Please enter your name"
+                      : "Please enter a valid 10-digit mobile number",
+                    "error",
+                  );
+                  return;
+                }
+                setStep("paysel");
+              }}
+            >
+              Continue to payment <ArrowRight size={19} />
+            </button>
+          </div>
+        </>
+      )}
 
-        {step === "paysel" && (
-          <>
-            <div className="bill-header">
-              <span className="flex items-center gap-8">
-                <button
-                  type="button"
-                  className="ps-back-btn"
-                  onClick={() => setStep("details")}
-                  aria-label="Back to your details"
-                >
-                  <ArrowLeft size={18} />
-                </button>
-                <span className="weight-600 font-16">Choose payment method</span>
-                <span className="ps-step-badge">Step 2/2</span>
-                <FastCheckout />
-              </span>
+      {step === "paysel" && (
+        <>
+          <div className="qck-pay">
+            <span className="qck-dot" aria-hidden="true" />
+            <span>
+              <strong>Pay online with UPI</strong>
+              GPay, PhonePe, Paytm and others. Opens as soon as we get your payment.
+            </span>
+          </div>
+          <p className="qck-note">
+            <Info size={19} aria-hidden="true" />
+            QuickReads are digital, so Cash on Delivery isn&apos;t available.
+          </p>
+          <h3 className="qck-h">Order summary</h3>
+          {summary}
+          <div className="qck-foot">
+            {total}
+            <div className="qck-row">
+              <a
+                className="qck-wa"
+                href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent("Hi, I need help with my QuickReads order")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Need support?"
+                title="Need support?"
+              >
+                <FaWhatsapp size={25} />
+              </a>
               <button
                 type="button"
-                className="bm2-x"
-                aria-label="Close"
-                onClick={onClose}
+                className="pri-big-btn"
+                disabled={busy}
+                onClick={() => beginPayment()}
               >
-                <X size={18} />
+                {busy ? "Please wait…" : `Pay ₹${amount}`}
+                {!busy && <ArrowRight size={19} />}
               </button>
             </div>
-
-            <div className="pay-sel qrc-body">
-              <div className="pay-methods">
-                <span className="deliv-addon-head pay-methods-head">
-                  Payment method
-                </span>
-                <button type="button" className="pay-method pm2 selected">
-                  <span className="pm2-main">
-                    <span className="pm2-titlerow">
-                      <span className="pm2-upi">
-                        <svg width="18" height="18" viewBox="0 0 24 24">
-                          <path d="M4 4 L13 12 L4 20 Z" fill="#ff8500" />
-                          <path d="M9 4 L18 12 L9 20 Z" fill="#0a8f0c" />
-                        </svg>
-                      </span>
-                      <span className="pm2-title">Pay Online</span>
-                      <span className="pm2-badge">UPI</span>
-                    </span>
-                    <span className="pay-perks">
-                      <span className="pay-perk">Instant access</span>
-                      <span className="pay-perk">GPay · PhonePe · Paytm</span>
-                    </span>
-                  </span>
-                  <span className="pm2-pricecol">
-                    {mrpTotal > amount && (
-                      <span className="pm2-strike">₹{mrpTotal}</span>
-                    )}
-                    <span className="pm2-price">₹{amount}</span>
-                  </span>
-                  <span className="pay-method-radio on" aria-hidden="true">
-                    <Check size={13} strokeWidth={3} />
-                  </span>
-                </button>
-              </div>
-              <p className="qrc-nocod">
-                <Info size={13} /> QuickReads are digital, so Cash on Delivery
-                isn&apos;t available.
-              </p>
-              <div className="qrc-sum-head">Order summary</div>
-              {summary}
-            </div>
-
-            <div className="pay-sel-footer">
-              {footerTotal}
-              <div className="pay-sel-footer-row">
-                <a
-                  className="sec-big-btn pay-sel-wa"
-                  href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent("Hi, I need help with my QuickReads order")}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-label="Need support?"
-                >
-                  <FaWhatsapp size={18} color="#25D366" />
-                  <span>Need support?</span>
-                </a>
-                <button
-                  type="button"
-                  className="pri-big-btn pay-confirm-btn"
-                  disabled={busy}
-                  onClick={() => beginPayment()}
-                >
-                  <span className="flex flex-row items-center justify-center gap-6">
-                    {busy ? "Please wait…" : `Pay ₹${amount}`}
-                    {!busy && <ArrowRight size={18} strokeWidth={2.5} />}
-                  </span>
-                </button>
-              </div>
-            </div>
-          </>
-        )}
-
-        {step === "success" && (
-          <OrderPlacedSuccess
-            title="Payment successful"
-            subtitle="Unlocking your QuickReads…"
-            onDone={() => {
-              if (typeof window !== "undefined")
-                window.location.assign("/my-quickreads");
-            }}
-          />
-        )}
-      </motion.div>
-    </motion.div>
+          </div>
+        </>
+      )}
+    </Sheet>
   );
 
   return createPortal(
@@ -584,7 +453,7 @@ export default function QuickReadsCheckout({
       {step !== "upi" && sheet}
       <AnimatePresence>
         {step === "upi" && (
-          <div className="qrc-upi-layer">
+          <div className="qck-upi">
             <UPIPaymentModal
               totalToPay={amount}
               qrUnlocked={qrUnlocked}

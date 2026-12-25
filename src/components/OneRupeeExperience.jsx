@@ -1,104 +1,74 @@
 "use client";
-import "./OneRupeeExperience.styles.css";
-
-import { useMemo } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useStore } from "@/context/StoreContext";
-import { books } from "@/utils/book";
+// /1rupee: the ₹1 shelf. Once a ₹1 book is in the bag (one per order), the
+// shelf changes to every other book, so the shopper can keep adding.
+import { useEffect, useMemo, useRef } from "react";
+import { RotateCcw, Truck, Wallet } from "lucide-react";
 import BookCard from "@/components/BookCard";
-import AllBooks from "@/components/AllBooks";
-import { Clock, Truck, Wallet, ShieldCheck, Sparkles } from "lucide-react";
+import { BrowseHero } from "@/components/browse/BrowsePage";
+import LabBooks from "@/components/lab/LabBooks";
+import { useStore } from "@/context/StoreContext";
+import useInBrowser from "@/lib/useInBrowser";
+import { books } from "@/utils/book";
 
-/**
- * The /1rupee experience:
- * - Until a ₹1 book is in the cart, show a slim promo stripe + the ₹1 grid.
- * - Once a ₹1 book is added, blur-swap to the full AllBooks catalogue so the
- * shopper can keep adding regular books.
- */
+const PRICE = new Map(books.map((b) => [b.id, b.discountedPrice]));
+
 export default function OneRupeeExperience() {
   const { cart } = useStore();
+  const inBrowser = useInBrowser();
+  const shelf = useMemo(() => books.filter((b) => b.discountedPrice === 1 && b.stock > 0), []);
+  const picked = inBrowser && cart.some((i) => PRICE.get(i.id) === 1);
 
-  const oneRupeeBooks = useMemo(
-    () => books.filter((b) => b.discountedPrice === 1 && b.stock > 0),
-    [],
-  );
-
-  const hasOneRupee = cart.some((i) => {
-    const b = books.find((x) => x.id === i.id);
-    return b?.discountedPrice === 1;
-  });
+  // The shelf just changed under the shopper's finger: show the new one from its top.
+  const top = useRef(null);
+  const was = useRef(null);
+  useEffect(() => {
+    if (was.current === false && picked && inBrowser) {
+      const y = top.current.getBoundingClientRect().top;
+      if (y < 0) window.scrollTo({ top: window.scrollY + y - (document.querySelector(".ln")?.offsetHeight || 0), behavior: "instant" });
+    }
+    if (inBrowser) was.current = picked;
+  }, [picked, inBrowser]);
 
   return (
-    <AnimatePresence mode="wait">
-      {!hasOneRupee ? (
-        <motion.div
-          key="promo"
-          initial={{ opacity: 1 }}
-          exit={{ opacity: 0, filter: "blur(10px)" }}
-          transition={{ duration: 0.4, ease: "easeOut" }}
+    <>
+      <div className="br-oneup">
+        <BrowseHero
+          crumbs={[{ label: "Books at ₹1" }]}
+          title="Bestselling books at just ₹1"
+          mark="just ₹1"
+          side={<span className="br-coin" aria-hidden="true">₹1</span>}
         >
-          {/* Slim promo stripe */}
-          <section className="or-hero">
-            <span className="or-spark or-spark-1"></span>
-            <span className="or-spark or-spark-2"></span>
-
-            <div className="or-hero-badge">
-              <Clock size={13} /> Limited-time offer
-            </div>
-            <h1 className="or-hero-title">
-              Bestselling books at just <span className="or-price-tag">₹1</span>
-            </h1>
-            <p className="or-hero-sub">
-              Pick a genuine book for a single rupee — then add more
-              to unlock free delivery across India.
-            </p>
-            <div className="or-trust">
-              <span className="or-trust-item">
-                <Truck size={15} /> Free delivery*
-              </span>
-              <span className="or-trust-item">
-                <Wallet size={15} /> Cash on Delivery
-              </span>
-              <span className="or-trust-item">
-                <ShieldCheck size={15} /> 7-day replacement
-              </span>
-            </div>
-          </section>
-
-          {/* ₹1 books grid */}
-          <section className="or-section">
-            <div className="or-grab-head">
-              <h2 className="or-grab-title">
-                <Sparkles size={16} className="or-section-icon" />
-                Grab yours for ₹1
-              </h2>
-              <span className="or-dash-rule" />
-            </div>
-            {oneRupeeBooks.length > 0 ? (
-              <div className="books-grid or-grid">
-                {oneRupeeBooks.map((b) => (
-                  <BookCard key={b.id} book={b} />
-                ))}
-              </div>
-            ) : (
-              <p className="or-empty">
-                Our ₹1 books are sold out for now — check back soon!
-              </p>
-            )}
-          </section>
-        </motion.div>
+          <p>
+            {picked
+              ? "Your ₹1 book is in the bag. Add a few more to unlock free delivery across India."
+              : "Pick a genuine book for a single rupee, then add more to unlock free delivery across India."}
+          </p>
+          <ul className="br-promises">
+            <li><Truck size={19} aria-hidden="true" /> Free delivery*</li>
+            <li><Wallet size={19} aria-hidden="true" /> Cash on Delivery</li>
+            <li><RotateCcw size={19} aria-hidden="true" /> 7-day replacement</li>
+          </ul>
+        </BrowseHero>
+      </div>
+      <div ref={top} />
+      {picked ? (
+        <div className="br-one">
+          <LabBooks />
+        </div>
       ) : (
-        <motion.div
-          key="all"
-          // Opacity-only (no filter): a `filter` on this wrapper would create a
-          // containing block and break AllBooks' fixed bottom cart bar.
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 0.4, ease: "easeOut" }}
-        >
-          <AllBooks />
-        </motion.div>
+        <section className="lk br-one" aria-labelledby="one-h">
+          <h2 id="one-h">Grab yours for ₹1</h2>
+          {shelf.length > 0 ? (
+            <div className="lk-grid">
+              {shelf.map((b) => (
+                <BookCard key={b.id} book={b} />
+              ))}
+            </div>
+          ) : (
+            <p className="lk-none">Our ₹1 books are sold out for now. Check back soon!</p>
+          )}
+        </section>
       )}
-    </AnimatePresence>
+    </>
   );
 }

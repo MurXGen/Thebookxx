@@ -21,6 +21,7 @@ import {
   cartAllRows,
 } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
+import { isAdmin, denyAdmin } from "@/lib/adminAuth";
 
 // Format in IST (Asia/Kolkata) so the sheet matches India time, regardless of
 // the server's own timezone (Vercel runs in UTC).
@@ -92,6 +93,7 @@ async function upsertCart(key, updateData, appendData, known) {
 
 // Admin list — every tracked cart, newest activity first.
 export async function GET(request) {
+  if (!isAdmin(request)) return denyAdmin();
   const ip = clientIp(request);
   const rl = rateLimit(`abcart-get:${ip}`, { limit: 40, windowMs: 60000 });
   if (!rl.allowed) return tooMany(rl.retryAfter);

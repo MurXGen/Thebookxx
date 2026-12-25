@@ -137,12 +137,22 @@ export const updateOrderRow = async (orderId, fields) => {
     const j = await res.json().catch(() => ({}));
     // A non-2xx (rate limit, server error) is a failure too.
     return !res.ok || j.success === false
-      ? { success: false, error: j.error || `HTTP ${res.status}` }
+      ? { success: false, limited: res.status === 429, error: j.error || `HTTP ${res.status}` }
       : { success: true };
   } catch (error) {
     console.error("updateOrderRow failed:", error);
     return { success: false, error };
   }
+};
+
+// updateOrderRow never throws, so check its answer before saying "saved":
+//   if (!savedOk(await updateOrderRow(…))) return;
+// Click limit hit → false (the "Too many tries" message is already showing);
+// any other failure throws, so the caller's catch shows its own error.
+export const savedOk = (r) => {
+  if (r?.success !== false) return true;
+  if (r.limited) return false;
+  throw new Error(String(r.error || "save failed"));
 };
 
 // Update many order rows in ONE request. `updates` = [{ orderId, data }]. The
@@ -277,7 +287,7 @@ export const appendWalletTx = async (
       Reason: reason,
       "Order ID": orderId ? String(orderId) : "",
     };
-    await fetch("/api/order-write", {
+    const res = await fetch("/api/order-write", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "append", data, target: "wallet" }),
@@ -287,7 +297,8 @@ export const appendWalletTx = async (
       // while the order still goes through (the "wallet not deducted" bug).
       keepalive: true,
     });
-    return { success: true };
+    const j = await res.json().catch(() => ({}));
+    return { success: res.ok && j.success !== false };
   } catch (e) {
     console.error("Wallet transaction write failed:", e);
     return { success: false };

@@ -1,0 +1,19 @@
+/* Loading shimmer, see ImageShimmer.jsx. It starts after a short wait, so a
+   picture that arrives quickly never flashes. */
+img[data-shim] {
+  background: linear-gradient(100deg, #efedea 36%, #fbfaf8 50%, #efedea 64%) 100% 0 / 250% 100% !important;
+}
+/* Blocks: one soft light passes over the whole block (moved by the graphics
+   chip, so it stays smooth while the page is busy) */
+[data-shim]:is(.lk-wait, .image-skeleton-link, .image-skeleton, .la-photo.is-loading, .pdc-skel) { overflow: hidden; }
+[data-shim]:is(.lk-wait, .la-photo.is-loading, .pdc-skel):not(.lc-item) { position: relative; }
+[data-shim]:is(.lk-wait, .image-skeleton-link, .image-skeleton, .la-photo.is-loading, .pdc-skel)::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
+  background: linear-gradient(100deg, rgb(255 255 255 / 0) 25%, rgb(255 255 255 / .7) 50%, rgb(255 255 255 / 0) 75%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  img[data-shim] { animation: tbxShine 1.5s .15s linear infinite !important; }
+  [data-shim]:is(.lk-wait, .image-skeleton-link, .image-skeleton, .la-photo.is-loading, .pdc-skel)::after { animation: tbxPass 1.5s .15s linear infinite; }
+}
+@keyframes tbxShine { to { background-position: 0 0; } }
+@keyframes tbxPass { to { transform: translateX(100%); } }

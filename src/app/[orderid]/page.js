@@ -1,7 +1,9 @@
 "use client";
 import "./page.styles.css";
 
+import ThemeOnBody from "@/components/lab/ThemeOnBody";
 import { useEffect, useState } from "react";
+import NotFoundView from "@/components/NotFoundView";
 import { useParams, useSearchParams } from "next/navigation";
 import {
   Lock,
@@ -14,13 +16,14 @@ import {
 import {
   fetchOrderById,
   submitConfirmedOrder,
+  savedOk,
   updateOrderRow,
 } from "@/utils/googleFormOrder";
 import { getDeliveryCharge } from "@/utils/cartOffers";
+import { adminSignIn } from "@/lib/adminCode";
 import { Plane, BookPlus } from "lucide-react";
 import { books as ALL_BOOKS } from "@/utils/book";
 
-const MERCHANT_PASSWORD = "987321";
 const ADDON_DISCOUNT = 0.2; // flat 20% off books added before packing
 // Matches the checkout flow: flat COD handling fee (see bag/page.js).
 const COD_HANDLING_FEE = 29;
@@ -130,8 +133,9 @@ export default function MerchantConfirmPage() {
   // approves via the ?upgrade=faster link shared on WhatsApp).
   const upgradeReq = search.get("upgrade") === "faster";
   const approveUpgrade = async () => {
-    if (pwd !== MERCHANT_PASSWORD) {
-      setErr("Incorrect merchant password.");
+    const signIn = await adminSignIn(pwd); // checked on the server
+    if (!signIn.ok) {
+      setErr(`${signIn.message}.`);
       return;
     }
     setErr("");
@@ -141,11 +145,12 @@ export default function MerchantConfirmPage() {
     const diff = Math.max(0, faster - standard);
     const newTotal = num(order["Total Amount"]) + diff;
     try {
-      await updateOrderRow(orderId, {
+      const res = await updateOrderRow(orderId, {
         "Delivery Type": "Faster Delivery",
         "Delivery Charge": String(faster),
         "Total Amount": String(newTotal),
       });
+      if (!savedOk(res)) return;
       setDone(true);
     } catch (e) {
       setErr("Could not approve the upgrade. Please try again.");
@@ -181,8 +186,9 @@ export default function MerchantConfirmPage() {
   })();
   const addBooksAmount = addBooks.reduce((s, b) => s + b.total, 0);
   const approveAddBooks = async () => {
-    if (pwd !== MERCHANT_PASSWORD) {
-      setErr("Incorrect merchant password.");
+    const signIn = await adminSignIn(pwd); // checked on the server
+    if (!signIn.ok) {
+      setErr(`${signIn.message}.`);
       return;
     }
     if (!addBooks.length) {
@@ -219,7 +225,7 @@ export default function MerchantConfirmPage() {
       if (/unconfirmed/i.test(String(order["Order Status"] || ""))) {
         fields["Order Status"] = "Processing";
       }
-      await updateOrderRow(orderId, fields);
+      if (!savedOk(await updateOrderRow(orderId, fields))) return;
       setDone(true);
     } catch (e) {
       setErr("Could not add the books. Please try again.");
@@ -229,8 +235,9 @@ export default function MerchantConfirmPage() {
   };
 
   const handleConfirm = async () => {
-    if (pwd !== MERCHANT_PASSWORD) {
-      setErr("Incorrect merchant password.");
+    const signIn = await adminSignIn(pwd); // checked on the server
+    if (!signIn.ok) {
+      setErr(`${signIn.message}.`);
       return;
     }
     setErr("");
@@ -255,18 +262,27 @@ export default function MerchantConfirmPage() {
     else setErr("Could not confirm the order. Please try again.");
   };
 
+  if (!loading && !order) {
+    return (
+      <NotFoundView
+        code="?"
+        title="We couldn't find"
+        mark="this order"
+        text={`Nothing matches “${orderId}”. Check the link, or find your order with your phone number.`}
+        primary={{ href: "/profile", label: "Find my order" }}
+        secondary={{ href: "/books", label: "See all books" }}
+      />
+    );
+  }
+
   return (
     <main className="mc-page">
+      <ThemeOnBody />
       <div className="mc-card">
         {loading ? (
           <div className="mc-loading">
-            <Loader2 size={28} className="lb-spinner" />
+            <span className="bxl" style={{ "--s": "36px" }} aria-hidden="true" />
             <span>Loading order…</span>
-          </div>
-        ) : !order ? (
-          <div className="mc-empty">
-            <p>No order found for this link.</p>
-            <span className="mc-oid">{orderId || "—"}</span>
           </div>
         ) : done ? (
           <div className="mc-success">
@@ -329,12 +345,12 @@ export default function MerchantConfirmPage() {
               the total.
             </div>
             <label className="mc-label">
-              <Lock size={14} /> Merchant password
+              <Lock size={14} /> Admin code
             </label>
             <input
               type="password"
               className="sec-mid-btn mc-input"
-              placeholder="Enter merchant password"
+              placeholder="Enter admin code"
               value={pwd}
               onChange={(e) => setPwd(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && approveUpgrade()}
@@ -396,12 +412,12 @@ export default function MerchantConfirmPage() {
               to the amount to collect.
             </div>
             <label className="mc-label">
-              <Lock size={14} /> Merchant password
+              <Lock size={14} /> Admin code
             </label>
             <input
               type="password"
               className="sec-mid-btn mc-input"
-              placeholder="Enter merchant password"
+              placeholder="Enter admin code"
               value={pwd}
               onChange={(e) => setPwd(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && approveAddBooks()}
@@ -562,12 +578,12 @@ export default function MerchantConfirmPage() {
             )}
 
             <label className="mc-label">
-              <Lock size={14} /> Merchant password
+              <Lock size={14} /> Admin code
             </label>
             <input
               type="password"
               className="sec-mid-btn mc-input"
-              placeholder="Enter merchant password"
+              placeholder="Enter admin code"
               value={pwd}
               onChange={(e) => setPwd(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && handleConfirm()}

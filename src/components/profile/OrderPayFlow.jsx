@@ -1,5 +1,6 @@
 "use client";
 
+import { tgCustomer, tgText, tgTime } from "@/lib/telegramText";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "framer-motion";
 import { UPIPaymentModal, isUpiDesktop } from "@/components/UI/AddressModal";
@@ -101,15 +102,13 @@ export default function OrderPayFlow({
   const notifyTeam = () => {
     if (notified.current) return;
     notified.current = true;
-    const lines = items.map((it, i) => `${i + 1}. ${it.name} ×${it.qty || 1}`).join("\n");
+    const lines = items.map((it, i) => `${i + 1}. ${tgText(it.name)} ×${it.qty || 1}`).join("\n");
     const msg =
-      `${teamTitle}\n\n` +
-      `👤 *${customer.name || "Customer"}*\n📞 ${customer.phone || "—"}\n` +
-      (customer.address ? `📍 ${customer.address}\n` : "") +
+      `${teamTitle}\n🆔 ${orderId}\n🕐 ${tgTime()}\n\n${tgCustomer(customer)}\n` +
       (lines ? `\n📚 *Items*\n${lines}\n` : "") +
       `\n💰 *Paying now: ₹${amount}*${advance ? " (advance)" : ""}\n` +
       (teamNote ? `${teamNote}\n` : "") +
-      `\n🆔 ${orderId}`;
+      `\nTap Passed once the payment is in, or Failed if it isn't.`;
     const payload = JSON.stringify({
       orderDetails: msg,
       customerName: customer.name || "",
@@ -298,7 +297,7 @@ export default function OrderPayFlow({
       {verifyLoading && (
         <div className="osc-overlay osc-verify-overlay" role="status" aria-live="polite">
           <div className="osc-placing">
-            <span className="osc-placing-spinner" aria-hidden="true" />
+            <span className="bxl" style={{ "--s": "36px" }} aria-hidden="true" />
             <span className="osc-placing-txt">Checking your payment status…</span>
             <span className="osc-placing-sub">Hang tight — this takes just a few seconds</span>
           </div>

@@ -600,7 +600,7 @@ export default function QuickReadsReader({
                 <Crown size={11} /> Premium access
               </span>
             ) : (
-              <span className="qr-head-sub">QuickReads by TheBookX</span>
+              <span className="qr-head-sub">QuickReads</span>
             )}
           </div>
           <div className="qr-head-actions">
@@ -654,10 +654,12 @@ export default function QuickReadsReader({
                   ref={(el) => {
                     cardRefs.current[i] = el;
                   }}
-                  className="qr-vcard"
+                  className={`qr-vcard${i === index ? " now" : ""}`}
                 >
                   <div className="qr-vcard-top">
-                    <span className="qr-card-kicker">#{i + 1}</span>
+                    <span className="qr-card-kicker">
+                      {i + 1} of {total}
+                    </span>
                     <div className="qr-vcard-tools">
                       <button
                         type="button"
@@ -703,7 +705,7 @@ export default function QuickReadsReader({
                   </div>
                   {frame ? (
                     <>
-                      <h3 className="qr-card-title">{frame.title}</h3>
+                      <h3 className="qr-card-title"><span>{frame.title}</span></h3>
                       <p className="qr-card-text">{frame.content}</p>
                     </>
                   ) : (
@@ -720,7 +722,7 @@ export default function QuickReadsReader({
               cards.push(
                 <div className="qr-paywall qr-paywall-feed" key="paywall">
                   <div className="qr-lock-ic">
-                    <Lock size={26} />
+                    <Lock size={28} />
                   </div>
                   <h4 className="qr-paywall-title">
                     {total - QUICKREAD_FREE_FRAMES} more insights inside
@@ -733,7 +735,7 @@ export default function QuickReadsReader({
                     className="qr-unlock-btn"
                     onClick={handleUnlockAttempt}
                   >
-                    Unlock QuickReads – ₹{QUICKREAD_PRICE}
+                    Unlock QuickReads · ₹{QUICKREAD_PRICE}
                   </button>
                   <button
                     type="button"
@@ -753,7 +755,7 @@ export default function QuickReadsReader({
                   >
                     {inCart ? (
                       <>
-                        <BookmarkCheck size={15} /> In bag — go to cart
+                        <BookmarkCheck size={15} /> In your bag. Go to cart
                       </>
                     ) : (
                       <>
@@ -766,7 +768,7 @@ export default function QuickReadsReader({
                     className="qr-unlimited-btn"
                     onClick={() => setShowPlans(true)}
                   >
-                    <Crown size={15} /> Go Unlimited — from ₹99/mo
+                    <Crown size={15} /> Go Unlimited from ₹99/mo
                   </button>
                   <span className="qr-paywall-note">
                     Read every book&apos;s insights with one plan.
@@ -778,7 +780,7 @@ export default function QuickReadsReader({
               cards.push(
                 <div className="qr-feed-end" key="end">
                   <Crown size={18} />
-                  <span>That&apos;s all {total} insights — nicely done!</span>
+                  <span>That&apos;s all {total} insights. Nicely done!</span>
                 </div>,
               );
             }
@@ -806,7 +808,7 @@ export default function QuickReadsReader({
             >
               {inCart ? (
                 <>
-                  <BookmarkCheck size={16} /> In bag — go to cart
+                  <BookmarkCheck size={16} /> In your bag. Go to cart
                 </>
               ) : (
                 <>
@@ -861,7 +863,7 @@ export default function QuickReadsReader({
               </motion.span>
               <span className="qr-unlock-cel-txt">Access unlocked!</span>
               <span className="qr-unlock-cel-sub">
-                Enjoy all {total} insights 🎉
+                Enjoy all {total} insights
               </span>
             </motion.div>
           )}
@@ -922,7 +924,6 @@ export default function QuickReadsReader({
         {showCheckout && (
           <QuickReadsCheckout
             items={[book]}
-            variant="sheet"
             onClose={() => setShowCheckout(false)}
             onPaid={() => {
               setUnlocked(true);
@@ -935,7 +936,6 @@ export default function QuickReadsReader({
         {showPlans && (
           <QuickReadsPlans
             book={book}
-            variant="sheet"
             onClose={() => setShowPlans(false)}
             onSinglePaid={() => {
               setUnlocked(true);

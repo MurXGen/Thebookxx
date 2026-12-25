@@ -1,4 +1,5 @@
 "use client";
+import { tgTime } from "@/lib/telegramText";
 import "./ProUpgradeModal.styles.css";
 
 import { useEffect, useRef, useState } from "react";
@@ -30,7 +31,7 @@ const TELEGRAM_URL = "https://api.journalx.app/api/bookxTelegram/order";
 // Paid in the "Pro Plan" sheet tab.
 function notifyProTelegram(phone) {
   const digits = String(phone || "").replace(/\D/g, "").slice(-10);
-  const msg = `👑 *TheBookX Exclusive — membership payment*\n\n📞 ${digits}\n💳 ₹${PRO_PRICE} / month\n\n➡️ Verify the UPI payment, then set *Status → Paid* for this number in the *Pro Plan* tab to activate.`;
+  const msg = `👑 *TheBookX Exclusive · membership payment*\n🕐 ${tgTime()}\n\n📞 ${digits}\n💰 *₹${PRO_PRICE}* for 1 month · UPI\n\nCheck the payment, then set *Status* to *Paid* for this number in the *Pro Plan* tab.`;
   const payload = JSON.stringify({
     orderDetails: msg,
     customerName: "Pro membership",

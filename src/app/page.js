@@ -1,428 +1,192 @@
-"use client";
-
-import { lazy, Suspense, useState, useEffect } from "react";
-import { motion } from "framer-motion";
-import AllBooks from "@/components/AllBooks";
-import CartBar from "@/components/CartBar";
-import MobileBottomNav from "@/components/MobileBottomNav";
+// The homepage. Its title, description, canonical and share tags come from the root layout.
+import { Funnel_Display, Funnel_Sans } from "next/font/google";
+import ThemeOnBody from "@/components/lab/ThemeOnBody";
 import Navbar from "@/components/Navbar";
-import PincodeModal from "@/components/UI/PincodeModal";
-import CountdownTimer from "@/components/UI/CountDownTimer";
-import LabelDivider from "@/components/UI/LineDivider";
-import BookLoader from "@/components/UI/BookLoader";
-import UnlockChip from "@/components/UI/UnlockChip";
-import StoreReviews from "@/components/StoreReviews";
-import OneRupeeHero from "@/components/OneRupeeHero";
-import HomeHero from "@/components/HomeHero";
-import HomeResumeStrip from "@/components/HomeResumeStrip";
-import HomeAbout from "@/components/HomeAbout";
+import LabHero from "@/components/lab/LabHero";
+import NewYear from "@/components/lab/NewYear";
+import LabReviews from "@/components/lab/LabReviews";
+import LabShelves from "@/components/lab/LabShelves";
+import LabBooks from "@/components/lab/LabBooks";
 import QuickReadsPromo from "@/components/QuickReadsPromo";
-import QuickReadsTeaser from "@/components/QuickReadsTeaser";
 import InvoiceParamModal from "@/components/InvoiceParamModal";
-import BundleDeals from "@/components/BundleDeals";
-import CategoryBrowse from "@/components/CategoryBrowse";
-import BookRail from "@/components/BookRail";
-import BestsellerGrid from "@/components/BestsellerGrid";
-import LiveActivity from "@/components/LiveActivity";
+import PincodeModal from "@/components/UI/PincodeModal";
+import CartBar from "@/components/CartBar";
 import HomeDock from "@/components/HomeDock";
-import { BOX_SETS } from "@/utils/boxSets";
-import { books as ALL_BOOKS } from "@/utils/book";
-import { Sparkles, TrendingUp, Award, Tag, Baby, BookOpen, Library } from "lucide-react";
-import {
-  BooksSkeleton,
-  BookRailSkeleton,
-} from "@/components/UI/BookCardSkeleton";
+import MobileBottomNav from "@/components/MobileBottomNav";
+import InstallPWA from "@/components/InstallPWA";
+import Link from "next/link";
+import { unstable_cache } from "next/cache";
+import { books } from "@/utils/book";
+import { fetchSheetReviews } from "@/utils/reviewForm";
 
-// Book lists for the homepage rails (real BookCard UI, like All Books).
-// The rails lazy-load: BookRail renders ~20 cards and appends more as the user
-// scrolls, so passing the full filtered list here is cheap (only ~20 mount).
-const RAIL_ONE_RUPEE = ALL_BOOKS.filter(
-  (b) => b.discountedPrice === 1 && b.image,
-);
-const RAIL_TRENDING = ALL_BOOKS.filter(
-  (b) =>
-    b.catalogue?.includes("trending") && b.image && b.discountedPrice !== 1,
-);
-const RAIL_BESTSELLERS = ALL_BOOKS.filter(
-  (b) =>
-    b.catalogue?.includes("bestseller") && b.image && b.discountedPrice !== 1,
-);
-// Top sellers from GA4 (copies bought, 29 Oct – 25 Nov 2026), in rank order.
-const TOP_SELLER_NAMES = [
-  "Atomic Habits",
-  "The Art of Clarity",
-  "Can't Hurt Me",
-  "The Psychology of Money (Price Drop)",
-  "Haunting Adeline",
-  "The Psychology of Money",
-  "Thinking, Fast and Slow",
-  "The Courage to Be Disliked",
-  "Dog Man: A Sprinkle in Time",
-  "The Midnight Library",
-  "The Silent Patient",
-  "The 48 Laws of Power",
-  "A Little Life",
-  "Zero to One",
-  "Japanese Candlestick Charting Techniques",
-  "The Art of Spending Money",
-  "Mindset: The New Psychology of Success",
-  "Never Split the Difference",
-  "The Brothers Karamazov",
-  "Red Flags and Rishtas",
-  "The Inheritance Games",
-  "Don't Believe Everything You Think",
+const display = Funnel_Display({
+  subsets: ["latin", "latin-ext"], // latin-ext carries the ₹ sign
+  weight: ["500", "600", "700", "800"],
+  variable: "--lab-display",
+  display: "swap",
+});
+const sans = Funnel_Sans({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--lab-sans",
+  display: "swap",
+});
+
+const ORIGIN = "https://thebookx.in";
+const slugify = (t) =>
+  String(t || "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+const coverOf = (b) => (typeof b.image === "string" ? b.image : b.image?.src || "");
+
+// Hand-picked ids (flat, front-on covers stand best on the shelf) first, topped up from the catalogue if one goes out of stock.
+const SHELVES = [
+  { key: "best", label: "Bestsellers", all: "/category/bestseller", ids: ["bk-037", "bk-017", "bk-012", "bk-022", "bk-002", "bk-045"], fill: (b) => b.catalogue?.includes("bestseller") },
+  { key: "fiction", label: "Fiction", all: "/category/fiction", ids: ["bk-041", "bk-021", "bk-008", "bk-062", "bk-042", "bk-047"], fill: (b) => b.catalogue?.includes("fiction") },
+  { key: "self", label: "Self-help", all: "/category/self-help", ids: ["bk-036", "bk-009", "bk-095", "bk-034", "bk-030", "bk-035"], fill: (b) => b.catalogue?.includes("self-help") },
+  { key: "one", label: "₹1 books", all: "/1rupee", ids: ["bk-180", "bk-177", "bk-174", "bk-179", "bk-809", "bk-175"], fill: (b) => b.discountedPrice === 1 },
 ];
-const RAIL_TOP_SELLERS = TOP_SELLER_NAMES.map((n) =>
-  ALL_BOOKS.find((b) => b.name === n && b.image),
-).filter(Boolean);
-const RAIL_FICTION = ALL_BOOKS.filter(
-  (b) =>
-    b.catalogue?.includes("fiction") && b.image && b.discountedPrice !== 1,
-);
-const RAIL_NEW_ARRIVALS = [...ALL_BOOKS]
-  .slice(-50)
-  .reverse()
-  .filter((b) => b.image && b.discountedPrice !== 1)
-  .slice(0, 24);
-const RAIL_CHILDREN = ALL_BOOKS.filter(
-  (b) =>
-    (b.catalogue?.includes("children") ||
-      b.catalogue?.includes("kids") ||
-      b.catalogue?.includes("graphic-novel")) &&
-    b.image,
-);
 
-// Lazy load components with named exports
-const BestsellerStage = lazy(() => import("@/components/BestsellerStage"));
-const RecommendationModal = lazy(
-  () => import("@/components/RecommendationModal"),
-);
-const OffersGift = lazy(() => import("@/components/OffersGift"));
-// eslint-disable-next-line no-unused-vars
-import CatalogueSection from "@/components/CatalogueSection";
-const ComboDeals = lazy(() => import("@/components/ComboDeals"));
-// Kept for reference — the old ₹1 rail, now replaced by <OneRupeeGrid /> above.
-// eslint-disable-next-line no-unused-vars
-const OneRupeeDeals = lazy(() => import("@/components/OneRupeeDeals"));
-const RecentlyViewed = lazy(() => import("@/components/RecentlyViewed"));
-// Replaced by compact 2-row rails (NewlyAddedGrid / TrendingGrid); kept for reuse.
-// eslint-disable-next-line no-unused-vars
-const NewlyAddedBooks = lazy(() => import("@/components/NewlyAddedBooks"));
-// eslint-disable-next-line no-unused-vars
-const TrendingBooks = lazy(() => import("@/components/TrendingBooks"));
-const UrgencyOffer = lazy(() => import("@/components/UrgencyOffer"));
-// eslint-disable-next-line no-unused-vars
-const IntroVideo = lazy(() => import("@/components/IntroVideo"));
-const InstallPWA = lazy(() => import("@/components/InstallPWA"));
+const ok = (b) => b && coverOf(b) && b.stock !== 0;
+const shelves = SHELVES.map(({ key, label, all, ids, fill }) => {
+  const picked = ids.map((id) => books.find((b) => b.id === id)).filter(ok);
+  const have = new Set(picked.map((b) => b.id));
+  const rest = books.filter((b) => ok(b) && !have.has(b.id) && fill(b) && (key === "one" || b.discountedPrice > 1));
+  return {
+    key,
+    label,
+    all,
+    books: [...picked, ...rest].slice(0, 6).map((b) => ({
+      id: b.id,
+      name: b.name.replace(/\s*\(price drop\)/i, ""),
+      author: b.author || "",
+      price: b.discountedPrice,
+      mrp: b.originalPrice || 0,
+      cover: coverOf(b),
+      href: `/books/${slugify(b.name)}`,
+    })),
+  };
+}).filter((s) => s.books.length >= 3);
 
-// Loading component with smooth animation
-const LoadingFallback = ({ delay = 0 }) => (
-  <motion.div
-    initial={{ opacity: 0, filter: "blur(8px)" }}
-    animate={{ opacity: 1, filter: "blur(0px)" }}
-    exit={{ opacity: 0, filter: "blur(8px)" }}
-    transition={{ duration: 0.4, delay }}
-    className="flex justify-center items-center py-12"
-  >
-    <BookLoader />
-  </motion.div>
-);
+// Readers' top picks, then the books standing on the first shelf
+const picks = ["The Metamorphosis", "The Art of Clarity", "Did You Ever Love Me?"]
+  .map((n) => books.find((b) => b.name === n))
+  .filter(ok)
+  .map((b) => ({ id: b.id, name: b.name, author: b.author || "", price: b.discountedPrice, cover: coverOf(b), href: `/books/${slugify(b.name)}` }));
+const featured = [...picks, ...(shelves[0]?.books || []).filter((b) => !picks.some((p) => p.id === b.id))];
 
-// Wrapper component for smooth appearance
-const SmoothAppear = ({ children, delay = 0, className = "" }) => (
-  <motion.div
-    initial={{ opacity: 0, y: 20, filter: "blur(10px)" }}
-    animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-    exit={{ opacity: 0, y: -20, filter: "blur(10px)" }}
-    transition={{ duration: 0.5, delay, ease: "easeOut" }}
-    className={className}
-  >
-    {children}
-  </motion.div>
-);
-
-// Intersection Observer wrapper for scroll-triggered loading.
-// `fallback` is shown before the section scrolls into view, so the heading is
-// present immediately and the books lazy-load behind a skeleton (no blank pop).
-const LazySection = ({ children, threshold = 0.1, fallback = null }) => {
-  const [isVisible, setIsVisible] = useState(false);
-  const [ref, setRef] = useState(null);
-
-  useEffect(() => {
-    if (!ref) return;
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (entry.isIntersecting) {
-          setIsVisible(true);
-          observer.disconnect();
-        }
+// Structured data: site search + featured books
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${ORIGIN}/#website`,
+      url: ORIGIN,
+      name: "TheBookX",
+      description:
+        "Buy books online in India starting at ₹1 — bestsellers, self-help & fiction with free delivery from ₹249, Cash on Delivery and 7-day replacement.",
+      potentialAction: {
+        "@type": "SearchAction",
+        target: `${ORIGIN}/?q={search_term_string}`,
+        "query-input": "required name=search_term_string",
       },
-      // Swap the skeleton for the real rail ~1 screen before it scrolls into
-      // view, so any height difference happens off-screen (no layout shift).
-      { threshold: 0, rootMargin: "0px 0px 900px 0px" },
-    );
-
-    observer.observe(ref);
-    return () => observer.disconnect();
-  }, [ref, threshold]);
-
-  return <div ref={setRef}>{isVisible ? children : fallback}</div>;
+    },
+    {
+      "@type": "ItemList",
+      name: "Readers' top picks on TheBookX",
+      itemListElement: featured.map((b, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        item: {
+          "@type": "Book",
+          name: b.name,
+          ...(b.author ? { author: { "@type": "Person", name: b.author } } : {}),
+          image: /^https?:/i.test(b.cover) ? b.cover : `${ORIGIN}${b.cover}`,
+          url: `${ORIGIN}${b.href}`,
+          offers: {
+            "@type": "Offer",
+            price: String(b.price),
+            priceCurrency: "INR",
+            availability: "https://schema.org/InStock",
+            url: `${ORIGIN}${b.href}`,
+          },
+        },
+      })),
+    },
+  ],
 };
 
-// Homepage book rail that shows its real heading immediately and skeleton-loads
-// the books until it scrolls into view.
-const RailBlock = (props) => (
-  <div id={`hs-${props.id}`} className="hs-anchor">
-  <LazySection
-    threshold={0.05}
-    fallback={
-      <BookRailSkeleton
-        id={props.id}
-        icon={props.icon}
-        badge={props.badge}
-        title={props.title}
-        subtitle={props.subtitle}
-      />
-    }
-  >
-    <SmoothAppear delay={0.1}>
-      <BookRail {...props} />
-    </SmoothAppear>
-  </LazySection>
-  </div>
+// Only what readers really sent through /review (never the written-in seed
+// reviews), as totals, refreshed hourly. Throwing keeps a failed read uncached.
+const readRating = unstable_cache(
+  async () => {
+    const list = await fetchSheetReviews();
+    if (!list.length) throw new Error("no reviews read");
+    const avg = list.reduce((sum, r) => sum + r.rating, 0) / list.length;
+    return { avg: Math.round(avg * 10) / 10, count: list.length };
+  },
+  ["home-reader-rating"],
+  { revalidate: 3600 },
 );
 
-export default function HomePage() {
-  // Rendered on the server too, so the hero shows before the JavaScript loads.
+// The New Year scene goes by itself after 15 January 2027 (India time).
+const isNewYear = () => Date.now() < Date.parse("2027-01-16T00:00:00+05:30");
+const isBefore2027 = () => Date.now() < Date.parse("2027-01-01T00:00:00+05:30");
+
+export default async function HomePage() {
+  const rating = await readRating().catch(() => null);
   return (
-    <>
-      {/* Shared invoice — opens the printed receipt when arriving via
-          thebookx.in?orderID=… (no scratch card). */}
+    <main className={`lab ${display.variable} ${sans.variable}`}>
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <ThemeOnBody fonts={`${display.variable} ${sans.variable}`} />
+      {/* Receipt for ?orderID= links */}
       <InvoiceParamModal />
-
-      {/* Intro splash video temporarily disabled. */}
-      {/* <IntroVideo /> */}
-
       <Navbar />
-
-      {/* Returning shoppers: bag total + next reward, or their recent order. */}
-      <HomeResumeStrip />
-
-      {/* Static hero, provides the visible H1 + value prop above the carousel. */}
-      <div id="hs-top" className="hs-anchor">
-        <HomeHero />
-      </div>
-
-      {/* Reader photos now live inside the hero ("Readers loving TheBookX"). */}
-
-      {/* Best sellers (from real purchases) right under the hero —
-          compact 2-row scrolling cards. */}
-      <div id="hs-rail-top-sellers" className="hs-anchor">
-        <BestsellerGrid
-          list={RAIL_TOP_SELLERS}
-          badge="BEST SELLERS"
-          title="Our best-selling books"
-          subtitle="What readers actually bought most this month."
-          headingId="top-sellers-heading"
-        />
-      </div>
-
-      {/* Readers loving TheBookX — photos, live orders + join the community */}
-      <div className="home-la-wrap hero-night">
-        <LiveActivity />
-      </div>
-
-      {/* Who we are — short About us (desktop only; hidden on phones). */}
-      <div id="hs-about" className="hs-anchor hs-about-desktop">
-        <HomeAbout />
-      </div>
-
-      {/* Shop by category — one swipeable row right under the hero. */}
-      <div id="hs-categories" className="hs-anchor">
-        <CatalogueSection />
-      </div>
-
-      {/* Then: trending, the ₹1 store, and everything else below. */}
-      <RailBlock
-        id="rail-trending"
-        icon={TrendingUp}
-        badge="TRENDING NOW"
-        title="What everyone's reading"
-        subtitle="Loved by readers this week — grab yours before they're gone."
-        books={RAIL_TRENDING}
-      />
-
-      <RailBlock
-        id="rail-rupee"
-        icon={Tag}
-        badge="JUST ₹1"
-        title="Bestselling books from just ₹1"
-        subtitle="Hand-picked reads at an unbeatable price — one ₹1 book per order."
-        pill="Lowest price"
-        books={RAIL_ONE_RUPEE}
-      />
-
-      {/* Combo offers — right under the ₹1 bestsellers. */}
-      <div id="hs-combos" className="hs-anchor">
-        <Suspense fallback={null}>
-          <ComboDeals />
-        </Suspense>
-      </div>
-
-      {/* Box sets / series sets — right under the combos. */}
-      <RailBlock
-        id="rail-book-sets"
-        icon={Library}
-        badge="BOOK SETS"
-        title="Complete book sets & box sets"
-        subtitle="Whole series in one box — Tintin, Asterix, Harry Potter, ACOTAR, manga and more."
-        viewAllHref="/book-sets"
-        viewAllLabel={`View all ${BOX_SETS.length} sets`}
-        books={BOX_SETS}
-      />
-
-
-
-      {/* Compact 2-row ₹1 books rail — above the review gallery. */}
-      {/* <OneRupeeGrid /> */}
-
-      {/* Share & earn now lives as a compact CTA in the navbar (ReviewRewardModal),
-          opening the full flow in a slide-up modal. */}
-
-      {/* Frequently-bought-together 3D duo bundles — right below the ₹1 store. */}
-      {/* <BundleDeals /> */}
-
-      {/* Compact 2-row trending rail — shows discounted price + savings. */}
-      {/* <TrendingGrid /> */}
-
-      {/* Compact 2-row newly-added rail. */}
-      {/* <NewlyAddedGrid /> */}
-
-      {/* Category tabs → 2-column book grid with a switch loader. */}
-      {/* <CategoryBrowse /> */}
-
-      <PincodeModal />
-
-      {/* <UnlockModal /> */}
-      {/* Small QuickReads teaser right below the reviews / write-a-review CTA */}
-      <div id="hs-quickreads" className="hs-anchor">
-        <QuickReadsTeaser />
-      </div>
-
-      {/* Floating ₹1 gift box temporarily removed */}
-      {/* <OneRupeeHero /> */}
-
-      {/* Live-orders social proof now lives inside the hero (HomeHero). */}
-
-      {/* Verified store reviews now live inside ReviewGallery, revealed via its
-          "Read verified reviews" CTA. */}
-
-      {/* QuickReads feature promo — below the bestseller + reviews section */}
+      {/* Returning shoppers: their bag and recent orders */}
+      {/* "Your activity" (HomeResumeStrip) is hidden for now. */}
+      <LabHero
+        rating={rating}
+        shelves={shelves}
+        titleCount={Math.floor(books.length / 100) * 100}
+        banner={isNewYear() && <NewYear key="ny" before={isBefore2027()} />}
+      >
+        {/* Links and words for search engines and screen readers, as on the page before */}
+        <div className="hero-words">
+          <h2>
+            Buy bestselling books online in India at the lowest prices — starting at ₹1 with free delivery from ₹249,
+            Cash on Delivery and 7-day replacement.
+          </h2>
+          <p>Popular books on TheBookX:</p>
+          <ul>
+            {picks.map((b) => (
+              <li key={b.id}>
+                <Link href={b.href}>
+                  Buy {b.name}
+                  {b.author ? ` by ${b.author}` : ""} online at ₹{b.price}
+                </Link>
+              </li>
+            ))}
+            <li>
+              <Link href="/books">Browse all books from ₹1</Link>
+            </li>
+            <li>
+              <Link href="/1rupee">Bestsellers at just ₹1</Link>
+            </li>
+          </ul>
+        </div>
+      </LabHero>
+      <LabReviews rating={rating} />
+      <LabShelves />
       <QuickReadsPromo />
+      {/* The short About section (LabAbout) is hidden for now: /about-us covers it. */}
+      <LabBooks />
 
-      <LazySection threshold={0.05}>
-        <Suspense fallback={null}>
-          <SmoothAppear delay={0.4}>
-            <RecommendationModal />
-          </SmoothAppear>
-        </Suspense>
-      </LazySection>
-
-      {/* ₹1 books rail now lives above the review gallery (OneRupeeGrid).
-          The old carousel is kept but hidden:
-      <LazySection threshold={0.05}>
-        <Suspense fallback={<BooksSkeleton />}>
-          <SmoothAppear delay={0.3}>
-            <OneRupeeDeals />
-          </SmoothAppear>
-        </Suspense>
-      </LazySection>
-      */}
-
-      {/* BookCard rails (same UI as All Books) — above Recently viewed:
-          ₹1 store, Trending, Bestsellers, New arrivals. */}
-
-
-      <RailBlock
-        id="rail-fiction"
-        icon={BookOpen}
-        badge="FICTION"
-        title="Get lost in a story"
-        subtitle="Novels, thrillers & page-turners our readers can't put down."
-        books={RAIL_FICTION}
-      />
-
-      <RailBlock
-        id="rail-bestsellers"
-        icon={Award}
-        badge="BESTSELLERS"
-        title="Our most-loved books"
-        subtitle="Top picks readers keep coming back for."
-        books={RAIL_BESTSELLERS}
-      />
-
-      <RailBlock
-        id="rail-new"
-        icon={Sparkles}
-        badge="NEW ARRIVALS"
-        title="Fresh off the shelf"
-        subtitle="Just added — be the first to grab them."
-        books={RAIL_NEW_ARRIVALS}
-      />
-
-      <RailBlock
-        id="rail-children"
-        icon={Baby}
-        badge="FOR KIDS"
-        title="Children's corner"
-        subtitle="Fun, colourful reads kids will love — comics, graphic novels & more."
-        books={RAIL_CHILDREN}
-      />
-
-      <LazySection threshold={0.05}>
-        <Suspense fallback={<LoadingFallback delay={0.8} />}>
-          <SmoothAppear delay={0.8}>
-            <RecentlyViewed />
-          </SmoothAppear>
-        </Suspense>
-      </LazySection>
-
-      {/* Newly Added & Trending carousels moved up as compact 2-row rails
-          (NewlyAddedGrid / TrendingGrid) — old versions removed here. */}
-
-      {/* 
-      <LazySection threshold={0.05}>
-        <Suspense fallback={<LoadingFallback delay={1.1} />}>
-          <SmoothAppear delay={1.1}>
-            <UrgencyOffer />
-          </SmoothAppear>
-        </Suspense>
-      </LazySection> */}
-
-      {/* Critical Components - Always Visible */}
-
-      {/* Renders as it nears the screen (keeps first load light). */}
-      <div id="hs-allbooks" className="hs-anchor">
-        <LazySection threshold={0} fallback={<BooksSkeleton />}>
-          <AllBooks />
-        </LazySection>
-      </div>
-
+      {/* Scratch card, opened from the hero's gift */}
+      <PincodeModal />
       <CartBar tab="books" />
-
-      {/* WhatsApp + section navigator dock (rides above the cart bar) */}
+      {/* WhatsApp + jump to a section */}
       <HomeDock />
-
-      {/* Mobile-only bottom navigation (home page) */}
       <MobileBottomNav />
-
-      {/* PWA Install - Lazy Load */}
-      <LazySection threshold={0.1}>
-        <Suspense fallback={null}>
-          <InstallPWA />
-        </Suspense>
-      </LazySection>
-    </>
+      <InstallPWA />
+    </main>
   );
 }

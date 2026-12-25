@@ -23,6 +23,7 @@ import {
   TicketPercent,
   Copy,
 } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { books } from "@/utils/book";
 import { useRouter } from "next/navigation";
 import BookCard from "./BookCard";
@@ -609,623 +610,609 @@ export default function RecommendationModal({
   return createPortal(
     <AnimatePresence>
       {isOpen && (
-        <motion.div className="bill-modal-overlay" onClick={handleClose}>
-          <motion.div
-            className="bill-modal rq"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="rq-title"
-            onClick={(e) => e.stopPropagation()}
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.4, ease: "easeOut" }}
-            drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={(e, info) => {
-              if (info.offset.y > 120 || info.velocity.y > 600) handleClose();
-            }}
-          >
-            {/* Header */}
-            <div className="rq-head">
-              {quizStep > 0 || step === 6 ? (
-                <button
-                  type="button"
-                  className="rq-icon-btn"
-                  aria-label="Back"
-                  onClick={() =>
-                    step === 6 ? setStep(5) : setStep((s) => Math.max(1, s - 1))
-                  }
-                >
-                  <ArrowLeft size={18} />
-                </button>
-              ) : (
-                <span className="rq-head-ic">
-                  <BookOpen size={16} />
-                </span>
-              )}
-              <span id="rq-title" className="rq-head-title">
-                {step === 6 ? "Our picks for you" : "Help me choose a book"}
-              </span>
+        <Sheet
+          onClose={handleClose}
+          label="Help me choose a book"
+          className="rq"
+        >
+          {/* Header */}
+          <div className="rq-head">
+            {quizStep > 0 || step === 6 ? (
               <button
                 type="button"
                 className="rq-icon-btn"
-                aria-label="Close"
-                onClick={handleClose}
+                aria-label="Back"
+                onClick={() =>
+                  step === 6 ? setStep(5) : setStep((s) => Math.max(1, s - 1))
+                }
               >
-                <X size={18} />
+                <ArrowLeft size={18} />
               </button>
-            </div>
-
-            {quizStep > 0 && (
-              <div className="rq-progress" aria-label={`Question ${quizStep} of ${QUIZ_TOTAL}`}>
-                {[1, 2, 3, 4].map((n) => (
-                  <span key={n} className={n <= quizStep ? "on" : ""} />
-                ))}
-              </div>
+            ) : (
+              <span className="rq-head-ic">
+                <BookOpen size={16} />
+              </span>
             )}
+            <span id="rq-title" className="rq-head-title">
+              {step === 6 ? "Our picks for you" : "Help me choose a book"}
+            </span>
+            <button
+              type="button"
+              className="rq-icon-btn"
+              aria-label="Close"
+              onClick={handleClose}
+            >
+              <X size={18} />
+            </button>
+          </div>
 
-            <div className="rq-body">
-              <AnimatePresence mode="wait">
-                {/* 1 · Welcome */}
-                {step === 1 && (
-                  <motion.div
-                    key="s1"
-                    className="rq-step"
-                    initial={{ opacity: 0, y: 12 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -12 }}
-                  >
-                    <div className="rq-hero">
-                      <div className="rq-covers" aria-hidden="true">
-                        {books
-                          .filter((b) => b.image && b.catalogue?.includes("bestseller"))
-                          .slice(0, 3)
-                          .map((b, i) => (
-                            <img key={b.id} src={imgSrc(b)} alt="" className={`rq-cover rq-cover-${i}`} />
-                          ))}
-                      </div>
-                      <h3 className="rq-h">Not sure what to read next?</h3>
-                      <p className="rq-p">
-                        Tell us a little about what you like and we&apos;ll pull{" "}
-                        <b>3 books off our shelves</b> for you. Books start at ₹1.
-                      </p>
+          {quizStep > 0 && (
+            <div className="rq-progress" aria-label={`Question ${quizStep} of ${QUIZ_TOTAL}`}>
+              {[1, 2, 3, 4].map((n) => (
+                <span key={n} className={n <= quizStep ? "on" : ""} />
+              ))}
+            </div>
+          )}
+
+          <div className="rq-body">
+            <AnimatePresence mode="wait">
+              {/* 1 · Welcome */}
+              {step === 1 && (
+                <motion.div
+                  key="s1"
+                  className="rq-step"
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -12 }}
+                >
+                  <div className="rq-hero">
+                    <div className="rq-covers" aria-hidden="true">
+                      {books
+                        .filter((b) => b.image && b.catalogue?.includes("bestseller"))
+                        .slice(0, 3)
+                        .map((b, i) => (
+                          <img key={b.id} src={imgSrc(b)} alt="" className={`rq-cover rq-cover-${i}`} />
+                        ))}
                     </div>
-
-                    <button
-                      type="button"
-                      className="rq-primary"
-                      onClick={() => setStep(2)}
-                    >
-                      Pick books for me <ArrowRight size={18} />
-                    </button>
-
-                    <div className="rq-or"><span>or ask our team</span></div>
-
-                    <div className="rq-alt">
-                      <button type="button" className="rq-alt-btn" onClick={handleWhatsAppRedirect}>
-                        <FaWhatsapp size={20} color="#25D366" />
-                        <span>
-                          <b>WhatsApp us</b>
-                          <small>Tell us what you like</small>
-                        </span>
-                      </button>
-                      <button type="button" className="rq-alt-btn" onClick={handleWhatsAppCommunity}>
-                        <Users size={20} color="#25D366" />
-                        <span>
-                          <b>Join community</b>
-                          <small>See what others are reading</small>
-                        </span>
-                      </button>
-                    </div>
-
-                    <div className="rq-trust">
-                      <span><Star size={13} /> 4.4 rated</span>
-                      <span><Truck size={13} /> Cash on Delivery</span>
-                      <span><RotateCcw size={13} /> 7-day replacement</span>
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* 2 · Reading goal (one tap → next) */}
-                {step === 2 && (
-                  <motion.div
-                    key="s2"
-                    className="rq-step"
-                    initial={{ opacity: 0, x: 24 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -24 }}
-                  >
-                    <span className="rq-kicker">Question 1 of 4</span>
-                    <h3 className="rq-h">What are you in the mood for?</h3>
-                    <div className="rq-goals">
-                      {READING_PREFERENCES.map((pref) => {
-                        const m = GOAL_META[pref.id] || {};
-                        const on = formData.preference === pref.id;
-                        return (
-                          <button
-                            key={pref.id}
-                            type="button"
-                            className={`rq-goal${on ? " on" : ""}`}
-                            style={{ "--t": m.tint }}
-                            onClick={() => {
-                              updateFormData("preference", pref.id);
-                              setTimeout(() => setStep(3), 180);
-                            }}
-                          >
-                            <span className="rq-goal-ic">
-                              {m.Icon ? <m.Icon size={20} /> : null}
-                            </span>
-                            <span className="rq-goal-txt">
-                              <b>{pref.label}</b>
-                              <small>{m.sub}</small>
-                            </span>
-                            {on && <Check size={18} className="rq-goal-tick" />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* 3 · Genres */}
-                {step === 3 && (
-                  <motion.div
-                    key="s3"
-                    className="rq-step"
-                    initial={{ opacity: 0, x: 24 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -24 }}
-                  >
-                    <span className="rq-kicker">Question 2 of 4</span>
-                    <h3 className="rq-h">Which kinds of books do you like?</h3>
-                    <p className="rq-p">Pick as many as you want.</p>
-                    <div className="rq-chips">
-                      {GENRES.map((g) => {
-                        const on = formData.genres.includes(g);
-                        const m = GENRE_META[g];
-                        return (
-                          <button
-                            key={g}
-                            type="button"
-                            className={`rq-chip${on ? " on" : ""}`}
-                            onClick={() => toggleGenre(g)}
-                            aria-pressed={on}
-                          >
-                            {m?.emoji ? <span aria-hidden="true">{m.emoji}</span> : null}
-                            {m?.label || g}
-                            {on && <Check size={13} strokeWidth={3} />}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* 4 · Who is it for */}
-                {step === 4 && (
-                  <motion.div
-                    key="s4"
-                    className="rq-step"
-                    initial={{ opacity: 0, x: 24 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -24 }}
-                  >
-                    <span className="rq-kicker">Question 3 of 4</span>
-                    <h3 className="rq-h">Who&apos;s the reader?</h3>
-                    <p className="rq-p">So we don&apos;t send a teen a business book.</p>
-                    <div className="rq-chips">
-                      {AGE_GROUPS.map((age) => (
-                        <button
-                          key={age.id}
-                          type="button"
-                          className={`rq-chip${formData.ageGroup === age.id ? " on" : ""}`}
-                          onClick={() => updateFormData("ageGroup", age.id)}
-                          aria-pressed={formData.ageGroup === age.id}
-                        >
-                          {age.label}
-                        </button>
-                      ))}
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* 5 · Budget (all-in, incl. delivery) */}
-                {step === 5 && (
-                  <motion.div
-                    key="s5"
-                    className="rq-step"
-                    initial={{ opacity: 0, x: 24 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={{ opacity: 0, x: -24 }}
-                  >
-                    <span className="rq-kicker">Question 4 of 4</span>
-                    <h3 className="rq-h">What&apos;s your budget?</h3>
+                    <h3 className="rq-h">Not sure what to read next?</h3>
                     <p className="rq-p">
-                      Total you want to pay, <b>delivery included</b>. We&apos;ll
-                      fit the best books inside it.
+                      Tell us a little about what you like and we&apos;ll pull{" "}
+                      <b>3 books off our shelves</b> for you. Books start at ₹1.
                     </p>
-                    <div className="rq-chips">
-                      {BUDGET_PRESETS.map((v) => (
+                  </div>
+
+                  <button
+                    type="button"
+                    className="rq-primary"
+                    onClick={() => setStep(2)}
+                  >
+                    Pick books for me <ArrowRight size={18} />
+                  </button>
+
+                  <div className="rq-or"><span>or ask our team</span></div>
+
+                  <div className="rq-alt">
+                    <button type="button" className="rq-alt-btn" onClick={handleWhatsAppRedirect}>
+                      <FaWhatsapp size={20} color="#25D366" />
+                      <span>
+                        <b>WhatsApp us</b>
+                        <small>Tell us what you like</small>
+                      </span>
+                    </button>
+                    <button type="button" className="rq-alt-btn" onClick={handleWhatsAppCommunity}>
+                      <Users size={20} color="#25D366" />
+                      <span>
+                        <b>Join community</b>
+                        <small>See what others are reading</small>
+                      </span>
+                    </button>
+                  </div>
+
+                  <div className="rq-trust">
+                    <span><Star size={13} /> 4.4 rated</span>
+                    <span><Truck size={13} /> Cash on Delivery</span>
+                    <span><RotateCcw size={13} /> 7-day replacement</span>
+                  </div>
+                </motion.div>
+              )}
+
+              {/* 2 · Reading goal (one tap → next) */}
+              {step === 2 && (
+                <motion.div
+                  key="s2"
+                  className="rq-step"
+                  initial={{ opacity: 0, x: 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -24 }}
+                >
+                  <span className="rq-kicker">Question 1 of 4</span>
+                  <h3 className="rq-h">What are you in the mood for?</h3>
+                  <div className="rq-goals">
+                    {READING_PREFERENCES.map((pref) => {
+                      const m = GOAL_META[pref.id] || {};
+                      const on = formData.preference === pref.id;
+                      return (
                         <button
-                          key={v}
+                          key={pref.id}
                           type="button"
-                          className={`rq-chip${formData.budget === v ? " on" : ""}`}
-                          aria-pressed={formData.budget === v}
+                          className={`rq-goal${on ? " on" : ""}`}
+                          style={{ "--t": m.tint }}
                           onClick={() => {
-                            setBudgetText(String(v));
-                            setBudget(v);
+                            updateFormData("preference", pref.id);
+                            setTimeout(() => setStep(3), 180);
                           }}
                         >
-                          ₹{v}
+                          <span className="rq-goal-ic">
+                            {m.Icon ? <m.Icon size={20} /> : null}
+                          </span>
+                          <span className="rq-goal-txt">
+                            <b>{pref.label}</b>
+                            <small>{m.sub}</small>
+                          </span>
+                          {on && <Check size={18} className="rq-goal-tick" />}
                         </button>
-                      ))}
-                    </div>
-                    <label className="rq-budget-field">
-                      <Wallet size={16} aria-hidden="true" />
-                      <span aria-hidden="true">₹</span>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="Or type your amount, e.g. 450"
-                        aria-label="Your budget in rupees"
-                        value={budgetText}
-                        onChange={(e) => {
-                          const v = e.target.value.replace(/\D/g, "").slice(0, 5);
-                          setBudgetText(v);
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+
+              {/* 3 · Genres */}
+              {step === 3 && (
+                <motion.div
+                  key="s3"
+                  className="rq-step"
+                  initial={{ opacity: 0, x: 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -24 }}
+                >
+                  <span className="rq-kicker">Question 2 of 4</span>
+                  <h3 className="rq-h">Which kinds of books do you like?</h3>
+                  <p className="rq-p">Pick as many as you want.</p>
+                  <div className="rq-chips">
+                    {GENRES.map((g) => {
+                      const on = formData.genres.includes(g);
+                      const m = GENRE_META[g];
+                      return (
+                        <button
+                          key={g}
+                          type="button"
+                          className={`rq-chip${on ? " on" : ""}`}
+                          onClick={() => toggleGenre(g)}
+                          aria-pressed={on}
+                        >
+                          {m?.emoji ? <span aria-hidden="true">{m.emoji}</span> : null}
+                          {m?.label || g}
+                          {on && <Check size={13} strokeWidth={3} />}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </motion.div>
+              )}
+
+              {/* 4 · Who is it for */}
+              {step === 4 && (
+                <motion.div
+                  key="s4"
+                  className="rq-step"
+                  initial={{ opacity: 0, x: 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -24 }}
+                >
+                  <span className="rq-kicker">Question 3 of 4</span>
+                  <h3 className="rq-h">Who&apos;s the reader?</h3>
+                  <p className="rq-p">So we don&apos;t send a teen a business book.</p>
+                  <div className="rq-chips">
+                    {AGE_GROUPS.map((age) => (
+                      <button
+                        key={age.id}
+                        type="button"
+                        className={`rq-chip${formData.ageGroup === age.id ? " on" : ""}`}
+                        onClick={() => updateFormData("ageGroup", age.id)}
+                        aria-pressed={formData.ageGroup === age.id}
+                      >
+                        {age.label}
+                      </button>
+                    ))}
+                  </div>
+                </motion.div>
+              )}
+
+              {/* 5 · Budget (all-in, incl. delivery) */}
+              {step === 5 && (
+                <motion.div
+                  key="s5"
+                  className="rq-step"
+                  initial={{ opacity: 0, x: 24 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  exit={{ opacity: 0, x: -24 }}
+                >
+                  <span className="rq-kicker">Question 4 of 4</span>
+                  <h3 className="rq-h">What&apos;s your budget?</h3>
+                  <p className="rq-p">
+                    Total you want to pay, <b>delivery included</b>. We&apos;ll
+                    fit the best books inside it.
+                  </p>
+                  <div className="rq-chips">
+                    {BUDGET_PRESETS.map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        className={`rq-chip${formData.budget === v ? " on" : ""}`}
+                        aria-pressed={formData.budget === v}
+                        onClick={() => {
+                          setBudgetText(String(v));
                           setBudget(v);
                         }}
-                      />
-                    </label>
-                    {budgetText && Number(budgetText) < MIN_BUDGET && (
-                      <span className="rq-budget-hint">Minimum ₹{MIN_BUDGET}</span>
-                    )}
-                    <div className="rq-budget-opts">
+                      >
+                        ₹{v}
+                      </button>
+                    ))}
+                  </div>
+                  <label className="rq-budget-field">
+                    <Wallet size={16} aria-hidden="true" />
+                    <span aria-hidden="true">₹</span>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      placeholder="Or type your amount, e.g. 450"
+                      aria-label="Your budget in rupees"
+                      value={budgetText}
+                      onChange={(e) => {
+                        const v = e.target.value.replace(/\D/g, "").slice(0, 5);
+                        setBudgetText(v);
+                        setBudget(v);
+                      }}
+                    />
+                  </label>
+                  {budgetText && Number(budgetText) < MIN_BUDGET && (
+                    <span className="rq-budget-hint">Minimum ₹{MIN_BUDGET}</span>
+                  )}
+                  <div className="rq-budget-opts">
+                    <button
+                      type="button"
+                      className={`rq-toggle${formData.cod ? " on" : ""}`}
+                      aria-pressed={formData.cod}
+                      onClick={() => updateFormData("cod", !formData.cod)}
+                    >
+                      <span className="rq-toggle-box">
+                        {formData.cod && <Check size={12} strokeWidth={3} />}
+                      </span>
+                      I&apos;ll pay Cash on Delivery
+                      <small>adds the COD fee</small>
+                    </button>
+                    {hasBag && (
                       <button
                         type="button"
-                        className={`rq-toggle${formData.cod ? " on" : ""}`}
-                        aria-pressed={formData.cod}
-                        onClick={() => updateFormData("cod", !formData.cod)}
+                        className={`rq-toggle${formData.withBag ? " on" : ""}`}
+                        aria-pressed={formData.withBag}
+                        onClick={() => updateFormData("withBag", !formData.withBag)}
                       >
                         <span className="rq-toggle-box">
-                          {formData.cod && <Check size={12} strokeWidth={3} />}
+                          {formData.withBag && <Check size={12} strokeWidth={3} />}
                         </span>
-                        I&apos;ll pay Cash on Delivery
-                        <small>adds the COD fee</small>
+                        Count my bag (₹{bagBase.amount})
+                        <small>books already added</small>
                       </button>
-                      {hasBag && (
-                        <button
-                          type="button"
-                          className={`rq-toggle${formData.withBag ? " on" : ""}`}
-                          aria-pressed={formData.withBag}
-                          onClick={() => updateFormData("withBag", !formData.withBag)}
-                        >
-                          <span className="rq-toggle-box">
-                            {formData.withBag && <Check size={12} strokeWidth={3} />}
-                          </span>
-                          Count my bag (₹{bagBase.amount})
-                          <small>books already added</small>
-                        </button>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-
-                {/* 6 · Results */}
-                {step === 6 && (
-                  <motion.div
-                    key="s6"
-                    className="rq-step rq-results"
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    onScroll={(e) => {
-                      const el = e.currentTarget;
-                      if (
-                        el.scrollTop + el.clientHeight >= el.scrollHeight - 240 &&
-                        visibleCount < morePicks.length
-                      ) {
-                        setVisibleCount((v) => Math.min(v + LOAD_BATCH, morePicks.length));
-                      }
-                    }}
-                  >
-                    {isLoading ? (
-                      <div className="rq-loading">
-                        <span className="rq-loading-book" aria-hidden="true">
-                          <BookOpen size={30} />
-                        </span>
-                        <b>Pulling books off the shelf…</b>
-                      </div>
-                    ) : budget && topPicks.length === 0 ? (
-                      <div className="rq-none">
-                        <span className="rq-none-ic" aria-hidden="true">
-                          <Wallet size={22} />
-                        </span>
-                        <b className="rq-none-title">
-                          Nothing on the shelf under ₹{budget} right now
-                        </b>
-                        <p className="rq-none-sub">
-                          {base.amount > 0
-                            ? `Your bag already uses ₹${base.amount} of it.`
-                            : cheapest
-                              ? `Most of our books start around ₹${cheapest}.`
-                              : "Our team can still find something for you."}{" "}
-                          Tell us what you want and we&apos;ll hand-pick books for
-                          your budget.
-                        </p>
-                        <div className="rq-none-tpls" role="radiogroup" aria-label="What do you need?">
-                          {ASK_TEMPLATES.map((t) => (
-                            <button
-                              key={t.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={askTpl === t.id}
-                              className={`rq-chip${askTpl === t.id ? " on" : ""}`}
-                              onClick={() => setAskTpl(t.id)}
-                            >
-                              {t.label}
-                            </button>
-                          ))}
-                        </div>
-                        <p className="rq-none-msg">&ldquo;{askMessage()}&rdquo;</p>
-                        <div className="rq-none-ctas">
-                          <button type="button" className="rq-none-btn wa" onClick={askOnWhatsApp}>
-                            <FaWhatsapp size={16} /> WhatsApp
-                          </button>
-                          <button type="button" className="rq-none-btn" onClick={askByEmail}>
-                            <Mail size={15} /> Email
-                          </button>
-                          <button type="button" className="rq-none-link" onClick={() => setStep(5)}>
-                            Change budget
-                          </button>
-                        </div>
-                      </div>
-                    ) : recommendations.length === 0 ? (
-                      <div className="rq-loading">
-                        <b>No matches yet</b>
-                        <small>Try a few different genres.</small>
-                        <button type="button" className="rq-ghost" onClick={() => setStep(3)}>
-                          Change genres
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        <div className="rq-res-head">
-                          <span className="rq-kicker">
-                            {budget ? `Within your ₹${budget} budget` : "Based on what you told us"}
-                          </span>
-                          <h3 className="rq-h">
-                            {budget
-                              ? `${topPicks.length} ${topPicks.length === 1 ? "book" : "books"} for ₹${bundle.booksOnly ? bundle.amount - base.amount - bundle.off : bundle.total}`
-                              : `Start with these ${topPicks.length}`}
-                          </h3>
-                        </div>
-
-                        {bundle && (
-                          <div className="rq-budget-sum">
-                            {base.amount > 0 && (
-                              <span><small>Your bag</small><b>₹{base.amount}</b></span>
-                            )}
-                            <span><small>{base.amount > 0 ? "These picks" : "Books"}</small><b>₹{topTotal}</b></span>
-                            {bundle.off > 0 && (
-                              <span className="rq-budget-off">
-                                <small>{STRETCH_COUPON}</small>
-                                <b>−₹{bundle.off}</b>
-                              </span>
-                            )}
-                            {!bundle.booksOnly && (
-                              <span>
-                                <small>Delivery</small>
-                                <b>{bundle.delivery ? `₹${bundle.delivery}` : "FREE"}</b>
-                              </span>
-                            )}
-                            {!bundle.booksOnly && formData.cod && (
-                              <span><small>COD fee</small><b>₹{bundle.codFee}</b></span>
-                            )}
-                            <span className="rq-budget-total">
-                              <small>{bundle.booksOnly ? "Books total" : "You pay"}</small>
-                              <b>₹{bundle.counted}</b>
-                            </span>
-                            <span className="rq-budget-left">
-                              ₹{budget - bundle.counted} left of ₹{budget}
-                            </span>
-                            {rupeeShort > 0 && (
-                              <span className="rq-budget-warn">
-                                Your bag has a ₹1 book: add ₹{rupeeShort} more to reach the ₹199 minimum.
-                              </span>
-                            )}
-                          </div>
-                        )}
-
-                        {stretchHelps && (
-                          <div className={`rq-coupon${useCoupon ? " on" : ""}`}>
-                            <span className="rq-coupon-ic" aria-hidden="true">
-                              <TicketPercent size={18} />
-                            </span>
-                            <span className="rq-coupon-txt">
-                              {useCoupon ? (
-                                <>
-                                  <b>{STRETCH_COUPON} applied to these picks</b>
-                                  <small>Enter the code at checkout to get ₹{couponBundle.off} off.</small>
-                                </>
-                              ) : (
-                                <>
-                                  <b>
-                                    Get ₹{couponBundle.amount - base.amount} of books in your ₹{budget}
-                                  </b>
-                                  <small>
-                                    {STRETCH_COUPON} takes {stretchCoupon.type === "flat" ? `₹${stretchCoupon.value}` : `${stretchCoupon.value}%`} off
-                                    {stretchCoupon.minOrder ? ` orders from ₹${stretchCoupon.minOrder}` : ""}.
-                                  </small>
-                                </>
-                              )}
-                            </span>
-                            <span className="rq-coupon-acts">
-                              <button type="button" className="rq-coupon-code" onClick={copyCoupon} aria-label={`Copy code ${STRETCH_COUPON}`}>
-                                {STRETCH_COUPON} <Copy size={12} />
-                              </button>
-                              <button type="button" className="rq-coupon-go" onClick={() => setUseCoupon((v) => !v)}>
-                                {useCoupon ? "Without code" : "Show picks"}
-                              </button>
-                            </span>
-                          </div>
-                        )}
-
-                        <div className="rq-top">
-                          {topPicks.map((b, i) => (
-                            <div key={b.id} className="rq-pick">
-                              {i === 0 && <span className="rq-best">Top pick</span>}
-                              <img src={imgSrc(b)} alt={b.name} loading="lazy" />
-                              <span className="rq-pick-name">{b.name}</span>
-                              <span className="rq-pick-price">
-                                ₹{b.discountedPrice}
-                                {b.originalPrice > b.discountedPrice && (
-                                  <s>₹{b.originalPrice}</s>
-                                )}
-                              </span>
-                              <button
-                                type="button"
-                                className={`rq-pick-add${inCart(b.id) ? " on" : ""}`}
-                                onClick={() => addOne(b)}
-                              >
-                                {inCart(b.id) ? (
-                                  <><Check size={13} strokeWidth={3} /> Added</>
-                                ) : (
-                                  "Add"
-                                )}
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-
-                        {morePicks.length > 0 && (
-                          <>
-                            <div className="rq-more-head">
-                              <b>{budget ? `Swap in — also within ₹${budget}` : "You might also like"}</b>
-                              <small>{morePicks.length} books</small>
-                            </div>
-                            <div className="grid-2">
-                              {morePicks.slice(0, visibleCount).map((book) => (
-                                <BookCard key={book.id} book={book} />
-                              ))}
-                            </div>
-                            {visibleCount < morePicks.length && (
-                              <button
-                                type="button"
-                                className="reco-lazy-more"
-                                onClick={() =>
-                                  setVisibleCount((v) => Math.min(v + LOAD_BATCH, morePicks.length))
-                                }
-                              >
-                                <span className="reco-lazy-spinner" />
-                                Loading more books…
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </>
                     )}
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
+                  </div>
+                </motion.div>
+              )}
 
-            {/* Sticky footer per step */}
-            {step === 3 && (
-              <div className="rq-foot">
-                <button type="button" className="rq-ghost" onClick={handleWhatsAppRedirect}>
-                  <FaWhatsapp size={18} color="#25D366" /> Ask us
-                </button>
-                <button
-                  type="button"
-                  className="rq-next"
-                  disabled={formData.genres.length === 0}
-                  onClick={() => setStep(4)}
-                >
-                  {formData.genres.length
-                    ? `Continue (${formData.genres.length})`
-                    : "Pick at least one"}
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            )}
-            {step === 4 && (
-              <div className="rq-foot">
-                <button
-                  type="button"
-                  className="rq-ghost"
-                  onClick={() => {
-                    updateFormData("ageGroup", "any");
-                    setStep(5);
+              {/* 6 · Results */}
+              {step === 6 && (
+                <motion.div
+                  key="s6"
+                  className="rq-step rq-results"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    if (
+                      el.scrollTop + el.clientHeight >= el.scrollHeight - 240 &&
+                      visibleCount < morePicks.length
+                    ) {
+                      setVisibleCount((v) => Math.min(v + LOAD_BATCH, morePicks.length));
+                    }
                   }}
                 >
-                  Skip
-                </button>
-                <button
-                  type="button"
-                  className="rq-next"
-                  disabled={!formData.ageGroup}
-                  onClick={() => setStep(5)}
-                >
-                  Continue <ArrowRight size={16} />
-                </button>
-              </div>
-            )}
-            {step === 5 && (
-              <div className="rq-foot">
-                <button
-                  type="button"
-                  className="rq-ghost"
-                  onClick={() => {
-                    const d = { ...formData, budget: null };
-                    setFormData(d);
-                    setBudgetText("");
-                    generateRecommendations(d);
-                  }}
-                >
-                  No limit
-                </button>
-                <button
-                  type="button"
-                  className="rq-next"
-                  disabled={!formData.budget}
-                  onClick={() => generateRecommendations()}
-                >
-                  {formData.budget ? `See books under ₹${formData.budget}` : "Pick a budget"}
-                  <ArrowRight size={16} />
-                </button>
-              </div>
-            )}
-            {step === 6 && !isLoading && topPicks.length > 0 && (
-              <div className="rq-foot rq-foot-buy">
-                <button type="button" className="rq-ghost" onClick={resetQuiz} aria-label="Retake quiz">
-                  <RotateCcw size={16} />
-                </button>
-                <button
-                  type="button"
-                  className="rq-next"
-                  disabled={allTopInCart}
-                  onClick={addTopPicks}
-                >
-                  <ShoppingBag size={16} />
-                  {allTopInCart ? (
-                    "All picks in your bag"
+                  {isLoading ? (
+                    <div className="rq-loading">
+                      <span className="rq-loading-book" aria-hidden="true">
+                        <BookOpen size={30} />
+                      </span>
+                      <b>Pulling books off the shelf…</b>
+                    </div>
+                  ) : budget && topPicks.length === 0 ? (
+                    <div className="rq-none">
+                      <span className="rq-none-ic" aria-hidden="true">
+                        <Wallet size={22} />
+                      </span>
+                      <b className="rq-none-title">
+                        Nothing on the shelf under ₹{budget} right now
+                      </b>
+                      <p className="rq-none-sub">
+                        {base.amount > 0
+                          ? `Your bag already uses ₹${base.amount} of it.`
+                          : cheapest
+                            ? `Most of our books start around ₹${cheapest}.`
+                            : "Our team can still find something for you."}{" "}
+                        Tell us what you want and we&apos;ll hand-pick books for
+                        your budget.
+                      </p>
+                      <div className="rq-none-tpls" role="radiogroup" aria-label="What do you need?">
+                        {ASK_TEMPLATES.map((t) => (
+                          <button
+                            key={t.id}
+                            type="button"
+                            role="radio"
+                            aria-checked={askTpl === t.id}
+                            className={`rq-chip${askTpl === t.id ? " on" : ""}`}
+                            onClick={() => setAskTpl(t.id)}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="rq-none-msg">&ldquo;{askMessage()}&rdquo;</p>
+                      <div className="rq-none-ctas">
+                        <button type="button" className="rq-none-btn wa" onClick={askOnWhatsApp}>
+                          <FaWhatsapp size={16} /> WhatsApp
+                        </button>
+                        <button type="button" className="rq-none-btn" onClick={askByEmail}>
+                          <Mail size={15} /> Email
+                        </button>
+                        <button type="button" className="rq-none-link" onClick={() => setStep(5)}>
+                          Change budget
+                        </button>
+                      </div>
+                    </div>
+                  ) : recommendations.length === 0 ? (
+                    <div className="rq-loading">
+                      <b>No matches yet</b>
+                      <small>Try a few different genres.</small>
+                      <button type="button" className="rq-ghost" onClick={() => setStep(3)}>
+                        Change genres
+                      </button>
+                    </div>
                   ) : (
                     <>
-                      {budget
-                        ? `${topPicks.length === 1 ? "Add it" : `Add all ${topPicks.length}`} · ₹${
-                            bundle.booksOnly ? topTotal : `${bundle.total} incl. delivery`
-                          }${bundle.off ? ` with ${STRETCH_COUPON}` : ""}`
-                        : `Add top ${topPicks.length} · ₹${topTotal}`}
-                      {!budget && topMrp > topTotal && <s>₹{topMrp}</s>}
+                      <div className="rq-res-head">
+                        <span className="rq-kicker">
+                          {budget ? `Within your ₹${budget} budget` : "Based on what you told us"}
+                        </span>
+                        <h3 className="rq-h">
+                          {budget
+                            ? `${topPicks.length} ${topPicks.length === 1 ? "book" : "books"} for ₹${bundle.booksOnly ? bundle.amount - base.amount - bundle.off : bundle.total}`
+                            : `Start with these ${topPicks.length}`}
+                        </h3>
+                      </div>
+
+                      {bundle && (
+                        <div className="rq-budget-sum">
+                          {base.amount > 0 && (
+                            <span><small>Your bag</small><b>₹{base.amount}</b></span>
+                          )}
+                          <span><small>{base.amount > 0 ? "These picks" : "Books"}</small><b>₹{topTotal}</b></span>
+                          {bundle.off > 0 && (
+                            <span className="rq-budget-off">
+                              <small>{STRETCH_COUPON}</small>
+                              <b>−₹{bundle.off}</b>
+                            </span>
+                          )}
+                          {!bundle.booksOnly && (
+                            <span>
+                              <small>Delivery</small>
+                              <b>{bundle.delivery ? `₹${bundle.delivery}` : "FREE"}</b>
+                            </span>
+                          )}
+                          {!bundle.booksOnly && formData.cod && (
+                            <span><small>COD fee</small><b>₹{bundle.codFee}</b></span>
+                          )}
+                          <span className="rq-budget-total">
+                            <small>{bundle.booksOnly ? "Books total" : "You pay"}</small>
+                            <b>₹{bundle.counted}</b>
+                          </span>
+                          <span className="rq-budget-left">
+                            ₹{budget - bundle.counted} left of ₹{budget}
+                          </span>
+                          {rupeeShort > 0 && (
+                            <span className="rq-budget-warn">
+                              Your bag has a ₹1 book: add ₹{rupeeShort} more to reach the ₹199 minimum.
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      {stretchHelps && (
+                        <div className={`rq-coupon${useCoupon ? " on" : ""}`}>
+                          <span className="rq-coupon-ic" aria-hidden="true">
+                            <TicketPercent size={18} />
+                          </span>
+                          <span className="rq-coupon-txt">
+                            {useCoupon ? (
+                              <>
+                                <b>{STRETCH_COUPON} applied to these picks</b>
+                                <small>Enter the code at checkout to get ₹{couponBundle.off} off.</small>
+                              </>
+                            ) : (
+                              <>
+                                <b>
+                                  Get ₹{couponBundle.amount - base.amount} of books in your ₹{budget}
+                                </b>
+                                <small>
+                                  {STRETCH_COUPON} takes {stretchCoupon.type === "flat" ? `₹${stretchCoupon.value}` : `${stretchCoupon.value}%`} off
+                                  {stretchCoupon.minOrder ? ` orders from ₹${stretchCoupon.minOrder}` : ""}.
+                                </small>
+                              </>
+                            )}
+                          </span>
+                          <span className="rq-coupon-acts">
+                            <button type="button" className="rq-coupon-code" onClick={copyCoupon} aria-label={`Copy code ${STRETCH_COUPON}`}>
+                              {STRETCH_COUPON} <Copy size={12} />
+                            </button>
+                            <button type="button" className="rq-coupon-go" onClick={() => setUseCoupon((v) => !v)}>
+                              {useCoupon ? "Without code" : "Show picks"}
+                            </button>
+                          </span>
+                        </div>
+                      )}
+
+                      <div className="rq-top">
+                        {topPicks.map((b, i) => (
+                          <div key={b.id} className="rq-pick">
+                            {i === 0 && <span className="rq-best">Top pick</span>}
+                            <img src={imgSrc(b)} alt={b.name} loading="lazy" />
+                            <span className="rq-pick-name">{b.name}</span>
+                            <span className="rq-pick-price">
+                              ₹{b.discountedPrice}
+                              {b.originalPrice > b.discountedPrice && (
+                                <s>₹{b.originalPrice}</s>
+                              )}
+                            </span>
+                            <button
+                              type="button"
+                              className={`rq-pick-add${inCart(b.id) ? " on" : ""}`}
+                              onClick={() => addOne(b)}
+                            >
+                              {inCart(b.id) ? (
+                                <><Check size={13} strokeWidth={3} /> Added</>
+                              ) : (
+                                "Add"
+                              )}
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+
+                      {morePicks.length > 0 && (
+                        <>
+                          <div className="rq-more-head">
+                            <b>{budget ? `Swap in — also within ₹${budget}` : "You might also like"}</b>
+                            <small>{morePicks.length} books</small>
+                          </div>
+                          <div className="grid-2">
+                            {morePicks.slice(0, visibleCount).map((book) => (
+                              <BookCard key={book.id} book={book} />
+                            ))}
+                          </div>
+                          {visibleCount < morePicks.length && (
+                            <button
+                              type="button"
+                              className="reco-lazy-more"
+                              onClick={() =>
+                                setVisibleCount((v) => Math.min(v + LOAD_BATCH, morePicks.length))
+                              }
+                            >
+                              <span className="bxl" style={{ "--s": "19px" }} aria-hidden="true" />
+                              Loading more books…
+                            </button>
+                          )}
+                        </>
+                      )}
                     </>
                   )}
-                </button>
-              </div>
-            )}
-          </motion.div>
-        </motion.div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          {/* Sticky footer per step */}
+          {step === 3 && (
+            <div className="rq-foot">
+              <button type="button" className="rq-ghost" onClick={handleWhatsAppRedirect}>
+                <FaWhatsapp size={18} color="#25D366" /> Ask us
+              </button>
+              <button
+                type="button"
+                className="rq-next"
+                disabled={formData.genres.length === 0}
+                onClick={() => setStep(4)}
+              >
+                {formData.genres.length
+                  ? `Continue (${formData.genres.length})`
+                  : "Pick at least one"}
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
+          {step === 4 && (
+            <div className="rq-foot">
+              <button
+                type="button"
+                className="rq-ghost"
+                onClick={() => {
+                  updateFormData("ageGroup", "any");
+                  setStep(5);
+                }}
+              >
+                Skip
+              </button>
+              <button
+                type="button"
+                className="rq-next"
+                disabled={!formData.ageGroup}
+                onClick={() => setStep(5)}
+              >
+                Continue <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
+          {step === 5 && (
+            <div className="rq-foot">
+              <button
+                type="button"
+                className="rq-ghost"
+                onClick={() => {
+                  const d = { ...formData, budget: null };
+                  setFormData(d);
+                  setBudgetText("");
+                  generateRecommendations(d);
+                }}
+              >
+                No limit
+              </button>
+              <button
+                type="button"
+                className="rq-next"
+                disabled={!formData.budget}
+                onClick={() => generateRecommendations()}
+              >
+                {formData.budget ? `See books under ₹${formData.budget}` : "Pick a budget"}
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          )}
+          {step === 6 && !isLoading && topPicks.length > 0 && (
+            <div className="rq-foot rq-foot-buy">
+              <button type="button" className="rq-ghost" onClick={resetQuiz} aria-label="Retake quiz">
+                <RotateCcw size={16} />
+              </button>
+              <button
+                type="button"
+                className="rq-next"
+                disabled={allTopInCart}
+                onClick={addTopPicks}
+              >
+                <ShoppingBag size={16} />
+                {allTopInCart ? (
+                  "All picks in your bag"
+                ) : (
+                  <>
+                    {budget
+                      ? `${topPicks.length === 1 ? "Add it" : `Add all ${topPicks.length}`} · ₹${
+                          bundle.booksOnly ? topTotal : `${bundle.total} incl. delivery`
+                        }${bundle.off ? ` with ${STRETCH_COUPON}` : ""}`
+                      : `Add top ${topPicks.length} · ₹${topTotal}`}
+                    {!budget && topMrp > topTotal && <s>₹{topMrp}</s>}
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+        </Sheet>
       )}
     </AnimatePresence>,
     document.body,

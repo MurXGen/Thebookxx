@@ -18,6 +18,7 @@ import {
   RETURN_TO_ADDRESS,
 } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
+import { isAdmin, denyAdmin } from "@/lib/adminAuth";
 
 const digits10 = (v) => String(v || "").replace(/\D/g, "").slice(-10);
 const num = (v) => {
@@ -34,6 +35,8 @@ export async function GET(request) {
   const orderId = String(searchParams.get("orderId") || "").trim();
   const phone = digits10(searchParams.get("phone"));
   const all = searchParams.get("all") === "1"; // admin console: every request
+
+  if (all && !orderId && !phone && !isAdmin(request)) return denyAdmin();
 
   try {
     let rows = [];
@@ -153,6 +156,7 @@ export async function POST(request) {
 
   // ── Admin marks books received → credit the approved refund to the wallet ──
   if (action === "receive") {
+    if (!isAdmin(request)) return denyAdmin();
     const requestId = String(body.requestId || "").trim();
     if (!requestId)
       return Response.json(

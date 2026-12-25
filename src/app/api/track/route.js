@@ -9,7 +9,7 @@ import { gvizQuery, tableToObjects, findColumn } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
 import { ORIGIN, buildRealRoute, buildRoute, curve, findHub, stateFallback } from "@/lib/trackRoute";
 import { readPlaceParams } from "@/lib/parcelPlace";
-import { orderEtaWindow, addrFromOrder, placedFromOrderId } from "@/lib/deliveryEta";
+import { orderEtaWindow, addrFromOrder, placedFromOrderId, parseDeliveryDate } from "@/lib/deliveryEta";
 
 const geoCache = new Map(); // "pin|city|state" -> {lat,lng} | null
 const CONTACT = process.env.NOMINATIM_CONTACT || "orders@thebookx.in";
@@ -165,7 +165,9 @@ export async function GET(request) {
     const HR = 3600000;
     // Delivery window: the exact rule the customer's order page uses, so the
     // end date ("Reaches you … – Thu 3 Dec") is the same on both.
-    const win = orderEtaWindow({ placedMs: placed ? start : 0, addr: addrFromOrder(o), express });
+    // A date set in Manage Orders replaces the estimate.
+    const setDate = parseDeliveryDate(o);
+    const win = orderEtaWindow({ placedMs: placed ? start : 0, addr: addrFromOrder(o), express, setMs: setDate.ms });
     const etaMs = win.by;
     const eta = etaMs;
     const late = !!etaMs && nowMs > etaMs + DAY;
@@ -253,6 +255,9 @@ export async function GET(request) {
           // started); "late" → a day past the end date. Same as the order page.
           etaPhase: !eta ? null : late ? "late" : nowMs >= win.from ? "by" : "range",
           etaPassed: late,
+          // The shop moved the date: say so, with its note.
+          etaUpdated: !!setDate.ms,
+          etaNote: setDate.note,
           books: parseBooks(o["Books List"]),
           subtotal: num(o["Subtotal"]),
           delivery: num(o["Delivery Charge"]),

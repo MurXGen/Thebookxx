@@ -3,38 +3,10 @@
 // interactive browser (filter, sort, search) is a client component.
 
 import { books } from "@/utils/book";
-import { getCatalogueData, getBooksByCategory } from "@/utils/catalogueUtils";
+import { categoryShelves } from "@/lib/categoryShelves";
 import BooksBrowser from "@/components/BooksBrowser";
 
 const SITE = "https://thebookx.in";
-
-function slugify(text) {
-  return text
-    ?.toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
-function buildCategories() {
-  return getCatalogueData().map((cat) => {
-    const list = getBooksByCategory(cat.key).filter((b) => b.stock !== 0);
-    // "From ₹X": cheapest regular-priced book (₹1 deals are shown separately).
-    const prices = list.map((b) => b.discountedPrice).filter((p) => p > 1);
-    return {
-      key: cat.key,
-      slug: slugify(cat.key),
-      label: cat.label,
-      color: cat.color,
-      count: cat.count,
-      from: prices.length ? Math.min(...prices) : null,
-      covers: list
-        .filter((b) => typeof b.image === "string" && b.image)
-        .slice(0, 3)
-        .map((b) => b.image),
-    };
-  });
-}
 
 export const metadata = {
   title: "All Book Categories: Fiction, Self-Help, Business & More",
@@ -51,7 +23,7 @@ export const metadata = {
 };
 
 export default function BooksPage() {
-  const categories = buildCategories();
+  const categories = categoryShelves();
 
   const jsonLd = {
     "@context": "https://schema.org",

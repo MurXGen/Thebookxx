@@ -304,6 +304,8 @@ const nextConfig = {
   poweredByHeader: false,
   compress: true,
   reactStrictMode: true,
+  // Phone testing over Wi-Fi: DEV_PHONE_HOST=<this Mac's address> npx next dev
+  ...(process.env.DEV_PHONE_HOST ? { allowedDevOrigins: [process.env.DEV_PHONE_HOST] } : {}),
 
   // Skip trailing slash redirect to avoid loops
   skipTrailingSlashRedirect: true,

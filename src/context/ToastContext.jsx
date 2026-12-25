@@ -10,7 +10,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import Link from "next/link";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { bagFxLeft } from "@/lib/bagFx";
 import {
   CheckCircle2,
   AlertCircle,
@@ -82,24 +84,42 @@ const ICON_BY_NAME = {
   info: Info,
 };
 
+// Manage Orders keeps its own dark messages; the store uses the Marker theme.
+const onStore = () => typeof document !== "undefined" && !document.querySelector(".mo-glass");
+
+// A short buzz as the message lands (Android; iPhone browsers have no vibration).
+// Sent a moment later: the tap that caused it buzzes too, and would cut this one off.
+const BUZZ = { error: [45, 40, 45], warning: [30, 35, 30], success: [25, 30, 25], info: [28] };
+const buzz = (type) =>
+  setTimeout(() => {
+    try {
+      navigator.vibrate?.(BUZZ[type] || BUZZ.info);
+    } catch {}
+  }, 70);
+
+// Slides down from the top edge and back up again.
+const IN = { duration: 0.46, ease: [0.22, 1, 0.36, 1] };
+const OUT = { duration: 0.32, ease: [0.64, 0, 0.78, 0] };
+
 function Toast({ toast, onDismiss }) {
+  const still = useReducedMotion();
   const Icon =
     (toast.icon && ICON_BY_NAME[toast.icon]) ||
     ICON_BY_TYPE[toast.type] ||
     Info;
   return (
     <motion.div
-      layout
-      initial={{ opacity: 0, y: -24, scale: 0.96, filter: "blur(6px)" }}
-      animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
-      exit={{ opacity: 0, y: -16, scale: 0.97, filter: "blur(8px)" }}
-      transition={{ type: "spring", stiffness: 420, damping: 32 }}
+      layout={!still}
+      initial={{ opacity: still ? 0 : 1, y: still ? 0 : "-140%" }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: still ? 0 : 1, y: still ? 0 : "-140%", transition: OUT }}
+      transition={IN}
       className={`toast toast-${toast.type}`}
       role={toast.type === "error" ? "alert" : "status"}
       aria-live={toast.type === "error" ? "assertive" : "polite"}
     >
       <span className="toast-badge">
-        <Icon size={16} />
+        <Icon size={onStore() ? 20 : 16} />
       </span>
       <div className="toast-text">
         {toast.title && <span className="toast-title">{toast.title}</span>}
@@ -107,14 +127,20 @@ function Toast({ toast, onDismiss }) {
           {toast.message}
         </span>
       </div>
-      <button
-        type="button"
-        aria-label="Dismiss"
-        className="toast-close"
-        onClick={() => onDismiss(toast.id)}
-      >
-        <X size={15} />
-      </button>
+      {toast.added && window.location.pathname !== "/bag" ? (
+        <Link href="/bag" className="toast-go" onClick={() => onDismiss(toast.id)}>
+          View bag
+        </Link>
+      ) : (
+        <button
+          type="button"
+          aria-label="Dismiss"
+          className="toast-close"
+          onClick={() => onDismiss(toast.id)}
+        >
+          <X size={onStore() ? 18 : 15} />
+        </button>
+      )}
     </motion.div>
   );
 }
@@ -122,6 +148,7 @@ function Toast({ toast, onDismiss }) {
 export function ToastProvider({ children }) {
   const [toasts, setToasts] = useState([]);
   const timersRef = useRef(new Map());
+  const limitAtRef = useRef(0); // when the "too many tries" message last came
 
   const dismissToast = useCallback((id) => {
     setToasts((curr) => curr.filter((t) => t.id !== id));
@@ -134,50 +161,47 @@ export function ToastProvider({ children }) {
 
   const addToast = useCallback(
     (message, type = "info", options = {}) => {
-      const id =
-        typeof crypto !== "undefined" && crypto.randomUUID
+      // A click limit was just hit: the button's own "couldn't save" adds nothing.
+      if (options.id === "limit") limitAtRef.current = Date.now();
+      else if (type === "error" && Date.now() - limitAtRef.current < 1200) return "";
+
+      // options.id: a message with the same id is updated in place, not stacked.
+      const id = options.id ||
+        (typeof crypto !== "undefined" && crypto.randomUUID
           ? crypto.randomUUID()
-          : `t_${Date.now()}_${Math.random()}`;
+          : `t_${Date.now()}_${Math.random()}`);
 
       const duration =
         typeof options.duration === "number" ? options.duration : 3000;
 
-      // Haptic feedback when a toast appears (Android/Chrome; no-op elsewhere).
-      // Pattern intensity scales with severity.
-      try {
-        if (
-          typeof navigator !== "undefined" &&
-          navigator.vibrate &&
-          options.haptic !== false
-        ) {
-          const pattern =
-            type === "error"
-              ? [45, 40, 45]
-              : type === "warning"
-                ? [30, 35, 30]
-                : type === "success"
-                  ? [25]
-                  : [18];
-          navigator.vibrate(pattern);
+      // Also adds that send a plain message (combos): the bag is playing then.
+      const added =
+        type === "success" &&
+        onStore() &&
+        ((options.icon === "cart" && !!options.title) || bagFxLeft() > 0);
+      const show = () => {
+        if (options.haptic !== false) buzz(type);
+        setToasts((curr) => [
+          // A new "added" message takes the place of the last one.
+          ...(added ? curr.filter((t) => !t.added) : curr.filter((t) => t.id !== id)),
+          {
+            id,
+            message,
+            type,
+            duration,
+            title: options.title || (added ? "Added to your bag" : ""),
+            icon: options.icon || (added ? "cart" : ""),
+            added,
+          },
+        ]);
+
+        if (duration > 0) {
+          const timer = setTimeout(() => dismissToast(id), duration);
+          timersRef.current.set(id, timer);
         }
-      } catch {}
+      };
 
-      setToasts((curr) => [
-        ...curr,
-        {
-          id,
-          message,
-          type,
-          duration,
-          title: options.title || "",
-          icon: options.icon || "",
-        },
-      ]);
-
-      if (duration > 0) {
-        const timer = setTimeout(() => dismissToast(id), duration);
-        timersRef.current.set(id, timer);
-      }
+      show();
 
       return id;
     },
@@ -226,7 +250,8 @@ export function ToastProvider({ children }) {
       <div className="toast-container" aria-live="polite">
         <AnimatePresence initial={false}>
           {toasts.map((toast) => (
-            <Toast key={toast.id} toast={toast} onDismiss={dismissToast} />
+            // One place for "added" messages: a new one changes the words, it doesn't slide in again
+            <Toast key={toast.added ? "added" : toast.id} toast={toast} onDismiss={dismissToast} />
           ))}
         </AnimatePresence>
       </div>

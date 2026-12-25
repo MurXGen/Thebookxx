@@ -1,12 +1,14 @@
 "use client";
 import "./TrackSheet.styles.css";
+import "@/components/account/AccountSheets.styles.css";
 
 import { useEffect, useRef, useState } from "react";
 import { motion, useAnimationControls } from "framer-motion";
-import { X, Check, CalendarClock, Copy, ExternalLink, Plane, TrainFront } from "lucide-react";
+import { Check, CalendarClock, Copy, ExternalLink, Plane, TrainFront } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { JourneyProgress, fmtDay } from "@/components/TrackJourney";
 import { trackingUrl } from "@/utils/trackingLink";
-import { deliveryWindows, isFastRegion, addrFromOrder } from "@/lib/deliveryEta";
+import { deliveryWindows, isFastRegion, addrFromOrder, parseDeliveryDate } from "@/lib/deliveryEta";
 
 // ── date helpers (self-contained so the modal can be reused anywhere) ──
 function parseSheetDate(input) {
@@ -110,6 +112,8 @@ export default function TrackSheet({
     : orderDate
       ? new Date(orderDate.getTime() + maxDays * DAY_MS)
       : null;
+  // A date we set for this order replaces the estimate.
+  const setDate = parseDeliveryDate(trackOrder);
   const fmtDate = (d) =>
     d ? d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" }) : null;
 
@@ -274,213 +278,198 @@ export default function TrackSheet({
   };
 
   return (
-    <motion.div
-      className="bill-modal-overlay"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      onClick={onClose}
+    <Sheet
+      onClose={onClose}
+      title="Track shipment"
+      sub={<>Order {jid}</>}
+      className="track-sheet"
     >
-      <motion.div
-        className="bill-modal track-sheet"
-        initial={{ y: "100%" }}
-        animate={{ y: 0 }}
-        exit={{ y: "100%" }}
-        transition={{ duration: 0.38, ease: "easeOut" }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="tsx-head">
-          <div className="tsx-head-tx">
-            <b>Track shipment</b>
-            <span>Order {jid}</span>
-          </div>
-          <button type="button" className="tsx-x" onClick={onClose} aria-label="Close">
-            <X size={18} />
-          </button>
+      <div className="track-body">
+        <div className={`tsx-hero${delivered ? " done" : ""}`}>
+          <span className="tsx-tile" aria-hidden="true">
+            {delivered ? (
+              <Check size={22} strokeWidth={3} />
+            ) : estTo ? (
+              <>
+                <small>By</small>
+                <b>{estTo.getDate()}</b>
+                <small>{estTo.toLocaleDateString("en-IN", { month: "short" })}</small>
+              </>
+            ) : isFaster ? (
+              <Plane size={22} />
+            ) : (
+              <TrainFront size={22} />
+            )}
+          </span>
+          <span className="tsx-hero-tx">
+            <b>{stages[activeIndex]?.label}</b>
+            <span>{stages[activeIndex]?.sub}</span>
+            <i className={`tsx-mode${isFaster ? " fast" : ""}`}>
+              {isFaster ? <Plane size={12} /> : <TrainFront size={12} />}
+              {isFaster ? "Express · by air" : "Standard · by rail & road"}
+            </i>
+          </span>
         </div>
-
-        <div className="track-body">
-          <div className={`tsx-hero${delivered ? " done" : ""}`}>
-            <span className="tsx-tile" aria-hidden="true">
-              {delivered ? (
-                <Check size={22} strokeWidth={3} />
-              ) : estTo ? (
-                <>
-                  <small>By</small>
-                  <b>{estTo.getDate()}</b>
-                  <small>{estTo.toLocaleDateString("en-IN", { month: "short" })}</small>
-                </>
-              ) : isFaster ? (
-                <Plane size={22} />
-              ) : (
-                <TrainFront size={22} />
-              )}
-            </span>
-            <span className="tsx-hero-tx">
-              <b>{stages[activeIndex]?.label}</b>
-              <span>{stages[activeIndex]?.sub}</span>
-              <i className={`tsx-mode${isFaster ? " fast" : ""}`}>
-                {isFaster ? <Plane size={12} /> : <TrainFront size={12} />}
-                {isFaster ? "Express · by air" : "Standard · by rail & road"}
-              </i>
-            </span>
+        {journey && !delivered && (
+          <div className="tsx-route">
+            <JourneyProgress d={journey} showSteps={false} Vehicle={isFaster ? Plane : TrainFront} />
           </div>
-          {journey && !delivered && (
-            <div className="tsx-route">
-              <JourneyProgress d={journey} showSteps={false} Vehicle={isFaster ? Plane : TrainFront} />
-            </div>
-          )}
+        )}
 
-          <div className="track-timeline" ref={railRef}>
-            {geo && (
-              <div
-                className="track-vline"
-                style={{
-                  left: geo.x,
-                  top: geo.startY,
-                  height: Math.max(0, geo.endY - geo.startY),
-                }}
-              >
-                <motion.div className="track-vline-fill" animate={fillControls} />
-              </div>
-            )}
-            {geo && (
-              <div className="track-train-wrap" style={{ left: geo.x }}>
-                <motion.div
-                  className="track-train"
-                  initial={{ opacity: 0 }}
-                  animate={trainControls}
-                >
-                  <span className={`track-train-tail${moving ? " on" : ""}`} />
-                  <span className="track-train-glow" />
-                  <span className={`track-veh${isFaster ? " is-plane" : ""}`}>
-                    {isFaster ? <Plane size={17} strokeWidth={2.2} /> : <TrainFront size={17} strokeWidth={2.2} />}
-                  </span>
-                </motion.div>
-              </div>
-            )}
-
-            <motion.div
-              className="track-steps"
-              initial="hidden"
-              animate="show"
-              variants={{
-                hidden: {},
-                show: {
-                  transition: { staggerChildren: 0.14, delayChildren: 0.18 },
-                },
+        <div className="track-timeline" ref={railRef}>
+          {geo && (
+            <div
+              className="track-vline"
+              style={{
+                left: geo.x,
+                top: geo.startY,
+                height: Math.max(0, geo.endY - geo.startY),
               }}
             >
-              {stages.map((st, i) => (
-                <motion.div
-                  className={`track-step ${st.state}`}
-                  key={i}
-                  variants={{
-                    hidden: { opacity: 0, x: -6 },
-                    show: {
-                      opacity: 1,
-                      x: 0,
-                      transition: { duration: 0.3, ease: "easeOut" },
-                    },
-                  }}
-                >
-                  <div className="track-step-rail">
-                    <span
-                      className="track-step-dot"
-                      ref={(el) => {
-                        dotRefs.current[i] = el;
-                      }}
-                    >
-                      {st.state === "done" && <Check size={13} strokeWidth={3} />}
-                    </span>
-                  </div>
-                  <div className="track-step-txt">
-                    <strong>
-                      {st.label}
-                      {journey?.steps?.[i]?.at && (st.state === "done" || st.state === "active") && (
-                        <em>{fmtDay(journey.steps[i].at)}</em>
-                      )}
-                    </strong>
-                    <span>{st.sub}</span>
-                    {st.label === "In transit" &&
-                      inTransit &&
-                      trackOrder.shippingId && (
-                        <button
-                          type="button"
-                          className="track-check-link"
-                          onClick={openIndiaPost}
-                        >
-                          {trackCopied
-                            ? "ID copied — paste & track ↗"
-                            : "Track ↗"}
-                        </button>
-                      )}
-                  </div>
-                </motion.div>
-              ))}
-            </motion.div>
-          </div>
-
-          {estFrom && estTo && (
-            <div className="track-eta-note">
-              <CalendarClock size={15} />
-              <span>
-                {delivered ? (
-                  <>Delivered within the estimated window — as promised.</>
-                ) : (
-                  <>
-                    {fastRegion ? (
-                      <>
-                        Estimated delivery{" "}
-                        <strong>
-                          {fmtDate(estFrom)} – {fmtDate(estTo)}
-                        </strong>
-                        . {isFaster ? "Express" : "Standard"} orders usually arrive
-                        within {minDays}–{maxDays} days as estimated.
-                      </>
-                    ) : (
-                      <>
-                        {isFaster ? "Express" : "Standard"} delivery · reaches you
-                        in <strong>{minDays}–{maxDays} days</strong> from your
-                        order date.
-                      </>
-                    )}
-                  </>
-                )}
-              </span>
+              <motion.div className="track-vline-fill" animate={fillControls} />
+            </div>
+          )}
+          {geo && (
+            <div className="track-train-wrap" style={{ left: geo.x }}>
+              <motion.div
+                className="track-train"
+                initial={{ opacity: 0 }}
+                animate={trainControls}
+              >
+                <span className={`track-train-tail${moving ? " on" : ""}`} />
+                <span className="track-train-glow" />
+                <span className={`track-veh${isFaster ? " is-plane" : ""}`}>
+                  {isFaster ? <Plane size={17} strokeWidth={2.2} /> : <TrainFront size={17} strokeWidth={2.2} />}
+                </span>
+              </motion.div>
             </div>
           )}
 
-          {trackOrder.shippingId && (
-            <div className="tsx-id">
-              <span>
-                <small>India Post tracking no.</small>
-                <b>{trackOrder.shippingId}</b>
-              </span>
-              <button
-                type="button"
-                onClick={async () => {
-                  try {
-                    await navigator.clipboard.writeText(trackOrder.shippingId);
-                    setTrackCopied && setTrackCopied(true);
-                  } catch {}
+          <motion.div
+            className="track-steps"
+            initial="hidden"
+            animate="show"
+            variants={{
+              hidden: {},
+              show: {
+                transition: { staggerChildren: 0.14, delayChildren: 0.18 },
+              },
+            }}
+          >
+            {stages.map((st, i) => (
+              <motion.div
+                className={`track-step ${st.state}`}
+                key={i}
+                variants={{
+                  hidden: { opacity: 0, x: -6 },
+                  show: {
+                    opacity: 1,
+                    x: 0,
+                    transition: { duration: 0.3, ease: "easeOut" },
+                  },
                 }}
               >
-                {trackCopied ? <Check size={14} /> : <Copy size={14} />} {trackCopied ? "Copied" : "Copy"}
-              </button>
-              <button type="button" className="go" onClick={openIndiaPost}>
-                Track <ExternalLink size={13} />
-              </button>
-            </div>
-          )}
-
-          {delivered && (
-            <div className="track-delivered">
-              <Check size={14} strokeWidth={3} /> Delivered
-            </div>
-          )}
+                <div className="track-step-rail">
+                  <span
+                    className="track-step-dot"
+                    ref={(el) => {
+                      dotRefs.current[i] = el;
+                    }}
+                  >
+                    {st.state === "done" && <Check size={13} strokeWidth={3} />}
+                  </span>
+                </div>
+                <div className="track-step-txt">
+                  <strong>
+                    {st.label}
+                    {journey?.steps?.[i]?.at && (st.state === "done" || st.state === "active") && (
+                      <em>{fmtDay(journey.steps[i].at)}</em>
+                    )}
+                  </strong>
+                  <span>{st.sub}</span>
+                  {st.label === "In transit" &&
+                    inTransit &&
+                    trackOrder.shippingId && (
+                      <button
+                        type="button"
+                        className="track-check-link"
+                        onClick={openIndiaPost}
+                      >
+                        {trackCopied
+                          ? "ID copied — paste & track ↗"
+                          : "Track ↗"}
+                      </button>
+                    )}
+                </div>
+              </motion.div>
+            ))}
+          </motion.div>
         </div>
-      </motion.div>
-    </motion.div>
+
+        {(setDate.ms > 0 || (estFrom && estTo)) && (
+          <div className="track-eta-note">
+            <CalendarClock size={15} />
+            <span>
+              {delivered ? (
+                <>Delivered within the estimated window — as promised.</>
+              ) : setDate.ms > 0 ? (
+                <>
+                  New delivery date: <strong>{fmtDate(new Date(setDate.ms))}</strong>.{" "}
+                  {setDate.note || "Your parcel needs a little more time."}
+                </>
+              ) : (
+                <>
+                  {fastRegion ? (
+                    <>
+                      Estimated delivery{" "}
+                      <strong>
+                        {fmtDate(estFrom)} – {fmtDate(estTo)}
+                      </strong>
+                      . {isFaster ? "Express" : "Standard"} orders usually arrive
+                      within {minDays}–{maxDays} days as estimated.
+                    </>
+                  ) : (
+                    <>
+                      {isFaster ? "Express" : "Standard"} delivery · reaches you
+                      in <strong>{minDays}–{maxDays} days</strong> from your
+                      order date.
+                    </>
+                  )}
+                </>
+              )}
+            </span>
+          </div>
+        )}
+
+        {trackOrder.shippingId && (
+          <div className="tsx-id">
+            <span>
+              <small>India Post tracking no.</small>
+              <b>{trackOrder.shippingId}</b>
+            </span>
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(trackOrder.shippingId);
+                  setTrackCopied && setTrackCopied(true);
+                } catch {}
+              }}
+            >
+              {trackCopied ? <Check size={14} /> : <Copy size={14} />} {trackCopied ? "Copied" : "Copy"}
+            </button>
+            <button type="button" className="go" onClick={openIndiaPost}>
+              Track <ExternalLink size={13} />
+            </button>
+          </div>
+        )}
+
+        {delivered && (
+          <div className="track-delivered">
+            <Check size={14} strokeWidth={3} /> Delivered
+          </div>
+        )}
+      </div>
+    </Sheet>
   );
 }

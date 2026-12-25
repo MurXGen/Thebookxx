@@ -1,78 +1,110 @@
 "use client";
 import "./BlogListClient.styles.css";
-
-import { useState, useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Calendar, Clock } from "lucide-react";
+import { ArrowDown, Search, X } from "lucide-react";
 import BlogCover from "@/components/UI/BlogCover";
+import { shorten } from "@/lib/shorten";
 
-// Category-filterable grid of blog cards (image + meta + excerpt).
-export default function BlogListClient({ posts = [], categories = [] }) {
-  const [active, setActive] = useState("All");
+const PAGE = 12;
 
-  const filtered = useMemo(() => {
-    if (active === "All") return posts;
-    return posts.filter((p) => (p.categories || []).includes(active));
-  }, [active, posts]);
+// Every post, by topic or search. All of them are in the page from the start
+// (search engines follow the links); the ones past `shown` are only hidden.
+export default function BlogListClient({ posts = [], topics = [] }) {
+  const [topic, setTopic] = useState("All");
+  const [find, setFind] = useState("");
+  const [shown, setShown] = useState(PAGE);
+  const box = useRef(null);
+
+  const match = useMemo(() => {
+    const words = find.toLowerCase().split(/\s+/).filter(Boolean);
+    return new Set(
+      posts
+        .filter((p) => {
+          if (topic !== "All" && !p.topics.includes(topic)) return false;
+          const text = `${p.title} ${p.excerpt} ${p.categories.join(" ")}`.toLowerCase();
+          return words.every((w) => text.includes(w));
+        })
+        .map((p) => p.slug),
+    );
+  }, [posts, topic, find]);
+
+  const pick = (t) => {
+    setTopic(t);
+    setShown(PAGE);
+  };
+  let at = 0;
 
   return (
-    <div className="blog-list-wrap">
-      <div className="blog-cat-tabs" role="tablist">
-        {["All", ...categories].map((cat) => (
-          <button
-            key={cat}
-            type="button"
-            className={`blog-cat-tab${active === cat ? " active" : ""}`}
-            onClick={() => setActive(cat)}
-          >
-            {cat}
+    <section className="bj-all" aria-labelledby="bj-all-h">
+      <div className="bj-all-top">
+        <h2 id="bj-all-h">
+          All <span className="lab-mark">posts</span>
+        </h2>
+        <label className="bj-find">
+          <Search size={20} aria-hidden="true" />
+          <input
+            ref={box}
+            type="search"
+            placeholder="Search posts"
+            aria-label="Search posts"
+            value={find}
+            onChange={(e) => {
+              setFind(e.target.value);
+              setShown(PAGE);
+            }}
+          />
+          {find && (
+            <button type="button" aria-label="Clear search" onClick={() => { setFind(""); box.current.focus(); }} data-no-busy>
+              <X size={19} />
+            </button>
+          )}
+        </label>
+      </div>
+      <div className="lk-bar">
+        <div className="lk-tabs" role="group" aria-label="Choose a topic">
+          {["All", ...topics].map((t) => (
+            <button key={t} type="button" aria-pressed={topic === t} onClick={() => pick(t)} data-no-busy>
+              <span>{t}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="bj-count" role="status">
+        <b>{match.size}</b> {match.size === 1 ? "post" : "posts"}
+      </p>
+
+      <ul className="bj-grid">
+        {posts.map((p) => {
+          const on = match.has(p.slug) && at++ < shown;
+          return (
+            <li key={p.slug} hidden={!on}>
+              <Link href={`/blogs/${p.slug}`} prefetch={false}>
+                <BlogCover src={p.cover} alt={p.title} books={p.books} />
+                <h2>{p.title}</h2>
+                <p>{shorten(p.excerpt, 110)}</p>
+                <small>
+                  {p.date} · {p.reading} min read
+                </small>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+
+      {match.size === 0 && (
+        <p className="bj-none">
+          No posts found.
+          <button type="button" onClick={() => { setFind(""); pick("All"); }} data-no-busy>
+            Show all posts
           </button>
-        ))}
-      </div>
-
-      <div className="blog-card-grid">
-        {filtered.map((blog) => (
-          <Link
-            href={`/blogs/${blog.slug}`}
-            key={blog.slug}
-            className="blog-card"
-          >
-            <BlogCover
-              src={blog.cover}
-              alt={blog.title}
-              fit="cover"
-              wrapperStyle={{ width: "100%", height: "180px" }}
-              imgStyle={{ width: "100%", height: "100%" }}
-            />
-            <div className="blog-card-body">
-              {blog.categories?.[0] && (
-                <span className="blog-card-tag">{blog.categories[0]}</span>
-              )}
-              <h2 className="blog-card-title">{blog.title}</h2>
-              <p className="blog-card-excerpt">
-                {(blog.excerpt || "").substring(0, 120)}…
-              </p>
-              <div className="blog-card-meta">
-                <span>
-                  <Calendar size={12} />{" "}
-                  {new Date(blog.publishDate).toLocaleDateString("en-IN", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  })}
-                </span>
-                <span>
-                  <Clock size={12} /> {blog.reading} min read
-                </span>
-              </div>
-            </div>
-          </Link>
-        ))}
-      </div>
-
-      {filtered.length === 0 && (
-        <p className="blog-empty">No posts in this category yet.</p>
+        </p>
       )}
-    </div>
+      {match.size > shown && (
+        <button type="button" className="lab-btn bj-more" onClick={() => setShown((n) => n + PAGE)} data-no-busy>
+          Show more posts <ArrowDown size={18} aria-hidden="true" />
+        </button>
+      )}
+    </section>
   );
 }

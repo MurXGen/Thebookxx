@@ -7,7 +7,7 @@ import { Book, Minus, Plus, Share2, ShoppingCart, Bell, Heart } from "lucide-rea
 import Image from "next/image";
 import { coverFallbackVars } from "@/components/BookCoverImg";
 import Link from "next/link";
-import { memo, useState, useEffect, useRef } from "react";
+import { memo, useState, useEffect, useRef, useSyncExternalStore } from "react";
 import LoadingButton from "./UI/LoadingButton";
 import WishlistButton from "./UI/WishListButton";
 import { trackFunnelEvent } from "@/lib/analytics";
@@ -15,6 +15,7 @@ import { EVENTS } from "@/lib/trackingEvents";
 import { showToast } from "@/context/ToastContext";
 import { shareContent } from "./UI/ShareSheet";
 import { useBookHidden } from "@/utils/bookVisibility";
+import { coverShape, coverSizes } from "@/lib/coverShape";
 
 // Helper function to get full URL
 const getFullUrl = (path) => {
@@ -54,13 +55,21 @@ const addToRecentlyViewed = (bookId) => {
   }
 };
 
+const noSub = () => () => {};
+
 function BookCardInner({ book: bookProp }) {
   // Prefer the shared client copy (server pages pass serialized snapshots), so
   // the device's post-offer price shows on every card.
   const book = books.find((b) => b.id === bookProp?.id) || bookProp;
-  const { cart, wishlist, addToCart, decreaseQty, toggleWishlist, cartTotal } =
-    useStore();
+  const store = useStore();
+  const { addToCart, decreaseQty, toggleWishlist, cartTotal } = store;
+  // The saved bag and wishlist exist only in the browser. Where cards are in the
+  // server's HTML, the first paint must match it (an empty bag), then update.
+  const inBrowser = useSyncExternalStore(noSub, () => true, () => false);
+  const cart = inBrowser ? store.cart : [];
+  const wishlist = inBrowser ? store.wishlist : [];
   const [imageLoaded, setImageLoaded] = useState(false);
+  const [shape, setShape] = useState("");
   const [imgError, setImgError] = useState(false);
   // Viewport gating — the cover image is only requested once the card scrolls
   // near the viewport. Cards far down the page (home sections, long grids) never
@@ -212,6 +221,11 @@ function BookCardInner({ book: bookProp }) {
             </Link>
           )}
 
+          {/* The cover for search engines, until the real image (which carries the same mark) loads */}
+          {typeof book.image === "string" && !inView && (
+            <link itemProp="image" href={/^https?:/.test(book.image) ? book.image : `https://thebookx.in${book.image}`} />
+          )}
+
           {/* Loading shimmer overlay while the real cover fetches. */}
           {book.image && !imgError && inView && !imageLoaded && (
             <span className="image-skeleton" />
@@ -228,10 +242,13 @@ function BookCardInner({ book: bookProp }) {
                 alt={`${book.name}${book.author ? ` by ${book.author}` : ""} book cover, buy online at TheBookX`}
                 width={160}
                 height={240}
-                className={`book-image ${imageLoaded ? "loaded" : ""}`}
-                onLoadingComplete={() => setImageLoaded(true)}
+                className={`book-image ${imageLoaded ? "loaded" : ""} ${shape}`}
+                onLoadingComplete={(img) => {
+                  setShape(coverShape(img));
+                  setImageLoaded(true);
+                }}
                 onError={() => setImgError(true)}
-                sizes="(max-width: 768px) 40vw, 160px"
+                sizes={coverSizes()}
                 itemProp="image"
                 loading="lazy"
               />
@@ -310,7 +327,8 @@ function BookCardInner({ book: bookProp }) {
               </div>
             )}
 
-            <meta itemProp="description" content={book.description} />
+            {/* The text is only on the server copy (see utils/book.js) */}
+            <meta itemProp="description" content={book.description} suppressHydrationWarning />
             {book.author && <meta itemProp="author" content={book.author} />}
             {book.pages && (
               <meta itemProp="numberOfPages" content={book.pages.toString()} />

@@ -3,12 +3,12 @@
 // Shared address pieces used by checkout (AddressModal) and the order page's
 // "Edit delivery details" sheet, so both look and behave the same:
 //   AreaChips      – tap-to-add locality / road badges (pincode + map pin)
-//   MapPinField    – "Select your location on the map" field / pinned row
+//   MapPinField    – "Pin my exact spot on the map" button / pinned line
 //   AddrTypeChips  – Save as Home / Office / Other
 //   useReverseGeo  – road + locality around a map pin (never a house number)
 
 import { useEffect, useState } from "react";
-import { Check, MapPin, Map as MapIcon, ChevronRight, X, Home, Briefcase, LocateFixed, Loader2 } from "lucide-react";
+import { Check, MapPin, Home, Briefcase, LocateFixed, Loader2 } from "lucide-react";
 import { needsMark } from "@/utils/addressParts";
 import "./AddressBits.styles.css";
 
@@ -114,44 +114,28 @@ export function appendAddrPart(address, part) {
   return cur ? `${cur.replace(/[,\s]+$/, "")}, ${p}` : p;
 }
 
-export function MapPinField({ pinned, onOpen, onClear }) {
+// `warn`: the pincode the pin sits in, when it isn't the one they typed.
+export function MapPinField({ pinned, warn, onOpen, onClear }) {
+  if (!pinned)
+    return (
+      <button type="button" className="mpf-add" onClick={onOpen} data-no-busy>
+        <MapPin size={19} aria-hidden="true" />
+        <span>Pin my exact spot on the map</span>
+      </button>
+    );
   return (
-    <div className="af-geo">
-      {!pinned && (
-        <span className="af-geo-lbl">
-          <MapIcon size={14} />
-          Pin location on map <span className="af-geo-opt">(optional)</span>
-        </span>
-      )}
-      {pinned ? (
-        <div className="af-geo-row is-on">
-          <span className="af-geo-ic">
-            <MapPin size={17} />
-          </span>
-          <span className="af-geo-txt">
-            <b>Location pinned</b>
-            <small>The delivery partner can navigate right to your door</small>
-          </span>
-          <button type="button" className="af-geo-view" onClick={onOpen} data-no-busy>
-            Change
-          </button>
-          <button
-            type="button"
-            className="af-geo-x"
-            aria-label="Remove pinned location"
-            onClick={onClear}
-            data-no-busy
-          >
-            <X size={14} />
-          </button>
-        </div>
-      ) : (
-        <button type="button" className="af-geo-input" onClick={onOpen} data-no-busy>
-          <MapIcon size={17} className="af-geo-input-ic" />
-          <span>Select your location on the map</span>
-          <ChevronRight size={16} className="af-geo-go" />
+    <div className="mpf">
+      <p className="mpf-on">
+        <Check size={18} strokeWidth={3} aria-hidden="true" />
+        <b>Exact spot pinned</b>
+        <button type="button" onClick={onOpen} data-no-busy>
+          Change
         </button>
-      )}
+        <button type="button" onClick={onClear} data-no-busy>
+          Remove
+        </button>
+      </p>
+      {warn && <p className="mpf-warn">Your pin is in {warn}. Please check the pin or the pincode.</p>}
     </div>
   );
 }

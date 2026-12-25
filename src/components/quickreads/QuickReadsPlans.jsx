@@ -3,8 +3,9 @@ import "./QuickReadsPlans.styles.css";
 
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import { X, Zap, Crown, BookOpen, Check, Sparkles } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { Check } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import {
   QUICKREAD_PRICE,
   SUB_MONTHLY_PRICE,
@@ -12,8 +13,10 @@ import {
 } from "@/data/quickreadsMeta";
 import QuickReadsCheckout from "./QuickReadsCheckout";
 
+const QR_LAYER = 2147483000; // above the full-screen reader
+
 /**
- * Premium plan chooser: Single (₹29 lifetime) · Monthly (₹99) · Yearly (₹999).
+ * Plan chooser: one book · unlimited monthly · unlimited yearly.
  * `book` enables the single-book option. onSinglePaid / onSubscribed fire on success.
  */
 export default function QuickReadsPlans({
@@ -21,12 +24,11 @@ export default function QuickReadsPlans({
   onClose,
   onSinglePaid,
   onSubscribed,
-  variant = "sheet",
 }) {
   const [checkoutPlan, setCheckoutPlan] = useState(null); // "single" | "monthly" | "yearly"
+  const [picked, setPicked] = useState("monthly");
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const isCenter = variant === "center";
 
   const monthlyPerYear = SUB_MONTHLY_PRICE * 12;
   const yearlySaving = monthlyPerYear - SUB_YEARLY_PRICE;
@@ -34,7 +36,6 @@ export default function QuickReadsPlans({
   const plans = [
     book && {
       key: "single",
-      icon: BookOpen,
       title: "Single QuickRead",
       price: QUICKREAD_PRICE,
       unit: "one-time",
@@ -49,7 +50,6 @@ export default function QuickReadsPlans({
     },
     {
       key: "monthly",
-      icon: Zap,
       title: "Unlimited Monthly",
       price: SUB_MONTHLY_PRICE,
       unit: "/month",
@@ -64,13 +64,11 @@ export default function QuickReadsPlans({
     },
     {
       key: "yearly",
-      icon: Crown,
       title: "Unlimited Yearly",
       price: SUB_YEARLY_PRICE,
       unit: "/year",
-      tag: "Best value for committed readers",
+      tag: "Every QuickRead for 12 months",
       badge: yearlySaving > 0 ? `Save ₹${yearlySaving}` : "Best value",
-      best: true,
       bullets: [
         "Everything in Monthly",
         "A full 12 months of access",
@@ -83,98 +81,59 @@ export default function QuickReadsPlans({
 
   if (!mounted) return null;
 
+  const plan = plans.find((p) => p.key === picked) || plans[0];
+
   return createPortal(
     <>
-      <motion.div
-        className={`bill-modal-overlay qrc-overlay${isCenter ? " qrc-overlay-center" : ""}`}
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        onClick={onClose}
+      <Sheet
+        onClose={onClose}
+        z={QR_LAYER}
+        title="Choose your plan"
+        sub="First 10 insights of every book are free to preview."
+        className="qpl"
       >
-        <motion.div
-          className={`bill-modal qrp-modal${isCenter ? " qrc-modal-center" : " qrc-modal-sheet"}`}
-          initial={
-            isCenter ? { scale: 0.92, y: 24, opacity: 0 } : { y: "100%", opacity: 0 }
-          }
-          animate={isCenter ? { scale: 1, y: 0, opacity: 1 } : { y: 0, opacity: 1 }}
-          exit={
-            isCenter ? { scale: 0.94, y: 16, opacity: 0 } : { y: "100%", opacity: 0 }
-          }
-          transition={
-            isCenter
-              ? { type: "spring", stiffness: 260, damping: 26 }
-              : { duration: 0.38, ease: "easeOut" }
-          }
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="qrp-hero">
-            <span className="qrp-hero-kicker">
-              <Sparkles size={13} /> QuickReads by TheBookX
-            </span>
-            <h2 className="qrp-hero-title">Choose your plan</h2>
-            <p className="qrp-hero-sub">
-              Unlock big ideas from great books — read the key insights in
-              minutes.
-            </p>
-            <span className="qrp-close" onClick={onClose} aria-label="Close">
-              <X size={18} />
-            </span>
-          </div>
-
-          <div className="qrp-grid">
-            {plans.map((p) => {
-              const Icon = p.icon;
-              return (
-                <div
-                  key={p.key}
-                  className={`qrp-card${p.best ? " best" : ""}`}
-                >
-                  {p.badge && <span className="qrp-badge">{p.badge}</span>}
-                  <div className="qrp-card-head">
-                    <span className="qrp-card-ic">
-                      <Icon size={18} />
+        <div className="qpl-list" role="radiogroup" aria-label="Plan">
+          {plans.map((p) => (
+            <label key={p.key} className={`qpl-plan${p.key === plan.key ? " on" : ""}`}>
+              <input
+                type="radio"
+                name="qpl"
+                checked={p.key === plan.key}
+                onChange={() => setPicked(p.key)}
+              />
+              <span className="qpl-tx">
+                <strong>{p.title}</strong>
+                <span>{p.tag}</span>
+              </span>
+              <span className="qpl-price">
+                <b>₹{p.price}</b>
+                <span>{p.unit}</span>
+                {p.badge && <em>{p.badge}</em>}
+              </span>
+              {p.key === plan.key && (
+                <span className="qpl-gets">
+                  {p.bullets.map((b) => (
+                    <span key={b}>
+                      <Check size={17} aria-hidden="true" /> {b}
                     </span>
-                    <div className="qrp-card-titles">
-                      <span className="qrp-card-title">{p.title}</span>
-                      <span className="qrp-card-tag">{p.tag}</span>
-                    </div>
-                  </div>
-                  <div className="qrp-price">
-                    <span className="qrp-price-amt">₹{p.price}</span>
-                    <span className="qrp-price-unit">{p.unit}</span>
-                  </div>
-                  <ul className="qrp-bullets">
-                    {p.bullets.map((b) => (
-                      <li key={b}>
-                        <Check size={14} /> {b}
-                      </li>
-                    ))}
-                  </ul>
-                  <button
-                    type="button"
-                    className={p.best ? "pri-big-btn width100" : "sec-big-btn width100"}
-                    onClick={() => setCheckoutPlan(p.key)}
-                  >
-                    {p.cta}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-
-          <p className="qrp-foot">
-            First 10 insights of every book are free to preview.
-          </p>
-        </motion.div>
-      </motion.div>
+                  ))}
+                </span>
+              )}
+            </label>
+          ))}
+        </div>
+        <div className="qpl-foot">
+          <button type="button" className="pri-big-btn width100 qpl-go" onClick={() => setCheckoutPlan(plan.key)}>
+            {plan.key === "single" ? plan.cta : `${plan.cta} for ₹${plan.price}`}
+          </button>
+        </div>
+      </Sheet>
 
       <AnimatePresence>
         {checkoutPlan && (
           <QuickReadsCheckout
             items={checkoutPlan === "single" && book ? [book] : []}
             plan={checkoutPlan}
-            variant={variant}
             onClose={() => setCheckoutPlan(null)}
             onPaid={(info) => {
               if (checkoutPlan === "single") onSinglePaid?.(info);

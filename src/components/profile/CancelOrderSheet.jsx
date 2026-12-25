@@ -15,6 +15,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X, PackageX, Truck, Mail, Copy, Check, AlertTriangle, ShieldCheck } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import "./CancelOrderSheet.styles.css";
+import "@/components/account/AccountSheets.styles.css";
 
 const SUPPORT_WA = "917710892108";
 const SUPPORT_EMAIL = "support@thebookx.in";

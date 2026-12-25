@@ -2,12 +2,13 @@
 import "./MobileTOC.styles.css";
 
 import { useEffect, useState } from "react";
-import { List, ChevronUp, X } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { ChevronDown, List } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
+import { toHeading } from "./TableOfContents";
 
-// Mobile/tablet table of contents: a fixed bar at the bottom that always shows
-// the section you're currently reading (scrollspy). Tap it to expand the full
-// list upward; tap an item to jump to that section. Hidden on desktop (the
-// sidebar TOC handles that).
+// Phones and tablets: a line under the navbar with the section being read.
+// Tapping it opens the list of sections. Wider screens have it beside the text.
 export default function MobileTOC({ items = [] }) {
   const [active, setActive] = useState(items[0]?.id || "");
   const [open, setOpen] = useState(false);
@@ -30,87 +31,41 @@ export default function MobileTOC({ items = [] }) {
     return () => obs.disconnect();
   }, [items]);
 
-  // Lock body scroll while the panel is open.
-  useEffect(() => {
-    if (open) {
-      const prev = document.body.style.overflow;
-      document.body.style.overflow = "hidden";
-      return () => {
-        document.body.style.overflow = prev;
-      };
-    }
-  }, [open]);
-
   if (!items || items.length < 2) return null;
 
   const activeText = items.find((i) => i.id === active)?.text || items[0].text;
 
-  const go = (e, id) => {
-    e.preventDefault();
-    const el = document.getElementById(id);
-    if (el) {
-      window.scrollTo({
-        top: el.getBoundingClientRect().top + window.scrollY - 72,
-        behavior: "smooth",
-      });
-      setActive(id);
-    }
-    setOpen(false);
-  };
-
   return (
-    <div className="mtoc">
-      {open && (
-        <div className="mtoc-backdrop" onClick={() => setOpen(false)} />
-      )}
-
-      {open && (
-        <div className="mtoc-panel" role="dialog" aria-label="Table of contents">
-          <div className="mtoc-panel-head">
-            <span>
-              <List size={15} /> On this page
-            </span>
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              aria-label="Close"
-            >
-              <X size={18} />
-            </button>
-          </div>
-          <ul>
-            {items.map((it) => (
-              <li key={it.id}>
-                <a
-                  href={`#${it.id}`}
-                  onClick={(e) => go(e, it.id)}
-                  className={active === it.id ? "active" : ""}
-                >
-                  {it.text}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      <button
-        type="button"
-        className="mtoc-bar"
-        onClick={() => setOpen((o) => !o)}
-        aria-expanded={open}
-      >
-        <span className="mtoc-bar-left">
-          <List size={16} />
-          <span className="mtoc-bar-text">
-            <span className="mtoc-bar-label">On this page</span>
-            <span key={active} className="mtoc-bar-current">
-              {activeText}
-            </span>
-          </span>
-        </span>
-        <ChevronUp size={18} className={`mtoc-chev${open ? " open" : ""}`} />
+    <div className="pst-now">
+      <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog" data-no-busy>
+        <List size={20} aria-hidden="true" />
+        <span>{activeText}</span>
+        <ChevronDown size={19} aria-hidden="true" />
       </button>
+      <AnimatePresence>
+        {open && (
+          <Sheet onClose={() => setOpen(false)} title="On this page">
+            <ol className="pst-jump">
+              {items.map((it) => (
+                <li key={it.id}>
+                  <a
+                    href={`#${it.id}`}
+                    aria-current={active === it.id ? "true" : undefined}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setOpen(false);
+                      // The page can't move until the sheet has let go of it
+                      setTimeout(() => toHeading(e, it.id), 320);
+                    }}
+                  >
+                    {it.text}
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </Sheet>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

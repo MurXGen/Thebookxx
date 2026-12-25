@@ -1,11 +1,10 @@
 "use client";
 import "./page.styles.css";
+import "./ProfileTheme.styles.css";
 
-import { XmasSnow } from "@/components/XmasDecor";
 import { useState, useEffect, useRef } from "react";
-import { motion, AnimatePresence, useAnimationControls } from "framer-motion";
+import { motion, AnimatePresence } from "framer-motion";
 import {
-  Search,
   Package,
   Truck,
   CheckCircle,
@@ -13,17 +12,14 @@ import {
   Calendar,
   MapPin,
   Phone,
-  AlertCircle,
   IndianRupee,
   MessageCircle,
   Copy,
   Download,
-  X,
   CreditCard,
   Gift,
   User,
   LogOut,
-  ArrowLeft,
   ChevronRight,
   ChevronDown,
   BadgeCheck,
@@ -32,7 +28,6 @@ import {
   MessageSquare,
   RefreshCw,
   Notebook,
-  XCircle,
   CalendarClock,
   AlertTriangle,
   Wallet,
@@ -51,8 +46,10 @@ import {
   RotateCcw,
   Lightbulb,
 } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import Image from "next/image";
 import { FaWhatsapp } from "react-icons/fa";
+import { parseMapsLink } from "@/lib/indiaAddress";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { showToast } from "@/context/ToastContext";
@@ -61,7 +58,7 @@ import PageSkeleton from "@/components/UI/PageSkeleton";
 import SupportSheet from "@/components/profile/SupportSheet";
 import ProductCard from "@/components/BookCard";
 import HorizontalScroll from "@/components/UI/HorizontalScroll";
-import PageHeader from "@/components/UI/PageHeader";
+import AccountFrame from "@/components/account/AccountFrame";
 import InstallAppBar from "@/components/InstallAppBar";
 import RecommendationModal from "@/components/RecommendationModal";
 import ProfileSignIn from "@/components/profile/ProfileSignIn";
@@ -76,6 +73,7 @@ import {
 } from "@/utils/profileCache";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { trackingUrl } from "@/utils/trackingLink";
+import { parseDeliveryDate } from "@/lib/deliveryEta";
 import { PushSettingsRow } from "@/components/UI/PushPrompt";
 import MobileBottomNav from "@/components/MobileBottomNav";
 
@@ -208,9 +206,12 @@ function OrderTrackingTimeline({ order }) {
   const maxDeliveryDate = orderDate
     ? new Date(orderDate.getTime() + 15 * DAY_MS)
     : null;
-  const estimatedDelivery = orderDate
-    ? new Date(orderDate.getTime() + 9 * DAY_MS)
-    : null;
+  const setDate = parseDeliveryDate(order); // a date we set wins over the estimate
+  const estimatedDelivery = setDate.ms
+    ? new Date(setDate.ms)
+    : orderDate
+      ? new Date(orderDate.getTime() + 9 * DAY_MS)
+      : null;
 
   const shortDate = (d) => {
     if (!d) return "Pending";
@@ -230,6 +231,7 @@ function OrderTrackingTimeline({ order }) {
   };
 
   const deliveryRangeLabel = (() => {
+    if (setDate.ms) return `by ${shortDate(estimatedDelivery)}`;
     if (!minDeliveryDate || !maxDeliveryDate) return "Pending";
     return `${shortDate(minDeliveryDate)}-${shortDate(maxDeliveryDate)}`;
   })();
@@ -1378,7 +1380,7 @@ Please cancel this order. Thank you `;
         Pincode: addrEdit.pincode || "",
       };
       try {
-        await fetch("/api/order-write", {
+        const res = await fetch("/api/order-write", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -1388,6 +1390,7 @@ Please cancel this order. Thank you `;
             target: "edit",
           }),
         });
+        if (res.status === 429) return; // click limit: nothing saved, keep the form open
         // Reflect it immediately in the profile list.
         setOrders((prev) =>
           prev.map((o) =>
@@ -1571,7 +1574,13 @@ Please cancel this order. Thank you `;
         .trim();
       if (!addr) return;
       const key = `${addr}|${o["Pincode"] || ""}`.toLowerCase();
-      if (seen.has(key)) return;
+      const pin = parseMapsLink(o["Location URL"]) ? o["Location URL"] : "";
+      if (seen.has(key)) {
+        // Same address on an older order that was pinned: keep that pin.
+        const same = list.find((a) => a.key === key);
+        if (same && !same.pin) same.pin = pin;
+        return;
+      }
       seen.add(key);
       list.push({
         orderId: o["Order ID"],
@@ -1579,6 +1588,8 @@ Please cancel this order. Thank you `;
         city: o["City"] || "",
         state: o["State"] || "",
         pincode: String(o["Pincode"] || ""),
+        pin,
+        key,
       });
     });
     if (epPrimaryId) {
@@ -1629,7 +1640,7 @@ Please cancel this order. Thank you `;
     if (!orderId) return;
     setEpSaving(true);
     try {
-      await fetch("/api/order-write", {
+      const res = await fetch("/api/order-write", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1644,6 +1655,11 @@ Please cancel this order. Thank you `;
           },
         }),
       });
+      if (res.status === 429) return; // click limit: nothing saved, keep the form open
+      if (!res.ok) {
+        showToast("That address can't be changed any more. Message us and we'll help.", "error");
+        return;
+      }
       setOrders((prev) =>
         prev.map((o) =>
           o["Order ID"] === orderId
@@ -1672,39 +1688,30 @@ Please cancel this order. Thank you `;
     return <PageSkeleton label="Loading your profile" bottomBar={false} />;
 
   return (
-    <div className="my-orders-page prof-xmas">
-      {/* Christmas: light snowfall behind the profile sections */}
-      <div className="pdp-fx" aria-hidden="true">
-        <XmasSnow className="pdp-snowfall" density={0.8} ink />
-      </div>
-      <div className="section-680 flex flex-col gap-24">
-        {/* Header */}
-        <div className="orders-header profile-header-row">
-          <PageHeader title="Profile" />
-          {!signedOut ? (
-            <button
-              type="button"
-              className="profile-support-btn"
-              onClick={() => setShowSupport(true)}
-              aria-label="Support"
-            >
-              <MessageCircle size={16} />
-              Support
-            </button>
-          ) : (
+    <>
+      <AccountFrame
+        title="Your account"
+        mark="account"
+        className="prof"
+        right={
+          signedOut ? (
             <a
               href="https://wa.me/917710892108?text=Hi%2C%20I%20need%20help%20with%20my%20order%20on%20TheBookX"
               target="_blank"
               rel="noopener noreferrer"
-              className="profile-support-btn"
-              aria-label="Help"
+              className="acct-help"
             >
-              <FaWhatsapp size={16} color="#25D366" />
-              Help
+              <FaWhatsapp size={19} /> Help
             </a>
-          )}
-        </div>
-
+          ) : (
+            <button type="button" className="acct-help" onClick={() => setShowSupport(true)}>
+              <FaWhatsapp size={19} /> Help
+            </button>
+          )
+        }
+      >
+        <div className={`prof-cols${signedOut ? " is-out" : ""}`}>
+        <div className="prof-me">
         {/* One unified profile card for both states: logged-out shows an inline
             number entry, logged-in shows the details, and while verifying it
             shimmers in place. */}
@@ -1715,7 +1722,7 @@ Please cancel this order. Thank you `;
             {booting || (cardLoading && !signedOut) ? (
               <div className="customer-info-content">
                 <div className="customer-avatar">
-                  <User size={20} />
+                  <User size={24} />
                 </div>
                 <div className="customer-details">
                   <span className="ci-skeleton ci-sk-sm" />
@@ -1742,7 +1749,7 @@ Please cancel this order. Thank you `;
               <>
                 <div className="customer-info-content">
                   <div className="customer-avatar">
-                    <User size={20} />
+                    {(capName(customerName) || "R").charAt(0)}
                   </div>
                   <div className="customer-details">
                     <span className="customer-label">Welcome back,</span>
@@ -1751,7 +1758,7 @@ Please cancel this order. Thank you `;
                     </span>
                     <span className="customer-phone">{phoneNumber}</span>
                   </div>
-                  <div className="flex flex-row gap-8 items-center">
+                  <div className="prof-acts">
                     <button
                       className="profile-refresh-btn"
                       onClick={() => fetchOrders(phoneNumber)}
@@ -1775,92 +1782,13 @@ Please cancel this order. Thank you `;
                   </div>
                 </div>
 
-                {/* Wallet balance strip — always shown (even at ₹0) */}
-                {true && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: 0.1 }}
-                    style={{
-                      marginTop: 12,
-                      padding: "12px 14px",
-                      background:
-                        "linear-gradient(135deg, var(--tertiary-10, #fb850010) 0%, var(--tertiary-light-10, #ffb70310) 100%)",
-                      border: "1px solid var(--tertiary, #fb8500)",
-                      borderRadius: 10,
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 12,
-                    }}
-                  >
-                    <motion.div
-                      animate={{
-                        boxShadow: [
-                          "0 2px 8px rgba(251, 133, 0, 0.25)",
-                          "0 4px 14px rgba(251, 133, 0, 0.45)",
-                          "0 2px 8px rgba(251, 133, 0, 0.25)",
-                        ],
-                      }}
-                      transition={{
-                        duration: 2,
-                        repeat: Infinity,
-                        ease: "easeInOut",
-                      }}
-                      style={{
-                        flexShrink: 0,
-                        width: 36,
-                        height: 36,
-                        borderRadius: "50%",
-                        background: "var(--tertiary, #fb8500)",
-                        color: "#fff",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                      }}
-                    >
-                      <Wallet size={18} strokeWidth={2.4} />
-                    </motion.div>
-
-                    <div
-                      style={{
-                        flex: 1,
-                        display: "flex",
-                        flexDirection: "column",
-                        gap: 1,
-                        minWidth: 0,
-                      }}
-                    >
-                      <span
-                        className="font-10 dark-50"
-                        style={{ fontWeight: 600, letterSpacing: 0.2 }}
-                      >
-                        Wallet Balance
-                      </span>
-                      <span
-                        className="weight-700"
-                        style={{
-                          fontSize: 18,
-                          color: "var(--tertiary, #fb8500)",
-                        }}
-                      >
-                        ₹{walletBalance}
-                      </span>
-                    </div>
-
-                    <Link
-                      href="/wallet"
-                      className="font-11 weight-700"
-                      style={{
-                        flexShrink: 0,
-                        textDecoration: "none",
-                        color: "var(--tertiary, #fb8500)",
-                        whiteSpace: "nowrap",
-                      }}
-                    >
-                      View wallet
-                    </Link>
-                  </motion.div>
-                )}
+                <Link href="/wallet" className="prof-wallet">
+                  <Wallet size={24} />
+                  <span>
+                    Wallet balance <b>₹{walletBalance}</b>
+                  </span>
+                  <em>View wallet</em>
+                </Link>
                 {/* TheBookX Exclusive membership card removed on request. */}
 
                 {/* Refer & Earn — minimal, tucked inside the profile card. */}
@@ -1889,10 +1817,13 @@ Please cancel this order. Thank you `;
         {/* Install app — inline card just above the account menu */}
         {!signedOut && !loading && <InstallAppBar inline />}
 
+        </div>
+
         {/* ── Account menu — always visible (logged in or out) ── */}
-        <div className="profile-menu">
+        <div className="prof-menu">
+        <section className="pm-g pm-g-orders">
         {/* Your orders section — only when a number is loaded. */}
-        {!signedOut && <div className="pm-section-title">Your orders</div>}
+        {!signedOut && <h2 className="pm-section-title">Your orders</h2>}
         {/* Order(s) still being confirmed by the team. */}
         {false && pendingOrders.length > 0 && (
           <div className="order-pending-card">
@@ -1956,7 +1887,7 @@ Please cancel this order. Thank you `;
               <span className="ot-ic">
                 <Package size={18} />
               </span>
-              <span className="ot-label">Order status &amp; history</span>
+              <span className="ot-label">Orders and status</span>
               {orders.length > 0 && (
                 <span className="ot-count">{orders.length}</span>
               )}
@@ -2417,7 +2348,9 @@ Please cancel this order. Thank you `;
         )}
 
             {/* ── Shop ── */}
-            <div className="pm-section-title">Shop</div>
+            </section>
+            <section className="pm-g">
+            <h2 className="pm-section-title">Shop</h2>
 
             <Link href="/books" className="pm-row">
               <span className="pm-ic">
@@ -2453,7 +2386,9 @@ Please cancel this order. Thank you `;
             </Link>
 
             {/* ── Your library ── */}
-            <div className="pm-section-title">Your library</div>
+            </section>
+            <section className="pm-g">
+            <h2 className="pm-section-title">Your library</h2>
 
             <Link href="/reading-tracker" className="pm-row">
               <span className="pm-ic">
@@ -2464,7 +2399,9 @@ Please cancel this order. Thank you `;
             </Link>
 
             {/* ── Community & rewards ── */}
-            <div className="pm-section-title">Community &amp; rewards</div>
+            </section>
+            <section className="pm-g">
+            <h2 className="pm-section-title">Community &amp; rewards</h2>
 
             <a
               href="https://chat.whatsapp.com/Lk3okPbq21s8kJeoM3UA4c?mode=gi_t"
@@ -2567,7 +2504,9 @@ Please cancel this order. Thank you `;
             </a>
 
             {/* ── Sell with us ── */}
-            <div className="pm-section-title">Sell with us</div>
+            </section>
+            <section className="pm-g">
+            <h2 className="pm-section-title">Sell with us</h2>
 
             <Link href="/list-your-books" className="pm-row">
               <span className="pm-ic">
@@ -2578,11 +2517,15 @@ Please cancel this order. Thank you `;
             </Link>
 
             {/* ── Notifications ── */}
-            <div className="pm-section-title">Notifications</div>
+            </section>
+            <section className="pm-g">
+            <h2 className="pm-section-title">Notifications</h2>
             <PushSettingsRow />
 
             {/* ── Help & policies ── */}
-            <div className="pm-section-title">Help &amp; policies</div>
+            </section>
+            <section className="pm-g">
+            <h2 className="pm-section-title">Help &amp; policies</h2>
 
             <Link href="/about-us" className="pm-row">
               <span className="pm-ic">
@@ -2646,226 +2589,209 @@ Please cancel this order. Thank you `;
                 <ChevronRight size={18} className="pm-arrow" />
               </button>
             )}
-
+            </section>
           </div>
-      </div>
+        </div>
+      </AccountFrame>
 
       {/* ========== Edit profile modal ========== */}
       <AnimatePresence>
         {showEditProfile && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowEditProfile(false)}
+          <Sheet
+            onClose={() => setShowEditProfile(false)}
+            icon={<User />}
+            title="Edit profile"
+            className="ep-modal"
           >
-            <motion.div
-              className="bill-modal ep-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.32, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-              style={{ maxHeight: "90vh", overflowY: "auto" }}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <User size={17} /> Edit profile
+            <div className="ep-body">
+              <label className="ep-field">
+                <span className="ep-label">Full name</span>
+                <input
+                  className="admin-input"
+                  value={epName}
+                  onChange={(e) => setEpName(e.target.value)}
+                  placeholder="Your name"
+                />
+              </label>
+              <label className="ep-field">
+                <span className="ep-label">Mobile number</span>
+                <input
+                  className="admin-input"
+                  inputMode="numeric"
+                  maxLength={10}
+                  value={epPhone}
+                  onChange={(e) =>
+                    setEpPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
+                  }
+                  placeholder="10-digit number"
+                />
+                <span className="ep-hint">
+                  Changing your number will load that profile.
                 </span>
-                <span
-                  className="cursor-pointer"
-                  onClick={() => setShowEditProfile(false)}
-                >
-                  <X size={18} />
-                </span>
-              </div>
+              </label>
 
-              <div className="ep-body">
-                <label className="ep-field">
-                  <span className="ep-label">Full name</span>
-                  <input
-                    className="admin-input"
-                    value={epName}
-                    onChange={(e) => setEpName(e.target.value)}
-                    placeholder="Your name"
-                  />
-                </label>
-                <label className="ep-field">
-                  <span className="ep-label">Mobile number</span>
-                  <input
-                    className="admin-input"
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={epPhone}
-                    onChange={(e) =>
-                      setEpPhone(e.target.value.replace(/\D/g, "").slice(0, 10))
-                    }
-                    placeholder="10-digit number"
-                  />
-                  <span className="ep-hint">
-                    Changing your number will load that profile.
+              {/* Addresses */}
+              <div className="ep-addr-section">
+                <div className="ep-addr-head">
+                  <span className="ep-label">
+                    <Home size={13} /> Delivery address
                   </span>
-                </label>
-
-                {/* Addresses */}
-                <div className="ep-addr-section">
-                  <div className="ep-addr-head">
-                    <span className="ep-label">
-                      <Home size={13} /> Delivery address
-                    </span>
-                    {profileAddresses.length > 1 && (
-                      <button
-                        type="button"
-                        className="ep-change"
-                        onClick={() => setEpAddrOpen((v) => !v)}
-                      >
-                        {epAddrOpen ? "Done" : "Change"}
-                      </button>
-                    )}
-                  </div>
-
-                  {profileAddresses.length === 0 && (
-                    <p className="ep-hint">No saved address yet.</p>
+                  {profileAddresses.length > 1 && (
+                    <button
+                      type="button"
+                      className="ep-change"
+                      onClick={() => setEpAddrOpen((v) => !v)}
+                    >
+                      {epAddrOpen ? "Done" : "Change"}
+                    </button>
                   )}
+                </div>
 
-                  {(epAddrOpen
-                    ? profileAddresses
-                    : profileAddresses.slice(0, 1)
-                  ).map((a, i) => {
-                    const isPrimary =
-                      (epPrimaryId && a.orderId === epPrimaryId) ||
-                      (!epPrimaryId && i === 0 && !epAddrOpen) ||
-                      (!epPrimaryId &&
-                        epAddrOpen &&
-                        a.orderId === profileAddresses[0].orderId);
-                    const editing = epEditId === a.orderId;
-                    return (
-                      <div
-                        key={a.orderId || i}
-                        className={`ep-addr-card${isPrimary ? " primary" : ""}`}
-                      >
-                        {editing ? (
-                          <div className="ep-addr-edit">
-                            <textarea
+                {profileAddresses.length === 0 && (
+                  <p className="ep-hint">No saved address yet.</p>
+                )}
+
+                {(epAddrOpen
+                  ? profileAddresses
+                  : profileAddresses.slice(0, 1)
+                ).map((a, i) => {
+                  const isPrimary =
+                    (epPrimaryId && a.orderId === epPrimaryId) ||
+                    (!epPrimaryId && i === 0 && !epAddrOpen) ||
+                    (!epPrimaryId &&
+                      epAddrOpen &&
+                      a.orderId === profileAddresses[0].orderId);
+                  const editing = epEditId === a.orderId;
+                  return (
+                    <div
+                      key={a.orderId || i}
+                      className={`ep-addr-card${isPrimary ? " primary" : ""}`}
+                    >
+                      {editing ? (
+                        <div className="ep-addr-edit">
+                          <textarea
+                            className="admin-input"
+                            rows={2}
+                            value={epDraft.address}
+                            placeholder="Address"
+                            onChange={(e) =>
+                              setEpDraft((d) => ({
+                                ...d,
+                                address: e.target.value,
+                              }))
+                            }
+                          />
+                          <div className="ep-addr-row3">
+                            <input
                               className="admin-input"
-                              rows={2}
-                              value={epDraft.address}
-                              placeholder="Address"
+                              value={epDraft.city}
+                              placeholder="City"
                               onChange={(e) =>
                                 setEpDraft((d) => ({
                                   ...d,
-                                  address: e.target.value,
+                                  city: e.target.value,
                                 }))
                               }
                             />
-                            <div className="ep-addr-row3">
-                              <input
-                                className="admin-input"
-                                value={epDraft.city}
-                                placeholder="City"
-                                onChange={(e) =>
-                                  setEpDraft((d) => ({
-                                    ...d,
-                                    city: e.target.value,
-                                  }))
-                                }
-                              />
-                              <input
-                                className="admin-input"
-                                value={epDraft.state}
-                                placeholder="State"
-                                onChange={(e) =>
-                                  setEpDraft((d) => ({
-                                    ...d,
-                                    state: e.target.value,
-                                  }))
-                                }
-                              />
-                              <input
-                                className="admin-input"
-                                value={epDraft.pincode}
-                                placeholder="Pincode"
-                                onChange={(e) =>
-                                  setEpDraft((d) => ({
-                                    ...d,
-                                    pincode: e.target.value,
-                                  }))
-                                }
-                              />
-                            </div>
-                            <div className="ep-addr-actions">
-                              <button
-                                type="button"
-                                className="pri-mid-btn"
-                                disabled={epSaving}
-                                onClick={saveAddressEdit}
-                              >
-                                {epSaving ? "Saving…" : "Save address"}
-                              </button>
-                              <button
-                                type="button"
-                                className="sec-mid-btn"
-                                onClick={() => setEpEditId(null)}
-                              >
-                                Cancel
-                              </button>
-                            </div>
+                            <input
+                              className="admin-input"
+                              value={epDraft.state}
+                              placeholder="State"
+                              onChange={(e) =>
+                                setEpDraft((d) => ({
+                                  ...d,
+                                  state: e.target.value,
+                                }))
+                              }
+                            />
+                            <input
+                              className="admin-input"
+                              value={epDraft.pincode}
+                              placeholder="Pincode"
+                              onChange={(e) =>
+                                setEpDraft((d) => ({
+                                  ...d,
+                                  pincode: e.target.value,
+                                }))
+                              }
+                            />
                           </div>
-                        ) : (
-                          <>
-                            <div className="ep-addr-text">
-                              <span className="ep-addr-line">{a.address}</span>
-                              <span className="ep-addr-meta">
-                                {[a.city, a.state, a.pincode]
-                                  .filter(Boolean)
-                                  .join(", ")}
-                              </span>
-                            </div>
-                            <div className="ep-addr-tags">
-                              {isPrimary && (
-                                <span className="ep-primary-tag">Primary</span>
-                              )}
-                            </div>
-                            {epAddrOpen && (
-                              <div className="ep-addr-actions">
-                                {!isPrimary && (
-                                  <button
-                                    type="button"
-                                    className="sec-mid-btn"
-                                    onClick={() =>
-                                      setPrimaryAddress(a.orderId)
-                                    }
-                                  >
-                                    Make primary
-                                  </button>
-                                )}
+                          <div className="ep-addr-actions">
+                            <button
+                              type="button"
+                              className="pri-mid-btn"
+                              disabled={epSaving}
+                              onClick={saveAddressEdit}
+                            >
+                              {epSaving ? "Saving…" : "Save address"}
+                            </button>
+                            <button
+                              type="button"
+                              className="sec-mid-btn"
+                              onClick={() => setEpEditId(null)}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="ep-addr-text">
+                            <span className="ep-addr-line">{a.address}</span>
+                            <span className="ep-addr-meta">
+                              {[a.city, a.state, a.pincode]
+                                .filter(Boolean)
+                                .join(", ")}
+                            </span>
+                            {a.pin && (
+                              <a className="ep-addr-pin" href={a.pin} target="_blank" rel="noopener noreferrer">
+                                <MapPin size={17} aria-hidden="true" /> <span>Exact spot pinned · see map</span>
+                              </a>
+                            )}
+                          </div>
+                          <div className="ep-addr-tags">
+                            {isPrimary && (
+                              <span className="ep-primary-tag">Primary</span>
+                            )}
+                          </div>
+                          {epAddrOpen && (
+                            <div className="ep-addr-actions">
+                              {!isPrimary && (
                                 <button
                                   type="button"
                                   className="sec-mid-btn"
-                                  onClick={() => startEditAddress(a)}
+                                  onClick={() =>
+                                    setPrimaryAddress(a.orderId)
+                                  }
                                 >
-                                  <Pencil size={13} /> Edit
+                                  Make primary
                                 </button>
-                              </div>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-
-                <button
-                  type="button"
-                  className="pri-big-btn ep-save"
-                  onClick={saveProfileBasics}
-                >
-                  Save
-                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="sec-mid-btn"
+                                onClick={() => startEditAddress(a)}
+                              >
+                                <Pencil size={13} /> Edit
+                              </button>
+                            </div>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            </motion.div>
-          </motion.div>
+
+              <button
+                type="button"
+                className="pri-big-btn ep-save"
+                onClick={saveProfileBasics}
+              >
+                Save
+              </button>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
@@ -2882,597 +2808,490 @@ Please cancel this order. Thank you `;
       {/* ========== Payment Modal, unchanged ========== */}
       <AnimatePresence>
         {showPaymentModal && selectedOrder && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowPaymentModal(false)}
+          <Sheet
+            onClose={() => setShowPaymentModal(false)}
+            title={<>Pay for Order #{selectedOrder["Order ID"]}</>}
           >
-            <motion.div
-              className="bill-modal"
-              style={{ maxWidth: "500px" }}
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16">
-                  Pay for Order #{selectedOrder["Order ID"]}
-                </span>
-                <span
-                  className="cursor-pointer"
-                  onClick={() => setShowPaymentModal(false)}
+            <div className="address-form-content">
+              <div className="flex flex-col items-center gap-16">
+                <motion.div
+                  className="qr-wrapper"
+                  animate={{
+                    filter: qrUnlocked ? "blur(0px)" : "blur(12px)",
+                  }}
+                  transition={{ duration: 0.5 }}
                 >
-                  <X size={16} />
-                </span>
-              </div>
-              <div className="address-form-content">
-                <div className="flex flex-col items-center gap-16">
-                  <motion.div
-                    className="qr-wrapper"
-                    animate={{
-                      filter: qrUnlocked ? "blur(0px)" : "blur(12px)",
-                    }}
-                    transition={{ duration: 0.5 }}
-                  >
-                    <Image
-                      src="/books/uskillbook.png"
-                      alt="UPI QR Code for payment"
-                      width={280}
-                      height={380}
-                    />
-                    <div className="flex flex-row items-center justify-center gap-8 mt-12">
-                      <button
-                        className="sec-mid-btn flex flex-row gap-8"
-                        onClick={() => {
-                          navigator.clipboard.writeText(UPI_ID);
-                          setUpiCopied(true);
-                          setTimeout(() => setUpiCopied(false), 3000);
-                        }}
-                      >
-                        <Copy size={16} />
-                        {upiCopied ? "Copied!" : UPI_ID}
-                      </button>
-                      <button
-                        className="pri-big-btn flex flex-row gap-8"
-                        onClick={() => {
-                          const link = document.createElement("a");
-                          link.href = "/books/uskillbook.png";
-                          link.download = "payment-qr.png";
-                          link.click();
-                        }}
-                      >
-                        <Download size={16} /> Save QR
-                      </button>
-                    </div>
-                  </motion.div>
-                  {!qrUnlocked && (
+                  <Image
+                    src="/books/uskillbook.png"
+                    alt="UPI QR Code for payment"
+                    width={280}
+                    height={380}
+                  />
+                  <div className="flex flex-row items-center justify-center gap-8 mt-12">
                     <button
-                      className="pri-big-btn"
-                      onClick={() => setQrUnlocked(true)}
+                      className="sec-mid-btn flex flex-row gap-8"
+                      onClick={() => {
+                        navigator.clipboard.writeText(UPI_ID);
+                        setUpiCopied(true);
+                        setTimeout(() => setUpiCopied(false), 3000);
+                      }}
                     >
-                      Reveal QR Code to Pay
+                      <Copy size={16} />
+                      {upiCopied ? "Copied!" : UPI_ID}
                     </button>
-                  )}
-                  {qrUnlocked && (
-                    <div className="width100 flex flex-col gap-8 items-center">
-                      <span className="font-12">
-                        After completing payment, click verify
-                      </span>
-                      <button
-                        className={`pri-big-btn width100 ${!canVerify ? "disabled-btn" : ""}`}
-                        disabled={!canVerify}
-                        onClick={() => {
-                          alert(
-                            "Payment verification initiated! Status will be updated shortly.",
-                          );
-                          setShowPaymentModal(false);
-                        }}
-                      >
-                        {canVerify
-                          ? " Verify Payment"
-                          : `Wait ${verifyTimer}s to verify`}
-                      </button>
-                    </div>
-                  )}
-                </div>
+                    <button
+                      className="pri-big-btn flex flex-row gap-8"
+                      onClick={() => {
+                        const link = document.createElement("a");
+                        link.href = "/books/uskillbook.png";
+                        link.download = "payment-qr.png";
+                        link.click();
+                      }}
+                    >
+                      <Download size={16} /> Save QR
+                    </button>
+                  </div>
+                </motion.div>
+                {!qrUnlocked && (
+                  <button
+                    className="pri-big-btn"
+                    onClick={() => setQrUnlocked(true)}
+                  >
+                    Reveal QR Code to Pay
+                  </button>
+                )}
+                {qrUnlocked && (
+                  <div className="width100 flex flex-col gap-8 items-center">
+                    <span className="font-12">
+                      After completing payment, click verify
+                    </span>
+                    <button
+                      className={`pri-big-btn width100 ${!canVerify ? "disabled-btn" : ""}`}
+                      disabled={!canVerify}
+                      onClick={() => {
+                        alert(
+                          "Payment verification initiated! Status will be updated shortly.",
+                        );
+                        setShowPaymentModal(false);
+                      }}
+                    >
+                      {canVerify
+                        ? " Verify Payment"
+                        : `Wait ${verifyTimer}s to verify`}
+                    </button>
+                  </div>
+                )}
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* ========== Enquire-about-order chooser ========== */}
       <AnimatePresence>
         {enquireOrder && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setEnquireOrder(null)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => setEnquireOrder(null)}
+            title="Ask about this order"
+            sub={<>Order {enquireOrder["Order ID"] || ""}</>}
+            className="enquire-modal"
           >
-            <motion.div
-              className="bill-modal enquire-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <div className="flex flex-col">
-                  <span className="weight-600 font-16">
-                    Ask about this order
-                  </span>
-                  <span className="font-12 gray-500">
-                    Order {enquireOrder["Order ID"] || ""}
-                  </span>
-                </div>
-                <span
-                  className="cursor-pointer"
-                  onClick={() => setEnquireOrder(null)}
+            <p className="enquire-sub">
+              What would you like to ask? Pick one — we&apos;ll open WhatsApp
+              with your order details filled in.
+            </p>
+
+            <div className="enquire-options">
+              {[
+                {
+                  label: "Delivery estimate",
+                  q: "Could you please share the delivery estimate for this order?",
+                },
+                {
+                  label: "Where is my order?",
+                  q: "Could you please tell me where my order currently is?",
+                },
+                {
+                  label: "Change delivery details",
+                  q: "I'd like to update the delivery address / phone for this order.",
+                },
+                {
+                  label: "Payment help",
+                  q: "I need some help with the payment for this order.",
+                },
+                {
+                  label: "Wrong or damaged item",
+                  q: "There's an issue with an item in this order (wrong/damaged). Please help.",
+                },
+                {
+                  label: "Cancel this order",
+                  q: "I'd like to cancel this order. Please help me cancel it.",
+                  danger: true,
+                  cancel: true,
+                },
+                {
+                  label: "Something else",
+                  q: "I have a question about this order.",
+                  muted: true,
+                },
+              ].map((opt) => (
+                <button
+                  key={opt.label}
+                  type="button"
+                  className={`enquire-opt${opt.danger ? " danger" : ""}${opt.muted ? " muted" : ""}`}
+                  onClick={() => {
+                    // For an order that's already shipped, cancelling isn't
+                    // possible — surface a toast (and escalate to WhatsApp if
+                    // the customer keeps insisting), keeping the sheet open.
+                    const st = (
+                      enquireOrder["Order Status"] ||
+                      enquireOrder.status ||
+                      ""
+                    ).toLowerCase();
+                    const shippedNow =
+                      !/cancel|delivered/.test(st) &&
+                      (!!enquireOrder.shippingId ||
+                        /shipped|in\s*transit|out\s*for\s*delivery/.test(st));
+                    if (opt.cancel && shippedNow) {
+                      handleShippedCancel(enquireOrder);
+                    } else {
+                      sendOrderEnquiry(enquireOrder, opt.q);
+                    }
+                  }}
                 >
-                  <X size={18} />
-                </span>
-              </div>
-
-              <p className="enquire-sub">
-                What would you like to ask? Pick one — we&apos;ll open WhatsApp
-                with your order details filled in.
-              </p>
-
-              <div className="enquire-options">
-                {[
-                  {
-                    label: "Delivery estimate",
-                    q: "Could you please share the delivery estimate for this order?",
-                  },
-                  {
-                    label: "Where is my order?",
-                    q: "Could you please tell me where my order currently is?",
-                  },
-                  {
-                    label: "Change delivery details",
-                    q: "I'd like to update the delivery address / phone for this order.",
-                  },
-                  {
-                    label: "Payment help",
-                    q: "I need some help with the payment for this order.",
-                  },
-                  {
-                    label: "Wrong or damaged item",
-                    q: "There's an issue with an item in this order (wrong/damaged). Please help.",
-                  },
-                  {
-                    label: "Cancel this order",
-                    q: "I'd like to cancel this order. Please help me cancel it.",
-                    danger: true,
-                    cancel: true,
-                  },
-                  {
-                    label: "Something else",
-                    q: "I have a question about this order.",
-                    muted: true,
-                  },
-                ].map((opt) => (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    className={`enquire-opt${opt.danger ? " danger" : ""}${opt.muted ? " muted" : ""}`}
-                    onClick={() => {
-                      // For an order that's already shipped, cancelling isn't
-                      // possible — surface a toast (and escalate to WhatsApp if
-                      // the customer keeps insisting), keeping the sheet open.
-                      const st = (
-                        enquireOrder["Order Status"] ||
-                        enquireOrder.status ||
-                        ""
-                      ).toLowerCase();
-                      const shippedNow =
-                        !/cancel|delivered/.test(st) &&
-                        (!!enquireOrder.shippingId ||
-                          /shipped|in\s*transit|out\s*for\s*delivery/.test(st));
-                      if (opt.cancel && shippedNow) {
-                        handleShippedCancel(enquireOrder);
-                      } else {
-                        sendOrderEnquiry(enquireOrder, opt.q);
-                      }
-                    }}
-                  >
-                    <span>{opt.label}</span>
-                    <ChevronRight size={16} />
-                  </button>
-                ))}
-              </div>
-            </motion.div>
-          </motion.div>
+                  <span>{opt.label}</span>
+                  <ChevronRight size={16} />
+                </button>
+              ))}
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* ========== Reschedule Modal, NEW ========== */}
       <AnimatePresence>
         {showRescheduleModal && rescheduleOrder && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowRescheduleModal(false)}
+          <Sheet
+            onClose={() => setShowRescheduleModal(false)}
+            icon={<CalendarClock />}
+            title="Choose when to ship"
           >
-            <motion.div
-              className="bill-modal"
-              style={{ maxWidth: 500, maxHeight: "90vh", overflowY: "auto" }}
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
+            <div
+              className="address-form-content"
+              style={{ display: "flex", flexDirection: "column", gap: 14 }}
             >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <CalendarClock
-                    size={18}
-                    style={{ color: "var(--tertiary, #fb8500)" }}
-                  />
-                  Choose when to ship
-                </span>
-                <span
-                  className="cursor-pointer"
-                  onClick={() => setShowRescheduleModal(false)}
-                >
-                  <X size={16} />
-                </span>
-              </div>
-
+              {/* Order ID strip */}
               <div
-                className="address-form-content"
-                style={{ display: "flex", flexDirection: "column", gap: 14 }}
+                style={{
+                  padding: "10px 12px",
+                  background: "var(--dark-4)",
+                  border: "1px solid var(--dark-10)",
+                  borderRadius: 8,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 2,
+                }}
               >
-                {/* Order ID strip */}
-                <div
-                  style={{
-                    padding: "10px 12px",
-                    background: "var(--dark-4)",
-                    border: "1px solid var(--dark-10)",
-                    borderRadius: 8,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 2,
-                  }}
-                >
-                  <span className="font-10 dark-50">Order ID</span>
-                  <span className="font-14 weight-600">
-                    {rescheduleOrder["Order ID"]}
-                  </span>
-                </div>
-
-                <div className="input-group">
-                  <label className="flex flex-row gap-4 items-center">
-                    <Calendar size={14} />
-                    Preferred dispatch date <span className="red">*</span>
-                  </label>
-                  <input
-                    type="date"
-                    className="sec-mid-btn width100"
-                    min={tomorrowISO}
-                    value={rescheduleDate}
-                    onChange={(e) => setRescheduleDate(e.target.value)}
-                  />
-                </div>
-
-                <div className="input-group">
-                  <label className="flex flex-row gap-4 items-center">
-                    <Clock size={14} />
-                    Preferred time slot
-                  </label>
-                  <select
-                    className="sec-mid-btn width100"
-                    value={rescheduleTime}
-                    onChange={(e) => setRescheduleTime(e.target.value)}
-                  >
-                    <option value="">Any time</option>
-                    <option value="Morning (9am-12pm)">
-                      Morning (9am-12pm)
-                    </option>
-                    <option value="Afternoon (12pm-4pm)">
-                      Afternoon (12pm-4pm)
-                    </option>
-                    <option value="Evening (4pm-8pm)">Evening (4pm-8pm)</option>
-                  </select>
-                </div>
-
-                <div className="input-group">
-                  <label className="flex flex-row gap-4 items-center">
-                    <MessageSquare size={14} />
-                    Note (optional)
-                  </label>
-                  <textarea
-                    className="sec-mid-btn textarea"
-                    rows={2}
-                    placeholder="Any special instructions for delivery..."
-                    value={rescheduleNote}
-                    onChange={(e) => setRescheduleNote(e.target.value)}
-                  />
-                </div>
-
-                {/* Info hint */}
-                <div
-                  style={{
-                    padding: "8px 12px",
-                    background:
-                      "linear-gradient(135deg, var(--tertiary-10, #fb850010), transparent)",
-                    border: "1px dashed var(--tertiary, #fb8500)",
-                    borderRadius: 8,
-                    display: "flex",
-                    gap: 8,
-                    alignItems: "flex-start",
-                  }}
-                >
-                  <AlertTriangle
-                    size={14}
-                    style={{
-                      color: "var(--tertiary)",
-                      flexShrink: 0,
-                      marginTop: 2,
-                    }}
-                  />
-                  <span className="font-10 dark-50" style={{ lineHeight: 1.5 }}>
-                    Your request will open in WhatsApp. Once our team confirms
-                    the new slot, your delivery will be updated.
-                  </span>
-                </div>
-
-                <div className="flex flex-col gap-8 mt-8">
-                  <button
-                    type="button"
-                    onClick={handleRescheduleSubmit}
-                    disabled={!rescheduleDate}
-                    className="pri-big-btn width100 flex flex-row items-center justify-center gap-8"
-                    style={{
-                      opacity: rescheduleDate ? 1 : 0.6,
-                      cursor: rescheduleDate ? "pointer" : "not-allowed",
-                    }}
-                  >
-                    <FaWhatsapp size={16} />
-                    Send via WhatsApp
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowRescheduleModal(false)}
-                    className="sec-mid-btn width100"
-                  >
-                    Cancel
-                  </button>
-                </div>
+                <span className="font-10 dark-50">Order ID</span>
+                <span className="font-14 weight-600">
+                  {rescheduleOrder["Order ID"]}
+                </span>
               </div>
-            </motion.div>
-          </motion.div>
+
+              <div className="input-group">
+                <label className="flex flex-row gap-4 items-center">
+                  <Calendar size={14} />
+                  Preferred dispatch date <span className="red">*</span>
+                </label>
+                <input
+                  type="date"
+                  className="sec-mid-btn width100"
+                  min={tomorrowISO}
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                />
+              </div>
+
+              <div className="input-group">
+                <label className="flex flex-row gap-4 items-center">
+                  <Clock size={14} />
+                  Preferred time slot
+                </label>
+                <select
+                  className="sec-mid-btn width100"
+                  value={rescheduleTime}
+                  onChange={(e) => setRescheduleTime(e.target.value)}
+                >
+                  <option value="">Any time</option>
+                  <option value="Morning (9am-12pm)">
+                    Morning (9am-12pm)
+                  </option>
+                  <option value="Afternoon (12pm-4pm)">
+                    Afternoon (12pm-4pm)
+                  </option>
+                  <option value="Evening (4pm-8pm)">Evening (4pm-8pm)</option>
+                </select>
+              </div>
+
+              <div className="input-group">
+                <label className="flex flex-row gap-4 items-center">
+                  <MessageSquare size={14} />
+                  Note (optional)
+                </label>
+                <textarea
+                  className="sec-mid-btn textarea"
+                  rows={2}
+                  placeholder="Any special instructions for delivery..."
+                  value={rescheduleNote}
+                  onChange={(e) => setRescheduleNote(e.target.value)}
+                />
+              </div>
+
+              {/* Info hint */}
+              <div
+                style={{
+                  padding: "8px 12px",
+                  background:
+                    "linear-gradient(135deg, var(--tertiary-10, #fb850010), transparent)",
+                  border: "1px dashed var(--tertiary, #fb8500)",
+                  borderRadius: 8,
+                  display: "flex",
+                  gap: 8,
+                  alignItems: "flex-start",
+                }}
+              >
+                <AlertTriangle
+                  size={14}
+                  style={{
+                    color: "var(--tertiary)",
+                    flexShrink: 0,
+                    marginTop: 2,
+                  }}
+                />
+                <span className="font-10 dark-50" style={{ lineHeight: 1.5 }}>
+                  Your request will open in WhatsApp. Once our team confirms
+                  the new slot, your delivery will be updated.
+                </span>
+              </div>
+
+              <div className="flex flex-col gap-8 mt-8">
+                <button
+                  type="button"
+                  onClick={handleRescheduleSubmit}
+                  disabled={!rescheduleDate}
+                  className="pri-big-btn width100 flex flex-row items-center justify-center gap-8"
+                  style={{
+                    opacity: rescheduleDate ? 1 : 0.6,
+                    cursor: rescheduleDate ? "pointer" : "not-allowed",
+                  }}
+                >
+                  <FaWhatsapp size={16} />
+                  Send via WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowRescheduleModal(false)}
+                  className="sec-mid-btn width100"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* ========== Edit Address Modal (bottom sheet) ========== */}
       <AnimatePresence>
         {showAddressEditModal && addressEditOrder && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowAddressEditModal(false)}
+          <Sheet
+            onClose={() => setShowAddressEditModal(false)}
+            icon={<MapPin />}
+            title="Edit delivery address"
           >
-            <motion.div
-              className="bill-modal"
-              style={{ maxWidth: 500, maxHeight: "90vh", overflowY: "auto" }}
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.35, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
+            <div
+              className="address-form-content"
+              style={{ display: "flex", flexDirection: "column", gap: 14 }}
             >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <MapPin
-                    size={18}
-                    style={{ color: "var(--tertiary, #fb8500)" }}
-                  />
-                  Edit delivery address
-                </span>
-                <span
-                  className="cursor-pointer"
-                  onClick={() => setShowAddressEditModal(false)}
-                >
-                  <X size={16} />
+              <div
+                style={{
+                  padding: "10px 12px",
+                  background: "var(--dark-4)",
+                  border: "1px solid var(--dark-10)",
+                  borderRadius: 8,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 2,
+                }}
+              >
+                <span className="font-10 dark-50">Order ID</span>
+                <span className="font-14 weight-600">
+                  {addressEditOrder["Order ID"]}
                 </span>
               </div>
 
-              <div
-                className="address-form-content"
-                style={{ display: "flex", flexDirection: "column", gap: 14 }}
-              >
-                <div
-                  style={{
-                    padding: "10px 12px",
-                    background: "var(--dark-4)",
-                    border: "1px solid var(--dark-10)",
-                    borderRadius: 8,
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 2,
-                  }}
-                >
-                  <span className="font-10 dark-50">Order ID</span>
-                  <span className="font-14 weight-600">
-                    {addressEditOrder["Order ID"]}
-                  </span>
-                </div>
+              <div className="input-group">
+                <label className="flex flex-row gap-4 items-center">
+                  <User size={14} /> Full name
+                </label>
+                <input
+                  type="text"
+                  className="sec-mid-btn width100"
+                  value={addrEdit.name}
+                  onChange={(e) =>
+                    setAddrEdit((p) => ({ ...p, name: e.target.value }))
+                  }
+                  placeholder="Recipient name"
+                />
+              </div>
 
-                <div className="input-group">
-                  <label className="flex flex-row gap-4 items-center">
-                    <User size={14} /> Full name
-                  </label>
-                  <input
-                    type="text"
-                    className="sec-mid-btn width100"
-                    value={addrEdit.name}
-                    onChange={(e) =>
-                      setAddrEdit((p) => ({ ...p, name: e.target.value }))
-                    }
-                    placeholder="Recipient name"
-                  />
-                </div>
+              <div className="input-group">
+                <label className="flex flex-row gap-4 items-center">
+                  <MessageSquare size={14} /> Phone number{" "}
+                  <span className="red">*</span>
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  className="sec-mid-btn width100"
+                  value={addrEdit.phone}
+                  onChange={(e) =>
+                    setAddrEdit((p) => ({
+                      ...p,
+                      phone: e.target.value.replace(/[^\d+]/g, ""),
+                    }))
+                  }
+                  placeholder="10-digit mobile number"
+                />
+              </div>
 
-                <div className="input-group">
+              <div className="input-group">
+                <div className="addr-label-row">
                   <label className="flex flex-row gap-4 items-center">
-                    <MessageSquare size={14} /> Phone number{" "}
+                    <MapPin size={14} /> Full address{" "}
                     <span className="red">*</span>
                   </label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    className="sec-mid-btn width100"
-                    value={addrEdit.phone}
-                    onChange={(e) =>
-                      setAddrEdit((p) => ({
-                        ...p,
-                        phone: e.target.value.replace(/[^\d+]/g, ""),
-                      }))
-                    }
-                    placeholder="10-digit mobile number"
-                  />
-                </div>
-
-                <div className="input-group">
-                  <div className="addr-label-row">
-                    <label className="flex flex-row gap-4 items-center">
-                      <MapPin size={14} /> Full address{" "}
-                      <span className="red">*</span>
-                    </label>
-                    {addrEdit.locationLink ? (
-                      <span className="addr-pin-done">
-                        <MapPin size={13} /> Location pinned
-                        <Check size={12} strokeWidth={3} />
-                        <button
-                          type="button"
-                          className="addr-pin-mini"
-                          onClick={pinEditLocation}
-                          disabled={addrLocating}
-                        >
-                          Re-pin
-                        </button>
-                        <button
-                          type="button"
-                          className="addr-pin-mini danger"
-                          onClick={() =>
-                            setAddrEdit((p) => ({ ...p, locationLink: "" }))
-                          }
-                        >
-                          Remove
-                        </button>
-                      </span>
-                    ) : (
+                  {addrEdit.locationLink ? (
+                    <span className="addr-pin-done">
+                      <MapPin size={13} /> Location pinned
+                      <Check size={12} strokeWidth={3} />
                       <button
                         type="button"
-                        className="addr-pin-btn"
+                        className="addr-pin-mini"
                         onClick={pinEditLocation}
                         disabled={addrLocating}
                       >
-                        <MapPin size={13} />
-                        {addrLocating ? "Locating…" : "Pin my location"}
+                        Re-pin
                       </button>
-                    )}
-                  </div>
-                  <textarea
-                    className="sec-mid-btn textarea"
-                    rows={2}
-                    value={addrEdit.address}
-                    onChange={(e) =>
-                      setAddrEdit((p) => ({ ...p, address: e.target.value }))
-                    }
-                    placeholder="e.g. 12/A, Green Residency, 2nd floor, MG Road, near City Mall"
-                  />
+                      <button
+                        type="button"
+                        className="addr-pin-mini danger"
+                        onClick={() =>
+                          setAddrEdit((p) => ({ ...p, locationLink: "" }))
+                        }
+                      >
+                        Remove
+                      </button>
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="addr-pin-btn"
+                      onClick={pinEditLocation}
+                      disabled={addrLocating}
+                    >
+                      <MapPin size={13} />
+                      {addrLocating ? "Locating…" : "Pin my location"}
+                    </button>
+                  )}
                 </div>
+                <textarea
+                  className="sec-mid-btn textarea"
+                  rows={2}
+                  value={addrEdit.address}
+                  onChange={(e) =>
+                    setAddrEdit((p) => ({ ...p, address: e.target.value }))
+                  }
+                  placeholder="e.g. 12/A, Green Residency, 2nd floor, MG Road, near City Mall"
+                />
+              </div>
 
-                <div className="flex flex-row gap-12">
-                  <div className="input-group" style={{ flex: 1 }}>
-                    <label>City</label>
-                    <input
-                      type="text"
-                      className="sec-mid-btn width100"
-                      value={addrEdit.city}
-                      onChange={(e) =>
-                        setAddrEdit((p) => ({ ...p, city: e.target.value }))
-                      }
-                      placeholder="City"
-                    />
-                  </div>
-                  <div className="input-group" style={{ flex: 1 }}>
-                    <label>State</label>
-                    <input
-                      type="text"
-                      className="sec-mid-btn width100"
-                      value={addrEdit.state}
-                      onChange={(e) =>
-                        setAddrEdit((p) => ({ ...p, state: e.target.value }))
-                      }
-                      placeholder="State"
-                    />
-                  </div>
-                </div>
-
-                <div className="input-group">
-                  <label>Pincode</label>
+              <div className="flex flex-row gap-12">
+                <div className="input-group" style={{ flex: 1 }}>
+                  <label>City</label>
                   <input
-                    type="tel"
-                    inputMode="numeric"
+                    type="text"
                     className="sec-mid-btn width100"
-                    value={addrEdit.pincode}
+                    value={addrEdit.city}
                     onChange={(e) =>
-                      setAddrEdit((p) => ({
-                        ...p,
-                        pincode: e.target.value.replace(/\D/g, ""),
-                      }))
+                      setAddrEdit((p) => ({ ...p, city: e.target.value }))
                     }
-                    placeholder="6-digit pincode"
+                    placeholder="City"
                   />
                 </div>
-
-                <div className="flex flex-col gap-8 mt-8">
-                  <button
-                    type="button"
-                    onClick={handleAddressEditSubmit}
-                    disabled={
-                      !addrEdit.address.trim() || !addrEdit.phone.trim()
-                    }
-                    className="pri-big-btn width100 flex flex-row items-center justify-center gap-8"
-                    style={{
-                      opacity:
-                        addrEdit.address.trim() && addrEdit.phone.trim()
-                          ? 1
-                          : 0.6,
-                      cursor:
-                        addrEdit.address.trim() && addrEdit.phone.trim()
-                          ? "pointer"
-                          : "not-allowed",
-                    }}
-                  >
-                    <MessageSquare size={16} />
-                    Submit & send on WhatsApp
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAddressEditModal(false)}
+                <div className="input-group" style={{ flex: 1 }}>
+                  <label>State</label>
+                  <input
+                    type="text"
                     className="sec-mid-btn width100"
-                  >
-                    Cancel
-                  </button>
+                    value={addrEdit.state}
+                    onChange={(e) =>
+                      setAddrEdit((p) => ({ ...p, state: e.target.value }))
+                    }
+                    placeholder="State"
+                  />
                 </div>
               </div>
-            </motion.div>
-          </motion.div>
+
+              <div className="input-group">
+                <label>Pincode</label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  className="sec-mid-btn width100"
+                  value={addrEdit.pincode}
+                  onChange={(e) =>
+                    setAddrEdit((p) => ({
+                      ...p,
+                      pincode: e.target.value.replace(/\D/g, ""),
+                    }))
+                  }
+                  placeholder="6-digit pincode"
+                />
+              </div>
+
+              <div className="flex flex-col gap-8 mt-8">
+                <button
+                  type="button"
+                  onClick={handleAddressEditSubmit}
+                  disabled={
+                    !addrEdit.address.trim() || !addrEdit.phone.trim()
+                  }
+                  className="pri-big-btn width100 flex flex-row items-center justify-center gap-8"
+                  style={{
+                    opacity:
+                      addrEdit.address.trim() && addrEdit.phone.trim()
+                        ? 1
+                        : 0.6,
+                    cursor:
+                      addrEdit.address.trim() && addrEdit.phone.trim()
+                        ? "pointer"
+                        : "not-allowed",
+                  }}
+                >
+                  <MessageSquare size={16} />
+                  Submit & send on WhatsApp
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowAddressEditModal(false)}
+                  className="sec-mid-btn width100"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
@@ -3494,7 +3313,7 @@ Please cancel this order. Thank you `;
         )}
       </AnimatePresence>
       <MobileBottomNav />
-    </div>
+    </>
   );
 }
 

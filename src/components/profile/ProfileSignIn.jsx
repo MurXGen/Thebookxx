@@ -189,8 +189,6 @@ export default function ProfileSignIn({
 
   return (
     <form className="psi" onSubmit={submit} noValidate data-no-busy>
-      <span className="psi-logo">TheBookX</span>
-
       <h2 className="psi-title">
         {ok ? "You're in" : "Enter your mobile number"}
       </h2>

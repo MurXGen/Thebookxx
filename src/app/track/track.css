@@ -187,6 +187,8 @@ body:has(.tk-page) {
   border-radius: 10px;
 }
 
+.tk-eta-note { display: block; margin-top: 5px; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
+
 .tk-journey {
   margin-top: 20px;
 }

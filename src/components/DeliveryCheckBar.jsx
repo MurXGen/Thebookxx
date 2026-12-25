@@ -7,8 +7,9 @@ import "./DeliveryCheckBar.styles.css";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AnimatePresence, motion } from "framer-motion";
-import { Truck, Zap, MapPin, ChevronDown, X, Loader2 } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { Truck, Zap, MapPin, ChevronDown, Loader2 } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { lookupPincode } from "@/lib/pincodeLookup";
 
 // Maharashtra pincodes start 40–44 (400xxx–444xxx), except 403xxx which is Goa.
@@ -64,6 +65,26 @@ function logPincode(pin, city, state) {
   } catch {
     /* ignore */
   }
+}
+
+// Checks a pincode and remembers it on this device. Returns what to tell the
+// shopper when it can't be used, or "" once saved (the whole page updates).
+export async function savePincode(code) {
+  if (code.length !== 6) return "Enter a 6-digit pincode";
+  const found = await lookupCity(code);
+  if (found === null) return "We couldn't find this pincode. Please check it.";
+  let before = "";
+  try {
+    before = localStorage.getItem(PIN_KEY) || "";
+    localStorage.setItem(PIN_KEY, code);
+    localStorage.setItem(CITY_KEY, found.city);
+    localStorage.setItem("delivery_state", found.state || "");
+  } catch {
+    /* ignore */
+  }
+  if (code !== before) logPincode(code, found.city, found.state);
+  window.dispatchEvent(new Event("tbx:pincode-set"));
+  return "";
 }
 
 export default function DeliveryCheckBar() {
@@ -130,28 +151,10 @@ export default function DeliveryCheckBar() {
 
   const submit = async (e) => {
     e?.preventDefault();
-    if (draft.length !== 6) {
-      setErr("Enter a 6-digit pincode");
-      return;
-    }
     setChecking(true);
-    const found = await lookupCity(draft);
+    const problem = await savePincode(draft);
     setChecking(false);
-    if (found === null) {
-      setErr("We couldn't find this pincode. Please check it.");
-      return;
-    }
-    setPin(draft);
-    setCity(found.city);
-    try {
-      localStorage.setItem(PIN_KEY, draft);
-      localStorage.setItem(CITY_KEY, found.city);
-      localStorage.setItem("delivery_state", found.state || "");
-    } catch {
-      /* ignore */
-    }
-    if (draft !== pin) logPincode(draft, found.city, found.state);
-    window.dispatchEvent(new Event("tbx:pincode-set"));
+    if (problem) return setErr(problem);
     setOpen(false);
   };
 
@@ -203,74 +206,49 @@ export default function DeliveryCheckBar() {
         createPortal(
           <AnimatePresence>
             {open && (
-              <motion.div
-                className="bill-modal-overlay delbar-overlay"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setOpen(false)}
+              <Sheet
+                as="form"
+                onSubmit={submit}
+                onClose={() => setOpen(false)}
+                title="Your delivery pincode"
+                sub="We'll show how soon your books can reach you."
+                z={2147482000}
+                className="delbar-sheet"
               >
-                <motion.form
-                  className="delbar-sheet"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="delbar-title"
-                  initial={{ y: 30, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: 20, opacity: 0 }}
-                  transition={{ duration: 0.22, ease: "easeOut" }}
-                  onClick={(e) => e.stopPropagation()}
-                  onSubmit={submit}
+                <label className="delbar-lbl" htmlFor="delbar-pin">
+                  Pincode
+                </label>
+                <input
+                  id="delbar-pin"
+                  ref={inputRef}
+                  className={`delbar-input2${err ? " err" : ""}`}
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="postal-code"
+                  maxLength={6}
+                  placeholder="e.g. 400019"
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value.replace(/\D/g, "").slice(0, 6));
+                    setErr("");
+                  }}
+                />
+                {err && <span className="delbar-err">{err}</span>}
+                <button
+                  type="submit"
+                  className="pri-big-btn width100 delbar-submit"
+                  disabled={checking || draft.length !== 6}
+                  data-no-busy
                 >
-                  <div className="delbar-sheet-head">
-                    <b id="delbar-title">Your delivery pincode</b>
-                    <button
-                      type="button"
-                      className="delbar-sheet-x"
-                      aria-label="Close"
-                      onClick={() => setOpen(false)}
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                  <p className="delbar-sheet-sub">
-                    We&apos;ll show how soon your books can reach you.
-                  </p>
-                  <label className="delbar-lbl" htmlFor="delbar-pin">
-                    Pincode
-                  </label>
-                  <input
-                    id="delbar-pin"
-                    ref={inputRef}
-                    className={`delbar-input2${err ? " err" : ""}`}
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="postal-code"
-                    maxLength={6}
-                    placeholder="e.g. 400019"
-                    value={draft}
-                    onChange={(e) => {
-                      setDraft(e.target.value.replace(/\D/g, "").slice(0, 6));
-                      setErr("");
-                    }}
-                  />
-                  {err && <span className="delbar-err">{err}</span>}
-                  <button
-                    type="submit"
-                    className="pri-big-btn width100 delbar-submit"
-                    disabled={checking || draft.length !== 6}
-                    data-no-busy
-                  >
-                    {checking ? (
-                      <>
-                        <Loader2 size={16} className="lb-spinner" /> Checking…
-                      </>
-                    ) : (
-                      "Check delivery"
-                    )}
-                  </button>
-                </motion.form>
-              </motion.div>
+                  {checking ? (
+                    <>
+                      <Loader2 size={16} className="lb-spinner" /> Checking…
+                    </>
+                  ) : (
+                    "Check delivery"
+                  )}
+                </button>
+              </Sheet>
             )}
           </AnimatePresence>,
           document.body,

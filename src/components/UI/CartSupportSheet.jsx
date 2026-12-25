@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { createPortal } from "react-dom";
-import { X, Check, Mail, MessageCircle } from "lucide-react";
+import { Check, Mail, MessageCircle } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { FaWhatsapp } from "react-icons/fa";
 
 const SUPPORT_WHATSAPP = "917710892108";
@@ -91,79 +92,49 @@ export default function CartSupportSheet({
   return createPortal(
     <AnimatePresence>
       {open && (
-        <motion.div
-          className="bill-modal-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
-          style={{ zIndex: 100000 }}
+        <Sheet
+          onClose={onClose}
+          icon={<MessageCircle />}
+          title="Need support?"
+          sub={<>Pick what you need — we&apos;ll reach you on WhatsApp or email with your bag details ready.</>}
+          z={100000}
+          className="support-sheet"
         >
-          <motion.div
-            className="bill-modal support-sheet"
-            style={{ maxWidth: "500px" }}
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.34, ease: "easeOut" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="support-head">
-              <div className="support-head-titles">
-                <span className="support-head-title">
-                  <MessageCircle size={18} /> Need support?
-                </span>
-                <p className="support-head-sub">
-                  Pick what you need — we&apos;ll reach you on WhatsApp or email
-                  with your bag details ready.
-                </p>
-              </div>
+          <div className="support-reasons">
+            {topics.map((t, i) => (
               <button
+                key={t.label}
                 type="button"
-                className="support-head-x"
-                onClick={onClose}
-                aria-label="Close"
+                className={`support-reason${selected === i ? " active" : ""}`}
+                onClick={() => setSelected(i)}
               >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="support-reasons">
-              {topics.map((t, i) => (
-                <button
-                  key={t.label}
-                  type="button"
-                  className={`support-reason${selected === i ? " active" : ""}`}
-                  onClick={() => setSelected(i)}
+                <span
+                  className={`support-reason-radio${selected === i ? " on" : ""}`}
                 >
-                  <span
-                    className={`support-reason-radio${selected === i ? " on" : ""}`}
-                  >
-                    {selected === i && <Check size={12} strokeWidth={3} />}
-                  </span>
-                  <span>{t.label}</span>
-                </button>
-              ))}
-            </div>
+                  {selected === i && <Check size={12} strokeWidth={3} />}
+                </span>
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
 
-            <div className="support-actions">
-              <button
-                type="button"
-                className="sec-big-btn support-wa"
-                onClick={openWhatsApp}
-              >
-                <FaWhatsapp size={17} /> WhatsApp
-              </button>
-              <button
-                type="button"
-                className="sec-big-btn support-email"
-                onClick={openEmail}
-              >
-                <Mail size={16} /> Email us
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
+          <div className="support-actions">
+            <button
+              type="button"
+              className="sec-big-btn support-wa"
+              onClick={openWhatsApp}
+            >
+              <FaWhatsapp size={17} /> WhatsApp
+            </button>
+            <button
+              type="button"
+              className="sec-big-btn support-email"
+              onClick={openEmail}
+            >
+              <Mail size={16} /> Email us
+            </button>
+          </div>
+        </Sheet>
       )}
     </AnimatePresence>,
     document.body,

@@ -153,7 +153,21 @@ async function getRegistration() {
 
 // Must be called from a tap (browsers only show the prompt on a user gesture).
 // Returns "granted" | "denied" | "default" | "unsupported" | "ios-install" | "error".
-export async function enablePush(prefs = getPushPrefs()) {
+// Only asks the browser's question; nothing is saved.
+export async function askPushPermission() {
+  if (isIosBrowser() && !("PushManager" in window)) return "ios-install";
+  if (!pushSupported()) return "unsupported";
+  if (Notification.permission !== "default") return Notification.permission;
+  try {
+    return await Notification.requestPermission();
+  } catch {
+    return Notification.permission;
+  }
+}
+
+// `reading` ({ time, book }) also sets the daily reading reminder; that save is
+// waited for, and "error" means it did not go through.
+export async function enablePush(prefs = getPushPrefs(), { reading } = {}) {
   if (isIosBrowser() && !("PushManager" in window)) return "ios-install";
   if (!pushSupported()) return "unsupported";
   let perm = Notification.permission;
@@ -183,14 +197,55 @@ export async function enablePush(prefs = getPushPrefs()) {
     // switch shouldn't wait for it. The server sends a "you're all set" push
     // straight away on a fresh turn-on, so the reader sees it working.
     const snap = snapshot();
-    post({ action: "subscribe", ...who(), subscription: sub.toJSON(), prefs: next, welcome: !wasOn, ...snap }).then(
-      (ok) => ok && rememberSnapshot(snap),
-    );
+    const saved = post({
+      action: "subscribe", ...who(), subscription: sub.toJSON(), prefs: next, welcome: !wasOn || !!reading, ...snap,
+      ...(reading ? { reading } : {}),
+    }).then((ok) => {
+      if (ok) rememberSnapshot(snap);
+      return ok;
+    });
+    if (reading) {
+      if (!(await saved)) return "error";
+      keepReadTime(reading.time);
+    }
     return "granted";
   } catch {
     changed();
     return "error";
   }
+}
+
+// ── Daily reading reminder (Reading Tracker) ──
+const READ_KEY = "tbx_read_reminder"; // "21:00"
+const READ_DAY_KEY = "tbx_read_day";
+function keepReadTime(time) {
+  try {
+    if (time) localStorage.setItem(READ_KEY, time);
+    else localStorage.removeItem(READ_KEY);
+  } catch {}
+  changed();
+}
+export function readingReminderTime() {
+  try {
+    return isPushOn() ? localStorage.getItem(READ_KEY) || "" : "";
+  } catch {
+    return "";
+  }
+}
+export async function saveReadingReminder(time, book = "") {
+  const ok = await post({ action: "snapshot", ...who(), reading: { time, book } });
+  if (ok) keepReadTime(time);
+  return ok;
+}
+// Pages logged today: no reminder is needed any more (sent once a day)
+export function tellReadToday(book) {
+  if (!readingReminderTime()) return;
+  const day = new Date(Date.now() + 330 * 60000).toISOString().slice(0, 10); // India
+  try {
+    if (localStorage.getItem(READ_DAY_KEY) === day) return;
+    localStorage.setItem(READ_DAY_KEY, day);
+  } catch {}
+  post({ action: "snapshot", ...who(), readDay: day, reading: { book } });
 }
 
 export async function disablePush() {

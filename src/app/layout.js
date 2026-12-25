@@ -1,7 +1,7 @@
-import { Poppins } from "next/font/google";
+import { Funnel_Display, Funnel_Sans, Poppins } from "next/font/google";
 import "./globals.css";
-import "./xmas-cards.css"; // seasonal book-card decor (remove after New Year)
 import "./layout.styles.css";
+import "./marker.css"; // the "Marker" theme: colours + slide-up sheets
 import Script from "next/script";
 import { StoreProvider } from "@/context/StoreContext";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
@@ -10,6 +10,7 @@ import RegisterSW from "@/components/RegisterSW";
 // import SplashScreen from "@/components/UI/SplashScreen"; // splash paused
 import GlobalHaptics from "@/components/UI/GlobalHaptics";
 import ClickFeedback from "@/components/UI/ClickFeedback";
+import ImageShimmer from "@/components/ImageShimmer";
 import PhonePasteFix from "@/components/PhonePasteFix";
 import ShareSheetHost from "@/components/UI/ShareSheet";
 import AppInstallSheet from "@/components/AppInstall";
@@ -20,13 +21,29 @@ import { Suspense } from "react";
 import RainEffect from "@/components/UI/RainEffect";
 import { PLProvider } from "@/context/PLContext";
 
+/* "Marker" theme fonts. Not preloaded: a page only downloads them once a sheet opens. */
+const markerDisplay = Funnel_Display({
+  subsets: ["latin", "latin-ext"], // latin-ext carries the ₹ sign
+  weight: ["500", "600", "700", "800"],
+  variable: "--lab-display",
+  display: "swap",
+  preload: false,
+});
+const markerSans = Funnel_Sans({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--lab-sans",
+  display: "swap",
+  preload: false,
+});
+
 /* Font */
 const poppins = Poppins({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700", "800", "900"], // self-hosted; the old Google Fonts @import is gone
   variable: "--font-poppins",
   display: "swap", // Critical - prevents FOIT
-  preload: true, // Preload font for faster rendering
+  preload: false, // the store now reads in Funnel; six Poppins files up front only slowed the first load
   fallback: ["system-ui", "Arial", "sans-serif"],
 });
 
@@ -276,7 +293,7 @@ export default function RootLayout({ children }) {
         </noscript>
       </head>
       <body
-        className={poppins.variable}
+        className={`${poppins.variable} ${markerDisplay.variable} ${markerSans.variable}`}
         style={{ width: "100%", margin: "0 auto" }}
       >
         <ToastProvider>
@@ -288,6 +305,7 @@ export default function RootLayout({ children }) {
               {/* Tap feedback: top bar on navigation + spinner on busy buttons */}
               <Suspense fallback={null}>
                 <ClickFeedback />
+          <ImageShimmer />
               </Suspense>
               {/* Pasted phone numbers (+91 / 0 / spaces) → clean 10 digits, in every number box */}
               <PhonePasteFix />

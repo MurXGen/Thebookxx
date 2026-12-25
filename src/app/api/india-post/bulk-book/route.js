@@ -20,6 +20,7 @@
 // Everything else is generic. Adjust those two and the flow is live.
 
 import { NextResponse } from "next/server";
+import { isAdmin, denyAdmin } from "@/lib/adminAuth";
 
 export const runtime = "nodejs";
 
@@ -50,6 +51,7 @@ function extractToken(json) {
 }
 
 export async function POST(req) {
+  if (!isAdmin(req)) return denyAdmin();
   const BASE = (process.env.INDIA_POST_BASE_URL || "").replace(/\/+$/, "");
   const customerId =
     process.env.INDIA_POST_CUSTOMER_ID || DEFAULT_CUSTOMER_ID;

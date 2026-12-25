@@ -4,6 +4,8 @@
 import { getAllBlogs } from "./blogs";
 import { books } from "./book";
 
+export { shorten } from "@/lib/shorten";
+
 export const slugifyText = (s = "") =>
   String(s)
     .toLowerCase()
@@ -85,3 +87,29 @@ export function headingsFor(blog) {
       text: String(b.content || "").replace(/<[^>]+>/g, ""),
     }));
 }
+
+// The posts carry about 90 hand-written categories ("Self-help", "Self Help"…).
+// Readers get these few topics instead; search still looks at the originals.
+const TOPICS = [
+  ["Book lists", /list|recommend|bestseller|buying|book review|round-?up/],
+  ["Festivals & gifts", /festival|gift|occasion|special day|awareness|observance|seasonal/],
+  ["Awards & events", /award|event|fair|club|news|booker|industry|screen|films/],
+  ["Self-help", /self|personal|habit|mental|focus|clarity|decision|anxiety|assert|productiv|wellness|wellbeing|speech|speaking|communicat/],
+  ["Money & career", /money|career|leadership|engineer/],
+  ["Students & kids", /student|child|education|learning|parent/],
+  ["Fiction", /(^|[^-n] ?)\bfiction|romance|thriller|literature|mytholog|indian writing/],
+];
+export const TOPIC_NAMES = TOPICS.map(([name]) => name);
+
+export function topicsFor(blog) {
+  const cats = (blog.categories || []).map((c) => c.toLowerCase());
+  return TOPICS.filter(([, re]) => cats.some((c) => re.test(c))).map(([name]) => name);
+}
+
+// Covers of the books a post is about: shown when the post has no picture of its own.
+export function bookCoversFor(blog, limit = 6) {
+  return relatedBooksFor(blog, limit).map((b) => b.image).filter(Boolean);
+}
+
+export const postDate = (d) =>
+  new Date(d).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });

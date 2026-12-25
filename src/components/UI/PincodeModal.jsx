@@ -1,21 +1,12 @@
 "use client";
 import "./PincodeModal.styles.css";
 
-import { XmasSnow, XmasGarland, XmasTree } from "@/components/XmasDecor";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 import { waitForGiftPrompt } from "@/components/GiftOfferPrompt";
-import {
-  X,
-  MapPin,
-  Truck,
-  ShieldCheck,
-  Check,
-  Clock,
-  Phone,
-  Gift,
-} from "lucide-react";
+import { Check, Gift } from "lucide-react";
 import LoadingButton from "./LoadingButton";
+import Sheet from "./Sheet";
 import { trackFunnelEvent } from "@/lib/analytics";
 import { showToast } from "@/context/ToastContext";
 import { EVENTS } from "@/lib/trackingEvents";
@@ -29,42 +20,6 @@ import {
 
 const PINCODE_STORAGE_KEY = "pincode_modal_last_shown";
 const PINCODE_DATA_KEY = "user_pincode";
-
-// Event-aware theming for the scratch teaser, so the banner feels current for
-// whatever occasion is running. Extend this list for future events.
-function getActiveEvent() {
-  const now = new Date();
-  const m = now.getMonth(); // 0-based
-  const d = now.getDate();
-  // Christmas season (Nov – Dec) — matches the Christmas homepage hero
-  if (m === 10 || m === 11) {
-    return {
-      key: "christmas",
-      emoji: "🎁",
-      title: "Your Christmas gift!",
-      sub: "Scratch to unwrap a wallet reward",
-      gradient: "linear-gradient(135deg,#dc2626,#fbbf24)",
-    };
-  }
-  // Diwali-ish window (rough): late Oct
-  if (m === 9 && d >= 20) {
-    return {
-      key: "diwali",
-      emoji: "🪔",
-      title: "Diwali dhamaka!",
-      sub: "Scratch to light up your wallet with a reward",
-      gradient: "linear-gradient(135deg,#ff8a00,#ffd166)",
-    };
-  }
-  // Default festive
-  return {
-    key: "default",
-    emoji: "🎁",
-    title: "You've won a scratch card!",
-    sub: "Scratch to reveal a wallet reward",
-    gradient: "linear-gradient(135deg,#fb8500,#ffd166)",
-  };
-}
 
 // "Logged in" = we already know the shopper's phone from a profile lookup.
 function isLoggedIn() {
@@ -90,9 +45,6 @@ export default function PincodeModal() {
   const [locationData, setLocationData] = useState(null);
   const [startTime, setStartTime] = useState(null);
   const [hasAutoFilled, setHasAutoFilled] = useState(false);
-  // Funnel stage inside the modal: teaser scratch card details form.
-  // (The real, scratchable reveal is the ScratchRewardSheet shown after submit.)
-  const [stage, setStage] = useState("teaser"); // "teaser" | "form"
   // Scratch-card reward shown after submit (only when a phone number is given).
   const [showScratch, setShowScratch] = useState(false);
   const [scratchEligible, setScratchEligible] = useState(false);
@@ -206,7 +158,6 @@ export default function PincodeModal() {
   // number modal here (keeping the wallet/reward logic in one place).
   useEffect(() => {
     const open = () => {
-      setStage("form");
       setIsOpen(true);
       setStartTime(Date.now());
     };
@@ -235,7 +186,6 @@ export default function PincodeModal() {
       if (!eligible()) return;
       // Never on top of the first-visit gift popup: wait until it's closed.
       waitForGiftPrompt(() => {
-        setStage("form");
         setIsOpen(true);
         setStartTime(Date.now());
         try {
@@ -450,216 +400,80 @@ export default function PincodeModal() {
     }
   };
 
-  const event = getActiveEvent();
-  const xmas = event.key === "christmas";
-
   return (
     <>
       <AnimatePresence>
         {isOpen && (
-          <motion.div
-            className={`bill-modal-overlay${stage === "teaser" ? "" : " pinfs-overlay"}`}
-            style={stage === "teaser" ? { maxWidth: "980px", margin: "0 auto" } : undefined}
-            onClick={handleOutsideClick}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0, transition: { duration: 0.18 } }}
-            transition={{ duration: 0.22, ease: "easeOut" }}
+          <Sheet
+            onClose={handleOutsideClick}
+            icon={<Gift aria-hidden="true" />}
+            title="Scratch & win wallet cash"
+            sub="Add your mobile number to unlock your scratch card."
           >
-            <motion.div
-              className={`bill-modal${stage === "teaser" ? "" : " pinfs-modal"}`}
-              onClick={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              initial={stage === "teaser" ? { y: "100%", opacity: 0 } : { opacity: 0, scale: 0.92, y: 24 }}
-              animate={stage === "teaser" ? { y: 0, opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
-              exit={
-                stage === "teaser"
-                  ? { y: "100%", opacity: 0 }
-                  : { opacity: 0, scale: 0.96, y: 12, transition: { duration: 0.16, ease: "easeIn" } }
-              }
-              transition={
-                stage === "teaser"
-                  ? { duration: 0.4, ease: "easeOut" }
-                  : { type: "spring", stiffness: 380, damping: 30, mass: 0.8 }
-              }
-            >
-              {stage === "teaser" ? (
-                <>
-                  <div className="bill-header">
-                    <span className="weight-600 font-16">
-                      {event.emoji} {event.title}
-                    </span>
-                    <span className="cursor-pointer" onClick={handleSkip}>
-                      <X size={16} />
-                    </span>
-                  </div>
+            <label className="pin-lbl" htmlFor="pin-phone">
+              Mobile number
+            </label>
+            <div className={`pin-phone${error ? " err" : ""}`}>
+              <span>+91</span>
+              <input
+                id="pin-phone"
+                placeholder="10-digit number"
+                value={phoneNumber}
+                maxLength={10}
+                inputMode="numeric"
+                autoComplete="tel-national"
+                aria-invalid={!!error}
+                aria-describedby="pin-help"
+                onChange={(e) => {
+                  setPhoneNumber(e.target.value.replace(/\D/g, ""));
+                  if (error) setError("");
+                }}
+                onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
+              />
+              {phoneNumber.length === 10 && <Check size={20} aria-hidden="true" />}
+            </div>
+            <p id="pin-help" className={`pin-help${error ? " err" : ""}`}>
+              {error || "For offers, order updates and your wallet."}
+            </p>
 
-                  <div className="pin-teaser">
-                    <button
-                      type="button"
-                      className="pin-teaser-card"
-                      onClick={() => setStage("form")}
-                      aria-label="Scratch to reveal your reward"
-                      style={{ background: event.gradient }}
-                    >
-                      <span className="pin-teaser-shine" />
-                      <span className="pin-teaser-inner">
-                        <span style={{ fontSize: 30 }}>{event.emoji}</span>
-                        <span className="pin-teaser-t">Scratch to reveal</span>
-                        <span className="pin-teaser-hint">Tap to start</span>
-                      </span>
-                    </button>
+            <span className="pin-lbl">
+              Where did you find us? <small>(optional)</small>
+            </span>
+            <div className="pin-chips">
+              {[...SOURCE_CHIPS, "Others"].map((c) => (
+                <button
+                  type="button"
+                  key={c}
+                  aria-pressed={source === c}
+                  onClick={() => {
+                    setSource(c);
+                    setShowOtherSource(c === "Others");
+                  }}
+                  data-no-busy
+                >
+                  {c}
+                </button>
+              ))}
+            </div>
+            {showOtherSource && (
+              <input
+                className="pin-other"
+                aria-label="Where did you find us?"
+                placeholder="A friend, WhatsApp…"
+                value={otherSource}
+                maxLength={40}
+                onChange={(e) => setOtherSource(e.target.value)}
+              />
+            )}
 
-                    <p className="pin-teaser-copy">
-                      {event.sub}. Just add your <b>mobile number</b> to unlock,
-                      scratch it, and see your orders &amp; wallet.
-                    </p>
-
-                    <button
-                      type="button"
-                      className="pri-big-btn width100"
-                      onClick={() => setStage("form")}
-                    >
-                      Scratch &amp; reveal
-                    </button>
-                    <button
-                      type="button"
-                      className="pin-teaser-skip"
-                      onClick={handleSkip}
-                    >
-                      Skip for now
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className={`pinfs${xmas ? " pinfs-xmas" : ""}`}>
-                  {xmas ? (
-                    <>
-                      {/* Christmas: hero look — rose backdrop, garland, snow, baubles */}
-                      <XmasSnow className="pinfs-snow" density={0.5} max={28} />
-                      <XmasGarland
-                        className="pinfs-garland"
-                        baubles={[
-                          { l: 8, len: 16, c: "red", d: 0 },
-                          { l: 24, len: 26, c: "gold", d: 0.5 },
-                          { l: 76, len: 22, c: "red", d: 0.3 },
-                          { l: 92, len: 14, c: "gold", d: 0.8 },
-                        ]}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      {/* Sunburst + floating coins/books */}
-                      <div className="pinfs-rays" aria-hidden="true" />
-                      <span className="pinfs-float c1" aria-hidden="true">₹</span>
-                      <span className="pinfs-float c2" aria-hidden="true">₹</span>
-                      <span className="pinfs-float c3" aria-hidden="true">₹</span>
-                      <span className="pinfs-float b1" aria-hidden="true">📚</span>
-                      <span className="pinfs-float b2" aria-hidden="true">🔖</span>
-                    </>
-                  )}
-
-                  <div className="pinfs-top">
-                    <span className={`pinfs-brand${xmas ? " hx-capped" : ""}`}>
-                      {xmas ? "TheBookX · Christmas gift" : "TheBookX"}
-                    </span>
-                    <h2 className="pinfs-h">
-                      Scratch &amp; win
-                      <br />
-                      <em>wallet cash</em>
-                    </h2>
-                    <p className="pinfs-sub">Add your mobile number to unlock your scratch card</p>
-                  </div>
-
-                  <div className="pinfs-badge" aria-hidden="true">
-                    {xmas && <XmasTree size={48} gifts={false} className="pinfs-tree l" />}
-                    {xmas && <XmasTree size={58} className="pinfs-tree r" />}
-                    <span className="pinfs-crown">{event.emoji || "🪔"}</span>
-                    <span className="pinfs-badge-in">
-                      <b>Scratch</b>
-                      <b>&amp; Win</b>
-                    </span>
-                  </div>
-
-                  <div className="pinfs-form">
-                    <label className="pinfs-lbl" htmlFor="pinfs-phone">
-                      Mobile number
-                    </label>
-                    <div className={`pinfs-phone${error ? " err" : ""}`}>
-                      <span className="pinfs-cc">+91</span>
-                      <input
-                        id="pinfs-phone"
-                        placeholder="10-digit mobile number"
-                        value={phoneNumber}
-                        maxLength={10}
-                        inputMode="numeric"
-                        autoComplete="tel-national"
-                        onChange={(e) => {
-                          setPhoneNumber(e.target.value.replace(/\D/g, ""));
-                          if (error) setError("");
-                        }}
-                        onKeyPress={(e) => e.key === "Enter" && handleSubmit()}
-                      />
-                      {phoneNumber.length === 10 && <Check size={18} className="pinfs-ok" />}
-                    </div>
-                    {error ? (
-                      <span className="pinfs-err">{error}</span>
-                    ) : (
-                      <span className="pinfs-help">For offers, order updates &amp; your wallet</span>
-                    )}
-
-                    <span className="pinfs-lbl2">
-                      Where did you find us? <small>(optional)</small>
-                    </span>
-                    <div className="pinfs-chips">
-                      {[...SOURCE_CHIPS, "Others"].map((c) => (
-                        <button
-                          type="button"
-                          key={c}
-                          className={`pinfs-chip${source === c ? " on" : ""}`}
-                          onClick={() => {
-                            setSource(c);
-                            setShowOtherSource(c === "Others");
-                          }}
-                        >
-                          {c}
-                        </button>
-                      ))}
-                    </div>
-                    {showOtherSource && (
-                      <input
-                        className="pinfs-other"
-                        placeholder="Tell us where (e.g. friend, WhatsApp)"
-                        value={otherSource}
-                        maxLength={40}
-                        onChange={(e) => setOtherSource(e.target.value)}
-                      />
-                    )}
-                    {locationData && (
-                      <span className="pinfs-loc">
-                        Delivery available to {locationData.city}, {locationData.state}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="pinfs-foot">
-                    <small className="pinfs-tc">*T&amp;C apply</small>
-                    <LoadingButton
-                      className={`pinfs-cta${xmas ? " hx-capped" : ""}`}
-                      onClick={handleSubmit}
-                      disabled={loading}
-                    >
-                      {loading ? "Unlocking…" : "Unlock & scratch"}
-                    </LoadingButton>
-                    <button type="button" className="pinfs-skip" onClick={handleSkip}>
-                      Skip for now
-                    </button>
-                  </div>
-                </div>
-              )}
-            </motion.div>
-          </motion.div>
+            <LoadingButton className="pri-big-btn width100" onClick={handleSubmit} disabled={loading}>
+              {loading ? "Unlocking…" : "Unlock and scratch"}
+            </LoadingButton>
+            <button type="button" className="pin-skip" onClick={handleSkip}>
+              Skip for now
+            </button>
+            <p className="pin-tc">*T&amp;C apply</p>
+          </Sheet>
         )}
       </AnimatePresence>
 
@@ -676,7 +490,6 @@ export default function PincodeModal() {
         reward={scratchReward}
         scratched={scratchDone}
         onScratch={handleScratchComplete}
-        xmas={xmas}
         note={
           scratchEligible ? (
             <>

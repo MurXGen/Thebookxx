@@ -1,396 +1,163 @@
 "use client";
 import "./Navbar.styles.css";
-
-import {
-  Heart,
-  Star,
-  Menu,
-  X,
-  MenuIcon,
-  User,
-  Search,
-  Truck,
-  Wallet,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
-import { useState, useEffect, useRef } from "react";
-import { FaWhatsapp } from "react-icons/fa";
-import { HiOutlineShoppingBag } from "react-icons/hi2";
-import SearchMain from "./UI/SearchMain";
-import SearchOverlay from "./SearchOverlay";
-import DeliveryCheckBar from "./DeliveryCheckBar";
-import HomeNavbar from "./HomeNavbar";
-import { AnimatePresence, motion } from "framer-motion";
-import { CART_OFFERS } from "@/utils/cartOffers";
-import { GetAppButton } from "./AppInstall";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { MapPin, Search, User, Wallet, Zap } from "lucide-react";
+import { FaWhatsapp } from "react-icons/fa";
+import { HiOutlineShoppingBag } from "react-icons/hi2";
 import { useStore } from "@/context/StoreContext";
 import { trackEvent } from "@/lib/ga";
+import { GetAppButton } from "@/components/AppInstall";
+import DeliveryCheckBar, { openPincodeSheet } from "@/components/DeliveryCheckBar";
+import useInBrowser from "@/lib/useInBrowser";
+import SearchOverlay from "@/components/SearchOverlay";
+import { NavbarGift } from "@/components/GiftButton";
+import LabSpeed from "./lab/LabSpeed";
+import usePlace from "./lab/usePlace";
+import useWallet from "./lab/useWallet";
 
-// Rotating trust promos shown in the black stripe below the navbar.
-// Meaningful, contextual one-liners (white text, colour-accented icon).
-const TRUST_PROMOS = [
-  {
-    icon: Truck,
-    label: "Free delivery on orders from ₹249",
-    color: "#22c55e",
-  },
-  {
-    icon: Wallet,
-    label: "Pay cash on delivery — order worry-free",
-    color: "#60a5fa",
-  },
-  {
-    icon: ShieldCheck,
-    label: "Trusted by thousands of happy readers",
-    color: "#fbbf24",
-  },
-  {
-    icon: Sparkles,
-    label: "Grab bestselling books from just ₹1",
-    color: "#f472b6",
-  },
+const LINKS = [
+  { href: "/books", label: "Books" },
+  { href: "/1rupee", label: "₹1 Books" },
+  { href: "/combos", label: "Combos" },
+  { href: "/quickreads", label: "QuickReads" },
 ];
 
-function RotatingTrust() {
-  const [i, setI] = useState(0);
-  useEffect(() => {
-    const t = setInterval(
-      () => setI((p) => (p + 1) % TRUST_PROMOS.length),
-      2200,
-    );
-    return () => clearInterval(t);
-  }, []);
-  const { icon: Icon, label, color } = TRUST_PROMOS[i];
-  return (
-    <div className="nav-trust">
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={i}
-          className="nav-trust-item"
-          initial={{ y: 14, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: -14, opacity: 0 }}
-          transition={{ duration: 0.35, ease: "easeOut" }}
-        >
-          <span className="nav-trust-ic">
-            <Icon size={15} strokeWidth={2.25} />
-          </span>
-          <span className="nav-trust-label">{label}</span>
-        </motion.div>
-      </AnimatePresence>
-    </div>
-  );
-}
-
 export default function Navbar() {
-  const [index, setIndex] = useState(0);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const isHome = usePathname() === "/";
-  // When the page is opened with a ?q= (or ?search=) param, we auto-open the
-  // search overlay and seed it with that term so searches are shareable/deep
-  // linkable. Cleared when the user opens search manually.
-  const [searchInitialQuery, setSearchInitialQuery] = useState("");
-  // Phones: the search pill rests as an icon. Once per visit it slides open
-  // for ~4s so people see it's there, then tucks back. Later pages start as
-  // the icon, so nothing jumps between navigations.
-  const [searchPeek, setSearchPeek] = useState(false);
-  useEffect(() => {
-    if (!window.matchMedia("(max-width: 640px)").matches) return;
-    try {
-      if (sessionStorage.getItem("tbx_search_peek")) return;
-    } catch {
-      /* storage blocked: still peek once */
-    }
-    const open = setTimeout(() => {
-      try {
-        sessionStorage.setItem("tbx_search_peek", "1");
-      } catch {
-        /* ignore */
-      }
-      setSearchPeek(true);
-    }, 500);
-    const close = setTimeout(() => setSearchPeek(false), 4500);
-    return () => {
-      clearTimeout(open);
-      clearTimeout(close);
-    };
-  }, []);
-  const [navHidden, setNavHidden] = useState(false);
-  // Measure the fixed navbar's real height so the spacer below matches exactly.
-  const navRef = useRef(null);
-  const [navH, setNavH] = useState(98);
-  useEffect(() => {
-    const el = navRef.current;
-    if (!el) return;
-    const measure = () => setNavH(el.offsetHeight || 98);
-    measure();
-    let ro;
-    if (typeof ResizeObserver !== "undefined") {
-      ro = new ResizeObserver(measure);
-      ro.observe(el);
-    }
-    window.addEventListener("resize", measure);
-    return () => {
-      if (ro) ro.disconnect();
-      window.removeEventListener("resize", measure);
-    };
-  }, []);
+  const path = usePathname();
   const { cart, qrCart } = useStore();
+  // The saved bag is only known in the browser, so the server and the first
+  // paint both show no count.
+  const inBrowser = useInBrowser();
+  const count = inBrowser ? cart.reduce((s, i) => s + (i.qty || 1), 0) + (qrCart?.length || 0) : 0;
 
-  // Deep-link: open search pre-filled when the URL carries ?q= / ?search=.
+  const [search, setSearch] = useState({ open: false, q: "" });
+  const { pin, city, local: fast } = usePlace();
+  const wallet = useWallet();
+  const [hidden, setHidden] = useState(false);
+  const [lifted, setLifted] = useState(false); // page scrolled under the bar
+  const last = useRef(0);
+
+  // Shared search links: ?q= opens search with the words filled in.
   useEffect(() => {
-    if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     const q = (params.get("q") || params.get("search") || "").trim();
-    if (q) {
-      setSearchInitialQuery(q);
-      setSearchOpen(true);
-    }
+    if (q) Promise.resolve().then(() => setSearch({ open: true, q }));
   }, []);
 
-  // Hide the navbar when scrolling DOWN, reveal it when scrolling UP.
+  // Scrolling down hides the bar, scrolling up brings it back.
   useEffect(() => {
-    let last = window.scrollY;
-    let ticking = false;
+    let frame = 0;
     const onScroll = () => {
-      if (ticking) return;
-      ticking = true;
-      window.requestAnimationFrame(() => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
         const y = window.scrollY;
-        const delta = y - last;
-        if (y < 80) {
-          setNavHidden(false); // always show near the top
-        } else if (delta > 6) {
-          setNavHidden(true); // scrolling down → hide
-        } else if (delta < -6) {
-          setNavHidden(false); // scrolling up → show
-        }
-        last = y;
-        ticking = false;
+        setLifted(y > 8);
+        if (y < 90) setHidden(false);
+        else if (Math.abs(y - last.current) > 6) setHidden(y > last.current);
+        last.current = y;
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
   }, []);
 
-  const cartCount =
-    cart.reduce((sum, i) => sum + (i.qty || 1), 0) + (qrCart?.length || 0);
-
+  // How much of the screen the bar covers, for things that stick below it.
+  const bar = useRef(null);
   useEffect(() => {
-    const interval = setInterval(() => {
-      setIndex((prev) => (prev + 1) % CART_OFFERS.length);
-    }, 3000); // change every 3s
+    const el = bar.current;
+    const set = () => document.body.style.setProperty("--nav-h", `${hidden ? 0 : el.offsetHeight}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hidden]);
 
-    return () => clearInterval(interval);
+  // A book was just added: bring the bar back so the bag has somewhere to go.
+  useEffect(() => {
+    const show = () => setHidden(false);
+    window.addEventListener("bag-fx", show);
+    return () => window.removeEventListener("bag-fx", show);
   }, []);
-
-  const currentOffer = CART_OFFERS[index];
 
   const openSearch = () => {
-    setSearchInitialQuery("");
-    setSearchOpen(true);
+    trackEvent("search_opened", { source: "navbar" });
+    setSearch({ open: true, q: "" });
   };
 
-  // Homepage: its own delivery-first header (other pages keep the bar below).
-  if (isHome) {
-    return (
-      <>
-        <header ref={navRef} className={`navbar-wrapper home-nav${navHidden ? " nav-hidden" : ""}`}>
-          <HomeNavbar onSearch={openSearch} />
-          {/* Kept mounted (bar hidden) so its pincode sheet still opens */}
-          <DeliveryCheckBar />
-        </header>
-        <div className="navbar-spacer" aria-hidden="true" style={{ height: navH }} suppressHydrationWarning />
-        {/* Size the spacer to the real header height while the page is still
-            parsing (before first paint), so content below never jumps. */}
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "(function(){try{var s=document.currentScript,p=s&&s.previousElementSibling,h=p&&p.previousElementSibling;if(p&&h&&h.offsetHeight)p.style.height=h.offsetHeight+'px'}catch(e){}})()",
-          }}
-        />
-        <SearchOverlay
-          open={searchOpen}
-          onClose={() => setSearchOpen(false)}
-          initialQuery={searchInitialQuery}
-        />
-      </>
-    );
-  }
+  const eta = fast ? "1–5 days" : "4–9 days";
 
   return (
     <>
-      <header
-        ref={navRef}
-        className={`navbar-wrapper${navHidden ? " nav-hidden" : ""}`}
-      >
-        {/* <div className="flex flex-row justify-between">
-          <div className="mobile-offer-strip width100">
-
-            <motion.span
-              className="badge-star"
-              animate={{ rotate: 360 }}
-              transition={{ repeat: Infinity, duration: 6, ease: "linear" }}
-            >
-              <Star size={14} />
-            </motion.span>
-
-
-            <div className="offer-text-wrapper">
-              <AnimatePresence mode="wait">
-                <motion.span
-                  key={index}
-                  className="offer-text"
-                  initial={{ y: 20, opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: -20, opacity: 0 }}
-                  transition={{ duration: 0.35, ease: "easeOut" }}
-                >
-                  {formatOfferMessage(currentOffer)}
-                </motion.span>
-              </AnimatePresence>
-            </div>
-          </div>
-        </div> */}
-        {/* Mobile promo strip */}
-
-        <nav className="navbar section-1200">
-          {/* LEFT — brand */}
-          <div className="nav-left">
-            <Link href="/" aria-label="TheBookX home" className="nav-brand">
-              <span className="logo-text">TheBookX</span>
-              <span className="nav-brand-sub">formerly Uskillbook</span>
-            </Link>
-          </div>
-
-          {/* MIDDLE — flexible inline search (opens the overlay on tap) */}
-          <button
-            type="button"
-            className={`nav-search-inline${searchPeek ? " peek" : ""}`}
-            onClick={() => {
-              trackEvent("search_opened", { source: "navbar_inline" });
-              setSearchInitialQuery("");
-              setSearchOpen(true);
-            }}
-            aria-label="Search books"
-          >
-            <Search size={18} />
-            <span className="nav-search-inline-ph">
-              <span className="nsi-long">Search books, authors…</span>
-              <span className="nsi-short">Search books</span>
+      <header ref={bar} className={`ln${hidden ? " ln-hide" : ""}${lifted ? " ln-up" : ""}`} onFocus={() => setHidden(false)}>
+        <LabSpeed />
+        <div className="ln-in">
+          <Link href="/" className="ln-brand" aria-label="TheBookX home">
+            <span className="ln-logo" aria-hidden="true">
+              TheBook<i>X</i>
             </span>
-          </button>
+            <small>formerly Uskillbook</small>
+          </Link>
 
-          {/* RIGHT — WhatsApp, profile, cart */}
-          <div className="nav-right">
-            {/* Phones, every page but home: search icon beside WhatsApp */}
-            {!isHome && (
-              <button
-                type="button"
-                className="nav-ic nav-search-ic"
-                aria-label="Search books"
-                data-no-busy
-                onClick={() => {
-                  setSearchInitialQuery("");
-                  setSearchOpen(true);
-                }}
-              >
-                <Search size={23} />
-              </button>
-            )}
-            <GetAppButton source="navbar" compact />
-            <a
-              href="https://wa.me/917710892108"
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="WhatsApp"
-              className="nav-ic"
+          <nav className="ln-links" aria-label="Main">
+            {LINKS.map((l) => (
+              <Link key={l.href} href={l.href} aria-current={path?.startsWith(l.href) ? "page" : undefined}>
+                {l.label}
+              </Link>
+            ))}
+          </nav>
+
+          <div className="ln-find">
+            <button type="button" className="ln-search" onClick={openSearch} data-no-busy>
+              <Search size={19} />
+              <span>
+                Search books<em>, authors</em>
+              </span>
+            </button>
+            <button
+              type="button"
+              className={`ln-pin${pin ? " set" : ""}`}
+              onClick={openPincodeSheet}
+              aria-label={pin ? `Delivery to ${pin} in ${eta}. Change pincode` : "Set your delivery pincode"}
+              data-no-busy
             >
-              <FaWhatsapp size={24} color="#25D366" />
-            </a>
-            <Link
-              href="/profile"
-              aria-label="Account"
-              className="nav-ic nav-profile"
-            >
-              <User size={24} />
+              {fast ? <Zap size={17} /> : <MapPin size={17} />}
+              <span>
+                <b>{pin ? eta : "Set pincode"}</b>
+                {pin ? <small>to {city || pin}</small> : null}
+              </span>
+            </button>
+          </div>
+
+          <div className="ln-acts">
+            <GetAppButton source="navbar" compact className="ln-app" />
+            <Link href="/wallet" className={`ln-ic ln-wal${wallet > 0 ? " has" : ""}`} aria-label={wallet === null ? "Wallet" : `Wallet, ₹${wallet}`}>
+              <Wallet size={21} />
+              {wallet > 0 && <span>₹{wallet}</span>}
             </Link>
-            <Link
-              href="/bag"
-              aria-label="Cart"
-              className="nav-ic nav-cart"
-              id="cart-fly-target"
-            >
-              <HiOutlineShoppingBag size={26} />
-              {cartCount > 0 && (
-                <span className="nav-cart-badge">
-                  {cartCount > 99 ? "99+" : cartCount}
-                </span>
-              )}
+            <NavbarGift />
+            <a href="https://wa.me/917710892108" target="_blank" rel="noopener noreferrer" aria-label="Chat on WhatsApp" className="ln-ic ln-wa">
+              <FaWhatsapp size={23} />
+            </a>
+            <Link href="/profile" aria-label="Account" className="ln-ic">
+              <User size={22} />
+            </Link>
+            <Link href="/bag" aria-label={`Bag, ${count} ${count === 1 ? "item" : "items"}`} className="ln-ic ln-bag" id="cart-fly-target">
+              <HiOutlineShoppingBag size={22} />
+              {count > 0 && <b key={count}>{count > 99 ? "99+" : count}</b>}
             </Link>
           </div>
-        </nav>
-
-        {/* Delivery stripe — part of the fixed header, so it stays put. */}
-        <DeliveryCheckBar />
-        {/* Rotating trust promo — black one-line stripe stuck below the navbar */}
-        <div className="nav-trust-stripe">
-          <RotatingTrust />
         </div>
+        {/* Bar hidden by CSS; mounted so its pincode sheet can open */}
+        <DeliveryCheckBar />
       </header>
-      {/* Spacer reserves the fixed navbar's height so content isn't hidden. */}
-      <div
-        className="navbar-spacer"
-        aria-hidden="true"
-        style={{ height: navH }}
-        suppressHydrationWarning
-      />
-      {/* Size the spacer to the real header height while the page is still
-          parsing (before first paint), so content below never jumps. */}
-      <script
-        dangerouslySetInnerHTML={{
-          __html:
-            "(function(){try{var s=document.currentScript,p=s&&s.previousElementSibling,h=p&&p.previousElementSibling;if(p&&h&&h.offsetHeight)p.style.height=h.offsetHeight+'px'}catch(e){}})()",
-        }}
-      />
-
-
-      <SearchOverlay
-        open={searchOpen}
-        onClose={() => setSearchOpen(false)}
-        initialQuery={searchInitialQuery}
-      />
-    </>
-  );
-}
-
-/* helper */
-function formatOfferMessage(offer) {
-  if (offer.type === "flat") {
-    return (
-      <>
-        Get <strong className="shinny-icon">₹{offer.value} OFF</strong> on
-        orders above ₹{offer.target}
-      </>
-    );
-  }
-
-  if (offer.type === "percentage") {
-    return (
-      <>
-        Get <strong className="shinny-icon">Free delivery</strong> on orders
-        above ₹{offer.target}
-      </>
-    );
-  }
-
-  return (
-    <>
-      <strong className="shinny-icon">Confirm order</strong> on orders above ₹
-      {offer.target}
+      <div className="ln-space" aria-hidden="true" />
+      <SearchOverlay open={search.open} onClose={() => setSearch({ open: false, q: "" })} initialQuery={search.q} />
     </>
   );
 }

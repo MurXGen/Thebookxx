@@ -1,0 +1,276 @@
+/* Order details ("Marker" theme). The frame is in components/account, the
+   pop-ups' own rules are in page.styles.css. Everything here is scoped to .ordp. */
+.ordp .acct-ttl p { font-size: 15.5px; overflow-wrap: anywhere; }
+.ordp :is(.od-items-chev) { flex: none; transition: transform .25s; }
+.ordp .od-items-chev.open { transform: rotate(180deg); }
+.od-cols { display: grid; grid-template-columns: minmax(0, 1fr); }
+.od-main, .od-side { min-width: 0; }
+/* Sections: a heading each, a cream band between them on phones and one line on
+   desktop. Nothing inside a section has a line except the bill's total. */
+.ordp :is(.od-ct, .od-resell, .od-bk, .od-giftmsg, .od-price-block, .od-more, .od-scratch-block, .rr-card:not(.rr-card-compact)) { margin: 0; padding: 24px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+.ordp .od-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 14px; }
+.ordp .od-sec-head .od-block-title { margin: 0; }
+
+/* ── Messages under the header ── */
+.ordp :is(.od-loyalty, .od-refund-banner, .od-verify2, .od-unconf-banner, .od-pp, .od-due) { margin: 14px 0 0; padding: 14px 16px; border: 0; border-radius: 18px; background: var(--brand-50); box-shadow: none; font-size: 15.5px; line-height: 1.45; color: var(--soft); }
+.ordp :is(.od-refund-banner, .od-unconf-banner, .od-verify2, .od-due-head, .od-pp-row) { display: flex; align-items: flex-start; gap: 13px; }
+.ordp :is(.od-loyalty, .od-refund-banner, .od-verify2, .od-unconf-banner, .od-due, .od-pp) strong { display: block; font-family: var(--lab-display), system-ui, sans-serif; font-size: 18px; font-weight: 700; line-height: 1.25; letter-spacing: -.02em; color: var(--ink); }
+.ordp :is(.od-loyalty-txt, .od-refund-txt, .od-unconf-txt, .od-verify2-tx, .od-pp-tx, .od-due-head > div) { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.ordp :is(.od-verify2-tx, .od-pp-tx) small { font-size: 16px; line-height: 1.4; }
+.ordp .od-loyalty { padding: 11px 16px; font-size: 15px; }
+.ordp .od-loyalty strong { font-size: 16.5px; }
+.ordp .od-loyalty-txt { gap: 0; }
+.ordp :is(.od-refund-ic, .od-unconf-ic, .od-verify-ic, .od-pp-ic) { flex: none; position: relative; width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink); }
+.ordp :is(.od-refund-ic, .od-unconf-ic, .od-verify-ic, .od-pp-ic) svg { width: 24px; height: 24px; }
+.ordp .od-due-head > svg { flex: none; width: 25px; height: 25px; color: var(--ink); }
+.ordp .od-verify-ic svg { width: 15px; height: 15px; }
+.ordp .od-verify-ring { position: absolute; inset: 0; border-radius: 50%; border: 3px solid var(--brand-200); border-top-color: var(--orange); animation: odSpin 1s linear infinite; }
+@keyframes odSpin { to { transform: rotate(360deg); } }
+.ordp .od-refund-banner.done { background: #e5f3eb; }
+.ordp .od-refund-banner.done .od-refund-ic { color: var(--green); }
+.ordp :is(.od-paynow-btn, .od-unconf-btn, .od-verify2-pay, .od-pp-pay) { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 50px; margin-top: 10px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--orange); color: var(--ink); font-size: 16.5px; font-weight: 700; cursor: pointer; }
+.ordp :is(.od-verify2-pay, .od-pp-pay) { flex: none; min-height: 48px; margin: 0; padding: 0 17px; }
+.ordp :is(.od-paynow-btn, .od-unconf-btn, .od-verify2-pay, .od-pp-pay):hover { background: var(--brand-400); }
+.ordp :is(.od-paynow-alt, .od-pp-wa) { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; margin-top: 6px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
+.ordp :is(.od-paynow-alt, .od-pp-wa) svg { width: 18px; height: 18px; color: #12763b; }
+.ordp .od-due-bill { display: grid; gap: 9px; margin: 14px 0 4px; }
+.ordp .od-due-bill > div { display: flex; justify-content: space-between; gap: 16px; font-size: 17px; }
+.ordp .od-due-bill dd { margin: 0; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ordp .od-due-bill .paid dd { color: var(--green); }
+.ordp .od-due-bill .total { padding-top: 10px; border-top: 1px solid var(--line); font-weight: 700; color: var(--ink); }
+.ordp .od-due-bill .total dd { font-size: 24px; font-weight: 700; }
+.ordp .od-due .od-paynow-btn, .ordp .od-unconf-banner .od-paynow-btn { width: 100%; max-width: 420px; }
+.ordp :is(.od-due, .od-unconf-txt) .od-paynow-alt { justify-content: flex-start; }
+.ordp .od-pp-row { align-items: center; }
+.ordp .od-pp-short { display: none; }
+.ordp .od-pp-hint { font-size: 15px; }
+.ordp .od-pp-clock { flex: none; position: relative; width: 54px; height: 54px; display: grid; place-items: center; }
+.ordp .od-pp-clock > svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ordp .od-pp-clock circle { fill: none; stroke-width: 4; stroke: var(--brand-200); }
+.ordp .od-pp-clock .od-pp-clock-fg { stroke: var(--orange); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+.ordp .od-pp-clock :is(b, span) { position: relative; font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+
+/* ── Where it is: a small card ── */
+.ordp .od-eta2 { position: relative; margin: 14px 0 0; padding: 16px; border: 1.5px solid var(--brand-200); border-radius: 18px; background: #fff; color: var(--ink); box-shadow: none; overflow: hidden; }
+.ordp .od-eta2-row { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.ordp .od-eta2-txt { flex: 1; min-width: 0; display: grid; gap: 2px; justify-items: start; }
+.ordp .od-eta2-kick { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; line-height: 1.3; color: var(--soft); }
+.ordp .od-eta2-kick svg { width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; }
+.ordp .od-eta2-kick :is(em, i) { font-style: normal; font-weight: 400; }
+.ordp .od-eta2-txt > strong { font-family: var(--lab-display), system-ui, sans-serif; font-size: 20px; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; }
+.ordp .od-eta2-note { display: flex; gap: 12px; margin-top: 14px; padding: 13px 0 0; border-top: 1px solid var(--line); }
+.ordp .od-eta2-note svg { flex: none; margin-top: 2px; color: var(--ink); }
+.ordp .od-eta2-note p { margin: 0; font-size: 16px; line-height: 1.45; color: var(--soft); overflow-wrap: anywhere; }
+.ordp .od-eta2-note b { display: block; font-weight: 700; color: var(--ink); }
+.ordp .od-eta2-txt > span { font-size: 15px; line-height: 1.35; color: var(--soft); }
+.ordp .od-eta2-act:empty { display: none; }
+.ordp .od-map-eta-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; margin-top: 7px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--brand-300); color: var(--ink); font-size: 15px; font-weight: 700; cursor: pointer; }
+.ordp .od-map-eta-btn svg { width: 16px; height: 16px; }
+.ordp .od-map-eta-btn:hover { background: var(--brand-400); }
+.ordp .od-map-eta-btn:disabled { opacity: .6; }
+.ordp .od-eta2-tile { flex: none; width: 58px; height: 64px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 0; background: var(--orange); color: var(--ink); box-shadow: none; clip-path: polygon(4% 3%, 100% 0, 96% 97%, 0 100%); }
+.ordp .od-eta2-tile small { font-size: 14px; font-weight: 600; line-height: 1.05; text-transform: none; letter-spacing: 0; opacity: 1; }
+.ordp .od-eta2-tile b { font-family: var(--lab-display), system-ui, sans-serif; font-size: 24px; font-weight: 700; line-height: 1; letter-spacing: -.03em; }
+.ordp .od-eta2-tile > svg { width: 26px; height: 26px; }
+.ordp .od-eta2-tile.done { background: var(--green); color: #fff; }
+.ordp .od-eta2-tile.off { background: #fbeae8; color: var(--red); }
+.ordp .od-last-scan { display: flex; align-items: flex-start; gap: 9px; margin-top: 10px; font-size: 15px; line-height: 1.4; }
+.ordp .od-last-scan svg { flex: none; width: 20px; height: 20px; margin-top: 1px; }
+.ordp .od-trk-city { margin-top: 8px; }
+.ordp .od-trk-city-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
+/* Thunder and Faster: lightning behind the card */
+.ordp .od-eta2 { isolation: isolate; }
+.ordp .od-storm { position: absolute; z-index: -1; inset: 0; pointer-events: none; animation: odFlash 5s 1s infinite; }
+.ordp .od-storm svg { position: absolute; top: -4px; right: 25%; width: 62px; height: 134px; opacity: 0; animation: odBolt 5s 1s infinite; }
+.ordp .od-storm svg + svg { right: 52%; height: 104px; animation-delay: 1.18s; }
+.ordp .od-storm path { fill: none; stroke: var(--brand-400); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+/* Two quick strikes, then quiet */
+@keyframes odBolt { 0% { opacity: 0; } 1% { opacity: 1; } 4% { opacity: .15; } 6% { opacity: 1; } 16%, 100% { opacity: 0; } }
+@keyframes odFlash { 0% { background: transparent; } 1% { background: var(--brand-50); } 4% { background: transparent; } 6% { background: var(--brand-50); } 18%, 100% { background: transparent; } }
+
+/* ── Who it is for: one list, icon | label over value ── */
+.ordp .od-ct { display: block; }
+.ordp .od-ct-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 14px; align-items: start; margin: 0; padding: 8px 0; border: 0; }
+.ordp .od-ct-who { padding-top: 0; }
+.ordp .od-ct-ic { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 0; background: none; color: var(--ink); }
+.ordp .od-ct-ic svg { width: 22px; height: 22px; }
+.ordp .od-ct-tx { min-width: 0; display: grid; gap: 2px; justify-items: start; font-size: 16px; line-height: 1.45; color: var(--soft); }
+.ordp .od-ct-tx > * { max-width: 100%; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+.ordp .od-ct-tx strong { font-size: 16.5px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+.ordp .od-ct-who .od-ct-tx { gap: 0; }
+.ordp .od-ct-who .od-ct-tx strong { font-size: 19px; font-weight: 700; line-height: 1.3; }
+.ordp .od-login-tag { display: inline-block; margin-left: 8px; padding: 1px 9px; border-radius: 8px; background: var(--brand-100); color: var(--ink); font-size: 14.5px; font-style: normal; font-weight: 600; }
+.ordp .od-edit-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 42px; padding: 0 15px; border: 0; border-radius: 12px; background: var(--brand-100); color: var(--ink); font-size: 16px; font-weight: 700; cursor: pointer; }
+.ordp .od-edit-btn:hover { background: var(--brand-200); }
+.ordp .od-edit-btn svg { width: 16px; height: 16px; }
+.ordp .od-ct-more { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 48px; margin: 0; padding: 0 0 0 38px; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 600; text-align: left; white-space: nowrap; cursor: pointer; }
+.ordp .od-ct-more > svg { width: 19px; height: 19px; }
+.ordp .od-ct-more-body { display: block; padding: 0; overflow: hidden; }
+.ordp .od-addr-pinlink, .ordp .od-email-add { padding: 5px 0; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 600; text-align: left; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
+.ordp .od-resd { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: 14px; width: 100%; min-height: 58px; padding: 4px 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.ordp .od-resd span { display: grid; gap: 1px; }
+.ordp .od-resd b { font-size: 16.5px; font-weight: 600; }
+.ordp .od-resd small { font-size: 15px; line-height: 1.35; color: var(--soft); }
+.ordp .od-resd:hover b { text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ordp .od-ready { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 50px; margin-top: 8px; padding: 6px 14px; border: 0; border-radius: 15px; background: var(--brand-100); color: var(--ink); font-size: 16px; text-align: left; cursor: pointer; }
+.ordp .od-ready:hover { background: var(--brand-200); }
+.ordp .od-ready-badge { flex: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; }
+.ordp .od-ready-badge svg { width: 18px; height: 18px; }
+.ordp .od-ready--warn .od-ready-badge { color: var(--red); }
+.ordp .od-ready-txt { flex: 1; min-width: 0; }
+.ordp :is(.od-ready-short, .od-ready-segs) { display: none; }
+.ordp .od-ready-count { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ordp .od-ready-go { flex: none; }
+
+/* ── Reselling ── */
+.ordp .od-resell-head { display: flex; gap: 14px; }
+.ordp .od-resell-ic svg { width: 23px; height: 23px; }
+.ordp .od-resell-head > div { display: grid; gap: 2px; font-size: 16px; line-height: 1.4; color: var(--soft); }
+.ordp .od-resell-head strong { font-size: 19px; font-weight: 700; color: var(--ink); }
+.ordp .od-resell-rows { display: grid; gap: 10px; margin-top: 16px; }
+.ordp .od-resell-rows > div { display: flex; justify-content: space-between; gap: 16px; font-size: 16.5px; }
+.ordp .od-resell-pay { font-weight: 700; color: var(--green); }
+.ordp .od-resell-how summary { min-height: 46px; display: flex; align-items: center; margin-top: 6px; font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
+.ordp .od-resell-how ol { display: grid; gap: 8px; margin: 0; padding-left: 22px; font-size: 16px; line-height: 1.45; color: var(--soft); }
+
+/* ── Books ── */
+.ordp .od-bk-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.ordp .od-bk-count { font-family: var(--lab-display), system-ui, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -.025em; }
+.ordp .od-bk-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 16px; font-weight: 600; }
+.ordp .od-bk-thumbs { display: flex; gap: 14px; margin-top: 10px; padding: 8px 0; overflow-x: auto; scrollbar-width: none; }
+.ordp .od-bk-cover { position: relative; flex: none; width: 66px; height: 96px; display: grid; place-items: center; border: 0; border-radius: 3px 7px 7px 3px; background: var(--brand-100); color: var(--ink); box-shadow: 0 4px 12px rgba(60, 42, 10, .2); overflow: visible; }
+.ordp .od-bk-cover img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
+.ordp .od-bk-cover i { position: absolute; top: -7px; left: auto; right: -7px; min-width: 27px; padding: 3px 6px; border-radius: 8px; background: var(--orange); color: var(--ink); font-size: 14px; font-weight: 700; font-style: normal; line-height: 1.2; text-align: center; }
+.ordp .od-bk-more { box-shadow: none; font-size: 18px; font-weight: 700; }
+.ordp .od-bk-list { overflow: hidden; }
+.ordp .od-bk-row { display: flex; align-items: center; gap: 16px; padding: 10px 8px 10px 0; border: 0; }
+.ordp .od-bk-info { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.ordp .od-bk-info b { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.ordp .od-bk-info small { font-size: 15px; line-height: 1.35; color: var(--soft); }
+.ordp .od-bk-amt { flex: none; display: grid; justify-items: end; }
+.ordp .od-bk-amt b { font-size: 18px; font-weight: 700; }
+.ordp .od-bk-amt s { font-size: 15px; color: var(--soft); }
+
+/* ── More: one list of everything else ── */
+.ordp .od-more-list { display: grid; gap: 0 72px; }
+.ordp .od-more-row { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 62px; padding: 6px 0; border: 0; background: none; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
+.ordp .od-more-row > svg { flex: none; }
+.ordp .od-more-row > span { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.ordp .od-more-row b { font-size: 17px; font-weight: 600; line-height: 1.3; }
+.ordp .od-more-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; line-height: 1.35; color: var(--soft); }
+.ordp .od-more-row:hover b { text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ordp .od-more-cancel :is(b, svg:first-child) { color: var(--red); }
+.ordp .od-more-note { margin: 8px 0 0; font-size: 15px; line-height: 1.5; color: var(--soft); }
+.ordp .od-more-note a { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+
+/* ── Tracking alerts ── */
+.ordp .psh-card.psh-card { display: flex; align-items: center; gap: 14px; width: 100%; margin: 0; padding: 0 !important; border: 0; border-radius: 0 !important; background: none; box-shadow: none; color: var(--ink); text-align: left; cursor: pointer; }
+.ordp .psh-card.psh-card > svg { flex: none; width: 23px; height: 23px; margin: 0 1px; padding: 0; background: none; color: var(--ink) !important; }
+.ordp .psh-card .psh-tx { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ordp .psh-card .psh-tx :is(b, small) { white-space: normal; overflow: visible; }
+.ordp .psh-card b { font-size: 17px; font-weight: 600; color: var(--ink); }
+.ordp .psh-card small { font-size: 15px; line-height: 1.35; color: var(--soft); }
+.ordp .psh-card-cta { flex: none; display: grid; place-items: center; min-height: 44px; padding: 0 17px; border-radius: 13px; background: var(--brand-300); color: var(--ink); font-size: 16px; font-weight: 700; }
+
+/* ── Tracking ID ── */
+.ordp .od-eta2-push { margin-top: 16px; }
+.ordp .od-eta2-push:not(:has(*)) { display: none; }
+
+/* ── Share & earn (delivered orders) ── */
+.ordp .rr-compact { padding: 0; }
+.ordp .rr-badge { gap: 9px; padding: 0; background: none; color: var(--ink); font-size: 20px; font-weight: 700; letter-spacing: -.02em; }
+.ordp .rr-badge svg { width: 21px; height: 21px; }
+.ordp .rr-compact-top .rr-how-link { min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ordp .rr-how-link svg { display: none; }
+.ordp .rr-compact-line { font-size: 16.5px; color: var(--soft); }
+.ordp .rr-compact-line b { color: var(--ink); }
+.ordp .rr-ach-scale { font-size: 15px; font-weight: 600; color: var(--soft); }
+.ordp .rr-claim { min-height: 54px; border-radius: 15px; background: var(--orange); color: var(--ink); font-size: 17px; font-weight: 700; box-shadow: none; }
+
+/* ── Gift note and the bill ── */
+.ordp .od-giftmsg { display: flex; gap: 14px; }
+.ordp .od-giftmsg-ic svg { width: 23px; height: 23px; }
+.ordp .od-giftmsg-label { font-size: 15px; color: var(--soft); }
+.ordp .od-giftmsg-text { margin-top: 3px; font-size: 18px; line-height: 1.45; }
+.ordp .od-block-title { margin: 0 0 14px; font-size: 22px; font-weight: 700; line-height: 1.25; letter-spacing: -.025em; text-transform: none; }
+.ordp .od-price-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 6px 0; border: 0; font-size: 16.5px; line-height: 1.4; color: var(--soft); }
+.ordp .od-price-row > :last-child { flex: none; color: var(--ink); font-variant-numeric: tabular-nums; }
+.ordp .od-price-row > .od-strike { color: var(--soft); text-decoration: line-through; }
+.ordp .od-price-row > .od-free, .ordp .od-price-save > :last-child { font-weight: 600; color: var(--green); }
+.ordp .od-bm-split { font-size: 15px; }
+.ordp :is(.od-price-sub, .od-price-total) { color: var(--ink); font-weight: 600; }
+.ordp .od-price-total { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 19px; font-weight: 700; }
+.ordp .od-price-total > :last-child { font-size: 23px; font-weight: 700; }
+.ordp .od-pay-due { margin-top: 12px; padding: 16px; border: 0; border-radius: 16px; background: var(--brand-100); }
+.ordp .od-pay-due-main { display: flex; align-items: baseline; justify-content: space-between; gap: 14px; }
+.ordp .od-pay-due-lbl { font-size: 17px; font-weight: 700; line-height: 1.3; }
+.ordp .od-pay-due-amt { font-size: 26px; font-weight: 700; }
+.ordp .od-pay-due-note { display: block; margin-top: 5px; font-size: 15.5px; line-height: 1.45; color: var(--soft); }
+.ordp .od-paid-row { display: flex; justify-content: space-between; gap: 18px; margin: 0; padding: 14px 0 0; border: 0; font-size: 16px; line-height: 1.4; color: var(--soft); }
+.ordp .od-paid-mode { font-weight: 600; text-align: right; color: var(--ink); }
+.ordp .od-bill-actions { display: grid; margin-top: 18px; }
+.ordp :is(.od-bill-btn, .od-return-btn) { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 52px; padding: 0 12px; border: 2px solid var(--line); border-radius: 15px; background: #fff; color: var(--ink); font-size: 16px; font-weight: 700; cursor: pointer; }
+.ordp :is(.od-bill-btn, .od-return-btn):hover { border-color: var(--ink); }
+.ordp :is(.od-bill-btn, .od-return-btn) svg { flex: none; width: 19px; height: 19px; }
+.ordp .od-return-btn { width: 100%; margin-top: 10px; }
+.ordp .od-return-raised { margin-top: 14px; padding: 16px; border: 0; border-radius: 16px; background: #e5f3eb; }
+.ordp .od-return-raised-top { display: flex; align-items: center; gap: 10px; font-size: 17px; font-weight: 700; color: var(--green); }
+.ordp .od-return-raised-sub { margin-top: 5px; font-size: 16px; line-height: 1.45; }
+
+/* Pay online instead of cash */
+.ordp .cpo-perks { gap: 6px 18px; }
+.ordp .cpo-verifying { border: 0; border-radius: 15px; background: var(--brand-100); font-size: 16px; color: var(--ink); }
+
+/* ── Readers also loved: cream stripe ── */
+.ordp .od-reco { margin: 0 calc(var(--x) * -1); padding: 28px 0 30px; border: 0; border-radius: 0; background: var(--brand-50); box-shadow: none; }
+.ordp .od-reco-head { display: grid; gap: 3px; margin: 0; padding: 0 var(--x); }
+.ordp .od-reco-title { font-size: clamp(25px, 3vw, 34px); font-weight: 700; line-height: 1.15; letter-spacing: -.035em; }
+.ordp .od-reco-sub { font-size: 16px; color: var(--soft); }
+.ordp .od-reco-rail { display: flex; gap: 18px; margin-top: 18px; padding: 0 var(--x) 6px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-left: var(--x); }
+.ordp .od-reco-item { flex: none; width: 208px; scroll-snap-align: start; }
+
+/* ── Scratch card and "good to know" ── */
+.ordp .od-scratch-ready { gap: 20px; max-width: 620px; }
+.ordp .od-scratch-title { margin: 0 0 6px; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -.025em; color: var(--ink); }
+.ordp .od-scratch-sub { font-size: 16px; line-height: 1.45; color: var(--soft); }
+.ordp .od-scratch-hint { font-size: 15px; font-weight: 600; color: var(--ink); }
+.ordp .od-scratch-hint svg { width: 17px; height: 17px; color: var(--ink); }
+.ordp .od-scratch-glow { display: none; }
+.ordp .od-scratch-foil { background: var(--orange); box-shadow: 0 12px 22px -12px rgba(100, 60, 10, .5); }
+.ordp .od-scratch-won { max-width: 620px; padding: 16px 18px; border: 0; border-radius: 18px; background: var(--brand-100); }
+.ordp .od-scratch-won-ic { width: 26px; height: auto; color: var(--ink) !important; }
+.ordp .od-scratch-won-txt strong { font-size: 17.5px; font-weight: 700; line-height: 1.25; color: var(--ink); }
+.ordp .od-scratch-won-txt span { font-size: 15px; color: var(--soft); }
+.ordp .od-scratch-won-btn { min-height: 44px; padding: 0 16px; border-radius: 13px; background: var(--orange); color: var(--ink); font-size: 16px; }
+.ordp .od-notfound-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; font-size: 17px; font-weight: 600; color: var(--ink); }
+.ordp .od-notfound-actions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+
+@media (max-width: 480px) {
+  .ordp .od-storm svg + svg { display: none; }
+  .ordp .od-eta2-kick { letter-spacing: -.02em; }
+  .ordp .od-eta2 { padding-inline: 14px; }
+  .ordp .od-eta2-row { gap: 10px; }
+  .ordp .od-eta2-tile { width: 54px; height: 60px; }
+  /* Nothing may float over the address while it is open */
+  body:has(.ordp .od-ct-more[aria-expanded="true"]) :is(.od-fabs, .pwa-promo-bar) { display: none !important; }
+  .ordp .od-reco-item { width: 168px; }
+  .ordp .od-reco-rail { gap: 14px; }
+  .ordp .od-ready-long { display: none; }
+  .ordp .od-ready-short { display: inline; }
+  .ordp .od-pp-long { display: none; }
+  .ordp .od-pp-short { display: block; }
+}
+@media (max-width: 959px) {
+  .ordp :is(.od-ct, .od-resell, .od-bk, .od-giftmsg, .od-price-block, .od-more, .od-scratch-block, .rr-card:not(.rr-card-compact)) { margin-inline: calc(var(--x) * -1); width: auto; max-width: none; padding: 22px var(--x); border-top: 10px solid var(--brand-50); }
+  .ordp .od-main > :first-child { border-top: 0; }
+}
+/* Two columns from 960px: the order on the left, the bill on the right */
+@media (min-width: 960px) {
+  .od-cols { grid-template-columns: minmax(0, 1fr) 440px; gap: 72px; }
+  .ordp .od-side { grid-column: 2; }
+  .ordp :is(.od-main, .od-side) > :first-child { border-top: 0; }
+  .ordp .od-more-list { grid-template-columns: 1fr 1fr; }
+  .ordp .od-eta2 { padding: 20px 22px; }
+  .ordp .od-eta2-txt > strong { font-size: 24px; }
+}
+@media (prefers-reduced-motion: reduce) { .ordp :is(.od-storm, .od-storm svg, .od-verify-ring) { animation: none; } }

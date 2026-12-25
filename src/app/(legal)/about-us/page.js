@@ -1,5 +1,5 @@
-import "./page.styles.css";
 import Link from "next/link";
+import { LegalHead } from "@/components/legal/LegalBits";
 import {
   BookOpen,
   Truck,
@@ -58,18 +58,13 @@ const PROMISES = [
 
 export default function AboutUs() {
   return (
-    <main className="legal-page about-page flex flex-col gap-24">
-      <div className="legal-header">
-        <h1>About TheBookX</h1>
-        <div className="legal-header-meta">
-          <p className="legal-intro">
-            TheBookX is an India-first online bookstore on a simple mission: make
-            great books affordable for every reader. From timeless classics to
-            the self-help and fiction everyone&apos;s talking about, we bring you a
-            hand-picked collection at prices that make it easy to keep reading.
-          </p>
-        </div>
-      </div>
+    <div className="legal-page wide">
+      <LegalHead title="About TheBookX" mark="TheBookX">
+          TheBookX is an India-first online bookstore on a simple mission: make
+          great books affordable for every reader. From timeless classics to
+          the self-help and fiction everyone&apos;s talking about, we bring you a
+          hand-picked collection at prices that make it easy to keep reading.
+      </LegalHead>
 
       <section id="our-story">
         <h2>Our story</h2>
@@ -92,7 +87,7 @@ export default function AboutUs() {
         <div className="contact-topics-grid">
           {PROMISES.map(({ icon: Icon, title, text }) => (
             <div className="contact-topic" key={title}>
-              <Icon size={18} className="contact-topic-icon" />
+              <Icon size={24} strokeWidth={1.8} className="contact-topic-icon" />
               <div>
                 <span className="contact-topic-title">{title}</span>
                 <p>{text}</p>
@@ -121,10 +116,10 @@ export default function AboutUs() {
           you find the right book.
         </p>
         <div className="about-cta-row">
-          <Link href="/books" className="pri-big-btn about-cta-btn">
+          <Link href="/books" className="lab-btn lab-btn-main">
             Browse all books
           </Link>
-          <Link href="/contact-us" className="sec-big-btn about-cta-btn">
+          <Link href="/contact-us" className="lab-btn">
             Contact us
           </Link>
         </div>
@@ -134,6 +129,6 @@ export default function AboutUs() {
           <Link href="/terms">terms</Link> policies.
         </p>
       </section>
-    </main>
+    </div>
   );
 }

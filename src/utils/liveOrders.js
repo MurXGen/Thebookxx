@@ -116,3 +116,16 @@ export async function fetchLiveOrders({ limit = 12 } = {}) {
 
   return _inflight;
 }
+
+let _real = null;
+/** Real recent orders only, no samples. [] when there are none or on an error. */
+export function fetchRealOrders({ limit = 12 } = {}) {
+  _real ||= fetch(`/api/live-orders?limit=${limit}`)
+    .then((r) => r.json())
+    .then((j) => (Array.isArray(j.orders) ? j.orders : []))
+    .catch(() => {
+      _real = null; // try again next time
+      return [];
+    });
+  return _real;
+}

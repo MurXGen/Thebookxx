@@ -1,5 +1,6 @@
 "use client";
 import "./ReviewRewardCard.styles.css";
+import "@/components/account/AccountSheets.styles.css";
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -11,8 +12,8 @@ import {
   XCircle,
   Sparkles,
   Camera,
-  X,
 } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { getSavedPhone } from "@/utils/userPhone";
 import { showToast } from "@/context/ToastContext";
 
@@ -209,7 +210,7 @@ export default function ReviewRewardCard({ orderId = "", phone: phoneProp = "", 
         <div className="rr-compact">
           <div className="rr-compact-top">
             <span className="rr-badge">
-              <Gift size={13} /> SHARE &amp; EARN
+              <Gift size={13} /> Share &amp; earn
             </span>
             <button
               type="button"
@@ -248,73 +249,50 @@ export default function ReviewRewardCard({ orderId = "", phone: phoneProp = "", 
       {howOpen &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
-            className="rr-how-overlay"
-            onClick={() => setHowOpen(false)}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div
-              className="rr-how-modal"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="rr-how-modal-head">
-                <span className="rr-how-modal-title">
-                  <Sparkles size={16} /> How it works
+          <Sheet onClose={() => setHowOpen(false)} icon={<Sparkles />} title="How it works">
+            <ol className="rr-how-steps">
+              <li>
+                <span className="rr-how-ic">
+                  <Camera size={14} />
                 </span>
-                <button
-                  type="button"
-                  className="rr-how-x"
-                  onClick={() => setHowOpen(false)}
-                  aria-label="Close"
-                >
-                  <X size={18} />
-                </button>
-              </div>
-              <ol className="rr-how-steps">
-                <li>
-                  <span className="rr-how-ic">
-                    <Camera size={14} />
-                  </span>
-                  <span className="rr-how-txt">
-                    <b>Record a reel or story</b> with your TheBookX books and
-                    share an honest review on Instagram or YouTube. Tag or
-                    mention <b>@thebookx</b> so we can find it.
-                  </span>
-                </li>
-                <li>
-                  <span className="rr-how-ic">
-                    <Upload size={14} />
-                  </span>
-                  <span className="rr-how-txt">
-                    <b>Submit it below</b> — paste the post link, upload a
-                    screenshot, and add your number. Takes under a minute.
-                  </span>
-                </li>
-                <li>
-                  <span className="rr-how-ic">
-                    <Clock size={14} />
-                  </span>
-                  <span className="rr-how-txt">
-                    <b>We verify your post</b> — usually within 24 hours. You
-                    can track the status right here on this card.
-                  </span>
-                </li>
-                <li>
-                  <span className="rr-how-ic">
-                    <Check size={14} />
-                  </span>
-                  <span className="rr-how-txt">
-                    <b>Get rewarded</b> — ₹50 to ₹{MAX_REWARD} (based on quality
-                    &amp; reach) is credited straight to your TheBookX account.
-                  </span>
-                </li>
-              </ol>
-              <p className="rr-how-note">
-                More genuine, higher-reach posts earn more. One reward per post.
-              </p>
-            </div>
-          </div>,
+                <span className="rr-how-txt">
+                  <b>Record a reel or story</b> with your TheBookX books and
+                  share an honest review on Instagram or YouTube. Tag or
+                  mention <b>@thebookx</b> so we can find it.
+                </span>
+              </li>
+              <li>
+                <span className="rr-how-ic">
+                  <Upload size={14} />
+                </span>
+                <span className="rr-how-txt">
+                  <b>Submit it below</b> — paste the post link, upload a
+                  screenshot, and add your number. Takes under a minute.
+                </span>
+              </li>
+              <li>
+                <span className="rr-how-ic">
+                  <Clock size={14} />
+                </span>
+                <span className="rr-how-txt">
+                  <b>We verify your post</b> — usually within 24 hours. You
+                  can track the status right here on this card.
+                </span>
+              </li>
+              <li>
+                <span className="rr-how-ic">
+                  <Check size={14} />
+                </span>
+                <span className="rr-how-txt">
+                  <b>Get rewarded</b> — ₹50 to ₹{MAX_REWARD} (based on quality
+                  &amp; reach) is credited straight to your TheBookX account.
+                </span>
+              </li>
+            </ol>
+            <p className="rr-how-note">
+              More genuine, higher-reach posts earn more. One reward per post.
+            </p>
+          </Sheet>,
           document.body,
         )}
 
@@ -331,103 +309,80 @@ export default function ReviewRewardCard({ orderId = "", phone: phoneProp = "", 
       {open &&
         typeof document !== "undefined" &&
         createPortal(
-          <div
-            className="rr-how-overlay"
-            onClick={() => setOpen(false)}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div
-              className="rr-how-modal rr-claim-modal"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="rr-how-modal-head">
-                <span className="rr-how-modal-title">
-                  <Gift size={16} /> Claim up to ₹{MAX_REWARD}
-                </span>
-                <button
-                  type="button"
-                  className="rr-how-x"
-                  onClick={() => setOpen(false)}
-                  aria-label="Close"
-                >
-                  <X size={18} />
-                </button>
+          <Sheet onClose={() => setOpen(false)} icon={<Gift />} title={<>Claim up to ₹{MAX_REWARD}</>} className="rr-claim-modal">
+            <div className="rr-form">
+              {/* Screenshot */}
+              <button type="button" className="rr-upload" onClick={pickFile}>
+                {shot ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img src={shot} alt="screenshot" className="rr-upload-img" />
+                ) : (
+                  <span className="rr-upload-ph">
+                    <Camera size={20} />
+                    <span>Upload screenshot of your post</span>
+                  </span>
+                )}
+              </button>
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                onChange={onFile}
+                style={{ display: "none" }}
+              />
+
+              {/* Platform */}
+              <div className="rr-plats">
+                {PLATFORMS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    className={`rr-plat${platform === p ? " on" : ""}`}
+                    onClick={() => setPlatform(p)}
+                  >
+                    {p}
+                  </button>
+                ))}
               </div>
-              <div className="rr-form">
-                {/* Screenshot */}
-                <button type="button" className="rr-upload" onClick={pickFile}>
-                  {shot ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img src={shot} alt="screenshot" className="rr-upload-img" />
-                  ) : (
-                    <span className="rr-upload-ph">
-                      <Camera size={20} />
-                      <span>Upload screenshot of your post</span>
-                    </span>
-                  )}
-                </button>
-                <input
-                  ref={fileRef}
-                  type="file"
-                  accept="image/*"
-                  onChange={onFile}
-                  style={{ display: "none" }}
-                />
 
-                {/* Platform */}
-                <div className="rr-plats">
-                  {PLATFORMS.map((p) => (
-                    <button
-                      key={p}
-                      type="button"
-                      className={`rr-plat${platform === p ? " on" : ""}`}
-                      onClick={() => setPlatform(p)}
-                    >
-                      {p}
-                    </button>
-                  ))}
-                </div>
+              {/* Link */}
+              <input
+                className="rr-input"
+                placeholder="Paste the post/reel/story link"
+                value={link}
+                onChange={(e) => setLink(e.target.value)}
+              />
 
-                {/* Link */}
-                <input
-                  className="rr-input"
-                  placeholder="Paste the post/reel/story link"
-                  value={link}
-                  onChange={(e) => setLink(e.target.value)}
-                />
+              {/* Phone */}
+              <input
+                className="rr-input"
+                inputMode="numeric"
+                maxLength={10}
+                placeholder="Your 10-digit mobile number"
+                value={phone}
+                onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
+              />
 
-                {/* Phone */}
-                <input
-                  className="rr-input"
-                  inputMode="numeric"
-                  maxLength={10}
-                  placeholder="Your 10-digit mobile number"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))}
-                />
-
-                <button
-                  type="button"
-                  className="rr-cta"
-                  onClick={submit}
-                  disabled={busy}
-                >
-                  {busy ? (
-                    "Submitting…"
-                  ) : (
-                    <>
-                      <Upload size={16} /> Submit for review
-                    </>
-                  )}
-                </button>
-                <p className="rr-fine">
-                  Reward amount is confirmed after we verify your post. Paid to
-                  your TheBookX wallet.
-                </p>
-              </div>
+              <button
+                type="button"
+                className="rr-cta"
+                onClick={submit}
+                disabled={busy}
+              >
+                {busy ? (
+                  "Submitting…"
+                ) : (
+                  <>
+                    <Upload size={16} /> Submit for review
+                  </>
+                )}
+              </button>
+              <p className="rr-fine">
+                Reward amount is confirmed after we verify your post. Paid to
+                your TheBookX wallet.
+              </p>
             </div>
-          </div>,
+          </Sheet>,
           document.body,
         )}
     </section>

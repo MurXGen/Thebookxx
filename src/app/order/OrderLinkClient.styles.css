@@ -1,20 +1,15 @@
-/* Styles used only by OrderLinkClient.jsx (split out of globals.css so other pages
-   don't download them). */
-
-.olink { min-height: 70vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
-
-.olink-card {
-  display: flex; flex-direction: column; align-items: center; gap: 8px;
-  width: min(380px, 100%); padding: 28px 22px; text-align: center;
-  border: 1px solid #ece6dc; border-radius: 20px; background: #fff;
+/* Order link landing ("Marker" theme): books into the bag, then checkout. */
+main.olink { max-width: none; width: 100%; margin: 0;
+  --ink: var(--brand-900); --soft: var(--brand-800); --line: var(--brand-200); --orange: var(--brand-500); --green: #0f7049;
+  font-family: var(--lab-sans), system-ui, sans-serif; color: var(--ink); background: #fff;
+  min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--brand-100);
 }
-
-.olink-card b { font-size: 18px; color: #1c1814; }
-
-.olink-card p { margin: 0; font-size: 13.5px; color: #6b5f52; }
-
-.olink-spin { color: #fb8500; }
-
-.olink-err-ic { color: #dc2626; }
-
-.olink-note { color: #b45309 !important; font-weight: 600; }
+.olink-card { display: flex; flex-direction: column; align-items: center; gap: 8px; max-width: 420px; text-align: center; }
+.olink-card :is(p, a) { font-family: inherit; }
+.olink-card b { margin-top: 10px; font-family: var(--lab-display), system-ui, sans-serif; font-size: 31px; font-weight: 700; line-height: 1.15; letter-spacing: -.035em; text-wrap: balance; }
+.olink-card p { margin: 0; font-size: 17px; line-height: 1.5; color: var(--soft); }
+.olink-spin { width: 44px; height: 44px; color: var(--orange); }
+.olink-err-ic { width: 44px; height: 44px; color: var(--ink); }
+.olink .olink-note { margin-top: 10px; padding: 12px 18px; border-radius: 14px; background: #fff; color: var(--ink); }
+.olink-card .pri-big-btn { min-height: 56px; margin-top: 18px; padding: 0 28px; border: 0; border-radius: 16px; background: var(--orange); color: var(--ink); font-size: 18px; font-weight: 700; box-shadow: none; }
+body:has(.olink), .app-shell:has(> main.olink) { max-width: none; }

@@ -1,9 +1,11 @@
 // Save a device's browser-push subscription, its topic choices and a small
 // bag / wishlist snapshot (book ids) to the "Web Push" sheet tab.
 // POST { action: "subscribe" | "prefs" | "snapshot", deviceId, phone, name,
-//        subscription?, prefs?, enabled?, cart?, wishlist?, known? }
+//        subscription?, prefs?, enabled?, cart?, wishlist?, known?,
+//        reading?: { time: "21:00" | "" to stop, book }, readDay? }
 
-import { pushRowAppend, pushRowUpdate, pushRowExists, sendPush, PUSH_TOPIC_KEYS } from "@/lib/webPushServer";
+import { pushRowAppend, pushRowUpdate, pushRowExists, pushHasColumn, sendPush, PUSH_TOPIC_KEYS } from "@/lib/webPushServer";
+import { readingSetPush } from "@/lib/pushMessages";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
 
 export const dynamic = "force-dynamic";
@@ -42,6 +44,19 @@ export async function POST(request) {
   if (phone.length === 10) data.Phone = phone;
   if (b?.name) data.Name = String(b.name).slice(0, 60);
 
+  // Daily reading reminder. Words around the values keep the sheet from turning
+  // them into its own time / date cells.
+  const readTime = b?.reading?.time;
+  if (readTime) {
+    if (!/^([01]\d|2[0-3]):(00|30)$/.test(readTime)) return Response.json({ ok: false, error: "bad time" }, { status: 400 });
+    if (!(await pushHasColumn("Read Time"))) return Response.json({ ok: false, error: "Read Time column missing" });
+    data["Read Time"] = `at ${readTime}`;
+  } else if (readTime === "") {
+    data["Read Time"] = "off";
+  }
+  if (b?.reading?.book) data["Read Book"] = String(b.reading.book).replace(/^[=+\-@\s]+/, "").slice(0, 80);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(b?.readDay || "")) data["Read Logged"] = `on ${b.readDay}`;
+
   if (action === "subscribe") {
     const sub = b?.subscription;
     const endpoint = String(sub?.endpoint || "");
@@ -54,12 +69,14 @@ export async function POST(request) {
     if (b?.welcome) {
       welcome = sendPush(
         { Subscription: data.Subscription },
-        {
-          title: "🔔 Notifications are on",
-          body: "You'll get order and tracking updates here, the moment your parcel moves.",
-          url: "https://thebookx.in/profile",
-          tag: "welcome",
-        },
+        readTime
+          ? readingSetPush(readTime)
+          : {
+              title: "🔔 Notifications are on",
+              body: "You'll get order and tracking updates here, the moment your parcel moves.",
+              url: "https://thebookx.in/profile",
+              tag: "welcome",
+            },
       ).catch(() => "failed");
     }
   } else if (action === "prefs") {

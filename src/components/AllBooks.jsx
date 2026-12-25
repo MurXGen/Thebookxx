@@ -4,10 +4,11 @@ import "./AllBooks.styles.css";
 import BookCard from "@/components/BookCard";
 import { books } from "@/utils/book";
 import { getCatalogueData } from "@/utils/catalogueUtils";
-import { ArrowRight, X, SlidersHorizontal, ArrowUpDown, ChevronDown, Library } from "lucide-react";
+import { X, SlidersHorizontal, ArrowUpDown, Library } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import CartBar from "./CartBar";
 import BookLoader from "./UI/BookLoader";
 
@@ -328,274 +329,215 @@ export default function AllBooks() {
       {/* ===== Filters Modal ===== */}
       <AnimatePresence>
         {showFiltersModal && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowFiltersModal(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => setShowFiltersModal(false)}
+            title="Filters"
+            action={<button type="button" className="sheet-link" onClick={clearFiltersStaged}>Clear</button>}
           >
-            <motion.div
-              className="bill-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
+            <div
+              className="address-form-content"
+              style={{ maxHeight: "70vh", overflowY: "auto" }}
             >
-              <div className="bill-header">
-                <span className="weight-600 font-16">Filters</span>
-                <div className="flex flex-row gap-12 items-center">
-                  <span
-                    className="cursor-pointer font-12 orange"
-                    onClick={clearFiltersStaged}
-                  >
-                    Clear
-                  </span>
-                  <span
-                    className="cursor-pointer"
-                    onClick={() => setShowFiltersModal(false)}
-                  >
-                    <X size={16} />
-                  </span>
-                </div>
-              </div>
-
-              <div
-                className="address-form-content"
-                style={{ maxHeight: "70vh", overflowY: "auto" }}
-              >
-                {/* Category */}
-                <div className="input-group">
-                  <label className="weight-600">Category</label>
-                  <span className="font-10 dark-50">
-                    Select one or more categories
-                  </span>
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "row",
-                      gap: "8px",
-                      marginTop: "8px",
-                      overflowX: "scroll",
-                    }}
-                  >
-                    {categoryData.map((cat) => {
-                      const isSelected = stagedCategories.includes(cat.key);
-                      return (
-                        <button
-                          key={cat.key}
-                          type="button"
-                          onClick={() => toggleStagedCategory(cat.key)}
-                          className={`sec-mid-btn ${isSelected ? "active" : ""}`}
-                          aria-pressed={isSelected}
+              {/* Category */}
+              <div className="input-group">
+                <label className="weight-600">Category</label>
+                <span className="font-10 dark-50">
+                  Select one or more categories
+                </span>
+                <div
+                  style={{
+                    display: "flex",
+                    flexDirection: "row",
+                    gap: "8px",
+                    marginTop: "8px",
+                    overflowX: "scroll",
+                  }}
+                >
+                  {categoryData.map((cat) => {
+                    const isSelected = stagedCategories.includes(cat.key);
+                    return (
+                      <button
+                        key={cat.key}
+                        type="button"
+                        onClick={() => toggleStagedCategory(cat.key)}
+                        className={`sec-mid-btn ${isSelected ? "active" : ""}`}
+                        aria-pressed={isSelected}
+                        style={{
+                          minWidth: "fit-content",
+                          maxWidth: "fit-content",
+                          border: `1.5px solid ${isSelected ? "#fb8500" : "#e5e7eb"}`,
+                          background: isSelected ? "#fff4e5" : "#fff",
+                          color: isSelected ? "#fb8500" : "#374151",
+                          fontWeight: isSelected ? 600 : 500,
+                          transition: "all 0.15s ease",
+                          cursor: "pointer",
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: "4px",
+                        }}
+                      >
+                        <span
                           style={{
                             minWidth: "fit-content",
                             maxWidth: "fit-content",
-                            border: `1.5px solid ${isSelected ? "#fb8500" : "#e5e7eb"}`,
-                            background: isSelected ? "#fff4e5" : "#fff",
-                            color: isSelected ? "#fb8500" : "#374151",
-                            fontWeight: isSelected ? 600 : 500,
-                            transition: "all 0.15s ease",
-                            cursor: "pointer",
-                            display: "inline-flex",
-                            alignItems: "center",
-                            gap: "4px",
                           }}
                         >
-                          <span
-                            style={{
-                              minWidth: "fit-content",
-                              maxWidth: "fit-content",
-                            }}
-                          >
-                            {cat.label}
-                          </span>
-                          <span
-                            style={{
-                              fontSize: "10px",
-                              opacity: isSelected ? 0.8 : 0.6,
-                              fontWeight: 500,
-                            }}
-                          >
-                            ({cat.count})
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Price Range */}
-                <div className="input-group">
-                  <label className="weight-600">Price Range</label>
-                  <span className="font-10 dark-50">
-                    Books range from ₹{priceBounds.min} to ₹{priceBounds.max}
-                  </span>
-                  <div
-                    className="flex flex-row gap-12"
-                    style={{ marginTop: "8px" }}
-                  >
-                    <div className="input-group flex-1" style={{ margin: 0 }}>
-                      <label className="font-12">Min ₹</label>
-                      <input
-                        type="number"
-                        className="sec-mid-btn width100"
-                        placeholder={`${priceBounds.min}`}
-                        value={stagedPriceMin}
-                        onChange={(e) =>
-                          setStagedPriceMin(
-                            e.target.value.replace(/[^0-9]/g, ""),
-                          )
-                        }
-                      />
-                    </div>
-                    <div className="input-group flex-1" style={{ margin: 0 }}>
-                      <label className="font-12">Max ₹</label>
-                      <input
-                        type="number"
-                        className="sec-mid-btn width100"
-                        placeholder={`${priceBounds.max}`}
-                        value={stagedPriceMax}
-                        onChange={(e) =>
-                          setStagedPriceMax(
-                            e.target.value.replace(/[^0-9]/g, ""),
-                          )
-                        }
-                      />
-                    </div>
-                  </div>
+                          {cat.label}
+                        </span>
+                        <span
+                          style={{
+                            fontSize: "10px",
+                            opacity: isSelected ? 0.8 : 0.6,
+                            fontWeight: 500,
+                          }}
+                        >
+                          ({cat.count})
+                        </span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
-              <div className="flex flex-row gap-12 p-20">
-                <button className="pri-big-btn flex-1" onClick={applyFilters}>
-                  Apply Filters
-                  {stagedCategories.length > 0 && (
-                    <span
-                      style={{
-                        marginLeft: "8px",
-                        background: "rgba(255,255,255,0.25)",
-                        padding: "1px 8px",
-                        borderRadius: "999px",
-                        fontSize: "11px",
-                      }}
-                    >
-                      {stagedCategories.length}
-                    </span>
-                  )}
-                </button>
-                <button
-                  className="sec-mid-btn"
-                  onClick={() => setShowFiltersModal(false)}
+              {/* Price Range */}
+              <div className="input-group">
+                <label className="weight-600">Price Range</label>
+                <span className="font-10 dark-50">
+                  Books range from ₹{priceBounds.min} to ₹{priceBounds.max}
+                </span>
+                <div
+                  className="flex flex-row gap-12"
+                  style={{ marginTop: "8px" }}
                 >
-                  Cancel
-                </button>
+                  <div className="input-group flex-1" style={{ margin: 0 }}>
+                    <label className="font-12">Min ₹</label>
+                    <input
+                      type="number"
+                      className="sec-mid-btn width100"
+                      placeholder={`${priceBounds.min}`}
+                      value={stagedPriceMin}
+                      onChange={(e) =>
+                        setStagedPriceMin(
+                          e.target.value.replace(/[^0-9]/g, ""),
+                        )
+                      }
+                    />
+                  </div>
+                  <div className="input-group flex-1" style={{ margin: 0 }}>
+                    <label className="font-12">Max ₹</label>
+                    <input
+                      type="number"
+                      className="sec-mid-btn width100"
+                      placeholder={`${priceBounds.max}`}
+                      value={stagedPriceMax}
+                      onChange={(e) =>
+                        setStagedPriceMax(
+                          e.target.value.replace(/[^0-9]/g, ""),
+                        )
+                      }
+                    />
+                  </div>
+                </div>
               </div>
-            </motion.div>
-          </motion.div>
+            </div>
+
+            <div className="flex flex-row gap-12 p-20">
+              <button className="pri-big-btn flex-1" onClick={applyFilters}>
+                Apply Filters
+                {stagedCategories.length > 0 && (
+                  <span
+                    style={{
+                      marginLeft: "8px",
+                      background: "rgba(255,255,255,0.25)",
+                      padding: "1px 8px",
+                      borderRadius: "999px",
+                      fontSize: "11px",
+                    }}
+                  >
+                    {stagedCategories.length}
+                  </span>
+                )}
+              </button>
+              <button
+                className="sec-mid-btn"
+                onClick={() => setShowFiltersModal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* ===== Sort Modal ===== */}
       <AnimatePresence>
         {showSortModal && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowSortModal(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => setShowSortModal(false)}
+            title="Sort By"
+            action={<button type="button" className="sheet-link" onClick={clearSortStaged}>Clear</button>}
+            className="flex flex-col gap-12"
           >
-            <motion.div
-              className="bill-modal flex flex-col gap-12"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.4, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16">Sort By</span>
-                <div className="flex flex-row gap-12 items-center">
-                  <span
-                    className="cursor-pointer font-12 orange"
-                    onClick={clearSortStaged}
-                  >
-                    Clear
-                  </span>
-                  <span
-                    className="cursor-pointer"
-                    onClick={() => setShowSortModal(false)}
-                  >
-                    <X size={16} />
-                  </span>
-                </div>
-              </div>
-
-              <div className="address-form-content">
-                <div
-                  style={{
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: "8px",
-                  }}
-                >
-                  {SORT_OPTIONS.map((opt) => {
-                    const isSelected = stagedSort === opt.key;
-                    return (
-                      <label
-                        key={opt.key}
+            <div className="address-form-content">
+              <div
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: "8px",
+                }}
+              >
+                {SORT_OPTIONS.map((opt) => {
+                  const isSelected = stagedSort === opt.key;
+                  return (
+                    <label
+                      key={opt.key}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: "14px 16px",
+                        borderRadius: "10px",
+                        border: `1.5px solid ${isSelected ? "#fb8500" : "#e5e7eb"}`,
+                        background: isSelected ? "#fff4e5" : "#fff",
+                        cursor: "pointer",
+                        transition: "all 0.15s ease",
+                      }}
+                    >
+                      <span
+                        className="font-14"
                         style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          padding: "14px 16px",
-                          borderRadius: "10px",
-                          border: `1.5px solid ${isSelected ? "#fb8500" : "#e5e7eb"}`,
-                          background: isSelected ? "#fff4e5" : "#fff",
-                          cursor: "pointer",
-                          transition: "all 0.15s ease",
+                          fontWeight: isSelected ? 600 : 500,
+                          color: isSelected ? "#fb8500" : "#374151",
                         }}
                       >
-                        <span
-                          className="font-14"
-                          style={{
-                            fontWeight: isSelected ? 600 : 500,
-                            color: isSelected ? "#fb8500" : "#374151",
-                          }}
-                        >
-                          {opt.label}
-                        </span>
-                        <input
-                          type="radio"
-                          name="sort"
-                          value={opt.key}
-                          checked={isSelected}
-                          onChange={() => setStagedSort(opt.key)}
-                          style={{ accentColor: "#fb8500" }}
-                        />
-                      </label>
-                    );
-                  })}
-                </div>
+                        {opt.label}
+                      </span>
+                      <input
+                        type="radio"
+                        name="sort"
+                        value={opt.key}
+                        checked={isSelected}
+                        onChange={() => setStagedSort(opt.key)}
+                        style={{ accentColor: "#fb8500" }}
+                      />
+                    </label>
+                  );
+                })}
               </div>
+            </div>
 
-              <div className="flex flex-row gap-12 p-20">
-                <button className="pri-big-btn flex-1" onClick={applySort}>
-                  Apply Sort
-                </button>
-                <button
-                  className="sec-mid-btn"
-                  onClick={() => setShowSortModal(false)}
-                >
-                  Cancel
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+            <div className="flex flex-row gap-12 p-20">
+              <button className="pri-big-btn flex-1" onClick={applySort}>
+                Apply Sort
+              </button>
+              <button
+                className="sec-mid-btn"
+                onClick={() => setShowSortModal(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 

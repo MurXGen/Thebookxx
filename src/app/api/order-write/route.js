@@ -15,8 +15,21 @@ import {
   ORDERS_SHEET_NAME,
   reconcileOrderWalletDebit,
   readOrderRowById,
+  walletRowsForPhone,
+  walletAppend,
 } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
+import { isAdmin, denyAdmin } from "@/lib/adminAuth";
+import {
+  orderClosed,
+  shopperAppend,
+  shopperUpdate,
+  shopperWalletRow,
+  topUpUncovered,
+  walletKind,
+} from "@/lib/orderWriteRules";
+import { computeWalletLedger } from "@/utils/walletLedger";
+import { GET as walletGET } from "@/app/api/wallet/route";
 import { englishRow } from "@/utils/toEnglish";
 
 // When an order is written, record its wallet spend as a debit — server-side
@@ -27,7 +40,7 @@ import { englishRow } from "@/utils/toEnglish";
 // decided at read time by /api/wallet, based on the linked order's status. So an
 // unpaid UPI draft stores the debit but doesn't reduce the balance until it's
 // confirmed — no dropped deductions, no double-counting.
-async function reconcileOrderWallet({ action, orderId, data }) {
+async function reconcileOrderWallet({ action, orderId, data, row: known }) {
   try {
     let phone;
     let walletApplied;
@@ -44,7 +57,7 @@ async function reconcileOrderWallet({ action, orderId, data }) {
       // Wallet Applied, preferring any amount carried in this update's payload.
       oid = String(orderId ?? "").trim();
       if (!oid) return;
-      const row = await readOrderRowById(oid);
+      const row = known || (await readOrderRowById(oid));
       phone = row?.["Phone Number"];
       walletApplied =
         data && data["Wallet Applied"] != null
@@ -66,10 +79,73 @@ async function reconcileOrderWallet({ action, orderId, data }) {
   }
 }
 
+const deny = (error) => Response.json({ success: false, error }, { status: 403 });
+
+const istStamp = () =>
+  new Date()
+    .toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour12: false })
+    .replace(",", "");
+
+// A shopper's wallet entry: the server checks the order and the ledger, then
+// writes its own row (see lib/orderWriteRules). Never a free-form credit.
+const walletBusy = new Set(); // one write at a time per phone on this instance
+async function shopperWallet(data) {
+  const kind = walletKind(data);
+  if (!kind) return deny("not allowed");
+  const phone = String(data["Phone Number"]).replace(/\D/g, "").slice(-10);
+  if (walletBusy.has(phone)) return Response.json({ success: false, error: "busy" }, { status: 409 });
+  walletBusy.add(phone);
+  try {
+    let order = null;
+    if (kind === "orderScratch" || kind === "review") {
+      const oid = String(data["Order ID"]).trim();
+      order = await readOrderRowById(oid);
+      if (!order) {
+        // Placed seconds ago: the sheet needs a moment to show it.
+        await new Promise((r) => setTimeout(r, 1500));
+        order = await readOrderRowById(oid);
+      }
+    }
+    const ledger = await walletRowsForPhone(phone);
+    const r = shopperWalletRow(kind, data, { ledger, order, now: istStamp() });
+    if (r.error) return deny(r.error);
+    if (r.already) return Response.json({ success: true, already: true });
+    const res = await walletAppend(r.row);
+    return Response.json({ success: !!res?.success }, { status: res?.success ? 200 : 502 });
+  } catch {
+    return Response.json({ success: false }, { status: 502 });
+  } finally {
+    // Held a little longer so a double tap can't beat the sheet's read lag.
+    setTimeout(() => walletBusy.delete(phone), 4000).unref?.();
+  }
+}
+
+// Top-up bigger than the amount to pay: only real when the wallet itself pays
+// the rest (full-wallet coupon), so check what that phone actually has.
+async function dropFakeTopUp(request, data, row) {
+  if (!topUpUncovered(data, row)) return data;
+  const n = (k) => parseFloat(data[k] ?? row?.[k] ?? 0) || 0;
+  try {
+    const phone = String(data["Phone Number"] ?? row?.["Phone Number"] ?? "").replace(/\D/g, "").slice(-10);
+    const res = await walletGET(new Request(`http://local/api/wallet?phone=${phone}`, { headers: request.headers }));
+    const j = await res.json();
+    const { balance } = computeWalletLedger((j.entries || []).map((e) => ({ ...e, date: new Date(e.date) })));
+    if (n("Wallet Top-up") <= n("Total Amount") + Math.min(n("Wallet Applied"), balance)) return data;
+  } catch {
+    /* can't tell → treat as not covered */
+  }
+  return { ...data, "Wallet Top-up": "0" };
+}
+
 export async function POST(request) {
-  const ip = clientIp(request);
-  const rl = rateLimit(`order-write:${ip}`, { limit: 20, windowMs: 60000 });
-  if (!rl.allowed) return tooMany(rl.retryAfter);
+  // Manage Orders (signed in) is trusted with any row and has no click limit;
+  // everyone else goes through the shopper rules below.
+  const admin = isAdmin(request);
+  if (!admin) {
+    const ip = clientIp(request);
+    const rl = rateLimit(`order-write:${ip}`, { limit: 20, windowMs: 60000 });
+    if (!rl.allowed) return tooMany(rl.retryAfter);
+  }
 
   let payload;
   try {
@@ -80,7 +156,8 @@ export async function POST(request) {
 
   const { action, orderId, target } = payload || {};
   // Hindi / Marathi / … names and addresses are stored in English letters.
-  const data = englishRow(payload?.data);
+  let data = englishRow(payload?.data);
+  let row = null;
   if (action !== "append" && action !== "update" && action !== "bulkUpdate") {
     return Response.json(
       { success: false, error: "invalid action" },
@@ -92,6 +169,22 @@ export async function POST(request) {
       { success: false, error: "orderId required for update" },
       { status: 400 },
     );
+  }
+
+  if (!admin) {
+    if (action === "bulkUpdate") return denyAdmin();
+    if (target === "wallet") return action === "append" ? shopperWallet(data) : deny("not allowed");
+    if (action === "append") {
+      if (target === "edit") return deny("not allowed");
+      data = shopperAppend(data);
+      if (!data) return deny("not allowed");
+    } else {
+      row = await readOrderRowById(orderId);
+      const r = shopperUpdate(data, row);
+      if (r.error) return Response.json({ success: false, error: r.error }, { status: orderClosed(row) ? 409 : 403 });
+      data = r.data;
+    }
+    data = await dropFakeTopUp(request, data, row);
   }
 
   // Bulk update: ONE client request → the server fans out each row update to the
@@ -171,7 +264,7 @@ export async function POST(request) {
     // Order writes (not wallet/edit) reconcile the wallet spend server-side.
     // Awaited so it completes before the serverless function can freeze.
     if (target !== "wallet" && target !== "edit") {
-      await reconcileOrderWallet({ action, orderId, data });
+      await reconcileOrderWallet({ action, orderId, data, row });
     }
     return Response.json({ success: true });
   } catch (e) {

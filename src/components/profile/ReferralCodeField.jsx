@@ -65,7 +65,7 @@ export default function ReferralCodeField() {
             onChange={(e) => onChange(e.target.value)}
           />
         </div>
-        <p className="refcode-hint">Get ₹30 off your first order 🎁</p>
+        <p className="refcode-hint">Get ₹30 off your first order</p>
       </div>
     </div>
   );

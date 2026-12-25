@@ -10,6 +10,7 @@
 
 import { notesAppend, notesAllRows, notesUpdate } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
+import { isAdmin, denyAdmin } from "@/lib/adminAuth";
 
 const fmtTs = (d) => {
   const p = (n) => String(n).padStart(2, "0");
@@ -19,6 +20,7 @@ const fmtTs = (d) => {
 };
 
 export async function GET(request) {
+  if (!isAdmin(request)) return denyAdmin();
   const ip = clientIp(request);
   const rl = rateLimit(`notes-get:${ip}`, { limit: 40, windowMs: 60000 });
   if (!rl.allowed) return tooMany(rl.retryAfter);
@@ -45,6 +47,7 @@ export async function GET(request) {
 }
 
 export async function POST(request) {
+  if (!isAdmin(request)) return denyAdmin();
   const ip = clientIp(request);
   const rl = rateLimit(`notes-post:${ip}`, { limit: 20, windowMs: 60000 });
   if (!rl.allowed) return tooMany(rl.retryAfter);

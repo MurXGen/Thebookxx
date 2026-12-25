@@ -3,10 +3,10 @@
 // "Started At" is the landing time, "Converted" = Yes once they order.
 // Also carts by the hour they were started ("Abandoned Cart" tab, "First
 // Added"), split into converted vs still sitting in the bag.
-// GET ?days=1|7|14|30 (IST days, today included). Admin only (x-admin-code).
+// GET ?days=1|7|14|30 (IST days, today included). Admin only (admin sign-in cookie).
 // Read-only.
 
-import { isValidAdminCode } from "@/lib/adminCode";
+import { isAdmin } from "@/lib/adminAuth";
 import { gvizQuery, tableToObjects, TIMERS_SHEET_NAME, ABANDONED_CART_SHEET_NAME } from "@/lib/serverSheets";
 import { parseSheetTime } from "@/lib/sheetTime";
 
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 const IST = 330 * 60000;
 
 export async function GET(request) {
-  if (!isValidAdminCode(request.headers.get("x-admin-code")))
+  if (!isAdmin(request))
     return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
   const days = Math.min(30, Math.max(1, parseInt(new URL(request.url).searchParams.get("days") || "1", 10) || 1));
 

@@ -10,12 +10,12 @@ import { usePathname } from "next/navigation";
 // The popup's code downloads only when it's about to show.
 let popupP = null;
 const loadPopup = () => (popupP ||= import("@/components/WelcomeCouponPopup").then((m) => m.default));
-import { claimGiftOffer, freeDeliveryOfferOn, FREE_DELIVERY_OFFER_AT } from "@/utils/cartOffers";
+import { claimGiftOffer, freeDeliveryOfferOn, FREE_DELIVERY_OFFER_AT, GIFT_OPEN_EVENT, GIFT_SEEN_KEY } from "@/utils/cartOffers";
 import { trackOfferClaim } from "@/utils/cartEvents";
 import { showToast } from "@/context/ToastContext";
 import { trackEvent } from "@/lib/ga";
 
-const SEEN_KEY = "tbx_gift_prompt_seen";
+const SEEN_KEY = GIFT_SEEN_KEY;
 const DELAY_MS = 2500; // after the first scroll / tap
 
 const onPromptPage = (p = "") => p === "/" || p.startsWith("/books/");
@@ -78,6 +78,20 @@ export default function GiftOfferPrompt() {
     };
   }, [pathname]);
 
+  // The navbar's gift icon opens it again, on any page
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    const onAsk = () =>
+      loadPopup().then((C) => {
+        setPopup(() => C);
+        setAsked(true);
+        setOpen(true);
+        trackEvent("gift_navbar_tap", { page: window.location.pathname });
+      });
+    window.addEventListener(GIFT_OPEN_EVENT, onAsk);
+    return () => window.removeEventListener(GIFT_OPEN_EVENT, onAsk);
+  }, []);
+
   useEffect(() => {
     if (open) shownRef.current = true;
     // Closed (claimed or "Maybe later") → the next popup may show.
@@ -96,7 +110,7 @@ export default function GiftOfferPrompt() {
     );
   };
 
-  if (!onPromptPage(pathname) || !Popup) return null;
+  if (!Popup || (!asked && !onPromptPage(pathname))) return null;
   const WelcomeCouponPopup = Popup;
   return (
     <WelcomeCouponPopup
@@ -106,7 +120,6 @@ export default function GiftOfferPrompt() {
       onClose={() => setOpen(false)}
       freeBookmarks={1}
       deliveryFree
-      freeAt={FREE_DELIVERY_OFFER_AT}
     />
   );
 }

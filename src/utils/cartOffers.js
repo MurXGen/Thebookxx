@@ -51,6 +51,22 @@ export const claimGiftOffer = () => {
     window.dispatchEvent(new Event(GIFT_CLAIMED_EVENT));
   } catch {}
 };
+// The gift pop-up was shown but the gifts are not claimed yet: the navbar
+// keeps a small gift icon (the bag has its own).
+export const GIFT_SEEN_KEY = "tbx_gift_prompt_seen";
+export const GIFT_OPEN_EVENT = "tbx:gift-open"; // opens the pop-up again
+export const giftsWaiting = () => {
+  try {
+    return localStorage.getItem(GIFT_SEEN_KEY) === "1" && !freeDeliveryOfferOn();
+  } catch {
+    return false;
+  }
+};
+export const onGiftsChange = (cb) => {
+  const on = [GIFT_CLAIMED_EVENT, "tbx:gift-done", "storage"];
+  on.forEach((e) => window.addEventListener(e, cb));
+  return () => on.forEach((e) => window.removeEventListener(e, cb));
+};
 // The threshold that applies right now (₹179 once the gift is claimed).
 export const freeDeliveryAt = () =>
   freeDeliveryOfferOn() ? FREE_DELIVERY_OFFER_AT : FREE_DELIVERY_BASE_AT;

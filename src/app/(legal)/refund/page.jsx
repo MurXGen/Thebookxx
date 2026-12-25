@@ -18,6 +18,7 @@ import {
 } from "@/lib/policy";
 import {
   LegalGlance,
+  LegalHead,
   LegalToc,
   GrievanceCard,
   legalLinks,
@@ -80,23 +81,15 @@ const SECTIONS = [
 
 export default function RefundCancellationPolicy() {
   return (
-    <main className="legal-page">
-      <div className="legal-header">
-        <h1>Refund &amp; Cancellation Policy</h1>
-        <div className="legal-header-meta">
-          <span className="last-updated">
-            Last updated: {POLICY_EFFECTIVE_DATE}
-          </span>
-          <p className="legal-intro">
-            We want every book to reach you in good shape. If something goes
-            wrong, this page explains exactly what we do about it: how to cancel,
-            how to report a problem, how much you get back, and where the money
-            goes. It applies to orders placed on{" "}
-            <a href="https://thebookx.in">thebookx.in</a> and is part of our
-            agreement with you, together with our {legalLinks}.
-          </p>
-        </div>
-      </div>
+    <div className="legal-page">
+      <LegalHead title="Refund & Cancellation Policy" mark="Refund" updated={POLICY_EFFECTIVE_DATE}>
+          We want every book to reach you in good shape. If something goes
+          wrong, this page explains exactly what we do about it: how to cancel,
+          how to report a problem, how much you get back, and where the money
+          goes. It applies to orders placed on{" "}
+          <a href="https://thebookx.in">thebookx.in</a> and is part of our
+          agreement with you, together with our {legalLinks}.
+      </LegalHead>
 
       <LegalGlance items={GLANCE} />
       <LegalToc sections={SECTIONS} />
@@ -506,6 +499,6 @@ export default function RefundCancellationPolicy() {
           version that was live when you placed it.
         </p>
       </section>
-    </main>
+    </div>
   );
 }

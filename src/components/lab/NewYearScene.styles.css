@@ -1,0 +1,144 @@
+/* 2027 kicks 2026 out. Every part shares one 4s clock (--t), so the keyframe
+   percentages line up: 32% arrives, 41.5% kick, 69% lands. The plain rules are
+   the final picture; motion is only added where it is welcome. */
+.ny-bye { opacity: 0; }
+
+/* The numbers stand just above where the stripe fades into the page */
+.ny-old, .ny-new { grid-area: 1 / 1; position: relative; display: flex; }
+.ny-old { color: var(--brand-400); }
+.ny-old i { opacity: 0; }
+.ny-new i { transform-origin: 50% 100%; }
+.ny-new > i:nth-child(4) b { transform-origin: 62% 14%; }
+.ny-new::before { content: ""; position: absolute; z-index: -1; inset: .16em -.13em .07em; background: var(--brand-500); clip-path: polygon(1.5% 5%, 100% 0, 98.5% 94%, 0 100%); transform-origin: 0 50%; }
+.ny-new { isolation: isolate; }
+.ny-ln { position: absolute; top: 6%; width: .2em; height: .36em; stroke: var(--brand-900); stroke-width: 5; stroke-linecap: round; }
+.ny-ln.r { left: calc(100% + .22em); }
+.ny-ln.l { right: calc(100% + .22em); scale: -1 1; }
+.ny-hit { position: absolute; left: calc(50% - 1.5em); bottom: .02em; width: .62em; height: .62em; fill: var(--brand-500); opacity: 0; }
+.ny-pop { position: absolute; inset: auto 0 .1em; font-size: clamp(16px, 1.9vw, 27px); letter-spacing: 0; line-height: 1; }
+.ny-pop i { position: absolute; bottom: 0; opacity: 0; }
+.ny-blast { inset: auto auto 1.4em calc(50% - clamp(124px, 16.8vw, 228px)); }
+.ny-crk { position: absolute; bottom: -.02em; width: .2em; height: .2em; margin-left: -.1em; fill: currentColor; opacity: 0; }
+
+.ny-fw { position: absolute; width: 0; height: 0; }
+.ny-fw svg { position: absolute; width: calc(clamp(92px, 11vw, 160px) * var(--s)); translate: -50% -50%; opacity: 0; overflow: visible; }
+.ny-fw line { stroke: currentColor; stroke-width: 3.6; stroke-linecap: round; stroke-dasharray: 1 2; }
+.ny-fw circle { fill: currentColor; }
+.ny-fw i { position: absolute; left: -2px; top: -12px; width: 5px; height: 36px; margin-left: -.5px; border-radius: 3px; background: linear-gradient(currentColor, transparent); opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ny-bye { animation: nyBye var(--t) both; }
+  .ny-hi { animation: nyHi var(--t) cubic-bezier(.2, 1.3, .4, 1) both; }
+  .ny-stage { animation: nyShake var(--t) both; }
+  .ny-old i { animation: nyOldX var(--t) linear both; }
+  .ny-old b { animation: nyOldY var(--t) both, nyOldR var(--t) linear both; }
+  .ny-new { animation: nyNewX var(--t) both; }
+  .ny-new > i { animation: nyHop var(--t) calc(var(--i) * 34ms) both; }
+  .ny-new > i:nth-child(4) b { animation: nyKick var(--t) both, nyIdle 7s 7s infinite; }
+  .ny-new::before { animation: nyMark var(--t) cubic-bezier(.65, 0, .2, 1) both; }
+  .ny-ln { animation: nyLines var(--t) both, nyTwitch 7s 7s infinite; }
+  .ny { animation: nyFlash var(--t); }
+  .ny-ring { animation: nyRing var(--t) both; }
+  .ny-sun { animation: nySun var(--t) both, nyTurn 50s linear infinite; }
+  .ny-fw i { animation: nyRocket 3s calc(var(--t) * .66 + var(--at)) 3; }
+  .ny-fw svg { animation: nyShow 3s calc(var(--t) * .66 + var(--at)) linear 3; }
+  .ny-fw line { animation: nyRay 3s calc(var(--t) * .66 + var(--at)) 3; }
+  .ny-fw circle { animation: nyDot 3s calc(var(--t) * .66 + var(--at)) 3; }
+  .ny-crk { animation: nyCrack 1.5s calc(var(--t) * .7 + var(--k) * 85ms) 3; }
+  .ny-hit { animation: nyHit var(--t) both; }
+  .ny-pop.ny-blast i { animation-name: nyPop; animation-delay: calc(var(--t) * .422 + var(--late) * .3); animation-duration: 1.9s; }
+  .ny-pop i { animation: nyPop 2.6s calc(var(--t) * .695 + var(--late)) linear; }
+}
+
+/* 2026: takes the hit, then each digit tumbles away on its own arc */
+@keyframes nyOldX {
+  0%, 41% { opacity: 1; translate: 0; scale: 1; }
+  42.5%, 44% { opacity: 1; translate: .06em; scale: .84 1.06; }
+  74% { opacity: 1; translate: var(--x); scale: 1; }
+  74.1%, 100% { opacity: 0; translate: var(--x); }
+}
+@keyframes nyOldY {
+  0%, 6% { translate: 0; } 9% { translate: 0 -.03em; } 12%, 44% { translate: 0; animation-timing-function: cubic-bezier(.1, .6, .4, 1); }
+  57% { translate: 0 var(--h); animation-timing-function: cubic-bezier(.6, 0, .9, .4); }
+  74%, 100% { translate: 0 .5em; }
+}
+@keyframes nyOldR { 0%, 44% { rotate: 0deg; } 74%, 100% { rotate: var(--r); } }
+
+/* 2027: runs up, waits for the kick, leaps to the middle */
+@keyframes nyNewX {
+  0%, 12% { translate: calc(-50vw - 100%); animation-timing-function: cubic-bezier(.2, .5, .4, 1); }
+  32%, 51% { translate: calc(-100% - .26em); animation-timing-function: cubic-bezier(.45, 0, .55, 1); }
+  69%, 100% { translate: 0; }
+}
+@keyframes nyHop {
+  0%, 12% { translate: 0; rotate: 7deg; scale: 1; }
+  17% { translate: 0 -.13em; } 22% { translate: 0; } 27% { translate: 0 -.1em; rotate: 7deg; }
+  32% { translate: 0; rotate: -4deg; scale: 1.05 .92; }
+  36%, 47% { translate: 0; rotate: 0deg; scale: 1; }
+  51% { translate: 0; scale: 1.1 .8; animation-timing-function: cubic-bezier(.15, .6, .4, 1); }
+  60% { translate: 0 -.52em; rotate: 6deg; scale: .94 1.1; animation-timing-function: cubic-bezier(.6, 0, .85, .4); }
+  69% { translate: 0; rotate: 0deg; scale: 1.18 .7; }
+  74% { translate: 0 -.07em; scale: .95 1.08; } 79% { translate: 0; scale: 1.04 .96; } 84%, 100% { translate: 0; rotate: 0deg; scale: 1; }
+}
+@keyframes nyKick {
+  0%, 32% { rotate: 0deg; animation-timing-function: ease-out; }
+  39.5% { rotate: 34deg; animation-timing-function: cubic-bezier(.7, 0, 1, .7); }
+  42%, 45% { rotate: -62deg; animation-timing-function: ease-in-out; }
+  51% { rotate: 6deg; } 54%, 100% { rotate: 0deg; }
+}
+@keyframes nyHit { 0%, 41.4% { opacity: 0; scale: .2; rotate: -20deg; } 42.5%, 45% { opacity: 1; scale: 1.15; rotate: 0deg; } 50%, 100% { opacity: 0; scale: 1.5; rotate: 14deg; } }
+@keyframes nyShake {
+  0%, 41.5% { transform: none; } 42.5% { transform: translate(7px, -3px); } 44% { transform: translate(-5px, 3px); } 45.5% { transform: translate(3px, -1px); } 47%, 69% { transform: none; }
+  70% { transform: translateY(5px); } 72.5% { transform: translateY(-2px); } 75%, 100% { transform: none; }
+}
+@keyframes nyMark { 0%, 71% { transform: scaleX(0); } 86%, 100% { transform: none; } }
+@keyframes nyLines { 0%, 70% { opacity: 0; transform: translateX(-.16em) scale(.4); } 76% { opacity: 1; transform: translateX(.05em) scale(1.15); } 82%, 100% { opacity: 1; transform: none; } }
+@keyframes nyBye { 0%, 41.5% { opacity: 1; transform: none; } 49%, 100% { opacity: 0; transform: translate(70px, -12px) rotate(7deg); } }
+@keyframes nyHi { 0%, 70% { opacity: 0; transform: translateY(14px) scale(.94); } 82%, 100% { opacity: 1; transform: none; } }
+@keyframes nyPop {
+  0% { opacity: 1; transform: none; animation-timing-function: cubic-bezier(.1, .7, .35, 1); }
+  30% { opacity: 1; transform: translate(calc(var(--x) * .75), var(--up)) rotate(calc(var(--r) * .4)) rotateX(200deg); animation-timing-function: cubic-bezier(.45, 0, .8, .8); }
+  80% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--x), var(--down)) rotate(var(--r)) rotateX(680deg); }
+}
+/* Afterwards, now and then: a small playful kick */
+@keyframes nyIdle { 0%, 80% { rotate: 0deg; } 85% { rotate: 13deg; } 89% { rotate: -30deg; } 94% { rotate: 5deg; } 97%, 100% { rotate: 0deg; } }
+@keyframes nyTwitch { 0%, 88% { transform: none; } 91% { transform: translateX(.07em) scale(1.2); } 96%, 100% { transform: none; } }
+
+/* The kick: the stripe flashes and a ring runs outwards */
+@keyframes nyFlash { 0%, 41.5% { background: var(--brand-100); } 42.5%, 44% { background: var(--brand-300); } 52%, 68.5% { background: var(--brand-100); } 70% { background: var(--brand-300); } 80%, 100% { background: var(--brand-100); } }
+@keyframes nyRing { 0%, 41.8% { opacity: 0; transform: scale(.2); } 42.5% { opacity: 1; transform: scale(.5); animation-timing-function: cubic-bezier(.1, .7, .4, 1); } 56%, 100% { opacity: 0; transform: scale(2.3); } }
+@keyframes nySun { 0%, 69% { opacity: 0; scale: .2; } 82%, 100% { opacity: .75; scale: 1; } }
+@keyframes nyTurn { to { transform: rotate(360deg); } }
+/* Fireworks: the rocket climbs, the rays shoot out and burn off from the middle */
+@keyframes nyRocket { 0% { opacity: 0; transform: translateY(190px); animation-timing-function: cubic-bezier(.2, .6, .4, 1); } 3% { opacity: 1; } 17% { opacity: 1; transform: none; } 19%, 100% { opacity: 0; transform: none; } }
+@keyframes nyShow { 0%, 17% { opacity: 0; } 17.5%, 58% { opacity: 1; } 60%, 100% { opacity: 0; } }
+@keyframes nyRay { 0%, 17% { stroke-dashoffset: 1; animation-timing-function: cubic-bezier(.1, .7, .3, 1); } 33% { stroke-dashoffset: 0; animation-timing-function: ease-in; } 54%, 100% { stroke-dashoffset: -1.1; } }
+@keyframes nyDot { 0%, 18% { transform: scale(0); animation-timing-function: cubic-bezier(.1, .7, .3, 1); } 34% { transform: scale(1); } 44% { transform: scale(1.02); animation-timing-function: ease-in; } 58%, 100% { transform: scale(1.02) translateY(9px); opacity: 0; } }
+@keyframes nyCrack { 0% { opacity: 1; transform: scale(.2) rotate(-30deg); } 7% { opacity: 1; transform: scale(calc(var(--s) * 1.25)) rotate(8deg); } 13% { opacity: 1; transform: translateY(-.05em) scale(var(--s)) rotate(16deg); } 20%, 100% { opacity: 0; transform: translateY(-.12em) scale(.3) rotate(40deg); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Midnight: no run-up, everything lands at once */
+  .ny.boom { animation: nyBoomFlash 1.3s; }
+  .ny.boom :is(.ny-bye, .ny-old, .ny-hit) { display: none; }
+  .ny.boom .ny-hi { animation: nyThree-in .5s .25s cubic-bezier(.2, 1.5, .4, 1) both; }
+  .ny.boom .ny-stage { animation: nyQuake .75s; }
+  .ny.boom .ny-new { animation: none; }
+  .ny.boom .ny-new > i { animation: nySlam .42s calc((3 - var(--i)) * 65ms) both, nyDance .62s calc(1s + (3 - var(--i)) * 90ms) ease-in-out 8; }
+  .ny.boom .ny-new > i:nth-child(4) b { animation: nyIdle 7s 7s infinite; }
+  .ny.boom .ny-new::before { animation: nyMarkIn .4s .3s cubic-bezier(.65, 0, .2, 1) both; }
+  .ny.boom .ny-ln { animation: nyLinesIn .4s .5s both, nyFlap .62s 1s 8; }
+  .ny.boom .ny-ring { left: calc(50% - .5em); width: 1em; height: 1em; animation: nyWave .9s .1s 3 both; }
+  .ny.boom .ny-sun { animation: nySunIn .6s both, nyTurn 14s linear infinite; }
+  .ny.boom .ny-fw :is(i, svg, line, circle) { animation-delay: var(--at); }
+  .ny.boom .ny-crk { animation-delay: calc(.3s + var(--k) * 85ms); }
+  .ny.boom .ny-pop i { animation-delay: var(--late); }
+}
+@keyframes nyBoomFlash { 0% { background: #fff; } 9% { background: var(--brand-500); } 22% { background: #fff; } 34% { background: var(--brand-400); } 100% { background: var(--brand-100); } }
+@keyframes nyThree-in { from { opacity: 0; transform: translateY(16px) scale(.8); } }
+@keyframes nyQuake { 0%, 25% { transform: none; } 32% { transform: translate(-9px, 7px) rotate(-1.2deg); } 44% { transform: translate(8px, -6px) rotate(1deg); } 58% { transform: translate(-6px, 4px); } 74% { transform: translate(4px, -2px); } 100% { transform: none; } }
+@keyframes nySlam { 0% { opacity: 0; scale: 5; animation-timing-function: cubic-bezier(.5, 0, .9, .5); } 55% { opacity: 1; scale: 1.2 .72; } 78% { scale: .94 1.1; } 100% { opacity: 1; scale: 1; } }
+@keyframes nyDance { 0%, 100% { translate: 0; rotate: 0deg; } 25% { translate: 0 -.12em; rotate: -5deg; } 50% { translate: 0; rotate: 0deg; } 75% { translate: 0 -.12em; rotate: 5deg; } }
+@keyframes nyMarkIn { from { transform: scaleX(0); } }
+@keyframes nyLinesIn { from { opacity: 0; transform: translateX(-.16em) scale(.4); } }
+@keyframes nyFlap { 50% { transform: translateX(.07em) scale(1.25); } }
+@keyframes nySunIn { from { opacity: 0; scale: .1; } }

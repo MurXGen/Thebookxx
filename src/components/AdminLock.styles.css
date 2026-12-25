@@ -187,3 +187,8 @@
 @media (prefers-reduced-motion: reduce) {
   .admin-lock-form-wrap.shake { animation: none; }
 }
+
+/* Sign-in ran out mid-work: cover the page (and its pop-ups) without closing it. */
+.admin-lock-page.over {
+  z-index: 2147482000;
+}

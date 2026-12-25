@@ -1,11 +1,11 @@
 // components/BookDetailsModal.jsx — the book (product) page.
 "use client";
+import "./lab/BookCardTheme.styles.css";
 import "./BookDeatilsModel.styles.css";
 
 import { useStore } from "@/context/StoreContext";
 import OneRupeeUnlock from "@/components/OneRupeeUnlock";
 import PdpCombos from "@/components/PdpCombos";
-import { XmasSnow, XmasTree } from "@/components/XmasDecor";
 import { showToast } from "@/context/ToastContext";
 import { books } from "@/utils/book";
 import {
@@ -40,7 +40,7 @@ import BookCoverImg, { coverFallbackVars } from "@/components/BookCoverImg";
 import { useRouter } from "next/navigation";
 import LoadingButton from "./UI/LoadingButton";
 import BuyNowSheet from "./BuyNowSheet";
-import { useEffect, useState, useMemo, useRef } from "react";
+import { Fragment, useEffect, useState, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   hasQuickRead,
@@ -70,7 +70,9 @@ import LiveOrdersStrip from "./LiveOrdersStrip";
 import PdpWhatsApp from "./UI/PdpWhatsApp";
 import { shareContent } from "./UI/ShareSheet";
 import { startOffer, PRICE_RISE, requestExtension } from "@/lib/offerTimer";
-import { isMaharashtraPin, openPincodeSheet } from "./DeliveryCheckBar";
+import { isMaharashtraPin } from "./DeliveryCheckBar";
+import PincodeBox from "./PincodeBox";
+import useInBrowser from "@/lib/useInBrowser";
 import DeliveryEtaStripe from "./DeliveryEtaStripe";
 import { BASE_FREE_BOOKMARKS } from "@/utils/orderRewards";
 import {
@@ -89,11 +91,12 @@ import {
   offerEndFor,
 } from "@/lib/bookSeo";
 
+const NO_ITEMS = [];
 const WA_NUMBER = "917710892108";
 
 function Stars({ value, size = 14 }) {
   return (
-    <span className="pdp-stars" aria-hidden="true">
+    <span className="bp-stars" aria-hidden="true">
       {[1, 2, 3, 4, 5].map((s) => (
         <Star
           key={s}
@@ -110,9 +113,10 @@ function Stars({ value, size = 14 }) {
 // is missing or fails.
 function Cover({ book, alt }) {
   const [err, setErr] = useState(false);
+  const [wide, setWide] = useState(false); // square photos are sized by width
   if (!book.image || err) {
     return (
-      <div className="book-cover-fallback pdp-cover-fallback" style={coverFallbackVars(book.name)} aria-label={book.name}>
+      <div className="book-cover-fallback bp-cover-none" style={coverFallbackVars(book.name)} aria-label={book.name}>
         <span className="bcf-brand">THE BOOKX</span>
         <span className="bcf-rule" />
         <span className="bcf-title">{book.name}</span>
@@ -130,7 +134,8 @@ function Cover({ book, alt }) {
       loading="eager"
       fetchPriority="high"
       sizes="(max-width: 767px) 62vw, 360px"
-      className="pdp-cover"
+      className={`bp-cover${wide ? " wide" : ""}`}
+      onLoad={(e) => setWide(e.currentTarget.naturalWidth > e.currentTarget.naturalHeight * 0.85)}
       onError={() => setErr(true)}
     />
   );
@@ -151,7 +156,6 @@ function FrequentlyBought({ book, companion, cart, onAdd }) {
   const total = chosen.reduce((n, i) => n + i.b.discountedPrice, 0);
   const mrp = chosen.reduce((n, i) => n + (i.b.originalPrice || i.b.discountedPrice), 0);
   const save = mrp - total;
-  const savePct = mrp ? Math.round((save / mrp) * 100) : 0;
   const hasRupee = chosen.some((i) => i.b.discountedPrice === 1);
   const freeAt = hasRupee ? 399 : FREE_DELIVERY_MIN;
   const unlocksFree = chosen.length === 2 && total >= freeAt;
@@ -160,74 +164,66 @@ function FrequentlyBought({ book, companion, cart, onAdd }) {
   const toggle = (k) => setPick((p) => ({ ...p, [k]: !p[k] }));
 
   return (
-    <section className="pdp-fbt4" aria-labelledby="pdp-fbt-h">
-      <div className="pdp-fbt4-head">
-        <h2 id="pdp-fbt-h">Frequently bought together</h2>
-        {save > 0 && chosen.length === 2 && <span className="pdp-fbt4-save">Save ₹{save}</span>}
-      </div>
-
-      <div className="pdp-fbt4-tiles">
-        {items.map((it, i) => {
-          const on = pick[it.key];
-          return (
-            <div key={it.key} className="pdp-fbt4-slot">
-              {i > 0 && (
-                <span className="pdp-fbt4-plus" aria-hidden="true">
-                  <Plus size={12} strokeWidth={3} />
-                </span>
-              )}
-              <button
-                type="button"
-                className={`pdp-fbt4-tile${on ? " on" : ""}`}
-                role="checkbox"
-                aria-checked={on}
-                aria-label={`${on ? "Remove" : "Include"} ${it.b.name}, ₹${it.b.discountedPrice}`}
-                onClick={() => toggle(it.key)}
-                data-no-busy
-              >
-                <BookCoverImg src={it.b.image} name={it.b.name} author={it.b.author} className="pdp-fbt4-img" />
-                <span className="pdp-fbt4-txt">
-                  <small>{it.tag || "Add-on"}</small>
+    <section className="bp-sec bp-pair" aria-labelledby="pdp-fbt-h">
+      <h2 id="pdp-fbt-h">Frequently bought together</h2>
+      <div className="bp-pair-in">
+        <div className="bp-pair-books">
+          {items.map((it, i) => {
+            const on = pick[it.key];
+            return (
+              <Fragment key={it.key}>
+                {i > 0 && <Plus className="bp-pair-plus" size={26} strokeWidth={2.6} aria-hidden="true" />}
+                <button
+                  type="button"
+                  className={`bp-pair-book${on ? " on" : ""}`}
+                  role="checkbox"
+                  aria-checked={on}
+                  aria-label={`${on ? "Remove" : "Include"} ${it.b.name}, ₹${it.b.discountedPrice}`}
+                  onClick={() => toggle(it.key)}
+                  data-no-busy
+                >
+                  <span className="bp-pair-pic">
+                    <BookCoverImg src={it.b.image} name={it.b.name} author={it.b.author} className="bp-pair-img" />
+                    <i aria-hidden="true">{on && <Check size={17} strokeWidth={3.4} />}</i>
+                  </span>
                   <b>{it.b.name}</b>
-                  <em>₹{it.b.discountedPrice}</em>
-                </span>
-                <span className="pdp-fbt4-check" aria-hidden="true">
-                  {on && <Check size={11} strokeWidth={4} />}
-                </span>
-              </button>
-            </div>
-          );
-        })}
-      </div>
+                  <small>
+                    {it.tag || "Goes well with it"} · ₹{it.b.discountedPrice}
+                  </small>
+                </button>
+              </Fragment>
+            );
+          })}
+        </div>
 
-      <div className="pdp-fbt4-buy">
-        <span className="pdp-fbt4-total">
-          <small>{chosen.length === 2 ? "Both for" : chosen.length ? "Total" : "Pick a book"}</small>
-          {chosen.length > 0 && (
-            <span>
-              <motion.b key={total} initial={{ y: 5, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ duration: 0.18 }}>
-                ₹{total}
-              </motion.b>
-              {save > 0 && <s>₹{mrp}</s>}
-              {unlocksFree && <em>Free delivery</em>}
-            </span>
+        <div className="bp-pair-buy">
+          <p>
+            {chosen.length === 2 ? "Both for" : chosen.length ? "Total" : "Pick a book"}
+            {chosen.length > 0 && <b>₹{total}</b>}
+            {save > 0 && <s>₹{mrp}</s>}
+          </p>
+          {save > 0 && (
+            <p className="bp-pair-save">
+              You save ₹{save}
+              {unlocksFree && " and delivery is free"}
+            </p>
           )}
-        </span>
-        {allInBag ? (
-          <Link href="/bag" className="pdp-fbt4-cta in">
-            In bag <ChevronRight size={15} />
-          </Link>
-        ) : (
-          <button
-            type="button"
-            className="pdp-fbt4-cta"
-            disabled={chosen.length === 0}
-            onClick={() => onAdd(chosen.filter((i) => !inBag(i.b.id)).map((i) => i.b))}
-          >
-            <ShoppingCart size={15} />
-            {chosen.length === 2 ? "Add both" : "Add to bag"}
-          </button>
-        )}
+          {allInBag ? (
+            <Link href="/bag" className="bp-btn bp-btn-dark">
+              In bag <ChevronRight size={18} />
+            </Link>
+          ) : (
+            <button
+              type="button"
+              className="bp-btn bp-btn-main"
+              disabled={chosen.length === 0}
+              onClick={() => onAdd(chosen.filter((i) => !inBag(i.b.id)).map((i) => i.b))}
+            >
+              <ShoppingCart size={19} />
+              {chosen.length === 2 ? "Add both" : "Add to bag"}
+            </button>
+          )}
+        </div>
       </div>
     </section>
   );
@@ -252,13 +248,13 @@ function OfferTimer({ endsAt, after = null, compact = false }) {
   if (left <= 0) {
     if (!after) return null;
     return (
-      <div className={`pdp-ot ended${compact ? " compact" : ""}`} role="status">
-        <p className="pdp-ot-main">
-          <Clock size={13} className="pdp-ot-ic" aria-hidden="true" />
+      <div className={`bp-ot ended${compact ? " compact" : ""}`} role="status">
+        <p className="bp-ot-main">
+          <Clock size={13} className="bp-ot-ic" aria-hidden="true" />
           <span>Offer ended</span>
-          <b className="pdp-ot-time pdp-ot-over" aria-hidden="true">00:00:00</b>
-          <span className="pdp-ot-then">· discount over</span>
-          <button type="button" className="pdp-ot-link" onClick={requestExtension} data-no-busy>
+          <b className="bp-ot-time bp-ot-over" aria-hidden="true">00:00:00</b>
+          <span className="bp-ot-then">· discount over</span>
+          <button type="button" className="bp-ot-link" onClick={requestExtension} data-no-busy>
             Extend offer
           </button>
         </p>
@@ -275,23 +271,23 @@ function OfferTimer({ endsAt, after = null, compact = false }) {
   ];
   const hms = parts.map(([v]) => String(v).padStart(2, "0")).join(":");
   return (
-    <div className={`pdp-ot${compact ? " compact" : ""}`} role="timer" aria-live="off">
-      <p className="pdp-ot-main">
-        <Clock size={13} className="pdp-ot-ic" aria-hidden="true" />
+    <div className={`bp-ot${compact ? " compact" : ""}`} role="timer" aria-live="off">
+      <p className="bp-ot-main">
+        <Clock size={13} className="bp-ot-ic" aria-hidden="true" />
         <span>Offer ends</span>
-        <b className="pdp-ot-time" aria-label={`in ${hms}`}>
+        <b className="bp-ot-time" aria-label={`in ${hms}`}>
           {/* Each digit re-mounts when it changes, so it slides in; colons stay put. */}
           {hms.split("").map((ch, i) =>
             ch === ":" ? (
-              <span key={`c${i}`} className="pdp-ot-colon" aria-hidden="true">:</span>
+              <span key={`c${i}`} className="bp-ot-colon" aria-hidden="true">:</span>
             ) : (
-              <span key={`${i}-${ch}`} className="pdp-ot-dig" aria-hidden="true">
+              <span key={`${i}-${ch}`} className="bp-ot-dig" aria-hidden="true">
                 {ch}
               </span>
             ),
           )}
         </b>
-        {after && <span className="pdp-ot-then">· then ₹{after}</span>}
+        {after && <span className="bp-ot-then">· then ₹{after}</span>}
       </p>
     </div>
   );
@@ -299,23 +295,24 @@ function OfferTimer({ endsAt, after = null, compact = false }) {
 
 function ReviewsSummary({ rating, count, dist }) {
   return (
-    <div className="pdp-rs">
-      <div className="pdp-rs-score">
+    <div className="bp-rate">
+      <div className="bp-rate-score">
         <b>{Number(rating).toFixed(1)}</b>
-        <Stars value={rating} size={16} />
-        <span>{count.toLocaleString("en-IN")} ratings</span>
+        <span>
+          <Stars value={rating} size={24} />
+          {count.toLocaleString("en-IN")} ratings
+        </span>
       </div>
-      <div className="pdp-rs-bars">
+      <div className="bp-rate-bars">
         {[5, 4, 3, 2, 1].map((star) => {
-          const c = dist[star] || 0;
-          const pct = count ? (c / count) * 100 : 0;
+          const pct = count ? ((dist[star] || 0) / count) * 100 : 0;
           return (
-            <div className="pdp-rs-row" key={star}>
+            <div key={star}>
               <span>{star}★</span>
-              <span className="pdp-rs-track">
-                <span style={{ width: `${pct}%` }} />
-              </span>
-              <span className="pdp-rs-c">{Math.round(pct)}%</span>
+              <i>
+                <i style={{ width: `${pct}%` }} />
+              </i>
+              <span>{Math.round(pct)}%</span>
             </div>
           );
         })}
@@ -357,42 +354,77 @@ export default function BookDetailsModal({ book: bookProp }) {
   }
   const book = shared || bookProp;
   const {
-    cart,
+    cart: savedCart,
     addToCart,
     decreaseQty,
     toggleWishlist,
-    wishlist,
+    wishlist: savedWishlist,
     addQuickRead,
     removeQuickRead,
     isInQrCart,
   } = useStore();
+  // The saved bag and wishlist are only known in the browser, so the first
+  // paint matches the server's page.
+  const inBrowser = useInBrowser();
+  const cart = inBrowser ? savedCart : NO_ITEMS;
+  const wishlist = inBrowser ? savedWishlist : NO_ITEMS;
   const inWishlist = wishlist.includes(book.id);
   const router = useRouter();
   const pin = useDeliveryPin();
 
   const heroRef = useRef(null);
-  const [showStickyHeader, setShowStickyHeader] = useState(false);
+  // Phones: the buying bar is always there, so the buttons under the price are
+  // left out. The floating heart / share wait until those on the cover are gone.
+  const [atTop, setAtTop] = useState(true);
+  useEffect(() => {
+    const acts = document.querySelector(".bp-acts");
+    if (!acts) return;
+    const io = new IntersectionObserver(([e]) => setAtTop(e.isIntersecting));
+    io.observe(acts);
+    return () => io.disconnect();
+  }, []);
+  const [pastHero, setPastHero] = useState(false);
   const [showQR, setShowQR] = useState(false);
   const [descOpen, setDescOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("about");
 
-  // Underline the tab of the section currently in view.
+  // Mark the tab of the section being read (a tapped tab keeps it while the page moves).
+  const tapped = useRef(0);
   useEffect(() => {
-    const ids = ["about", "details", "reviews", "faq"];
-    const els = ids.map((id) => document.getElementById(id)).filter(Boolean);
-    if (!els.length) return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        const hit = entries
-          .filter((e) => e.isIntersecting)
-          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
-        if (hit) setActiveTab(hit.target.id);
-      },
-      { rootMargin: "-130px 0px -55% 0px" },
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    let frame = 0;
+    const mark = () => {
+      frame = 0;
+      if (tapped.current) return;
+      const tops = ["about", "details", "reviews", "faq"]
+        .map((id) => ({ id, top: document.getElementById(id)?.getBoundingClientRect().top ?? Infinity }))
+        .filter((x) => x.top < 240);
+      const at = tops[tops.length - 1];
+      if (!at) return setActiveTab("about");
+      // Two sections can sit side by side: keep the one that was picked.
+      const level = tops.filter((x) => at.top - x.top < 8);
+      setActiveTab((now) => (level.some((x) => x.id === now) ? now : level[0].id));
+    };
+    const onScroll = () => {
+      if (!frame) frame = requestAnimationFrame(mark);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
   }, []);
+  // The navbar hides on the way down and returns on the way up, so the heading
+  // stops lower when jumping up.
+  const jumpTo = (id) => {
+    const el = document.getElementById(id);
+    if (el) {
+      const nav = el.getBoundingClientRect().top < 0 ? document.querySelector("header.ln")?.offsetHeight || 0 : 0;
+      el.style.scrollMarginTop = `${nav + (id === "reviews" ? 50 : 84)}px`;
+    }
+    clearTimeout(tapped.current);
+    tapped.current = setTimeout(() => (tapped.current = 0), 1500);
+    setActiveTab(id);
+  };
   const bookHasQuickRead = hasQuickRead(book.id);
 
   const qtyInCart = cart.find((i) => i.id === book.id)?.qty || 0;
@@ -495,7 +527,7 @@ export default function BookDetailsModal({ book: bookProp }) {
   useEffect(() => {
     if (!heroRef.current) return;
     const observer = new IntersectionObserver(
-      ([entry]) => setShowStickyHeader(!entry.isIntersecting),
+      ([entry]) => setPastHero(!entry.isIntersecting),
       { threshold: 0, rootMargin: "-60px 0px 0px 0px" },
     );
     observer.observe(heroRef.current);
@@ -578,349 +610,291 @@ export default function BookDetailsModal({ book: bookProp }) {
     />
   );
 
-  // Main buttons, shared by the info column and the sticky header.
-  const ctas = (compact = false) =>
-    isOutOfStock ? (
-      <a
-        href={notifyHref}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="pdp-btn pdp-btn-dark pdp-btn-grow"
-        aria-label={`Notify me when ${book.name} is back in stock`}
-      >
-        <Bell size={17} /> Notify me when it&apos;s back
-      </a>
-    ) : qtyInCart > 0 ? (
-      <>
-        <div className="pdp-stepper">
-          <button type="button" onClick={() => decreaseQty(book.id)} aria-label="Decrease quantity">
-            <Minus size={15} />
-          </button>
-          <span>{qtyInCart} in bag</span>
-          <button
-            type="button"
-            onClick={() => addToCart(book.id, "detail")}
-            aria-label="Increase quantity"
-            disabled={isAddDisabled}
-          >
-            <Plus size={15} />
-          </button>
-        </div>
-        <Link href="/bag" className="pdp-btn pdp-btn-dark pdp-btn-grow">
-          Go to bag <ChevronRight size={16} />
-        </Link>
-      </>
-    ) : (
-      <>
-        <LoadingButton
-          className="pdp-btn pdp-btn-line pdp-btn-grow"
-          onClick={handleAddToCart}
-          aria-disabled={isAddDisabled}
-          icon={<ShoppingCart size={17} />}
+  // Main buttons (phones use the bar at the bottom).
+  const buttons = isOutOfStock ? (
+    <a
+      href={notifyHref}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="bp-btn bp-btn-dark"
+      aria-label={`Notify me when ${book.name} is back in stock`}
+    >
+      <Bell size={19} /> Notify me when it&apos;s back
+    </a>
+  ) : qtyInCart > 0 ? (
+    <>
+      <div className="bp-step">
+        <button type="button" onClick={() => decreaseQty(book.id)} aria-label="Decrease quantity">
+          <Minus size={18} />
+        </button>
+        <span>{qtyInCart} in bag</span>
+        <button
+          type="button"
+          onClick={() => addToCart(book.id, "detail")}
+          aria-label="Increase quantity"
+          disabled={isAddDisabled}
         >
-          Add to bag
-        </LoadingButton>
-        {!compact && (
-          <button type="button" className="pdp-btn pdp-btn-dark pdp-btn-grow" onClick={handleBuyNow}>
-            <Zap size={16} /> Buy now
-          </button>
-        )}
-      </>
-    );
+          <Plus size={18} />
+        </button>
+      </div>
+      <Link href="/bag" className="bp-btn bp-btn-main">
+        Go to bag <ChevronRight size={18} />
+      </Link>
+    </>
+  ) : (
+    <>
+      <LoadingButton
+        className="bp-btn bp-btn-soft"
+        onClick={handleAddToCart}
+        aria-disabled={isAddDisabled}
+        icon={<ShoppingCart size={19} />}
+      >
+        Add to cart
+      </LoadingButton>
+      <button type="button" className="bp-btn bp-btn-main" onClick={handleBuyNow}>
+        <Zap size={18} /> Buy now
+      </button>
+    </>
+  );
+
+  const facts = [book.size, book.pages && `${book.pages} pages`, book.language].filter(Boolean);
 
   return (
     <>
       <Navbar />
 
-      {/* Slim bar once the hero scrolls away: title, price and the main button. */}
-      <AnimatePresence>
-        {showStickyHeader && (
-          <motion.div
-            className="bd-sticky-header pdp-sticky"
-            initial={{ y: -60, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -60, opacity: 0 }}
-            transition={{ duration: 0.2 }}
-          >
-            <div className="pdp-sticky-in">
-              <BookCoverImg src={book.image} name={book.name} author={book.author} className="pdp-sticky-img" />
-              <span className="pdp-sticky-txt">
-                <b>{book.name}</b>
-                <small>
-                  ₹{price}
-                  {pct > 0 && <s>₹{mrp}</s>}
-                </small>
-              </span>
-              <div className="pdp-sticky-cta">{ctas(true)}</div>
-              <button
-                type="button"
-                className="pdp-icon"
-                onClick={handleWishlist}
-                aria-label={inWishlist ? "Remove from wishlist" : "Add to wishlist"}
-              >
-                {heart(18)}
-              </button>
-              <button type="button" className="pdp-icon" onClick={handleShare} aria-label="Share book">
-                <Share2 size={18} />
-              </button>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="pdp-page">
-      {/* Christmas: blush backdrop with snow falling behind and (lightly) over the cards */}
-      <div className="pdp-fx" aria-hidden="true">
-        <XmasSnow className="pdp-snowfall" density={0.9} ink />
-      </div>
-      <main className="pdp pdp-x">
-        <nav className="pdp-crumbs" aria-label="Breadcrumb">
+      <main className="bp book-theme">
+        <nav className="bp-crumbs" aria-label="Breadcrumb">
           <Link href="/">Home</Link>
-          <ChevronRight size={13} aria-hidden="true" />
+          <ChevronRight size={15} aria-hidden="true" />
           <Link href="/books">Books</Link>
           {cat && (
             <>
-              <ChevronRight size={13} aria-hidden="true" />
+              <ChevronRight size={15} aria-hidden="true" />
               <Link href={`/category/${cat}`}>{titleCase(cat)}</Link>
             </>
           )}
-          <ChevronRight size={13} aria-hidden="true" />
+          <ChevronRight size={15} aria-hidden="true" />
           <span aria-current="page">{book.name}</span>
         </nav>
 
-        {/* ===== Hero ===== */}
-        <section ref={heroRef} className="pdp-hero">
-          <div className="pdp-media">
-            <div className="pdp-stage pdp-xmas">
-              {/* Christmas: light snowfall and a little tree by the cover */}
-              <XmasSnow density={0.8} />
-
-              <XmasTree size={60} gifts={false} className="pdp-tree" />
+        {/* ===== Stripe 1: the book, and buying it ===== */}
+        <section ref={heroRef} className="bp-hero">
+          <div className="bp-shelf">
+            <div className="bp-stand">
               <Cover
                 book={book}
                 alt={`${book.name}${book.author ? ` by ${book.author}` : ""} book cover`}
               />
-              {isOneRupee && !isOutOfStock && <span className="pdp-flag">Just ₹1</span>}
-              {isOutOfStock && <span className="pdp-flag dark">Out of stock</span>}
-              <div className="pdp-stage-actions">
+              {isOneRupee && !isOutOfStock && <span className="bp-flag">Just ₹1</span>}
+              {isOutOfStock && <span className="bp-flag dark">Out of stock</span>}
+              <div className="bp-acts">
                 <button
                   type="button"
-                  className="pdp-icon"
                   onClick={handleWishlist}
                   aria-label={inWishlist ? "Remove from wishlist" : "Add to wishlist"}
                 >
-                  {heart(19)}
+                  {heart(21)}
                 </button>
-                <button type="button" className="pdp-icon" onClick={handleShare} aria-label="Share book">
-                  <Share2 size={19} />
+                <button type="button" onClick={handleShare} aria-label="Share book">
+                  <Share2 size={20} />
                 </button>
               </div>
             </div>
+            <p className="bp-facts">
+              {(facts.length ? facts : ["New copy"]).map((f) => (
+                <span key={f}>{f}</span>
+              ))}
+            </p>
           </div>
 
-          <div className="pdp-info">
-            <div className="pdp-card pdp-head pdp-snowy">
-            <div className="pdp-eyebrow">
-              {cat && <Link href={`/category/${cat}`}>{titleCase(cat)}</Link>}
-              {isBestseller && <span className="pdp-tag">Bestseller</span>}
-            </div>
-
-            <h1 className="pdp-title">{seoName}</h1>
-
-            <div className="pdp-byline">
+          <div className="bp-info">
+            {(cat || isBestseller) && (
+              <p className="bp-kind">
+                {cat && <Link href={`/category/${cat}`}>{titleCase(cat)}</Link>}
+                {isBestseller && <b>Bestseller</b>}
+              </p>
+            )}
+            <h1>{seoName}</h1>
+            <div className="bp-by">
               {book.author && (
                 <span>
-                  by{" "}
-                  <Link href={authorPath(book)} className="pdp-author">
-                    {book.author}
-                  </Link>
+                  by <Link href={authorPath(book)}>{book.author}</Link>
                 </span>
               )}
-              <a href="#reviews" className="pdp-rating" aria-label={`Rated ${rating} out of 5, ${reviewCount} ratings`}>
-                <Stars value={rating} />
+              <a href="#reviews" className="bp-stars-link" aria-label={`Rated ${rating} out of 5, ${reviewCount} ratings`}>
+                <Stars value={rating} size={18} />
                 <b>{Number(rating).toFixed(1)}</b>
                 <span>({reviewCount.toLocaleString("en-IN")})</span>
               </a>
             </div>
-            {/* Price, right under the title */}
-            <div className="pdp-hprice">
-              <span className="pdp-hprice-now">₹{price}</span>
+
+            <div className="bp-price">
+              <b>₹{price}</b>
               {pct > 0 && (
                 <>
-                  <s className="pdp-hprice-mrp">₹{mrp}</s>
-                  <span className="pdp-hprice-off">{pct}% off</span>
+                  <s>₹{mrp}</s>
+                  <em>{pct}% off</em>
                 </>
               )}
-              <small className="pdp-hprice-tax">incl. of all taxes</small>
+              <small>incl. of all taxes</small>
             </div>
             {offerEnd && <OfferTimer endsAt={offerEnd} after={priceAfter} />}
-            {/* Stock status, set off from the title by a divider */}
+
+            <div className="bp-ctas">{buttons}</div>
+
             {!isOutOfStock && (
-              <p className={`pdp-stock pdp-head-stock${lowStock ? " low" : ""}`}>
-                <span className="pdp-stock-dot" />
-                {lowStock ? `Only ${book.stock} left in stock` : "In stock, ships within a day"}
-              </p>
-            )}
-            </div>
-
-            {/* Order-by stripe: right under the cover + title row */}
-            <DeliveryEtaStripe className="pdp-eta" />
-
-            {/* Combos: compact strip right under the cover row */}
-            <PdpCombos book={book} />
-
-            {/* Desktop buttons (phones use the sticky bottom bar) */}
-            <div className="pdp-card pdp-buy pdp-buy-ctas">
-              <div className="pdp-ctas">{ctas()}</div>
-            </div>
-
-            <FrequentlyBought book={book} companion={companion} cart={cart} onAdd={handleAddBundle} />
-
-            {/* Delivery: estimate from the saved pincode, or a prompt to add one */}
-            <div className="pdp-deliv pdp-card">
-              <div className="pdp-deliv-row">
-                {mh ? <Zap size={17} className="pdp-ic fast" /> : <Truck size={17} className="pdp-ic" />}
-                <span className="pdp-deliv-txt">
-                  {pin.code ? (
-                    <>
-                      Delivers to <b>{pin.city || pin.code}</b> in <b>{mh ? "1–5 days" : "4–9 days"}</b>
-                      {!mh && <small>1–6 days with Faster delivery at checkout</small>}
-                    </>
-                  ) : (
-                    <>
-                      <b>Delivery in 4–9 days</b>
-                      <small>Add your pincode for an exact estimate</small>
-                    </>
-                  )}
-                </span>
-                <button type="button" className="pdp-link-btn" onClick={openPincodeSheet} data-no-busy>
-                  <MapPin size={13} />
-                  {pin.code ? "Change" : "Check"}
-                </button>
-              </div>
-              <div className="pdp-deliv-row">
-                <Package size={17} className="pdp-ic" />
-                <span className="pdp-deliv-txt">
-                  {freeDelivery ? (
-                    <b>Free delivery on this book</b>
-                  ) : (
-                    <>
-                      <b>Free delivery above ₹{FREE_DELIVERY_MIN}</b>
-                      <small>Add ₹{FREE_DELIVERY_MIN - price} more to your bag to unlock it</small>
-                    </>
-                  )}
-                </span>
-              </div>
-              <div className="pdp-deliv-row">
-                <Wallet size={17} className="pdp-ic" />
-                <span className="pdp-deliv-txt">
-                  <b>UPI or Cash on Delivery</b>
-                </span>
-              </div>
-            </div>
-
-            {/* QuickReads add-on — temporarily hidden. Change `false &&` back
-                to `bookHasQuickRead &&` to re-enable. */}
-            {false && bookHasQuickRead && (
-              <div className={`bd-qr-addon${isInQrCart(book.id) ? " added" : ""}`}>
-                <span className="bd-qr-addon-ic">
-                  <Zap size={16} />
-                </span>
-                <div className="bd-qr-addon-copy">
-                  <span className="bd-qr-addon-title">Add QuickReads to your order</span>
-                  <span className="bd-qr-addon-sub">
-                    {quickReadFrameCount(book.id)} key insights · unlocks instantly · billed together
-                  </span>
-                </div>
-                <div className="bd-qr-addon-right">
-                  <span className="bd-qr-addon-price">+₹{QUICKREAD_PRICE}</span>
-                  <div className="bd-qr-addon-actions">
-                    <button type="button" className="bd-qr-addon-read" onClick={() => setShowQR(true)}>
-                      <BookOpen size={14} /> Read
-                    </button>
-                    <button
-                      type="button"
-                      className={`bd-qr-addon-btn${isInQrCart(book.id) ? " on" : ""}`}
-                      onClick={() => (isInQrCart(book.id) ? removeQuickRead(book.id) : addQuickRead(book.id))}
-                    >
-                      {isInQrCart(book.id) ? <><Check size={14} /> Added</> : <><Plus size={14} /> Add</>}
-                    </button>
-                  </div>
-                </div>
+              <div className="bp-when">
+                <p className={lowStock ? "low" : ""}>
+                  {lowStock ? `Only ${book.stock} left in stock` : "In stock, ships within a day"}
+                </p>
+                <DeliveryEtaStripe className="bp-eta" />
+                <PincodeBox pin={pin.code} city={pin.city} />
               </div>
             )}
 
-            <div className="pdp-card pdp-why">
-            <ul className="pdp-perks">
+            <ul className="bp-with">
               <li>
-                <Bookmark size={16} />
+                <Check size={18} strokeWidth={3} aria-hidden="true" />
                 <span>
                   <b>Free</b> bookmark
                 </span>
               </li>
               <li>
-                <BadgeCheck size={16} />
+                <Check size={18} strokeWidth={3} aria-hidden="true" />
                 <span>Genuine new copy</span>
               </li>
               <li>
-                <RotateCcw size={16} />
-                <span>7-day replacement</span>
-              </li>
-              <li>
-                <ShieldCheck size={16} />
+                <Check size={18} strokeWidth={3} aria-hidden="true" />
                 <span>Protective packing</span>
               </li>
             </ul>
-
-            <dl className="pdp-facts">
-              {book.size && (
-                <div>
-                  <dt>Format</dt>
-                  <dd>{book.size}</dd>
-                </div>
-              )}
-              {book.pages && (
-                <div>
-                  <dt>Pages</dt>
-                  <dd>{book.pages}</dd>
-                </div>
-              )}
-              {book.language && (
-                <div>
-                  <dt>Language</dt>
-                  <dd>{book.language}</dd>
-                </div>
-              )}
-            </dl>
-            </div>
           </div>
         </section>
 
-        {/* Section shortcuts */}
-        <nav className="pdp-jump" aria-label="On this page">
-          {[
-            ["about", "About"],
-            ["details", "Details"],
-            ["reviews", "Reviews"],
-            ["faq", "FAQ"],
-          ].map(([id, label]) => (
-            <a
-              key={id}
-              href={`#${id}`}
-              className={activeTab === id ? "on" : ""}
-              aria-current={activeTab === id ? "true" : undefined}
-              onClick={() => setActiveTab(id)}
-            >
-              {label}
-            </a>
-          ))}
-        </nav>
+        {/* ===== Stripe 2: delivery and payment promises ===== */}
+        <section className="bp-promise" aria-label="Delivery and payment">
+          <ul>
+            <li>
+              {mh ? <Zap size={24} aria-hidden="true" /> : <Truck size={24} aria-hidden="true" />}
+              <span>
+                {pin.code ? (
+                  <>
+                    <b>{mh ? "1–5 days" : "4–9 days"}</b>
+                    <small>to {pin.city || pin.code}</small>
+                  </>
+                ) : (
+                  <>
+                    <b>4–9 days</b>
+                    <small>delivery across India</small>
+                  </>
+                )}
+              </span>
+            </li>
+            <li>
+              <Package size={24} aria-hidden="true" />
+              <span>
+                <b>Free delivery</b>
+                <small>{freeDelivery ? "on this book" : `above ₹${FREE_DELIVERY_MIN}. Add ₹${FREE_DELIVERY_MIN - price} more`}</small>
+              </span>
+            </li>
+            <li>
+              <Wallet size={24} aria-hidden="true" />
+              <span>
+                <b>UPI or cash</b>
+                <small>pay now or on delivery</small>
+              </span>
+            </li>
+            <li>
+              <RotateCcw size={24} aria-hidden="true" />
+              <span>
+                <b>7-day</b>
+                <small>replacement if damaged or wrong</small>
+              </span>
+            </li>
+          </ul>
+        </section>
+
+        {/* Section shortcuts; on wide screens the price and button join once the top has scrolled away */}
+        <div className={`bp-jump${pastHero ? " past" : ""}`}>
+          <nav aria-label="On this page">
+            {[
+              ["about", "About"],
+              ["details", "Details"],
+              ["reviews", "Reviews"],
+              ["faq", "FAQ"],
+            ].map(([id, label]) => (
+              <a
+                key={id}
+                href={`#${id}`}
+                aria-current={activeTab === id ? "true" : undefined}
+                onClick={() => jumpTo(id)}
+              >
+                <span>{label}</span>
+              </a>
+            ))}
+          </nav>
+          {pastHero && (
+            <div className="bp-mini">
+              <span>{book.name}</span>
+              <b>₹{price}</b>
+              {isOutOfStock ? (
+                <a href={notifyHref} target="_blank" rel="noopener noreferrer" className="bp-btn bp-btn-dark">
+                  Notify me
+                </a>
+              ) : qtyInCart > 0 ? (
+                <Link href="/bag" className="bp-btn bp-btn-dark">
+                  Go to bag
+                </Link>
+              ) : (
+                <button type="button" className="bp-btn bp-btn-main" onClick={handleAddToCart} aria-disabled={isAddDisabled}>
+                  Add to cart
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <FrequentlyBought book={book} companion={companion} cart={cart} onAdd={handleAddBundle} />
+
+        <PdpCombos book={book} />
+
+        {/* QuickReads add-on — temporarily hidden. Change `false &&` back
+            to `bookHasQuickRead &&` to re-enable. */}
+        {false && bookHasQuickRead && (
+          <div className={`bd-qr-addon${isInQrCart(book.id) ? " added" : ""}`}>
+            <span className="bd-qr-addon-ic">
+              <Zap size={16} />
+            </span>
+            <div className="bd-qr-addon-copy">
+              <span className="bd-qr-addon-title">Add QuickReads to your order</span>
+              <span className="bd-qr-addon-sub">
+                {quickReadFrameCount(book.id)} key insights · unlocks instantly · billed together
+              </span>
+            </div>
+            <div className="bd-qr-addon-right">
+              <span className="bd-qr-addon-price">+₹{QUICKREAD_PRICE}</span>
+              <div className="bd-qr-addon-actions">
+                <button type="button" className="bd-qr-addon-read" onClick={() => setShowQR(true)}>
+                  <BookOpen size={14} /> Read
+                </button>
+                <button
+                  type="button"
+                  className={`bd-qr-addon-btn${isInQrCart(book.id) ? " on" : ""}`}
+                  onClick={() => (isInQrCart(book.id) ? removeQuickRead(book.id) : addQuickRead(book.id))}
+                >
+                  {isInQrCart(book.id) ? <><Check size={14} /> Added</> : <><Plus size={14} /> Add</>}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* ₹1 (price-drop) book → nudge the one bestseller that unlocks it */}
         {isOneRupee && !isOutOfStock && (
           <OneRupeeUnlock
             source="pdp"
-            className="pdp-sec"
+            className="bp-sec"
             sub={
               (hasOneRupeeInCart ? "It's in your bag — " : "") +
               "₹1 books ship with orders of ₹199+. Pick one, we add it in a tap."
@@ -929,30 +903,31 @@ export default function BookDetailsModal({ book: bookProp }) {
         )}
 
         {/* ===== About ===== */}
-        <section className="pdp-sec" id="about" aria-labelledby="pdp-about-h">
-          <h2 id="pdp-about-h" className="pdp-h2">
+        <div className="bp-sec bp-two">
+        <section id="about" aria-labelledby="pdp-about-h">
+          <h2 id="pdp-about-h">
             About {book.name}
           </h2>
-          <div className={`pdp-desc${descOpen ? " open" : ""}`}>
+          <div className={`bp-desc${descOpen ? " open" : ""}`}>
             <p>{book.description}</p>
           </div>
           {String(book.description || "").length > 260 && (
-            <button type="button" className="pdp-more" onClick={() => setDescOpen((v) => !v)} data-no-busy>
+            <button type="button" className="bp-more" onClick={() => setDescOpen((v) => !v)} data-no-busy>
               {descOpen ? "Show less" : "Read more"}
               <ChevronDown size={15} className={descOpen ? "up" : ""} />
             </button>
           )}
           {readLinks.length > 0 && (
-            <div className="pdp-reads">
-              <div className="pdp-reads-head">
-                <h3 className="pdp-h3">Read more about this book</h3>
+            <div className="bp-reads">
+              <div className="bp-reads-head">
+                <h3>Read more about this book</h3>
                 {book.mediumUrl && (
-                  <a href={book.mediumUrl} target="_blank" rel="noopener" className="pdp-link-btn">
+                  <a href={book.mediumUrl} target="_blank" rel="noopener" className="bp-link">
                     All articles <ArrowUpRight size={13} />
                   </a>
                 )}
               </div>
-              <ul className="pdp-reads-list">
+              <ul className="bp-reads-list">
                 {readLinks.map((l) => {
                   const internal = /(^\/|thebookx\.in)/.test(l.url);
                   const Ic = internal ? BookOpen : Newspaper;
@@ -961,17 +936,16 @@ export default function BookDetailsModal({ book: bookProp }) {
                       <a
                         href={internal ? l.url.replace(/^https?:\/\/(www\.)?thebookx\.in/, "") || "/" : l.url}
                         {...(internal ? {} : { target: "_blank", rel: "noopener" })}
-                        className="pdp-read"
                       >
-                        <Ic size={18} className="pdp-read-ic" aria-hidden="true" />
-                        <span className="pdp-read-txt">
+                        <Ic size={18} aria-hidden="true" />
+                        <span>
                           <b>{l.title}</b>
                           <small>{internal ? "On TheBookX" : "Article · Medium · opens in a new tab"}</small>
                         </span>
                         {internal ? (
-                          <ChevronRight size={17} className="pdp-read-go" aria-hidden="true" />
+                          <ChevronRight size={17} aria-hidden="true" />
                         ) : (
-                          <ArrowUpRight size={17} className="pdp-read-go" aria-hidden="true" />
+                          <ArrowUpRight size={17} aria-hidden="true" />
                         )}
                       </a>
                     </li>
@@ -982,11 +956,9 @@ export default function BookDetailsModal({ book: bookProp }) {
           )}
         </section>
 
-        {/* ===== Details + delivery ===== */}
-        <section className="pdp-sec pdp-two" id="details">
-          <div>
-            <h2 className="pdp-h2">Book details</h2>
-            <dl className="pdp-specs">
+        <section id="details" aria-labelledby="pdp-det-h">
+            <h2 id="pdp-det-h">Book details</h2>
+            <dl className="bp-specs">
               <div>
                 <dt>Title</dt>
                 <dd>{book.name}</dd>
@@ -1032,7 +1004,7 @@ export default function BookDetailsModal({ book: bookProp }) {
               {book.catalogue?.length > 0 && (
                 <div>
                   <dt>Categories</dt>
-                  <dd className="pdp-spec-links">
+                  <dd>
                     {book.catalogue.map((c) => (
                       <Link key={c} href={`/category/${slugify(c)}`}>
                         {titleCase(c)}
@@ -1046,72 +1018,41 @@ export default function BookDetailsModal({ book: bookProp }) {
                 <dd>New</dd>
               </div>
             </dl>
-          </div>
-          <div>
-            <h2 className="pdp-h2">Delivery &amp; returns</h2>
-            <ul className="pdp-policy">
-              <li>
-                <Truck size={18} />
-                <span>
-                  <b>Ships within a day</b>
-                  4–9 days across India, 1–5 days in Maharashtra. Faster delivery at checkout brings it to 1–6 days.
-                </span>
-              </li>
-              <li>
-                <Package size={18} />
-                <span>
-                  <b>Free delivery above ₹{FREE_DELIVERY_MIN}</b>
-                  Orders below ₹{FREE_DELIVERY_MIN} have a ₹69 delivery charge.
-                </span>
-              </li>
-              <li>
-                <Wallet size={18} />
-                <span>
-                  <b>UPI or Cash on Delivery</b>
-                  Pay online, or pay at your door (a small COD fee applies).
-                </span>
-              </li>
-              <li>
-                <RotateCcw size={18} />
-                <span>
-                  <b>7-day replacement</b>
-                  Damaged or wrong copy? Report it within 7 days of delivery for a replacement or refund.{" "}
-                  <Link href="/refund">Return policy</Link>
-                </span>
-              </li>
-            </ul>
-          </div>
         </section>
+        </div>
 
         {/* ===== Reviews ===== */}
-        <section className="pdp-sec" id="reviews" aria-labelledby="pdp-rev-h">
-          <div className="pdp-sec-head">
-            <h2 id="pdp-rev-h" className="pdp-h2">Ratings &amp; reviews</h2>
+        <section className="bp-sec bp-tint" id="reviews" aria-labelledby="pdp-rev-h">
+          <div className="bp-head">
+            <h2 id="pdp-rev-h">Ratings &amp; reviews</h2>
             {!hasRealReviews && (
-              <Link href={`/review?bk=${book.id}`} className="pdp-link-btn">
+              <Link href={`/review?bk=${book.id}`} className="bp-link">
                 <MessageSquare size={14} /> Write a review
               </Link>
             )}
           </div>
+          <div className="bp-revs">
           <ReviewsSummary rating={rating} count={reviewCount} dist={reviewDist} />
-          <div className="pdp-reviews">
+          <div className="bp-revs-list">
             {hasRealReviews ? (
               <BookReviews bookId={book.id} bookName={book.name} authorName={book.author} />
             ) : (
               <>
-                <p className="pdp-note">
+                <p>
                   No reader reviews for this title yet. Here&apos;s what customers say about shopping with TheBookX:
                 </p>
                 <StoreReviews />
               </>
             )}
           </div>
+          </div>
         </section>
 
         {/* ===== FAQ ===== */}
-        <section className="pdp-sec" id="faq" aria-labelledby="pdp-faq-h">
-          <h2 id="pdp-faq-h" className="pdp-h2">Questions about {book.name}</h2>
-          <div className="pdp-faq">
+        <div className="bp-sec bp-two bp-two-even">
+        <section id="faq" aria-labelledby="pdp-faq-h">
+          <h2 id="pdp-faq-h">Questions about {book.name}</h2>
+          <div className="bp-faq">
             {faqs.map((f, i) => (
               <details key={f.q} open={i === 0}>
                 <summary>
@@ -1122,7 +1063,7 @@ export default function BookDetailsModal({ book: bookProp }) {
               </details>
             ))}
           </div>
-          <p className="pdp-ask">
+          <p className="bp-ask">
             Still have a question?{" "}
             <a
               href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(`Hi TheBookX, I have a question about "${book.name}".`)}`}
@@ -1133,17 +1074,52 @@ export default function BookDetailsModal({ book: bookProp }) {
             </a>
           </p>
         </section>
+          <div>
+            <h2>Delivery &amp; returns</h2>
+            <ul className="bp-policy">
+              <li>
+                <Truck size={23} />
+                <span>
+                  <b>Ships within a day</b>
+                  4–9 days across India, 1–5 days in Maharashtra. Faster delivery at checkout brings it to 1–6 days.
+                </span>
+              </li>
+              <li>
+                <Package size={23} />
+                <span>
+                  <b>Free delivery above ₹{FREE_DELIVERY_MIN}</b>
+                  Orders below ₹{FREE_DELIVERY_MIN} have a ₹69 delivery charge.
+                </span>
+              </li>
+              <li>
+                <Wallet size={23} />
+                <span>
+                  <b>UPI or Cash on Delivery</b>
+                  Pay online, or pay at your door (a small COD fee applies).
+                </span>
+              </li>
+              <li>
+                <RotateCcw size={23} />
+                <span>
+                  <b>7-day replacement</b>
+                  Damaged or wrong copy? Report it within 7 days of delivery for a replacement or refund.{" "}
+                  <Link href="/refund">Return policy</Link>
+                </span>
+              </li>
+            </ul>
+          </div>
+        </div>
 
         {/* ===== More by the author ===== */}
         {byAuthor.length > 0 && (
-          <section className="pdp-sec" aria-labelledby="pdp-auth-h">
-            <div className="pdp-sec-head">
-              <h2 id="pdp-auth-h" className="pdp-h2">More by {book.author}</h2>
-              <Link href={authorPath(book)} className="pdp-link-btn">
+          <section className="bp-sec bp-tint bp-tint-2" aria-labelledby="pdp-auth-h">
+            <div className="bp-head">
+              <h2 id="pdp-auth-h">More by {book.author}</h2>
+              <Link href={authorPath(book)} className="bp-link">
                 See all <ChevronRight size={14} />
               </Link>
             </div>
-            <div className="pdp-row">
+            <div className="bp-row">
               {byAuthor.map((b) => (
                 <BookCard key={b.id} book={b} />
               ))}
@@ -1152,7 +1128,7 @@ export default function BookDetailsModal({ book: bookProp }) {
         )}
 
         {/* ===== Similar books ===== */}
-        <section className="pdp-sec pdp-sec-flush">
+        <section className="bp-sec bp-like">
           <YouMayLike
             title={`Books like ${book.name}`}
             subtitle={cat ? `More ${titleCase(cat).toLowerCase()} picks readers love` : "Picked for you"}
@@ -1165,9 +1141,9 @@ export default function BookDetailsModal({ book: bookProp }) {
         </section>
 
         {/* ===== Browse ===== */}
-        <section className="pdp-sec" aria-labelledby="pdp-browse-h">
-          <h2 id="pdp-browse-h" className="pdp-h2">Browse more categories</h2>
-          <div className="pdp-chips">
+        <section className="bp-sec" aria-labelledby="pdp-browse-h">
+          <h2 id="pdp-browse-h">Browse more categories</h2>
+          <div className="bp-chips">
             {allCategories.map((c) => (
               <Link key={c} href={`/category/${slugify(c)}`} className={book.catalogue?.includes(c) ? "on" : ""}>
                 {titleCase(c)}
@@ -1177,8 +1153,8 @@ export default function BookDetailsModal({ book: bookProp }) {
         </section>
 
         {/* ===== Buying guide (readable copy for search) ===== */}
-        <section className="pdp-sec pdp-seo" aria-labelledby="pdp-seo-h">
-          <h2 id="pdp-seo-h" className="pdp-h2">
+        <section className="bp-sec bp-words" aria-labelledby="pdp-seo-h">
+          <h2 id="pdp-seo-h">
             Buy {book.name}
             {book.author ? ` by ${book.author}` : ""} online in India
           </h2>
@@ -1207,12 +1183,10 @@ export default function BookDetailsModal({ book: bookProp }) {
           )}
         </section>
 
-        <div className="bd-bottom-spacer" />
       </main>
-      </div>
 
       {/* ===== Sticky bottom bar (phones) ===== */}
-      <div className="bd-sticky-bottom pdp-bar">
+      <div className={`bp-bar${atTop ? " at-top" : ""}`}>
         {/* WhatsApp "best price?" button, floating just above the bar */}
         <PdpWhatsApp
           book={book}
@@ -1226,12 +1200,12 @@ export default function BookDetailsModal({ book: bookProp }) {
         {offerEnd ? (
           <OfferTimer endsAt={offerEnd} after={priceAfter} compact />
         ) : (
-          <div className="bd-sticky-orders">
+          <div className="bp-bar-live">
             <LiveOrdersStrip />
           </div>
         )}
-        <div className="pdp-bar-in">
-          <div className="pdp-bar-price">
+        <div className="bp-bar-in">
+          <div className="bp-bar-price">
             <b>₹{price}</b>
             {pct > 0 && (
               <span>
@@ -1244,14 +1218,14 @@ export default function BookDetailsModal({ book: bookProp }) {
               href={notifyHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="pdp-bar-cta dark"
+              className="bp-bar-cta dark"
               aria-label={`Notify me when ${book.name} is back in stock`}
             >
               <Bell size={17} /> Notify me
             </a>
           ) : qtyInCart > 0 ? (
-            <div className="pdp-bar-incart">
-              <div className="pdp-bar-step">
+            <div className="bp-bar-incart">
+              <div className="bp-bar-step">
                 <button type="button" onClick={() => decreaseQty(book.id)} aria-label="Decrease quantity">
                   <Minus size={15} strokeWidth={2.5} />
                 </button>
@@ -1267,14 +1241,14 @@ export default function BookDetailsModal({ book: bookProp }) {
                   <Plus size={15} strokeWidth={2.5} />
                 </button>
               </div>
-              <Link href="/bag" className="pdp-bar-cta dark">
+              <Link href="/bag" className="bp-bar-cta dark">
                 Bag <ChevronRight size={16} />
               </Link>
             </div>
           ) : (
-            <div className="pdp-bar-two">
+            <div className="bp-bar-two">
               <LoadingButton
-                className="pdp-bar-cta line"
+                className="bp-bar-cta line"
                 onClick={handleAddToCart}
                 aria-disabled={isAddDisabled}
                 icon={<ShoppingCart size={16} />}
@@ -1283,7 +1257,7 @@ export default function BookDetailsModal({ book: bookProp }) {
               </LoadingButton>
               <button
                 type="button"
-                className="pdp-bar-cta"
+                className="bp-bar-cta"
                 onClick={handleBuyNow}
                 aria-disabled={isAddDisabled}
               >

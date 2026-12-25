@@ -2,40 +2,17 @@
 import "./ReviewsShowcase.styles.css";
 
 import { useEffect, useMemo, useState } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { Star, Quote, X, BadgeCheck } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { Star } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { fetchSheetReviews } from "@/utils/reviewForm";
 import { SEED_REVIEWS } from "@/utils/reviewsSeed";
 
-const AVATAR_COLORS = [
-  "#fb8500",
-  "#2563eb",
-  "#0a8f0c",
-  "#7c3aed",
-  "#e11d48",
-  "#0891b2",
-  "#d97706",
-];
-
-function initials(name) {
-  return (name || "R")
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]?.toUpperCase())
-    .join("");
-}
-
 function Stars({ n }) {
   return (
-    <span className="rvs-stars">
+    <span className="rvs-stars" role="img" aria-label={`${n} out of 5`}>
       {[1, 2, 3, 4, 5].map((s) => (
-        <Star
-          key={s}
-          size={13}
-          fill={s <= n ? "#FFB800" : "none"}
-          color={s <= n ? "#FFB800" : "#D1D5DB"}
-        />
+        <Star key={s} size={18} strokeWidth={1.6} fill={s <= n ? "currentColor" : "none"} />
       ))}
     </span>
   );
@@ -110,108 +87,50 @@ export default function ReviewsShowcase() {
 
       <div className="rvs-head">
         <div>
-          <h2 className="rvs-title">Loved by readers across India</h2>
-          <p className="rvs-sub">
+          <h2>Loved by readers across India</h2>
+          <p>
             Real reviews from happy TheBookX customers — genuine books,
             unbeatable prices, fast delivery.
           </p>
         </div>
-        <div className="rvs-rating-badge">
-          <span className="rvs-rating-num">{stats.avg}</span>
-          <Stars n={Math.round(Number(stats.avg))} />
-          <span className="rvs-rating-count">
+        <p className="rvs-score">
+          <b>{stats.avg}</b>
+          <span>
+            <Stars n={Math.round(Number(stats.avg))} />
             {Math.max(stats.count, SEED_REVIEWS.length)}+ reviews
           </span>
-        </div>
+        </p>
       </div>
 
-      <div className="rvs-grid">
+      <ul className="rvs-grid">
         {reviews.map((r, i) => {
           const long = r.text.length > TRUNCATE;
           return (
-            <div className="rvs-card" key={`${r.name}-${i}`}>
-              <div className="rvs-card-top">
-                <span
-                  className="rvs-avatar"
-                  style={{
-                    background: AVATAR_COLORS[i % AVATAR_COLORS.length],
-                  }}
-                >
-                  {initials(r.name)}
-                </span>
-                <div className="rvs-meta">
-                  <span className="rvs-name">
-                    {r.name}
-                    <BadgeCheck size={13} className="rvs-verified" />
-                  </span>
-                  <Stars n={r.rating || 5} />
-                </div>
-                <Quote size={20} className="rvs-quote" />
-              </div>
-              {r.book && <span className="rvs-book">on “{r.book}”</span>}
-              <p className="rvs-text">
+            <li key={`${r.name}-${i}`}>
+              <Stars n={r.rating || 5} />
+              <p>
                 {long ? `${r.text.slice(0, TRUNCATE).trim()}… ` : r.text}
                 {long && (
-                  <button
-                    type="button"
-                    className="rvs-readmore"
-                    onClick={() => setOpen(r)}
-                  >
+                  <button type="button" onClick={() => setOpen(r)}>
                     Read more
                   </button>
                 )}
               </p>
-            </div>
+              <span className="rvs-by">
+                <b>{r.name}</b>
+                {r.book ? ` on ${r.book}` : ""}
+              </span>
+            </li>
           );
         })}
-      </div>
+      </ul>
 
       <AnimatePresence>
         {open && (
-          <motion.div
-            className="rvs-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setOpen(null)}
-          >
-            <motion.div
-              className="rvs-modal"
-              initial={{ y: 30, opacity: 0, scale: 0.97 }}
-              animate={{ y: 0, opacity: 1, scale: 1 }}
-              exit={{ y: 30, opacity: 0 }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                className="rvs-modal-close"
-                onClick={() => setOpen(null)}
-                aria-label="Close"
-              >
-                <X size={18} />
-              </button>
-              <div className="rvs-modal-top">
-                <span
-                  className="rvs-avatar rvs-avatar-lg"
-                  style={{ background: AVATAR_COLORS[0] }}
-                >
-                  {initials(open.name)}
-                </span>
-                <div className="rvs-meta">
-                  <span className="rvs-name">
-                    {open.name}
-                    <BadgeCheck size={14} className="rvs-verified" />
-                  </span>
-                  <Stars n={open.rating || 5} />
-                  {open.book && (
-                    <span className="rvs-book">on “{open.book}”</span>
-                  )}
-                </div>
-              </div>
-              <p className="rvs-modal-text">{open.text}</p>
-            </motion.div>
-          </motion.div>
+          <Sheet onClose={() => setOpen(null)} title={open.name} sub={open.book || undefined}>
+            <Stars n={open.rating || 5} />
+            <p className="rvs-full">{open.text}</p>
+          </Sheet>
         )}
       </AnimatePresence>
     </section>

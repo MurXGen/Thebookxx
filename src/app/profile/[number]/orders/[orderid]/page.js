@@ -1,5 +1,7 @@
 "use client";
 import "./page.styles.css";
+import "./OrderTheme.styles.css";
+import "@/components/account/AccountSheets.styles.css";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
@@ -48,9 +50,12 @@ import {
   Route,
   Layers,
   GripHorizontal,
-  TrainFront,
   QrCode,
+  CalendarClock,
+  Wallet,
 } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
+import AccountFrame from "@/components/account/AccountFrame";
 import { FaWhatsapp } from "react-icons/fa";
 import {
   submitReviewToSheet,
@@ -68,12 +73,11 @@ import CodPayOnline from "@/components/profile/CodPayOnline";
 import CancelOrderSheet from "@/components/profile/CancelOrderSheet";
 import CommunityJoin from "@/components/CommunityJoin";
 import PwaInstallPromo from "@/components/PwaInstallPromo";
-import { AppPromoCard } from "@/components/AppInstall";
 import BookCard from "@/components/BookCard";
-import { XmasSnow, XmasTree } from "@/components/XmasDecor";
 import CartConfetti from "@/components/UI/Confetti";
 import ReviewRewardCard from "@/components/ReviewRewardCard";
 import {
+  savedOk,
   updateOrderRow,
   fetchWalletBalance,
   creditWalletReward,
@@ -81,12 +85,16 @@ import {
 import { parseAddonsField } from "@/utils/addonsField";
 import { isGiftOrder } from "@/utils/giftOrder";
 import { showToast } from "@/context/ToastContext";
+import { trackEvent } from "@/lib/ga";
+import OrderDock from "./OrderDock";
+import RouteSteps from "./RouteSteps";
+import RescheduleSheet, { askedDay, canReschedule, plainNote, withDay } from "./RescheduleSheet";
 import { isPaymentPending, isPaymentDue, pendingSince, PENDING_NUDGE_MS, PAYMENT_PENDING_STATUS, markPaymentPending } from "@/lib/paymentPending";
 import OrderPayFlow from "@/components/profile/OrderPayFlow";
 import { parseSheetTime } from "@/lib/sheetTime";
 import { isRefundInProcess, isRefundDone, REFUND_LATE_MS } from "@/lib/refundStatus";
 import { getDeliveryCharge } from "@/utils/cartOffers";
-import { deliveryWindows, addrFromOrder, windowText } from "@/lib/deliveryEta";
+import { deliveryWindows, addrFromOrder, windowText, parseDeliveryDate } from "@/lib/deliveryEta";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { trackingUrl } from "@/utils/trackingLink";
 import { OrderPushPrompt } from "@/components/UI/PushPrompt";
@@ -1019,7 +1027,6 @@ export default function OrderDetailPage() {
   // saved to the "Email" column.
   // Sales nudge: wallet balance for this shopper.
   const [walletBal, setWalletBal] = useState(0);
-  const [trkIdCopied, setTrkIdCopied] = useState(false);
   // Loyalty celebration: 3+ real orders → confetti on their recent last 4.
   const [celebrate, setCelebrate] = useState(false);
   const [loyalN, setLoyalN] = useState(0);
@@ -1087,7 +1094,6 @@ export default function OrderDetailPage() {
   // shows, so cities, dates and progress match on both pages.
   const [journey, setJourney] = useState(null);
   const [journeyOpen, setJourneyOpen] = useState(true); // city-by-city open by default
-  const [trkOpen, setTrkOpen] = useState(false); // "Track your order" accordion
   const [ctMore, setCtMore] = useState(false);
   const journeyId = String(order?.["Order ID"] || orderId || "").trim();
   useEffect(() => {
@@ -1161,7 +1167,10 @@ export default function OrderDetailPage() {
   //   // eslint-disable-next-line react-hooks/exhaustive-deps
   // }, [order?.["Shipping ID"]]);
   const [trackCopied, setTrackCopied] = useState(false);
-  const [itemsOpen, setItemsOpen] = useState(false);
+  const [itemsOpen, setItemsOpen] = useState(true);
+  const [payDock, setPayDock] = useState(null); // where the "pay online" bar goes
+  const [resOpen, setResOpen] = useState(false); // "Pick a new day" sheet
+  const [resNow, setResNow] = useState(false); // asked in this visit
   const [mapFull, setMapFull] = useState(false);
   // Map tools: viewer-resizable height (remembered per device), base layer,
   // and route distances for the info chip / journey panel.
@@ -2326,32 +2335,19 @@ export default function OrderDetailPage() {
   }
   if (!order) {
     return (
-      <main className="od-page">
-        <header className="ord-head">
-          <button
-            type="button"
-            className="ord-back"
-            onClick={() => router.push(`/profile/${number}/orders`)}
-            aria-label="Back to my orders"
-          >
-            <ArrowLeft size={20} />
-          </button>
-          <div className="ord-head-titles">
-            <h1>Order</h1>
-          </div>
-        </header>
-        <div className="ord-empty od-notfound">
-          <Package size={26} />
-          <strong>We couldn&apos;t find this order</strong>
-          <span>
+      <AccountFrame title="Order details" mark="details" back={`/profile/${number}/orders`} className="ordp">
+        <div className="acct-empty od-notfound">
+          <Package size={34} strokeWidth={1.7} />
+          <h2>We couldn&apos;t find this order</h2>
+          <p>
             {orderId ? `${orderId} isn't linked to +91 ${number}. ` : ""}
             Check the link from your WhatsApp or email, or open your orders
             list.
-          </span>
+          </p>
           <div className="od-notfound-actions">
             <Link
               href={`/profile/${number}/orders`}
-              className="od-notfound-btn primary"
+              className="acct-btn"
             >
               View my orders
             </Link>
@@ -2367,7 +2363,7 @@ export default function OrderDetailPage() {
             </a>
           </div>
         </div>
-      </main>
+      </AccountFrame>
     );
   }
 
@@ -2514,6 +2510,17 @@ export default function OrderDetailPage() {
     !outForDelivery &&
     (!inTransit || !String(shippingId).trim());
 
+  // Who's paying, for the shop's payment alert.
+  const payCustomer = {
+    name: custName,
+    phone: order["Phone Number"] || number,
+    altPhone: order["Alternate number"],
+    email: order["Email"],
+    address: order["Address"],
+    city: order["City"],
+    state: order["State"],
+    pincode: order["Pincode"],
+  };
   const altPhone = String(order["Alternate number"] ?? "")
     .replace(/\.0+$/, "")
     .replace(/\D/g, "")
@@ -2704,7 +2711,7 @@ export default function OrderDetailPage() {
     const loginNo = String(order["Phone Number"] || number).replace(/\D/g, "").slice(-10);
     const recv = addrForm.recvSame ? "" : String(addrForm.recvPhone || "");
     if (!addrForm.recvSame && !/^[6-9]\d{9}$/.test(recv))
-      errs.recvPhone = "Enter the receiver's 10-digit number, or tick Same as login number.";
+      errs.recvPhone = "Enter the receiver's 10-digit number, or tick that you will receive it.";
     if (em && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))
       errs.email = "Please enter a valid email address.";
     setAddrErr(errs);
@@ -2725,8 +2732,7 @@ export default function OrderDetailPage() {
       "Address Type": addrForm.addrType || "",
     };
     try {
-      const res = await updateOrderRow(orderId, fields);
-      if (!res.success) throw new Error(res.error || "save failed");
+      if (!savedOk(await updateOrderRow(orderId, fields))) return;
       setOrder((o) => ({ ...o, ...fields }));
       setShowAddrEdit(false);
       // Tell the team the address changed so they update the courier before dispatch.
@@ -2767,7 +2773,7 @@ export default function OrderDetailPage() {
     }
     setEmailSaving(true);
     try {
-      await updateOrderRow(orderId, { Email: em });
+      if (!savedOk(await updateOrderRow(orderId, { Email: em }))) return;
       setOrder((o) => ({ ...o, Email: em }));
       setShowEmailSheet(false);
       setEmailDraft("");
@@ -2788,17 +2794,38 @@ export default function OrderDetailPage() {
     }
   };
 
-  const orderNote = String(order["Order Comment"] || "").trim();
+  // The note may also carry the day they asked for; keep the two apart.
+  const orderNote = plainNote(order["Order Comment"]);
+  const newDay = askedDay(order["Order Comment"]);
+  const canMoveDay = !refundState && !onHold && !unconfirmed && canReschedule(order["Order Status"], trackStage?.idx);
+  const sendReschedule = async (day, why) => {
+    const comment = withDay(order["Order Comment"], day);
+    // Start saving first, then open WhatsApp in the same tap (browsers block it later).
+    const saving = updateOrderRow(orderId, { "Order Comment": comment });
+    const msg = `Hi TheBookX, please deliver my order ${orderId} on ${day}.${why ? ` Reason: ${why}.` : ""} Name: ${custName || "-"}, phone: ${number}.`;
+    window.open(`https://wa.me/${SUPPORT_WHATSAPP}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+    setResOpen(false);
+    trackEvent("order_reschedule", { day });
+    try {
+      if (!savedOk(await saving)) return;
+      setOrder((o) => ({ ...o, "Order Comment": comment }));
+      setResNow(true);
+    } catch {
+      showToast("Please send the WhatsApp message so we get your new day.", "error");
+    }
+  };
   const saveNote = async () => {
-    const t = noteDraft.trim();
+    const t = withDay(noteDraft, newDay);
     setNoteSaving(true);
     try {
-      await updateOrderRow(orderId, { "Order Comment": t });
+      if (!savedOk(await updateOrderRow(orderId, { "Order Comment": t }))) return false;
       setOrder((o) => ({ ...o, "Order Comment": t }));
       setNoteEditing(false);
+      return true;
     } catch (e) {
       console.error("Note save failed", e);
       alert("Couldn't save your note. Please try again.");
+      return false;
     } finally {
       setNoteSaving(false);
     }
@@ -2836,7 +2863,13 @@ export default function OrderDetailPage() {
   const fasterWinText = windowText(regionWin.faster);
   // "Reaches you Fri 27 Nov – Thu 3 Dec": real dates for every region,
   // counted from the order date (a date landing on a Sunday moves to Monday).
+  // A date we set for this order (with a note) replaces the estimate.
+  const setDate = parseDeliveryDate(order);
   const etaText = (() => {
+    if (setDate.ms)
+      return Date.now() > setDate.ms + 86400000
+        ? "Taking a little longer than usual — it should reach you soon"
+        : `Reaches you by ${fmtDay(new Date(setDate.ms))}`;
     // Same window as tracking.thebookx.in when the journey has loaded.
     if (journey && etaLine(journey.order)) return etaLine(journey.order);
     if (!orderDate) return `Reaches you in ${etaMin}–${etaMax} days`;
@@ -2855,7 +2888,7 @@ export default function OrderDetailPage() {
   })();
   // Big date tile on the status card: the last day of the delivery window.
   const etaTile = (() => {
-    const by = journey?.order?.eta || (orderDate ? orderDate.getTime() + etaMax * 86400000 : 0);
+    const by = setDate.ms || journey?.order?.eta || (orderDate ? orderDate.getTime() + etaMax * 86400000 : 0);
     if (!by) return null;
     const d = new Date(by);
     return {
@@ -2913,8 +2946,7 @@ export default function OrderDetailPage() {
       ...(newCollect != null ? { "COD Collectible": String(newCollect) } : {}),
     };
     try {
-      const res = await updateOrderRow(orderId, fields);
-      if (res?.success === false) throw new Error(res.error || "write failed");
+      if (!savedOk(await updateOrderRow(orderId, fields))) return;
       setOrder((o) => ({ ...o, ...fields }));
       setShowUpgradeModal(false);
       // Let the team know so they prioritise dispatch for the faster delivery.
@@ -3049,7 +3081,7 @@ export default function OrderDetailPage() {
         : {}),
     };
     try {
-      await updateOrderRow(orderId, fields);
+      if (!savedOk(await updateOrderRow(orderId, fields))) return;
       setOrder((o) => ({ ...o, ...fields }));
       const msg = `Hi TheBookX, I've switched order ${orderId} *back to Standard delivery* (−₹${diff}). New total ₹${newTotal}. Please dispatch it as standard. 🙏`;
       window.open(
@@ -3143,34 +3175,18 @@ export default function OrderDetailPage() {
   const recos = [clarity, ...rest].filter(Boolean).slice(0, 8);
 
   return (
-    <main className="od-page od-xmas">
-      {/* Christmas: light snowfall behind the order sections */}
-      <div className="pdp-fx" aria-hidden="true">
-        <XmasSnow className="pdp-snowfall" density={0.8} ink />
-      </div>
-      <header className="ord-head">
-        <button
-          type="button"
-          className="ord-back"
-          onClick={() => router.push(`/profile/${number}/orders`)}
-          aria-label="Back"
-        >
-          <ArrowLeft size={20} />
+    <AccountFrame
+      title="Order details"
+      mark="details"
+      note={orderId}
+      back={`/profile/${number}/orders`}
+      className="ordp"
+      right={
+        <button type="button" className="acct-help" onClick={() => setShowSupport(true)}>
+          <FaWhatsapp size={19} /> Help
         </button>
-        <div className="ord-head-titles">
-          <h1>Order details</h1>
-          <span className="ord-sub">{orderId}</span>
-        </div>
-        <button
-          type="button"
-          className="ord-support-btn"
-          onClick={() => setShowSupport(true)}
-        >
-          <MessageCircle size={16} />
-          Help
-        </button>
-      </header>
-
+      }
+    >
       {/* Gift order — flowing confetti down the page (no banner card). */}
       {order && isGiftOrder(order) && (
         <span className="od-gift-confetti" aria-hidden="true">
@@ -3184,13 +3200,9 @@ export default function OrderDetailPage() {
       <CartConfetti trigger={celebrate} />
       {loyalN > 2 && (
         <div className="od-loyalty">
-          <span className="od-loyalty-emoji">🎉</span>
           <div className="od-loyalty-txt">
-            <strong>That&apos;s {loyalN} orders with TheBookX!</strong>
-            <span>
-              You&apos;re one of our loyal readers — thank you for keeping the
-              pages turning. 📚
-            </span>
+            <strong>That&apos;s {loyalN} orders with TheBookX</strong>
+            <span>You&apos;re one of our loyal readers. Thank you!</span>
           </div>
         </div>
       )}
@@ -3354,7 +3366,7 @@ export default function OrderDetailPage() {
           amount={payNowAmount}
           advance={isAdvanceOrder && !paymentDue}
           resetFailed={payFailed}
-          customer={{ name: custName, phone: order["Phone Number"] || number, address: order["Address"] }}
+          customer={payCustomer}
           items={payItems}
           onConfirmed={() => setOrder((o) => (o ? { ...o, "Order Status": "Processing" } : o))}
           onPending={(st) => setOrder((o) => (o ? { ...o, "Order Status": st } : o))}
@@ -3373,7 +3385,7 @@ export default function OrderDetailPage() {
           teamTitle="⚡ *Faster delivery upgrade · ₹99 advance*"
           teamNote={`🚚 COD → Faster (+₹${upgradeExtra}) · new total ₹${codUpgrade.newTotal} · collect ₹${codUpgrade.balance} at door`}
           doneToast="Upgrade saved! We're confirming your ₹99 — Faster delivery kicks in once it's verified."
-          customer={{ name: custName, phone: order["Phone Number"] || number, address: order["Address"] }}
+          customer={payCustomer}
           items={payItems}
         />
       )}
@@ -3397,7 +3409,7 @@ export default function OrderDetailPage() {
           return { hrs, by };
         })();
         const isDone = delivered || trackStage?.idx === 4;
-        const tile = thunder?.by
+        const tile = thunder?.by && !setDate.ms
           ? { top: "By", day: thunder.by.getDate(), mon: thunder.by.toLocaleDateString("en-IN", { month: "short" }) }
           : etaTile;
         const st = String(order["Order Status"] || "");
@@ -3414,8 +3426,6 @@ export default function OrderDetailPage() {
                   ? 1
                   : 0;
         const steps = ["Packed", "Shipped", "In transit", "Out for delivery", cancelled ? "Cancelled" : "Delivered"];
-        const fill = reached <= 0 ? (reached === 0 ? 4 : 0) : (reached / 4) * 100;
-        const toCity = String(order["City"] || order["District"] || "").trim() || "You";
         const kicker = thunder
           ? `Thunder · ${thunder.hrs} hrs`
           : isFaster
@@ -3433,16 +3443,20 @@ export default function OrderDetailPage() {
                   : "Your books have arrived, enjoy!"
                 : outForDelivery
                   ? "Arriving today, keep your phone handy"
-                  : thunder
+                  : thunder && !setDate.ms
                     ? `Reaches you within ${thunder.hrs} hours${thunder.by ? `, by ${fmtDay(thunder.by)}` : ""}`
                     : etaText;
         return (
           <section className={`od-eta2${thunder && !isDone && !cancelled ? " is-thunder" : ""}`}>
-            {thunder && !isDone && !cancelled && (
+            {(thunder || isFaster) && !isDone && !cancelled && (
               <span className="od-storm" aria-hidden="true">
-                {Array.from({ length: 7 }, (_, k) => (
-                  <i key={k} style={{ left: `${8 + k * 13}%`, animationDelay: `${(k * 0.37) % 1.6}s` }} />
-                ))}
+                <svg viewBox="0 0 60 130">
+                  <path d="M38 0 24 40h16L20 82h15L16 130" />
+                  <path d="M40 40l14 20-6 4 8 20" />
+                </svg>
+                <svg viewBox="0 0 60 130">
+                  <path d="M34 0 22 34h14L18 74h14L24 104" />
+                </svg>
               </span>
             )}
             <div className="od-eta2-row">
@@ -3451,7 +3465,7 @@ export default function OrderDetailPage() {
                   {thunder ? <Zap size={12} className="od-bolt" /> : isFaster ? <Plane size={12} /> : <Train size={12} />}
                   {kicker}
                   {orderDate && (
-                    <em> · Ordered {orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</em>
+                    <em><i> · </i>Ordered {orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</em>
                   )}
                 </small>
                 <strong>{(!refundState && trackDetail) || stLabel.title}</strong>
@@ -3471,7 +3485,7 @@ export default function OrderDetailPage() {
                     className="od-map-eta-btn"
                     onClick={() => setShowRateSheet(true)}
                   >
-                    <Star size={12} /> Review us
+                    <Star size={12} /> Rate us · +₹10
                   </button>
                 ) : upgradeExtra != null &&
                   !shippingId &&
@@ -3508,6 +3522,24 @@ export default function OrderDetailPage() {
                 )}
               </span>
             </div>
+            {setDate.ms > 0 && !isDone && !cancelled && !onHold && !unconfirmed && !outForDelivery && (
+              <div className="od-eta2-note">
+                <CalendarClock size={20} aria-hidden="true" />
+                <p>
+                  <b>New delivery date: {fmtDay(new Date(setDate.ms))}</b>
+                  {setDate.note || "Your parcel needs a little more time. Sorry for the wait."}
+                </p>
+              </div>
+            )}
+            {newDay && canMoveDay && (!setDate.ms || resNow) && (
+              <div className="od-eta2-note">
+                <CalendarClock size={20} aria-hidden="true" />
+                <p>
+                  <b>You asked for {newDay}</b>
+                  We&apos;ll confirm it on WhatsApp.
+                </p>
+              </div>
+            )}
             {liveEvent?.lastEvent?.event && !cancelled && (
               <div className="od-last-scan">
                 <MapPin size={14} />
@@ -3531,52 +3563,9 @@ export default function OrderDetailPage() {
                 </span>
               </div>
             )}
-            <button
-              type="button"
-              className="od-eta2-acc"
-              onClick={() => setTrkOpen((v) => !v)}
-              aria-expanded={trkOpen}
-            >
-              <Navigation size={14} /> Track your order
-              <ChevronDown size={16} className={`od-items-chev${trkOpen ? " open" : ""}`} />
-            </button>
-            <AnimatePresence initial={false}>
-              {trkOpen && (
-                <motion.div
-                  className="od-eta2-trk"
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: "auto" }}
-                  exit={{ opacity: 0, height: 0 }}
-                  transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                >
-                  <div className="od-trk-route">
-                    <span>
-                      <small>From</small>
-                      <b>TheBookX</b>
-                    </span>
-                    <span className="od-trk-route-to">
-                      <small>To</small>
-                      <b>{toCity}</b>
-                    </span>
-                  </div>
-                  <div className={`od-steps${cancelled ? " is-cancelled" : ""}`}>
-                    <span className="od-steps-track">
-                      <i style={{ width: `${fill}%` }} />
-                    </span>
-                    <ol>
-                      {steps.map((label, k) => (
-                        <li
-                          key={label}
-                          className={`${k <= reached ? "on" : ""}${k === reached ? " now" : ""}${cancelled && k === 4 ? " off" : ""}`}
-                        >
-                          <span className="od-steps-dot">
-                            {cancelled && k === 4 ? <X size={10} strokeWidth={3.5} /> : k <= reached ? <Check size={10} strokeWidth={3.5} /> : null}
-                          </span>
-                          <span className="od-steps-lbl">{label}</span>
-                        </li>
-                      ))}
-                    </ol>
-                  </div>
+            {(reached >= 0 || cancelled) && (
+              <>
+                  <RouteSteps steps={steps} reached={reached} cancelled={cancelled} />
                   {journey && !cancelled && (
                     <div className="od-trk-city">
                       <button
@@ -3591,184 +3580,47 @@ export default function OrderDetailPage() {
                       {journeyOpen && <JourneyTimeline d={journey} compact />}
                     </div>
                   )}
-                </motion.div>
-              )}
-            </AnimatePresence>
+              </>
+            )}
+            {!cancelled && (
+              <>
+                {shippingId && (
+                  <p className="od-trkline">
+                    Tracking ID:{" "}
+                    {/^[ce]/i.test(String(shippingId).trim()) ? (
+                      // Opens this parcel's tracking page; the ID is copied too.
+                      <a
+                        href={trackingUrl(shippingId)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Track parcel ${shippingId}`}
+                        onClick={() =>
+                          navigator.clipboard
+                            ?.writeText(String(shippingId))
+                            .then(() => showToast("Tracking ID copied, paste it on the India Post page", "success"))
+                            .catch(() => {})
+                        }
+                      >
+                        {shippingId}
+                      </a>
+                    ) : (
+                      shippingId
+                    )}
+                  </p>
+                )}
+                {!isDone && (
+                  <div className="od-eta2-push">
+                    <OrderPushPrompt auto={!contactAsk} />
+                  </div>
+                )}
+              </>
+            )}
           </section>
         );
       })()}
 
-      {/* Who it's for — name + login number up top with Edit; the address,
-          receiver, alternate number and email sit under More details. */}
-      {order && (
-        <section className="od-profile-card od-ct od-ct-top">
-          <div className="od-ct-row od-ct-who">
-            <span className="od-ct-ic" aria-hidden="true">
-              <UserRound size={18} />
-            </span>
-            <div className="od-ct-tx">
-              <strong>{custName || "—"}</strong>
-              <span>
-                +91 {order["Phone Number"] || number}
-                {orderPhones(order).receiver ? <em className="od-login-tag">Login</em> : null}
-              </span>
-            </div>
-            {canEditAddress && (
-              <button
-                type="button"
-                className="od-edit-btn"
-                onClick={openAddrEdit}
-              >
-                <Pencil size={13} /> Edit
-              </button>
-            )}
-          </div>
-          <button
-            type="button"
-            className="od-ct-more"
-            onClick={() => setCtMore((v) => !v)}
-            aria-expanded={ctMore}
-          >
-            {ctMore ? "Less details" : "More details"}
-            <span className="od-ct-more-hint">{ctMore ? "" : "Address, numbers, email"}</span>
-            <ChevronDown size={15} className={`od-items-chev${ctMore ? " open" : ""}`} />
-          </button>
-          <AnimatePresence initial={false}>
-            {ctMore && (
-              <motion.div
-                className="od-ct-more-body"
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-              >
-          <div className="od-ct-row">
-            <span className="od-ct-ic" aria-hidden="true">
-              <MapPin size={19} />
-            </span>
-            <div className="od-ct-tx">
-              <strong>Delivery to {String(order["Address Type"] || "").trim() || "your address"}</strong>
-              <span className="od-ct-addr">
-                {addr}
-                {order["Pincode"] ? ` - ${order["Pincode"]}` : ""}
-              </span>
-              {parseMapsLink(order["Location URL"]) && (
-                <a className="od-addr-pinlink" href={order["Location URL"]} target="_blank" rel="noopener noreferrer">
-                  Pinned location
-                </a>
-              )}
-            </div>
-          </div>
-          {/* Receiver number (when someone else receives the parcel). */}
-          {(() => {
-            const gp = orderPhones(order).receiver;
-            return gp ? (
-              <div className="od-ct-row">
-                <span className={`od-ct-ic${isGiftOrder(order) ? " od-ct-ic-gift" : ""}`} aria-hidden="true">
-                  {isGiftOrder(order) ? <Gift size={18} /> : <UserRound size={18} />}
-                </span>
-                <div className="od-ct-tx">
-                  <strong>{isGiftOrder(order) ? "Gift receiver" : "Receiver"}</strong>
-                  <span>+91 {gp} · the courier calls this number</span>
-                </div>
-              </div>
-            ) : null;
-          })()}
-
-          {/* Alternate number — shown when set; otherwise an "Add" prompt while
-              the address is still editable (it's saved via the Edit sheet). */}
-          {(altPhone || canEditAddress) && (
-            <div className="od-email-row od-email-readonly">
-              <Phone size={15} />
-              {altPhone ? (
-                <span className="od-email-val">
-                  +91 {altPhone}
-                  <span className="od-alt-tag">Alternate</span>
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  className="od-email-add"
-                  onClick={() => {
-                    openAddrEdit();
-                    setTimeout(
-                      () => document.getElementById("od-alt-input")?.focus(),
-                      380,
-                    );
-                  }}
-                >
-                  No alternate number · Add one
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Email — read-only; edit via the Edit sheet (near name/address). */}
-          <div className="od-email-row od-email-readonly">
-            <Mail size={15} />
-            {orderEmail ? (
-              <span className="od-email-val">{orderEmail}</span>
-            ) : (
-              <button
-                type="button"
-                className="od-email-add"
-                onClick={() => {
-                  setEmailDraft("");
-                  setShowEmailSheet(true);
-                }}
-              >
-                Add an email
-              </button>
-            )}
-          </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-          {/* Delivery readiness — address, alternate number, email. A slim
-              stripe while the address is still editable and something's missing. */}
-          {showReady && (
-            <button
-              type="button"
-              className={`od-ready${addrNeedsWork ? " od-ready--warn" : ""}`}
-              onClick={() => {
-                const next = readyItems.find((i) => !i.done);
-                openAddrEdit();
-                setTimeout(
-                  () => document.getElementById(next?.focus)?.focus(),
-                  380,
-                );
-              }}
-            >
-              <span className="od-ready-badge">
-                {addrNeedsWork ? <AlertCircle size={12} /> : <Zap size={12} />}
-                {addrNeedsWork ? "Action needed" : "Quick fill"}
-              </span>
-              <span className="od-ready-txt">
-                <span className="od-ready-long">
-                  {readyItems.length - readyDone === 1
-                    ? `Add ${readyItems.find((i) => !i.done).short} · takes 10 sec`
-                    : `Fill ${readyItems.length - readyDone} details in under a minute`}
-                </span>
-                <span className="od-ready-short">
-                  {readyItems.length - readyDone === 1
-                    ? `Add ${readyItems.find((i) => !i.done).tiny} · 10 sec`
-                    : "Fill in 1 min"}
-                </span>
-              </span>
-              <span className="od-ready-count">
-                {readyDone}/{readyItems.length}
-              </span>
-              <span className="od-ready-segs" aria-label={`${readyDone} of ${readyItems.length} done`}>
-                {readyItems.map((i) => (
-                  <i key={i.key} className={i.done ? "on" : ""} />
-                ))}
-              </span>
-              <ChevronRight size={15} className="od-ready-go" />
-            </button>
-          )}
-        </section>
-      )}
-
+      <div className="od-cols">
+      <div className="od-main">
       {/* Map and journey tabs hidden for now. */}
       {false && (<>
       {/* Map + floating arrival card (Flipkart-style). Once delivered it's
@@ -4021,13 +3873,8 @@ export default function OrderDetailPage() {
         );
       })()}
 
-      {/* Books — saved ribbon, covers at a glance, full list on demand. */}
+      {/* Books — covers at a glance, full list on demand. */}
       <section className="od-block od-bk">
-        {bd.savings > 0 && (
-          <div className="od-bk-rib">
-            <Sparkles size={14} /> You saved ₹{bd.savings.toLocaleString("en-IN")} on this order
-          </div>
-        )}
         <button
           type="button"
           className="od-bk-head"
@@ -4035,7 +3882,7 @@ export default function OrderDetailPage() {
           aria-expanded={itemsOpen}
         >
           <span className="od-bk-count">
-            {itemCount} {itemCount === 1 ? "book" : "books"} total
+            {itemCount} {itemCount === 1 ? "book" : "books"}
           </span>
           <span className="od-bk-toggle">
             {itemsOpen ? "Hide details" : "See details"}
@@ -4107,143 +3954,206 @@ export default function OrderDetailPage() {
         </AnimatePresence>
       </section>
 
-      {/* All orders shortcut — small strip under the name card. */}
+      {/* Who and where it goes to; other numbers and email fold open. */}
       {order && (
-        <Link href={`/profile/${number}/orders`} className="od-allorders">
-          <span className="od-allorders-ic" aria-hidden="true">
-            <Package size={16} />
-          </span>
-          <span className="od-allorders-tx">
-            <b>
-              See all your orders
-              {allOrdersN > 0 && <span className="od-allorders-n">{allOrdersN}</span>}
-            </b>
-            <small>Track active orders and view past ones</small>
-          </span>
-          <ChevronRight size={16} className="od-allorders-go" />
-        </Link>
-      )}
-
-      {/* Delivery details — ETA date, status timeline, courier, tracking ID. */}
-      {order && !cancelled && (
-        <section className="od-deliv-card">
-          <XmasTree size={40} gifts={false} className="od-tree" />
-          {/* The journey card above already shows these steps. */}
-          {!journey && (() => {
-            const steps = [
-              { k: "Placed", Icon: Check },
-              { k: "Packed", Icon: Package },
-              { k: "Shipped", Icon: Truck },
-              { k: "Out for delivery", Icon: Navigation },
-              { k: "Delivered", Icon: Home },
-            ];
-            // When a live India Post status is present, it drives the step so
-            // the timeline matches reality (e.g. Delivered / Out for delivery).
-            const liveStage = trackingToStage(order["Tracking detail"]);
-            const idx = liveStage
-              ? liveStage.idx
-              : delivered
-                ? 4
-                : outForDelivery
-                  ? 3
-                  : inTransit || (shipped && shippingId)
-                    ? 2
-                    : /processing|getting shipped|packed/i.test(
-                          order["Order Status"] || "",
-                        )
-                      ? 1
-                      : 0;
-            return (
-              <ol
-                className="od-timeline od-tl-path"
-                aria-label="Order progress"
+        <section className="od-profile-card od-ct od-ct-top">
+          <div className="od-sec-head">
+            <h2 className="od-block-title">Delivery details</h2>
+            {canEditAddress && (
+              <button
+                type="button"
+                className="od-edit-btn"
+                onClick={openAddrEdit}
               >
-                {steps.map((s, i) => {
-                  // Delivered is final — nothing pending, so it reads as done.
-                  // The leg into the next step animates while the order moves.
-                  const state =
-                    i < idx || (i === idx && idx === steps.length - 1)
-                      ? "done"
-                      : i === idx
-                        ? "active"
-                        : i === idx + 1
-                          ? "todo next"
-                          : "todo";
-                  const Ic = s.Icon;
-                  return (
-                    <li
-                      key={s.k}
-                      className={`od-tl-step ${state}`}
-                      aria-current={state === "active" ? "step" : undefined}
-                    >
-                      <span className="od-tl-dot">
-                        <Ic size={13} />
-                      </span>
-                      <span className="od-tl-lbl">{s.k}</span>
-                    </li>
-                  );
-                })}
-              </ol>
-            );
+                <Pencil size={13} /> Edit
+              </button>
+            )}
+          </div>
+          <div className="od-ct-row od-ct-who">
+            <span className="od-ct-ic" aria-hidden="true">
+              <UserRound size={18} />
+            </span>
+            <div className="od-ct-tx">
+              <strong>{custName || "—"}</strong>
+              <span>
+                +91 {order["Phone Number"] || number}
+                {orderPhones(order).receiver ? <em className="od-login-tag">Login</em> : null}
+              </span>
+            </div>
+          </div>
+          <div className="od-ct-row">
+            <span className="od-ct-ic" aria-hidden="true">
+              <MapPin size={19} />
+            </span>
+            <div className="od-ct-tx">
+              <strong>Delivery to {String(order["Address Type"] || "").trim() || "your address"}</strong>
+              <span className="od-ct-addr">
+                {addr}
+                {order["Pincode"] ? ` - ${order["Pincode"]}` : ""}
+              </span>
+              {parseMapsLink(order["Location URL"]) && (
+                <a className="od-addr-pinlink" href={order["Location URL"]} target="_blank" rel="noopener noreferrer">
+                  See the pinned spot on the map
+                </a>
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            className="od-ct-more"
+            onClick={() => setCtMore((v) => !v)}
+            aria-expanded={ctMore}
+          >
+            Other numbers and email
+            <ChevronDown size={15} className={`od-items-chev${ctMore ? " open" : ""}`} />
+          </button>
+          <AnimatePresence initial={false}>
+            {ctMore && (
+              <motion.div
+                className="od-ct-more-body"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+              >
+          {/* Receiver number (when someone else receives the parcel). */}
+          {(() => {
+            const gp = orderPhones(order).receiver;
+            return gp ? (
+              <div className="od-ct-row">
+                <span className={`od-ct-ic${isGiftOrder(order) ? " od-ct-ic-gift" : ""}`} aria-hidden="true">
+                  {isGiftOrder(order) ? <Gift size={18} /> : <UserRound size={18} />}
+                </span>
+                <div className="od-ct-tx">
+                  <strong>{isGiftOrder(order) ? "Gift receiver" : "Receiver"}</strong>
+                  <span>+91 {gp} · the courier calls this number</span>
+                </div>
+              </div>
+            ) : null;
           })()}
 
-          {shippingId &&
-            (() => {
-              // Only real consignment IDs (ordinary "C…" / speed-post "E…") are
-              // copiable + link to tracking. Anything else is shown plainly.
-              const isPostId = /^[ce]/i.test(String(shippingId).trim());
-              // Track91 opens straight onto this parcel's timeline (and offers
-              // email / push / Telegram alerts); the ID is copied too.
-              const TRACK_URL = trackingUrl(shippingId);
-              // Copy the ID; only flag "Copied" when the write genuinely
-              // succeeds (the Clipboard API resolves/rejects per permission).
-              const copyId = async () => {
-                try {
-                  await navigator.clipboard.writeText(String(shippingId));
-                  setTrkIdCopied(true);
-                  setTimeout(() => setTrkIdCopied(false), 2000);
-                  return true;
-                } catch {
-                  return false;
-                }
-              };
-              return (
-                <div className="od-trk-id">
-                  <div className="od-trk-id-l">
-                    <span className="od-trk-lbl">Tracking ID</span>
-                    <span className="od-trk-val">{shippingId}</span>
-                  </div>
-                  {isPostId && (
-                    <div className="od-trk-id-r">
-                      <button
-                        type="button"
-                        className="od-trk-copy"
-                        onClick={copyId}
-                      >
-                        {trkIdCopied ? <Check size={14} /> : <Copy size={14} />}
-                        {trkIdCopied ? "Copied!" : "Copy"}
-                      </button>
-                      <button
-                        type="button"
-                        className="od-trk-link"
-                        title="Copies the ID and opens India Post — paste it in the tracking box"
-                        onClick={async () => {
-                          await copyId();
-                          window.open(
-                            TRACK_URL,
-                            "_blank",
-                            "noopener,noreferrer",
-                          );
-                        }}
-                      >
-                        Copy &amp; track ↗
-                      </button>
-                    </div>
-                  )}
-                </div>
-              );
-            })()}
-          <OrderPushPrompt auto={!contactAsk} />
+          {/* Alternate number — shown when set; otherwise an "Add" prompt while
+              the address is still editable (it's saved via the Edit sheet). */}
+          {(altPhone || canEditAddress) && (
+            <div className="od-ct-row">
+              <span className="od-ct-ic" aria-hidden="true">
+                <Phone size={18} />
+              </span>
+              <div className="od-ct-tx">
+                <strong>Alternate number</strong>
+                {altPhone ? (
+                  <span>+91 {altPhone}</span>
+                ) : (
+                  <button
+                    type="button"
+                    className="od-email-add"
+                    onClick={() => {
+                      openAddrEdit();
+                      setTimeout(
+                        () => document.getElementById("od-alt-input")?.focus(),
+                        380,
+                      );
+                    }}
+                  >
+                    Add a number
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Email — read-only; edit via the Edit sheet (near name/address). */}
+          <div className="od-ct-row">
+            <span className="od-ct-ic" aria-hidden="true">
+              <Mail size={18} />
+            </span>
+            <div className="od-ct-tx">
+              <strong>Email</strong>
+              {orderEmail ? (
+                <span>{orderEmail}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="od-email-add"
+                  onClick={() => {
+                    setEmailDraft("");
+                    setShowEmailSheet(true);
+                  }}
+                >
+                  Add an email
+                </button>
+              )}
+            </div>
+          </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {canMoveDay && (
+            <button type="button" className="od-resd" onClick={() => setResOpen(true)}>
+              <CalendarClock size={20} aria-hidden="true" />
+              <span>
+                <b>{newDay ? "Change the day again" : "Reschedule delivery"}</b>
+                <small>Pick a later day that suits you</small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+          )}
+          {/* Delivery readiness — address, alternate number, email. A slim
+              stripe while the address is still editable and something's missing. */}
+          {showReady && (
+            <button
+              type="button"
+              className={`od-ready${addrNeedsWork ? " od-ready--warn" : ""}`}
+              onClick={() => {
+                const next = readyItems.find((i) => !i.done);
+                openAddrEdit();
+                setTimeout(
+                  () => document.getElementById(next?.focus)?.focus(),
+                  380,
+                );
+              }}
+            >
+              <span className="od-ready-badge">
+                {addrNeedsWork ? <AlertCircle size={12} /> : <Zap size={12} />}
+                {addrNeedsWork ? "Action needed" : "Quick fill"}
+              </span>
+              <span className="od-ready-txt">
+                <span className="od-ready-long">
+                  {readyItems.length - readyDone === 1
+                    ? `Add ${readyItems.find((i) => !i.done).short} · takes 10 sec`
+                    : `Fill ${readyItems.length - readyDone} details in under a minute`}
+                </span>
+                <span className="od-ready-short">
+                  {readyItems.length - readyDone === 1
+                    ? `Add ${readyItems.find((i) => !i.done).tiny} · 10 sec`
+                    : "Fill in 1 min"}
+                </span>
+              </span>
+              <span className="od-ready-count">
+                {readyDone}/{readyItems.length}
+              </span>
+              <span className="od-ready-segs" aria-label={`${readyDone} of ${readyItems.length} done`}>
+                {readyItems.map((i) => (
+                  <i key={i.key} className={i.done ? "on" : ""} />
+                ))}
+              </span>
+              <ChevronRight size={15} className="od-ready-go" />
+            </button>
+          )}
+        </section>
+      )}
+
+
+      {/* Gift message — the note the shopper added with gift wrapping. */}
+      {bd.giftMessage && (
+        <section className="od-block od-giftmsg">
+          <span className="od-giftmsg-ic">
+            <Gift size={18} />
+          </span>
+          <div className="od-giftmsg-body">
+            <span className="od-giftmsg-label">Gift message</span>
+            <p className="od-giftmsg-text">“{bd.giftMessage}”</p>
+          </div>
         </section>
       )}
 
@@ -4264,294 +4174,211 @@ export default function OrderDetailPage() {
         }}
       />
 
-      {/* Get the app — tracking alerts for this order (hidden once installed). */}
-      {order && !cancelled && (
-        <div className="od-app-promo">
-          <AppPromoCard source="order_page" compact />
-        </div>
-      )}
-
-      {/* Quick actions — minimal buttons that open slide-up sheets. */}
-      <div className="od-quick">
-        <button
-          type="button"
-          className="od-quick-btn"
-          onClick={() => {
-            setNoteDraft(orderNote);
-            setShowNoteSheet(true);
-          }}
-        >
-          <Pencil size={15} />
-          {orderNote ? "Edit note" : "Add note"}
-        </button>
-        {/* Review asks wait until the books are in hand. */}
-        {delivered && (
-          <button
-            type="button"
-            className="od-quick-btn od-quick-reward"
-            onClick={() => setShowRateSheet(true)}
-          >
-            <Star size={15} /> Rate us · +₹10
-          </button>
-        )}
-        <button
-          type="button"
-          className="od-quick-btn od-quick-refer"
-          onClick={() => setShowReferSheet(true)}
-        >
-          <Gift size={15} /> Refer &amp; win ₹50
-        </button>
       </div>
-
-      {/* Share & earn — post a review of this order, get up to ₹200 back. */}
-      {delivered && <ReviewRewardCard phone={number} orderId={orderId} />}
-
       {/* Faster-delivery upgrade — confirmation modal (benefits + air mode) */}
       <AnimatePresence>
         {showUpgradeModal && upgradeExtra != null && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => {
+          <Sheet
+            onClose={() => {
               if (upgrading) return;
               setShowUpgradeModal(false);
               setPrepaidStage(false);
               setSurplusVerified(false);
             }}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+            icon={<Plane />}
+            title="Upgrade to Faster delivery"
+            className="fdu-modal"
           >
-            <motion.div
-              className="bill-modal fdu-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.32, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <Plane size={17} /> Upgrade to Faster delivery
+            <div className="fdu-body">
+              <div className="fdu-hero">
+                <span className="fdu-hero-ic">
+                  <Plane size={22} />
                 </span>
-                <button
-                  type="button"
-                  className="od-sheet-x"
-                  aria-label="Close"
-                  onClick={() => {
-                    if (upgrading) return;
-                    setShowUpgradeModal(false);
-                    setPrepaidStage(false);
-                    setSurplusVerified(false);
-                  }}
-                >
-                  <X size={18} />
-                </button>
+                <div className="fdu-hero-txt">
+                  <strong>Air mode dispatch</strong>
+                  <span>
+                    Your parcel ships by <b>air</b> on priority — arriving in{" "}
+                    <b>{fasterWinText}</b> instead of {etaMin}–{etaMax} days.
+                  </span>
+                </div>
               </div>
 
-              <div className="fdu-body">
-                <div className="fdu-hero">
-                  <span className="fdu-hero-ic">
-                    <Plane size={22} />
-                  </span>
-                  <div className="fdu-hero-txt">
-                    <strong>Air mode dispatch</strong>
+              <div className="fdu-benefits">
+                <div className="fdu-benefit">
+                  <Zap size={15} /> Priority air dispatch — packed & shipped
+                  first
+                </div>
+                <div className="fdu-benefit">
+                  <Truck size={15} /> Faster transit: {fasterWinText} delivery window
+                </div>
+                <div className="fdu-benefit">
+                  <ShieldCheck size={15} /> Same safe, tracked handling — end to
+                  end
+                </div>
+              </div>
+
+              {codUpgrade ? (
+                <div className="fdu-bill">
+                  <div className="fdu-bill-row">
+                    <span>Faster delivery upgrade</span>
+                    <span>+₹{upgradeExtra}</span>
+                  </div>
+                  {codUpgrade.codFee > 0 && (
+                    <div className="fdu-bill-row fdu-bill-save">
+                      <span>COD handling fee (waived with advance)</span>
+                      <span>−₹{codUpgrade.codFee}</span>
+                    </div>
+                  )}
+                  <div className="fdu-bill-row fdu-bill-total">
+                    <span>New order total</span>
+                    <span>₹{codUpgrade.newTotal}</span>
+                  </div>
+                  <div className="fdu-split">
+                    <div className="fdu-split-seg on">
+                      <b>₹99</b>
+                      <span>Pay with UPI now</span>
+                    </div>
+                    <span className="fdu-split-plus" aria-hidden="true">+</span>
+                    <div className="fdu-split-seg">
+                      <b>₹{codUpgrade.atDoor}</b>
+                      <span>At delivery</span>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="fdu-bill">
+                  <div className="fdu-bill-row">
+                    <span>Faster delivery upgrade</span>
+                    <span>+₹{upgradeExtra}</span>
+                  </div>
+                  <div className="fdu-bill-row fdu-bill-total">
+                    <span>New order total</span>
                     <span>
-                      Your parcel ships by <b>air</b> on priority — arriving in{" "}
-                      <b>{fasterWinText}</b> instead of {etaMin}–{etaMax} days.
+                      ₹
+                      {(parseFloat(order["Total Amount"]) || bd.grand) +
+                        upgradeExtra}
                     </span>
                   </div>
-                </div>
-
-                <div className="fdu-benefits">
-                  <div className="fdu-benefit">
-                    <Zap size={15} /> Priority air dispatch — packed & shipped
-                    first
-                  </div>
-                  <div className="fdu-benefit">
-                    <Truck size={15} /> Faster transit: {fasterWinText} delivery window
-                  </div>
-                  <div className="fdu-benefit">
-                    <ShieldCheck size={15} /> Same safe, tracked handling — end to
-                    end
-                  </div>
-                </div>
-
-                {codUpgrade ? (
-                  <div className="fdu-bill">
+                  {isAdvanceUpgrade && (
                     <div className="fdu-bill-row">
-                      <span>Faster delivery upgrade</span>
-                      <span>+₹{upgradeExtra}</span>
-                    </div>
-                    {codUpgrade.codFee > 0 && (
-                      <div className="fdu-bill-row fdu-bill-save">
-                        <span>COD handling fee (waived with advance)</span>
-                        <span>−₹{codUpgrade.codFee}</span>
-                      </div>
-                    )}
-                    <div className="fdu-bill-row fdu-bill-total">
-                      <span>New order total</span>
-                      <span>₹{codUpgrade.newTotal}</span>
-                    </div>
-                    <div className="fdu-split">
-                      <div className="fdu-split-seg on">
-                        <b>₹99</b>
-                        <span>Pay with UPI now</span>
-                      </div>
-                      <span className="fdu-split-plus" aria-hidden="true">+</span>
-                      <div className="fdu-split-seg">
-                        <b>₹{codUpgrade.atDoor}</b>
-                        <span>At delivery</span>
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="fdu-bill">
-                    <div className="fdu-bill-row">
-                      <span>Faster delivery upgrade</span>
-                      <span>+₹{upgradeExtra}</span>
-                    </div>
-                    <div className="fdu-bill-row fdu-bill-total">
-                      <span>New order total</span>
+                      <span>New balance at delivery</span>
                       <span>
-                        ₹
-                        {(parseFloat(order["Total Amount"]) || bd.grand) +
-                          upgradeExtra}
+                        ₹{Math.round((bd.payOnDelivery || 0) + upgradeExtra)}
                       </span>
                     </div>
-                    {isAdvanceUpgrade && (
-                      <div className="fdu-bill-row">
-                        <span>New balance at delivery</span>
-                        <span>
-                          ₹{Math.round((bd.payOnDelivery || 0) + upgradeExtra)}
-                        </span>
-                      </div>
+                  )}
+                </div>
+              )}
+
+              {codUpgrade ? (
+                <p className="fdu-note">
+                  Faster delivery ships with a ₹99 advance. Pay it by UPI now —
+                  your order switches to Faster as soon as you verify, and we
+                  confirm the payment within minutes.
+                </p>
+              ) : isAdvanceUpgrade ? (
+                <p className="fdu-note">
+                  You&apos;ve already paid the ₹99 advance — nothing to pay now.
+                  The ₹{upgradeExtra} is added to the balance you pay at delivery.
+                </p>
+              ) : isPrepaidOrder ? (
+                <p className="fdu-note">
+                  You&apos;ve already paid online, so you only pay the ₹
+                  {upgradeExtra} difference to upgrade.
+                </p>
+              ) : (
+                <p className="fdu-note">
+                  The extra ₹{upgradeExtra} is added to your order total. You
+                  can switch back to standard delivery anytime before dispatch.
+                </p>
+              )}
+
+              {isPrepaidOrder && prepaidStage && (
+                <div className="fdu-prepaid">
+                  <span className="fdu-prepaid-amt">
+                    Pay ₹{upgradeExtra} surplus
+                  </span>
+                  <img
+                    src="/books/uskillbook.png"
+                    alt="UPI QR code"
+                    className="fdu-qr"
+                  />
+                  <button
+                    type="button"
+                    className="fdu-upi"
+                    onClick={copySurplusUpi}
+                  >
+                    {surplusCopied ? (
+                      <>
+                        <Check size={14} /> Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy size={14} /> {UPI_ID}
+                      </>
                     )}
-                  </div>
-                )}
-
-                {codUpgrade ? (
-                  <p className="fdu-note">
-                    Faster delivery ships with a ₹99 advance. Pay it by UPI now —
-                    your order switches to Faster as soon as you verify, and we
-                    confirm the payment within minutes.
-                  </p>
-                ) : isAdvanceUpgrade ? (
-                  <p className="fdu-note">
-                    You&apos;ve already paid the ₹99 advance — nothing to pay now.
-                    The ₹{upgradeExtra} is added to the balance you pay at delivery.
-                  </p>
-                ) : isPrepaidOrder ? (
-                  <p className="fdu-note">
-                    You&apos;ve already paid online, so you only pay the ₹
-                    {upgradeExtra} difference to upgrade.
-                  </p>
-                ) : (
-                  <p className="fdu-note">
-                    The extra ₹{upgradeExtra} is added to your order total. You
-                    can switch back to standard delivery anytime before dispatch.
-                  </p>
-                )}
-
-                {isPrepaidOrder && prepaidStage && (
-                  <div className="fdu-prepaid">
-                    <span className="fdu-prepaid-amt">
-                      Pay ₹{upgradeExtra} surplus
-                    </span>
-                    <img
-                      src="/books/uskillbook.png"
-                      alt="UPI QR code"
-                      className="fdu-qr"
-                    />
+                  </button>
+                  {surplusVerified ? (
+                    <div className="fdu-verified">
+                      <Check size={16} strokeWidth={3} /> Sent for approval —
+                      we&apos;ll upgrade your order shortly.
+                    </div>
+                  ) : (
                     <button
                       type="button"
-                      className="fdu-upi"
-                      onClick={copySurplusUpi}
+                      className="pri-big-btn width100"
+                      onClick={verifyPrepaidUpgrade}
                     >
-                      {surplusCopied ? (
-                        <>
-                          <Check size={14} /> Copied
-                        </>
-                      ) : (
-                        <>
-                          <Copy size={14} /> {UPI_ID}
-                        </>
-                      )}
+                      <FaWhatsapp size={16} /> I&apos;ve paid — verify on
+                      WhatsApp
                     </button>
-                    {surplusVerified ? (
-                      <div className="fdu-verified">
-                        <Check size={16} strokeWidth={3} /> Sent for approval —
-                        we&apos;ll upgrade your order shortly.
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        className="pri-big-btn width100"
-                        onClick={verifyPrepaidUpgrade}
-                      >
-                        <FaWhatsapp size={16} /> I&apos;ve paid — verify on
-                        WhatsApp
-                      </button>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {!(isPrepaidOrder && prepaidStage) && (
-                <button
-                  type="button"
-                  className="pri-big-btn width100 fdu-confirm"
-                  onClick={
-                    codUpgrade
-                      ? () => {
-                          setShowUpgradeModal(false);
-                          setUpgradePayOpen(true);
-                        }
-                      : isPrepaidOrder
-                        ? startPrepaidSurplus
-                        : applyFasterUpgrade
-                  }
-                  disabled={upgrading}
-                >
-                  {upgrading ? (
-                    <>
-                      <Loader2 size={16} className="lb-spinner" /> Upgrading…
-                    </>
-                  ) : codUpgrade ? (
-                    <>
-                      <QrCode size={16} /> Pay ₹99 advance &amp; upgrade
-                    </>
-                  ) : isAdvanceUpgrade ? (
-                    <>
-                      <FaWhatsapp size={16} /> Upgrade now · pay at delivery
-                    </>
-                  ) : isPrepaidOrder ? (
-                    `Pay ₹${upgradeExtra} difference to upgrade`
-                  ) : (
-                    "Okay, I got it — confirm upgrade"
                   )}
-                </button>
+                </div>
               )}
-            </motion.div>
-          </motion.div>
+            </div>
+
+            {!(isPrepaidOrder && prepaidStage) && (
+              <button
+                type="button"
+                className="pri-big-btn width100 fdu-confirm"
+                onClick={
+                  codUpgrade
+                    ? () => {
+                        setShowUpgradeModal(false);
+                        setUpgradePayOpen(true);
+                      }
+                    : isPrepaidOrder
+                      ? startPrepaidSurplus
+                      : applyFasterUpgrade
+                }
+                disabled={upgrading}
+              >
+                {upgrading ? (
+                  <>
+                    <Loader2 size={16} className="lb-spinner" /> Upgrading…
+                  </>
+                ) : codUpgrade ? (
+                  <>
+                    <QrCode size={16} /> Pay ₹99 advance &amp; upgrade
+                  </>
+                ) : isAdvanceUpgrade ? (
+                  <>
+                    <FaWhatsapp size={16} /> Upgrade now · pay at delivery
+                  </>
+                ) : isPrepaidOrder ? (
+                  `Pay ₹${upgradeExtra} difference to upgrade`
+                ) : (
+                  "Okay, I got it — confirm upgrade"
+                )}
+              </button>
+            )}
+          </Sheet>
         )}
       </AnimatePresence>
 
 
 
-      {/* Gift message — the note the shopper added with gift wrapping. */}
-      {bd.giftMessage && (
-        <section className="od-block od-giftmsg">
-          <span className="od-giftmsg-ic">
-            <Gift size={18} />
-          </span>
-          <div className="od-giftmsg-body">
-            <span className="od-giftmsg-label">Gift message</span>
-            <p className="od-giftmsg-text">“{bd.giftMessage}”</p>
-          </div>
-        </section>
-      )}
-
+      <div className="od-side">
       {/* Price details (Flipkart-style breakdown) */}
       <section className="od-block od-price-block">
         <h2 className="od-block-title">Price details</h2>
@@ -4559,7 +4386,7 @@ export default function OrderDetailPage() {
             add-ons → wallet → net bill (each step adds up to the next). */}
         <div className="od-price-row">
           <span>
-            Total MRP ({books.length} {books.length === 1 ? "item" : "items"})
+            Total MRP ({itemCount} {itemCount === 1 ? "book" : "books"})
           </span>
           <span className="od-strike">₹{bd.listing}</span>
         </div>
@@ -4569,10 +4396,12 @@ export default function OrderDetailPage() {
             <span>−₹{bd.itemDiscount}</span>
           </div>
         )}
-        <div className="od-price-row od-price-sub">
-          <span>Total after discount</span>
-          <span>₹{bd.sub}</span>
-        </div>
+        {bd.itemDiscount > 0 && Number(bd.sub) !== Number(bd.grand) && (
+          <div className="od-price-row od-price-sub">
+            <span>Total after discount</span>
+            <span>₹{bd.sub}</span>
+          </div>
+        )}
         {bd.quickReadsTotal > 0 && (
           <div className="od-price-row">
             <span>QuickReads</span>
@@ -4677,17 +4506,11 @@ export default function OrderDetailPage() {
         {bd.isCOD && !delivered && (
           <div className="od-pay-due">
             <div className="od-pay-due-main">
-              <span className="od-pay-due-lbl">
-                {bd.advancePaid
-                  ? "To pay on delivery (balance)"
-                  : "To pay on delivery"}
-              </span>
+              <span className="od-pay-due-lbl">To pay on delivery</span>
               <span className="od-pay-due-amt">₹{bd.payAtDoor}</span>
             </div>
             <span className="od-pay-due-note">
-              {bd.advancePaid
-                ? `₹${bd.advanceAmount} already paid online · keep ₹${bd.payAtDoor} ready — cash or UPI to the delivery agent`
-                : `Keep ₹${bd.payAtDoor} ready — cash or UPI to the delivery agent`}
+              Cash or UPI to the delivery agent
             </span>
           </div>
         )}
@@ -4696,21 +4519,11 @@ export default function OrderDetailPage() {
             {bd.isCOD && !delivered ? "Payment mode" : "Paid by"}
           </span>
           <span className="od-paid-mode">
-            {order["Payment Type"] || "—"}
-            {bd.advancePaid && !/advance/i.test(order["Payment Type"] || "")
-              ? " · ₹99 advance paid"
-              : ""}
+            {String(order["Payment Type"] || "").replace(/\s*[·,+(-]*\s*(₹\s*\d+\s*)?advance paid\)?/i, "") || "—"}
           </span>
         </div>
-        {/* Ask about this order + Download bill — one row in the billing card. */}
+        {/* Help is in the header, so only the bill here. */}
         <div className="od-bill-actions">
-          <button
-            type="button"
-            className="od-help-btn"
-            onClick={() => setShowSupport(true)}
-          >
-            <FaWhatsapp size={16} /> Ask about order
-          </button>
           <button
             type="button"
             className="od-bill-btn"
@@ -4782,22 +4595,110 @@ export default function OrderDetailPage() {
             name={custName}
             bd={bd}
             autoOpen={payParam}
+            dock={payDock}
             onPaid={(fields) => setOrder((o) => ({ ...o, ...fields }))}
           />
         )}
 
       {/* TheBookX Exclusive membership pitch removed on request. */}
 
-      {/* Wallet nudge — spendable balance to pull them back for a next order. */}
-      {walletBal > 0 && !cancelled && (
-        <Link href="/" className="od-wallet-nudge">
-          <span className="od-wallet-ic">₹</span>
-          <span className="od-wallet-txt">
-            You have <b>₹{walletBal}</b> in your wallet — use it on your next
-            order.
-          </span>
-          <span className="od-wallet-go">Shop now →</span>
-        </Link>
+      </div>
+      </div>
+
+      {/* Share & earn — post a review of this order, get up to ₹200 back. */}
+      {delivered && <ReviewRewardCard phone={number} orderId={orderId} />}
+
+      {/* Everything else about this order, one list */}
+      {order && (
+        <section className="od-more">
+          <h2 className="od-block-title">More</h2>
+          <div className="od-more-list">
+            <button
+              type="button"
+              className="od-more-row"
+              onClick={() => {
+                setNoteDraft(orderNote);
+                setShowNoteSheet(true);
+              }}
+            >
+              <Pencil size={21} aria-hidden="true" />
+              <span>
+                <b>{orderNote ? "Edit your note" : "Add a note"}</b>
+                <small>{orderNote || "For packing or the delivery person"}</small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+            <Link href={`/profile/${number}/orders`} className="od-more-row">
+              <Package size={21} aria-hidden="true" />
+              <span>
+                <b>All your orders</b>
+                <small>{allOrdersN > 0 ? `${allOrdersN} so far` : "Active and past ones"}</small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+            <button type="button" className="od-more-row" onClick={() => setShowReferSheet(true)}>
+              <Gift size={21} aria-hidden="true" />
+              <span>
+                <b>Refer a friend</b>
+                <small>Win ₹50</small>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </button>
+            {walletBal > 0 && !cancelled && (
+              <Link href="/" className="od-more-row">
+                <Wallet size={21} aria-hidden="true" />
+                <span>
+                  <b>₹{walletBal} in your wallet</b>
+                  <small>Use it on your next order</small>
+                </span>
+                <ChevronRight size={18} aria-hidden="true" />
+              </Link>
+            )}
+            {!delivered && !cancelled && (
+              <button type="button" className="od-more-row od-more-cancel" onClick={() => setCancelOpen(true)}>
+                <X size={21} aria-hidden="true" />
+                <span>
+                  <b>{parcelMoving ? "Need to cancel?" : "Cancel order"}</b>
+                  <small>{parcelMoving ? "Already shipped, see your options" : "Free until your order ships"}</small>
+                </span>
+                <ChevronRight size={18} aria-hidden="true" />
+              </button>
+            )}
+          </div>
+          {!delivered && !cancelled && (
+            <p className="od-more-note">
+              {!parcelMoving && /cash on delivery|cod/i.test(order["Payment Type"] || "") &&
+                "We may call or WhatsApp you to confirm this order. Please answer so it isn't delayed. "}
+              <a href="/refund" target="_blank" rel="noopener noreferrer">
+                Cancellation policy
+              </a>
+            </p>
+          )}
+        </section>
+      )}
+      {!delivered && !cancelled && (
+        <CancelOrderSheet
+          open={cancelOpen}
+          onClose={() => setCancelOpen(false)}
+          orderId={orderId}
+          phone={String(order["Phone Number"] || number).replace(/\D/g, "").slice(-10)}
+          name={custName}
+          shipped={parcelMoving}
+          dueAmount={bd.isCOD ? Math.max(0, Math.round(bd.payAtDoor || 0)) : 0}
+          orderTotal={Math.round(Number(bd.grand) || Number(String(order["Total Amount"] || "").replace(/[^\d.]/g, "")) || 0)}
+          paidOnline={!bd.isCOD || !!bd.advancePaid}
+        />
+      )}
+
+      {/* Scratch-card reward — below the bill breakdown (skeleton → 3D → reveal).
+          Hidden for unconfirmed orders (payment-pending / needs attention). */}
+      {!unconfirmed && (
+        <OrderScratchCard
+          phone={String(order["Phone Number"] || number)}
+          orderId={orderId}
+          orderValue={bd.grand}
+          cancelled={cancelled}
+        />
       )}
 
       {/* Cross-sell rail — more books readers loved (new order). */}
@@ -4815,65 +4716,6 @@ export default function OrderDetailPage() {
             ))}
           </div>
         </section>
-      )}
-
-      {/* Scratch-card reward — below the bill breakdown (skeleton → 3D → reveal).
-          Hidden for unconfirmed orders (payment-pending / needs attention). */}
-      {!unconfirmed && (
-        <OrderScratchCard
-          phone={String(order["Phone Number"] || number)}
-          orderId={orderId}
-          orderValue={bd.grand}
-          cancelled={cancelled}
-        />
-      )}
-
-      {/* Good to know — cancellation notice, at the bottom */}
-      {!delivered && !cancelled && (
-        <div className="ok-cancel-note od-cancel-note">
-          <span className="ok-cancel-title">
-            <Info size={14} /> Good to know
-          </span>
-          <ul className="ok-cancel-list">
-            <li>
-              {parcelMoving
-                ? "Your order has shipped, so it can't be cancelled now."
-                : "Free cancellation until your order ships."}
-            </li>
-            {!parcelMoving && /cash on delivery|cod/i.test(order["Payment Type"] || "") && (
-              <li>
-                You may get a call or WhatsApp to confirm your order — please
-                stay responsive so it isn&apos;t delayed.
-              </li>
-            )}
-          </ul>
-          <a
-            href="/refund"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="ok-cancel-link"
-          >
-            View cancellation policy →
-          </a>
-          <button
-            type="button"
-            className={`od-cancel-btn${parcelMoving ? " is-shipped" : ""}`}
-            onClick={() => setCancelOpen(true)}
-          >
-            {parcelMoving ? "Need to cancel?" : "Cancel order"}
-          </button>
-          <CancelOrderSheet
-            open={cancelOpen}
-            onClose={() => setCancelOpen(false)}
-            orderId={orderId}
-            phone={String(order["Phone Number"] || number).replace(/\D/g, "").slice(-10)}
-            name={custName}
-            shipped={parcelMoving}
-            dueAmount={bd.isCOD ? Math.max(0, Math.round(bd.payAtDoor || 0)) : 0}
-            orderTotal={Math.round(Number(bd.grand) || Number(String(order["Total Amount"] || "").replace(/[^\d.]/g, "")) || 0)}
-            paidOnline={!bd.isCOD || !!bd.advancePaid}
-          />
-        </div>
       )}
 
       <AnimatePresence>
@@ -4904,140 +4746,122 @@ export default function OrderDetailPage() {
       {/* Return books for a refund — bottom sheet */}
       <AnimatePresence>
         {retOpen && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => !retBusy && setRetOpen(false)}
+          <Sheet
+            onClose={() => !retBusy && setRetOpen(false)}
+            title="Return books for a refund"
+            sub="Pick the books to send back. Pickup is free. Once we receive and check them, the refund goes to your TheBookX wallet."
+            className="od-return-modal"
           >
-            <motion.div
-              className="bill-modal od-return-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="od-return-head">
-                <div>
-                  <h3>Return books for a refund</h3>
-                  <p>
-                    Pick the books you want to send back. We arrange a free
-                    pickup, and once we receive &amp; verify them the refund is
-                    added to your TheBookX wallet.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  className="od-return-x"
-                  onClick={() => !retBusy && setRetOpen(false)}
-                  aria-label="Close"
-                >
-                  <X size={18} />
-                </button>
+            <div className="od-return-body">
+              <div className="od-return-label">Books in this order</div>
+              <div className="od-return-books">
+                {books.map((b, i) => {
+                  const on = !!retSel[i];
+                  const half = Math.round((b.total || 0) * 0.5);
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      className={`od-return-book${on ? " on" : ""}`}
+                      onClick={() =>
+                        setRetSel((s) => ({ ...s, [i]: !s[i] }))
+                      }
+                    >
+                      <span className="od-return-book-check">
+                        {on && <Check size={13} />}
+                      </span>
+                      <span className="od-return-book-name">
+                        {b.name}
+                        {b.quantity > 1 ? ` ×${b.quantity}` : ""}
+                      </span>
+                      <span className="od-return-book-val">
+                        ≈₹{half}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
-              <div className="od-return-body">
-                <div className="od-return-label">Books in this order</div>
-                <div className="od-return-books">
-                  {books.map((b, i) => {
-                    const on = !!retSel[i];
-                    const half = Math.round((b.total || 0) * 0.5);
-                    return (
+              <div className="od-return-label">
+                Other books to return (optional)
+              </div>
+              <div className="od-return-extras">
+                {retExtra.map((val, i) => (
+                  <div key={i} className="od-return-extra-row">
+                    <input
+                      className="od-return-extra-input"
+                      placeholder="Type a book title…"
+                      value={val}
+                      onChange={(e) =>
+                        setRetExtra((arr) =>
+                          arr.map((v, j) => (j === i ? e.target.value : v)),
+                        )
+                      }
+                    />
+                    {retExtra.length > 1 && (
                       <button
-                        key={i}
                         type="button"
-                        className={`od-return-book${on ? " on" : ""}`}
+                        className="od-return-extra-del"
                         onClick={() =>
-                          setRetSel((s) => ({ ...s, [i]: !s[i] }))
+                          setRetExtra((arr) => arr.filter((_, j) => j !== i))
                         }
+                        aria-label="Remove"
                       >
-                        <span className="od-return-book-check">
-                          {on && <Check size={13} />}
-                        </span>
-                        <span className="od-return-book-name">
-                          {b.name}
-                          {b.quantity > 1 ? ` ×${b.quantity}` : ""}
-                        </span>
-                        <span className="od-return-book-val">
-                          ≈₹{half}
-                        </span>
+                        <Trash2 size={14} />
                       </button>
-                    );
-                  })}
-                </div>
-
-                <div className="od-return-label">
-                  Other books to return (optional)
-                </div>
-                <div className="od-return-extras">
-                  {retExtra.map((val, i) => (
-                    <div key={i} className="od-return-extra-row">
-                      <input
-                        className="od-return-extra-input"
-                        placeholder="Type a book title…"
-                        value={val}
-                        onChange={(e) =>
-                          setRetExtra((arr) =>
-                            arr.map((v, j) => (j === i ? e.target.value : v)),
-                          )
-                        }
-                      />
-                      {retExtra.length > 1 && (
-                        <button
-                          type="button"
-                          className="od-return-extra-del"
-                          onClick={() =>
-                            setRetExtra((arr) => arr.filter((_, j) => j !== i))
-                          }
-                          aria-label="Remove"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      )}
-                    </div>
-                  ))}
-                  <button
-                    type="button"
-                    className="od-return-addmore"
-                    onClick={() => setRetExtra((arr) => [...arr, ""])}
-                  >
-                    <Plus size={14} /> Add another book
-                  </button>
-                </div>
-
-                <div className="od-return-estimate">
-                  <span>Estimated refund (≈50% of value)</span>
-                  <b>₹{retEstimate()}</b>
-                </div>
-                <p className="od-return-note">
-                  This is an estimate. Our team confirms the final refund after
-                  inspecting the books — extra books you add are assessed then.
-                  Refund is credited to your TheBookX wallet.
-                </p>
-              </div>
-
-              <div className="od-return-foot">
+                    )}
+                  </div>
+                ))}
                 <button
                   type="button"
-                  className="od-return-cancel"
-                  onClick={() => !retBusy && setRetOpen(false)}
-                  disabled={retBusy}
+                  className="od-return-addmore"
+                  onClick={() => setRetExtra((arr) => [...arr, ""])}
                 >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="od-return-submit"
-                  onClick={submitReturn}
-                  disabled={retBusy}
-                >
-                  {retBusy ? "Sending…" : "Raise pickup request"}
+                  <Plus size={14} /> Add another book
                 </button>
               </div>
-            </motion.div>
-          </motion.div>
+
+              <div className="od-return-estimate">
+                <span>Estimated refund (≈50% of value)</span>
+                <b>₹{retEstimate()}</b>
+              </div>
+              <p className="od-return-note">
+                This is an estimate. Our team confirms the final refund after
+                inspecting the books — extra books you add are assessed then.
+                Refund is credited to your TheBookX wallet.
+              </p>
+            </div>
+
+            <div className="od-return-foot">
+              <button
+                type="button"
+                className="od-return-cancel"
+                onClick={() => !retBusy && setRetOpen(false)}
+                disabled={retBusy}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="od-return-submit"
+                onClick={submitReturn}
+                disabled={retBusy}
+              >
+                {retBusy ? "Sending…" : "Raise pickup request"}
+              </button>
+            </div>
+          </Sheet>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {resOpen && canMoveDay && (
+          <RescheduleSheet
+            expected={setDate.ms || journey?.order?.eta || (orderDate ? orderDate.getTime() + etaMax * 86400000 : 0)}
+            current={newDay}
+            onClose={() => setResOpen(false)}
+            onSend={sendReschedule}
+          />
         )}
       </AnimatePresence>
 
@@ -5045,725 +4869,580 @@ export default function OrderDetailPage() {
           order slide-ups). */}
       <AnimatePresence>
         {showAddrEdit && addrForm && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => !addrSaving && setShowAddrEdit(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => !addrSaving && setShowAddrEdit(false)}
+            title="Edit delivery details"
+            sub={`${custName || "Customer"} · +91 ${order["Phone Number"] || number}`}
+            className="od-addr-sheet"
           >
-            <motion.div
-              className="bill-modal od-addr-sheet"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="od-addr-title"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.34, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span
-                  id="od-addr-title"
-                  className="weight-600 font-16 flex items-center gap-8"
-                >
-                  <MapPin size={16} /> Edit delivery details
-                </span>
-                <button
-                  type="button"
-                  className="od-sheet-x"
-                  aria-label="Close"
-                  onClick={() => !addrSaving && setShowAddrEdit(false)}
-                >
-                  <X size={18} />
-                </button>
-              </div>
-
-              <div className="od-addr-body">
-                <div className="od-addr-who">
-                  <span className="od-addr-who-ic">
-                    <User size={16} />
-                  </span>
-                  <span className="od-addr-who-txt">
-                    <strong>{custName || "Customer"}</strong>
-                    <span>+91 {order["Phone Number"] || number}</span>
-                  </span>
-                </div>
-
-                <section className="od-addr-sec">
-                  <h3 className="od-addr-sec-title">
-                    <Home size={14} /> Delivery address
-                  </h3>
-                  <label className="od-field-lbl" htmlFor="od-addr-line">
-                    Full address — House no, Street, Landmark{" "}
-                    <em className="od-req">*</em>
-                  </label>
-                  <textarea
-                    id="od-addr-line"
-                    className={`od-field-input od-field-area${addrErr.address ? " err" : ""}${addrOk ? " ok" : ""}`}
-                    rows={3}
-                    autoComplete="street-address"
-                    placeholder="e.g. 12/A, Green Residency, 2nd floor, MG Road, near City Mall"
-                    aria-invalid={!!addrErr.address}
-                    value={addrForm.address}
-                    onChange={(e) => {
-                      setAddrForm((f) => ({ ...f, address: e.target.value }));
-                      setAddrErr((x) => ({ ...x, address: "" }));
-                    }}
-                    onBlur={() => {
-                      const n = addrForm.address.trim().length;
-                      if (n > 0 && n <= ADDRESS_MIN_CHARS)
-                        setAddrErr((x) => ({
-                          ...x,
-                          address: `Address should be more than ${ADDRESS_MIN_CHARS} characters (${ADDRESS_MIN_CHARS + 1 - n} more needed)`,
-                        }));
-                    }}
-                  />
-                  <div className="dd-checks" aria-live="polite">
-                    {addrChecks.map((c) => (
-                      <span
-                        key={c.l}
-                        className={`dd-check${c.ok ? " on" : ""}${c.opt ? " opt" : ""}`}
-                      >
-                        <span className="dd-check-dot">
-                          {c.ok && <Check size={10} strokeWidth={3.5} />}
-                        </span>
-                        {c.l}
-                        {c.opt && !c.ok ? " (helps)" : ""}
+            <div className="od-addr-body">
+              <section className="od-addr-sec">
+                <h3 className="od-addr-sec-title">
+                  Address
+                </h3>
+                <label className="od-field-lbl" htmlFor="od-addr-line">
+                  House / flat no., street and landmark
+                </label>
+                <textarea
+                  id="od-addr-line"
+                  className={`od-field-input od-field-area${addrErr.address ? " err" : ""}${addrOk ? " ok" : ""}`}
+                  rows={3}
+                  autoComplete="street-address"
+                  placeholder="e.g. 12/A, Green Residency, 2nd floor, MG Road, near City Mall"
+                  aria-invalid={!!addrErr.address}
+                  value={addrForm.address}
+                  onChange={(e) => {
+                    setAddrForm((f) => ({ ...f, address: e.target.value }));
+                    setAddrErr((x) => ({ ...x, address: "" }));
+                  }}
+                  onBlur={() => {
+                    const n = addrForm.address.trim().length;
+                    if (n > 0 && n <= ADDRESS_MIN_CHARS)
+                      setAddrErr((x) => ({
+                        ...x,
+                        address: `Address should be more than ${ADDRESS_MIN_CHARS} characters (${ADDRESS_MIN_CHARS + 1 - n} more needed)`,
+                      }));
+                  }}
+                />
+                <div className="dd-checks" aria-live="polite">
+                  {addrChecks.map((c) => (
+                    <span
+                      key={c.l}
+                      className={`dd-check${c.ok ? " on" : ""}${c.opt ? " opt" : ""}`}
+                    >
+                      <span className="dd-check-dot">
+                        {c.ok && <Check size={10} strokeWidth={3.5} />}
                       </span>
-                    ))}
-                  </div>
-                  {addrErr.address && (
-                    <span className="od-field-err">{addrErr.address}</span>
-                  )}
-                  <AreaChips
-                    address={addrForm.address}
-                    city={addrForm.city}
-                    pincode={addrForm.pincode}
-                    areas={addrAreas}
-                    pinAddr={addrPinAddr}
-                    onAdd={(t) => {
-                      setAddrForm((f) => ({ ...f, address: appendAddrPart(f.address, t) }));
-                      setAddrErr((x) => ({ ...x, address: "" }));
-                    }}
-                  />
-                  <div className="od-field-row3">
-                    <div>
-                      <label className="od-field-lbl" htmlFor="od-addr-pin">
-                        Pincode
-                      </label>
-                      <input
-                        id="od-addr-pin"
-                        className={`od-field-input${addrErr.pincode ? " err" : ""}`}
-                        inputMode="numeric"
-                        autoComplete="postal-code"
-                        maxLength={6}
-                        value={addrForm.pincode}
-                        onChange={(e) => {
-                          setAddrForm((f) => ({
-                            ...f,
-                            pincode: e.target.value
-                              .replace(/\D/g, "")
-                              .slice(0, 6),
-                          }));
-                          setAddrErr((x) => ({ ...x, pincode: "" }));
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <label className="od-field-lbl" htmlFor="od-addr-city">
-                        City
-                      </label>
-                      <input
-                        id="od-addr-city"
-                        className={`od-field-input${addrErr.city ? " err" : ""}${addrLocAuto ? " od-locked" : ""}`}
-                        autoComplete="address-level2"
-                        readOnly={addrLocAuto}
-                        placeholder={addrLooking ? "Finding…" : "City"}
-                        value={addrForm.city}
-                        onChange={(e) => {
-                          setAddrForm((f) => ({ ...f, city: e.target.value }));
-                          setAddrErr((x) => ({ ...x, city: "" }));
-                        }}
-                      />
-                    </div>
-                    <div>
-                      <label className="od-field-lbl" htmlFor="od-addr-state">
-                        State
-                      </label>
-                      <input
-                        id="od-addr-state"
-                        className={`od-field-input${addrErr.state ? " err" : ""}${addrLocAuto ? " od-locked" : ""}`}
-                        autoComplete="address-level1"
-                        readOnly={addrLocAuto}
-                        placeholder={addrLooking ? "Finding…" : "State"}
-                        value={addrForm.state}
-                        onChange={(e) => {
-                          setAddrForm((f) => ({ ...f, state: e.target.value }));
-                          setAddrErr((x) => ({ ...x, state: "" }));
-                        }}
-                      />
-                    </div>
-                  </div>
-                  {(addrErr.city || addrErr.state || addrErr.pincode) ? (
-                    <span className="od-field-err">
-                      {addrErr.city || addrErr.state || addrErr.pincode}
+                      {c.l}
+                      {c.opt && !c.ok ? " (helps)" : ""}
                     </span>
-                  ) : addrLocAuto ? (
-                    <span className="od-field-note">
-                      City &amp; state are filled from your pincode.
-                    </span>
-                  ) : null}
-                  <MapPinField
-                    pinned={!!addrGeo}
-                    onOpen={() => setAddrMapOpen(true)}
-                    onClear={() => setAddrGeo(null)}
-                  />
-                  <AddrTypeChips
-                    value={addrForm.addrType || ""}
-                    onChange={(v) => setAddrForm((f) => ({ ...f, addrType: v }))}
-                  />
-                  <MapPinPicker
-                    open={addrMapOpen}
-                    initial={addrGeo}
-                    searchQuery={[addrForm.pincode, addrForm.city, addrForm.state, "India"]
-                      .filter(Boolean)
-                      .join(", ")}
-                    onClose={() => setAddrMapOpen(false)}
-                    onConfirm={(pos) => {
-                      setAddrGeo(pos);
-                      setAddrMapOpen(false);
-                    }}
-                  />
-                </section>
-
-                <section className="od-addr-sec">
-                  <h3 className="od-addr-sec-title">
-                    <Phone size={14} /> Contact
-                  </h3>
-                  <span className="od-field-lbl">Receiver number</span>
-                  <div className={`od-field-prefix${addrErr.recvPhone ? " err" : ""}${addrForm.recvSame !== false ? " is-same" : ""}`}>
-                    <span aria-hidden="true">+91</span>
+                  ))}
+                </div>
+                {addrErr.address && (
+                  <span className="od-field-err">{addrErr.address}</span>
+                )}
+                <AreaChips
+                  address={addrForm.address}
+                  city={addrForm.city}
+                  pincode={addrForm.pincode}
+                  areas={addrAreas}
+                  pinAddr={addrPinAddr}
+                  onAdd={(t) => {
+                    setAddrForm((f) => ({ ...f, address: appendAddrPart(f.address, t) }));
+                    setAddrErr((x) => ({ ...x, address: "" }));
+                  }}
+                />
+                <MapPinField
+                  pinned={!!addrGeo}
+                  warn={addrGeo && addrPinAddr?.postcode && addrForm.pincode.length === 6 && addrPinAddr.postcode !== addrForm.pincode ? addrPinAddr.postcode : ""}
+                  onOpen={() => setAddrMapOpen(true)}
+                  onClear={() => setAddrGeo(null)}
+                />
+                <div className={`od-field-row3${addrLocAuto && addrForm.city && addrForm.state ? " is-auto" : ""}`}>
+                  <div>
+                    <label className="od-field-lbl" htmlFor="od-addr-pin">
+                      Pincode
+                    </label>
                     <input
-                      id="od-recv-input"
-                      className="od-field-input"
-                      inputMode="tel"
-                      autoComplete="off"
-                      maxLength={10}
-                      placeholder="Receiver's 10-digit mobile"
-                      readOnly={addrForm.recvSame !== false}
-                      value={
-                        addrForm.recvSame !== false
-                          ? String(order["Phone Number"] || number).replace(/\D/g, "").slice(-10)
-                          : addrForm.recvPhone || ""
-                      }
+                      id="od-addr-pin"
+                      className={`od-field-input${addrErr.pincode ? " err" : ""}`}
+                      inputMode="numeric"
+                      autoComplete="postal-code"
+                      maxLength={6}
+                      value={addrForm.pincode}
                       onChange={(e) => {
                         setAddrForm((f) => ({
                           ...f,
-                          recvPhone: e.target.value.replace(/\D/g, "").slice(0, 10),
-                        }));
-                        setAddrErr((x) => ({ ...x, recvPhone: "" }));
-                      }}
-                    />
-                  </div>
-                  <label className="od-recv-same">
-                    <input
-                      type="checkbox"
-                      checked={addrForm.recvSame !== false}
-                      onChange={(e) => {
-                        const on = e.target.checked;
-                        setAddrForm((f) => ({ ...f, recvSame: on }));
-                        setAddrErr((x) => ({ ...x, recvPhone: "" }));
-                        if (!on) setTimeout(() => document.getElementById("od-recv-input")?.focus(), 60);
-                      }}
-                    />
-                    Same as login number
-                  </label>
-                  {addrErr.recvPhone ? (
-                    <span className="od-field-err">{addrErr.recvPhone}</span>
-                  ) : (
-                    <span className="od-field-note">
-                      The person receiving the parcel gets the delivery call on this number.
-                    </span>
-                  )}
-                  <label className="od-field-lbl" htmlFor="od-alt-input" style={{ marginTop: 12 }}>
-                    Alternate number <span>(optional)</span>
-                  </label>
-                  <div
-                    className={`od-field-prefix${addrErr.altPhone ? " err" : ""}`}
-                  >
-                    <span aria-hidden="true">+91</span>
-                    <input
-                      id="od-alt-input"
-                      className="od-field-input"
-                      inputMode="tel"
-                      autoComplete="tel-national"
-                      maxLength={10}
-                      placeholder="If we can't reach you"
-                      value={addrForm.altPhone || ""}
-                      onChange={(e) => {
-                        setAddrForm((f) => ({
-                          ...f,
-                          altPhone: e.target.value
+                          pincode: e.target.value
                             .replace(/\D/g, "")
-                            .slice(0, 10),
+                            .slice(0, 6),
                         }));
-                        setAddrErr((x) => ({ ...x, altPhone: "" }));
+                        setAddrErr((x) => ({ ...x, pincode: "" }));
                       }}
                     />
                   </div>
-                  {addrErr.altPhone ? (
-                    <span className="od-field-err">{addrErr.altPhone}</span>
+                  {addrLocAuto && addrForm.city && addrForm.state ? (
+                    <p className="od-loc" aria-live="polite">
+                      <Check size={18} strokeWidth={3} aria-hidden="true" /> {addrForm.city}, {addrForm.state}
+                    </p>
                   ) : (
-                    <span className="od-field-note">
-                      The courier calls this if your main number is busy.
-                    </span>
+                    <>
+                  <div>
+                    <label className="od-field-lbl" htmlFor="od-addr-city">
+                      City
+                    </label>
+                    <input
+                      id="od-addr-city"
+                      className={`od-field-input${addrErr.city ? " err" : ""}${addrLocAuto ? " od-locked" : ""}`}
+                      autoComplete="address-level2"
+                      readOnly={addrLocAuto}
+                      placeholder={addrLooking ? "Finding…" : "City"}
+                      value={addrForm.city}
+                      onChange={(e) => {
+                        setAddrForm((f) => ({ ...f, city: e.target.value }));
+                        setAddrErr((x) => ({ ...x, city: "" }));
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className="od-field-lbl" htmlFor="od-addr-state">
+                      State
+                    </label>
+                    <input
+                      id="od-addr-state"
+                      className={`od-field-input${addrErr.state ? " err" : ""}${addrLocAuto ? " od-locked" : ""}`}
+                      autoComplete="address-level1"
+                      readOnly={addrLocAuto}
+                      placeholder={addrLooking ? "Finding…" : "State"}
+                      value={addrForm.state}
+                      onChange={(e) => {
+                        setAddrForm((f) => ({ ...f, state: e.target.value }));
+                        setAddrErr((x) => ({ ...x, state: "" }));
+                      }}
+                    />
+                  </div>
+                    </>
                   )}
-                  <label className="od-field-lbl" htmlFor="od-addr-email">
-                    Email <span>(optional)</span>
-                  </label>
+                </div>
+                {(addrErr.city || addrErr.state || addrErr.pincode) ? (
+                  <span className="od-field-err">
+                    {addrErr.city || addrErr.state || addrErr.pincode}
+                  </span>
+                ) : null}
+                <AddrTypeChips
+                  value={addrForm.addrType || ""}
+                  onChange={(v) => setAddrForm((f) => ({ ...f, addrType: v }))}
+                />
+                <MapPinPicker
+                  open={addrMapOpen}
+                  locate
+                  initial={addrGeo}
+                  searchQuery={[addrForm.pincode, addrForm.city, addrForm.state, "India"]
+                    .filter(Boolean)
+                    .join(", ")}
+                  onClose={() => setAddrMapOpen(false)}
+                  onConfirm={(pos) => {
+                    setAddrGeo(pos);
+                    setAddrMapOpen(false);
+                  }}
+                />
+              </section>
+
+              <section className="od-addr-sec">
+                <h3 className="od-addr-sec-title">
+                  Contact
+                </h3>
+                <label className="od-recv-same">
                   <input
-                    id="od-addr-email"
-                    className={`od-field-input${addrErr.email ? " err" : ""}`}
-                    type="email"
-                    inputMode="email"
-                    autoComplete="email"
-                    autoCapitalize="off"
-                    autoCorrect="off"
-                    placeholder="you@example.com"
-                    value={addrForm.email || ""}
+                    type="checkbox"
+                    checked={addrForm.recvSame !== false}
                     onChange={(e) => {
-                      setAddrForm((f) => ({ ...f, email: e.target.value }));
-                      setAddrErr((x) => ({ ...x, email: "" }));
+                      const on = e.target.checked;
+                      setAddrForm((f) => ({ ...f, recvSame: on }));
+                      setAddrErr((x) => ({ ...x, recvPhone: "" }));
+                      if (!on) setTimeout(() => document.getElementById("od-recv-input")?.focus(), 60);
                     }}
                   />
-                  {addrErr.email ? (
-                    <span className="od-field-err">{addrErr.email}</span>
-                  ) : (
-                    <span className="od-field-note">
-                      For order updates only — no spam.
-                    </span>
-                  )}
-                </section>
-              </div>
-
-              <div className="od-addr-foot">
-                <p className="od-addr-foot-note">
-                  <Info size={13} /> We&apos;ll update your order and open
-                  WhatsApp so our team ships to the new details.
-                </p>
-                <button
-                  type="button"
-                  className="od-rate-submit"
-                  onClick={saveAddr}
-                  disabled={addrSaving}
+                  <span>
+                    I&apos;ll receive it myself
+                    <small>Delivery calls come to +91 {String(order["Phone Number"] || number).replace(/\D/g, "").slice(-10)}</small>
+                  </span>
+                </label>
+                {addrForm.recvSame === false && (
+                  <>
+                <label className="od-field-lbl" htmlFor="od-recv-input">Receiver&apos;s number</label>
+                <div className={`od-field-prefix${addrErr.recvPhone ? " err" : ""}${addrForm.recvSame !== false ? " is-same" : ""}`}>
+                  <span aria-hidden="true">+91</span>
+                  <input
+                    id="od-recv-input"
+                    className="od-field-input"
+                    inputMode="tel"
+                    autoComplete="off"
+                    maxLength={10}
+                    placeholder="Receiver's 10-digit mobile"
+                    readOnly={addrForm.recvSame !== false}
+                    value={
+                      addrForm.recvSame !== false
+                        ? String(order["Phone Number"] || number).replace(/\D/g, "").slice(-10)
+                        : addrForm.recvPhone || ""
+                    }
+                    onChange={(e) => {
+                      setAddrForm((f) => ({
+                        ...f,
+                        recvPhone: e.target.value.replace(/\D/g, "").slice(0, 10),
+                      }));
+                      setAddrErr((x) => ({ ...x, recvPhone: "" }));
+                    }}
+                  />
+                </div>
+                    {addrErr.recvPhone && <span className="od-field-err">{addrErr.recvPhone}</span>}
+                  </>
+                )}
+                <label className="od-field-lbl" htmlFor="od-alt-input">
+                  Alternate number <span>(optional)</span>
+                </label>
+                <div
+                  className={`od-field-prefix${addrErr.altPhone ? " err" : ""}`}
                 >
-                  {addrSaving ? (
-                    <>
-                      <Loader2 size={16} className="lb-spinner" /> Saving…
-                    </>
-                  ) : (
-                    <>
-                      <FaWhatsapp size={17} /> Save &amp; notify on WhatsApp
-                    </>
-                  )}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+                  <span aria-hidden="true">+91</span>
+                  <input
+                    id="od-alt-input"
+                    className="od-field-input"
+                    inputMode="tel"
+                    autoComplete="tel-national"
+                    maxLength={10}
+                    placeholder="If the first number is busy"
+                    value={addrForm.altPhone || ""}
+                    onChange={(e) => {
+                      setAddrForm((f) => ({
+                        ...f,
+                        altPhone: e.target.value
+                          .replace(/\D/g, "")
+                          .slice(0, 10),
+                      }));
+                      setAddrErr((x) => ({ ...x, altPhone: "" }));
+                    }}
+                  />
+                </div>
+                {addrErr.altPhone && <span className="od-field-err">{addrErr.altPhone}</span>}
+                <label className="od-field-lbl" htmlFor="od-addr-email">
+                  Email <span>(optional)</span>
+                </label>
+                <input
+                  id="od-addr-email"
+                  className={`od-field-input${addrErr.email ? " err" : ""}`}
+                  type="email"
+                  inputMode="email"
+                  autoComplete="email"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  placeholder="you@example.com"
+                  value={addrForm.email || ""}
+                  onChange={(e) => {
+                    setAddrForm((f) => ({ ...f, email: e.target.value }));
+                    setAddrErr((x) => ({ ...x, email: "" }));
+                  }}
+                />
+                {addrErr.email && <span className="od-field-err">{addrErr.email}</span>}
+              </section>
+            </div>
+
+            <div className="od-addr-foot">
+              <p className="od-addr-foot-note">
+                Opens WhatsApp so our team ships to the new details.
+              </p>
+              <button
+                type="button"
+                className="od-rate-submit"
+                onClick={saveAddr}
+                disabled={addrSaving}
+              >
+                {addrSaving ? (
+                  <>
+                    <Loader2 size={16} className="lb-spinner" /> Saving…
+                  </>
+                ) : (
+                  <>
+                    <FaWhatsapp size={17} /> Save and tell us on WhatsApp
+                  </>
+                )}
+              </button>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* Add-note slide-up sheet */}
       <AnimatePresence>
         {showNoteSheet && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => !noteSaving && setShowNoteSheet(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => !noteSaving && setShowNoteSheet(false)}
+            icon={<Pencil />}
+            title="Note for this order"
+            className="od-sheet"
           >
-            <motion.div
-              className="bill-modal od-sheet"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <Pencil size={16} /> Note for this order
-                </span>
-                <button
-                  type="button"
-                  className="od-sheet-x"
-                  aria-label="Close"
-                  onClick={() => !noteSaving && setShowNoteSheet(false)}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="od-sheet-body">
-                <textarea
-                  className="od-note-input"
-                  rows={4}
-                  placeholder="e.g. Please call before delivery, leave with the guard…"
-                  value={noteDraft}
-                  onChange={(e) => setNoteDraft(e.target.value)}
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  className="od-track-btn"
-                  onClick={async () => {
-                    await saveNote();
-                    setShowNoteSheet(false);
-                  }}
-                  disabled={noteSaving}
-                >
-                  {noteSaving ? "Saving…" : "Save note"}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+            <div className="od-sheet-body">
+              <textarea
+                className="od-note-input"
+                rows={4}
+                placeholder="e.g. Please call before delivery, leave with the guard…"
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                autoFocus
+              />
+              <button
+                type="button"
+                className="od-track-btn"
+                onClick={async () => {
+                  if (await saveNote()) setShowNoteSheet(false);
+                }}
+                disabled={noteSaving}
+              >
+                {noteSaving ? "Saving…" : "Save note"}
+              </button>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* Add-email slide-up sheet — same drawer UI as the note/number sheets. */}
       <AnimatePresence>
         {showEmailSheet && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => !emailSaving && setShowEmailSheet(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => !emailSaving && setShowEmailSheet(false)}
+            icon={<Mail />}
+            title="Add your email"
+            className="od-sheet"
           >
-            <motion.div
-              className="bill-modal od-sheet"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <Mail size={16} /> Add your email
-                </span>
-                <button
-                  type="button"
-                  className="od-sheet-x"
-                  aria-label="Close"
-                  onClick={() => !emailSaving && setShowEmailSheet(false)}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="od-sheet-body">
-                <p className="od-sheet-hint">
-                  We&apos;ll send your order confirmation, invoice and delivery
-                  updates here.
-                </p>
-                <input
-                  type="email"
-                  inputMode="email"
-                  className="od-note-input"
-                  placeholder="you@example.com"
-                  value={emailDraft}
-                  onChange={(e) => setEmailDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !emailSaving) saveEmail();
-                  }}
-                  autoFocus
-                />
-                <button
-                  type="button"
-                  className="od-track-btn"
-                  onClick={saveEmail}
-                  disabled={emailSaving}
-                >
-                  {emailSaving ? "Saving…" : "Save email"}
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+            <div className="od-sheet-body">
+              <p className="od-sheet-hint">
+                We&apos;ll send your order confirmation, invoice and delivery
+                updates here.
+              </p>
+              <input
+                type="email"
+                inputMode="email"
+                className="od-note-input"
+                placeholder="you@example.com"
+                value={emailDraft}
+                onChange={(e) => setEmailDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !emailSaving) saveEmail();
+                }}
+                autoFocus
+              />
+              <button
+                type="button"
+                className="od-track-btn"
+                onClick={saveEmail}
+                disabled={emailSaving}
+              >
+                {emailSaving ? "Saving…" : "Save email"}
+              </button>
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* Rate-us slide-up sheet */}
       <AnimatePresence>
         {showRateSheet && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => !revBusy && setShowRateSheet(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => !revBusy && setShowRateSheet(false)}
+            icon={<Star />}
+            title="Rate your experience"
+            className="od-rate-sheet"
           >
-            <motion.div
-              className="bill-modal od-rate-sheet"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="od-rate-title"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span
-                  id="od-rate-title"
-                  className="weight-600 font-16 flex items-center gap-8"
-                >
-                  <Star size={16} /> Rate your experience
-                </span>
-                <button
-                  type="button"
-                  className="od-sheet-x"
-                  aria-label="Close"
-                  onClick={() => !revBusy && setShowRateSheet(false)}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="od-sheet-body">
-                {revDone ? (
-                  <div className="od-rate-done">
-                    <span className="od-rate-done-ic">
-                      <Check size={26} strokeWidth={3} />
+            <div className="od-sheet-body">
+              {revDone ? (
+                <div className="od-rate-done">
+                  <span className="od-rate-done-ic">
+                    <Check size={26} strokeWidth={3} />
+                  </span>
+                  <strong>Thanks for the review! 🙏</strong>
+                  <p>
+                    Your feedback helps other readers trust TheBookX
+                    {delivered ? " — ₹10 is on its way to your wallet." : "."}
+                  </p>
+                  <button
+                    type="button"
+                    className="od-rate-submit"
+                    onClick={() => setShowRateSheet(false)}
+                  >
+                    Done
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {/* What they're rating — the order's books. */}
+                  <div className="od-rate-order">
+                    <span className="od-rate-covers">
+                      <span className="od-rate-cover-ph">
+                        <Package size={16} />
+                      </span>
                     </span>
-                    <strong>Thanks for the review! 🙏</strong>
-                    <p>
-                      Your feedback helps other readers trust TheBookX
-                      {delivered ? " — ₹10 is on its way to your wallet." : "."}
-                    </p>
-                    <button
-                      type="button"
-                      className="od-rate-submit"
-                      onClick={() => setShowRateSheet(false)}
-                    >
-                      Done
-                    </button>
-                  </div>
-                ) : (
-                  <>
-                    {/* What they're rating — the order's books. */}
-                    <div className="od-rate-order">
-                      <span className="od-rate-covers">
-                        <span className="od-rate-cover-ph">
-                          <Package size={16} />
-                        </span>
+                    <span className="od-rate-order-txt">
+                      <strong>How was your order?</strong>
+                      <span>
+                        {books[0]?.name || orderId}
+                        {books.length > 1 ? ` & ${books.length - 1} more` : ""}
                       </span>
-                      <span className="od-rate-order-txt">
-                        <strong>How was your order?</strong>
-                        <span>
-                          {books[0]?.name || orderId}
-                          {books.length > 1 ? ` & ${books.length - 1} more` : ""}
-                        </span>
-                      </span>
-                      {delivered && (
-                        <span className="od-rate-reward">+₹10</span>
-                      )}
-                    </div>
-
-                    <div
-                      className="od-rate-stars"
-                      role="radiogroup"
-                      aria-label="Your rating"
-                      onMouseLeave={() => setRevHover(0)}
-                    >
-                      {[1, 2, 3, 4, 5].map((n) => {
-                        const on = (revHover || revRating) >= n;
-                        return (
-                          <button
-                            key={n}
-                            type="button"
-                            role="radio"
-                            aria-checked={revRating === n}
-                            className={`od-rate-star${on ? " on" : ""}`}
-                            aria-label={`${n} star${n > 1 ? "s" : ""}`}
-                            onMouseEnter={() => setRevHover(n)}
-                            onClick={() => {
-                              setRevRating(n);
-                              setRevErr("");
-                            }}
-                          >
-                            <Star
-                              size={36}
-                              strokeWidth={1.6}
-                              fill={on ? "currentColor" : "none"}
-                            />
-                          </button>
-                        );
-                      })}
-                    </div>
-                    <p className="od-rate-mood" aria-live="polite">
-                      {
-                        [
-                          "Tap a star to rate",
-                          "Poor 😞",
-                          "Could be better 😐",
-                          "Good 🙂",
-                          "Great 😄",
-                          "Loved it! 😍",
-                        ][revHover || revRating]
-                      }
-                    </p>
-
-                    <div className="od-rate-tags">
-                      {(revRating && revRating <= 3
-                        ? [
-                            "Delivery was slow",
-                            "Packaging issue",
-                            "Book condition",
-                            "Wrong item",
-                            "Support",
-                          ]
-                        : [
-                            "Fast delivery",
-                            "Great packaging",
-                            "Good price",
-                            "Book quality",
-                            "Helpful support",
-                          ]
-                      ).map((t) => {
-                        const sel = revTags.includes(t);
-                        return (
-                          <button
-                            key={t}
-                            type="button"
-                            className={`od-rate-tag${sel ? " on" : ""}`}
-                            aria-pressed={sel}
-                            onClick={() => {
-                              setRevTags((ts) =>
-                                sel ? ts.filter((x) => x !== t) : [...ts, t],
-                              );
-                              setRevErr("");
-                            }}
-                          >
-                            {sel && <Check size={12} strokeWidth={3} />}
-                            {t}
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    <label className="od-rate-lbl" htmlFor="od-rate-text">
-                      Tell us more <span>(optional)</span>
-                    </label>
-                    <textarea
-                      id="od-rate-text"
-                      className="od-rate-input"
-                      rows={3}
-                      maxLength={500}
-                      placeholder="What did you love? What can we do better?"
-                      value={revText}
-                      onChange={(e) => {
-                        setRevText(e.target.value);
-                        setRevErr("");
-                      }}
-                    />
-                    <span className="od-rate-count">{revText.length}/500</span>
-                    {revErr && (
-                      <span className="od-review-err" role="alert">
-                        {revErr}
-                      </span>
+                    </span>
+                    {delivered && (
+                      <span className="od-rate-reward">+₹10</span>
                     )}
-                    <button
-                      type="button"
-                      className="od-rate-submit"
-                      onClick={submitOrderReview}
-                      disabled={revBusy || !revRating}
-                    >
-                      {revBusy ? (
-                        <>
-                          <Loader2 size={16} className="lb-spinner" />{" "}
-                          Submitting…
-                        </>
-                      ) : (
-                        "Submit review"
-                      )}
-                    </button>
-                  </>
-                )}
-              </div>
-            </motion.div>
-          </motion.div>
+                  </div>
+
+                  <div
+                    className="od-rate-stars"
+                    role="radiogroup"
+                    aria-label="Your rating"
+                    onMouseLeave={() => setRevHover(0)}
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => {
+                      const on = (revHover || revRating) >= n;
+                      return (
+                        <button
+                          key={n}
+                          type="button"
+                          role="radio"
+                          aria-checked={revRating === n}
+                          className={`od-rate-star${on ? " on" : ""}`}
+                          aria-label={`${n} star${n > 1 ? "s" : ""}`}
+                          onMouseEnter={() => setRevHover(n)}
+                          onClick={() => {
+                            setRevRating(n);
+                            setRevErr("");
+                          }}
+                        >
+                          <Star
+                            size={36}
+                            strokeWidth={1.6}
+                            fill={on ? "currentColor" : "none"}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="od-rate-mood" aria-live="polite">
+                    {
+                      [
+                        "Tap a star to rate",
+                        "Poor 😞",
+                        "Could be better 😐",
+                        "Good 🙂",
+                        "Great 😄",
+                        "Loved it! 😍",
+                      ][revHover || revRating]
+                    }
+                  </p>
+
+                  <div className="od-rate-tags">
+                    {(revRating && revRating <= 3
+                      ? [
+                          "Delivery was slow",
+                          "Packaging issue",
+                          "Book condition",
+                          "Wrong item",
+                          "Support",
+                        ]
+                      : [
+                          "Fast delivery",
+                          "Great packaging",
+                          "Good price",
+                          "Book quality",
+                          "Helpful support",
+                        ]
+                    ).map((t) => {
+                      const sel = revTags.includes(t);
+                      return (
+                        <button
+                          key={t}
+                          type="button"
+                          className={`od-rate-tag${sel ? " on" : ""}`}
+                          aria-pressed={sel}
+                          onClick={() => {
+                            setRevTags((ts) =>
+                              sel ? ts.filter((x) => x !== t) : [...ts, t],
+                            );
+                            setRevErr("");
+                          }}
+                        >
+                          {sel && <Check size={12} strokeWidth={3} />}
+                          {t}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <label className="od-rate-lbl" htmlFor="od-rate-text">
+                    Tell us more <span>(optional)</span>
+                  </label>
+                  <textarea
+                    id="od-rate-text"
+                    className="od-rate-input"
+                    rows={3}
+                    maxLength={500}
+                    placeholder="What did you love? What can we do better?"
+                    value={revText}
+                    onChange={(e) => {
+                      setRevText(e.target.value);
+                      setRevErr("");
+                    }}
+                  />
+                  <span className="od-rate-count">{revText.length}/500</span>
+                  {revErr && (
+                    <span className="od-review-err" role="alert">
+                      {revErr}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    className="od-rate-submit"
+                    onClick={submitOrderReview}
+                    disabled={revBusy || !revRating}
+                  >
+                    {revBusy ? (
+                      <>
+                        <Loader2 size={16} className="lb-spinner" />{" "}
+                        Submitting…
+                      </>
+                    ) : (
+                      "Submit review"
+                    )}
+                  </button>
+                </>
+              )}
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* Refer & win slide-up sheet */}
       <AnimatePresence>
         {showReferSheet && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowReferSheet(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => setShowReferSheet(false)}
+            icon={<Gift />}
+            title={<>Refer &amp; win ₹50</>}
+            className="od-sheet"
           >
-            <motion.div
-              className="bill-modal od-sheet"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <Gift size={16} /> Refer &amp; win ₹50
-                </span>
-                <button
-                  type="button"
-                  className="od-sheet-x"
-                  aria-label="Close"
-                  onClick={() => setShowReferSheet(false)}
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="od-sheet-body od-sheet-body--refer">
-                <ReferAndEarn
-                  phone={String(order["Phone Number"] || number)}
-                />
-              </div>
-            </motion.div>
-          </motion.div>
+            <div className="od-sheet-body od-sheet-body--refer">
+              <ReferAndEarn
+                phone={String(order["Phone Number"] || number)}
+              />
+            </div>
+          </Sheet>
         )}
       </AnimatePresence>
 
       {/* Floating dock (bottom-right, like the home page): WhatsApp help
           (opens the same "How can we help?" sheet as the header) + community. */}
-      <div className="od-fabs">
-        <span className="od-fabs-tip" aria-hidden="true">
-          <FaWhatsapp size={16} />
-          <span>
-            Need help with this order?
-            <small>Tap to chat with us on WhatsApp</small>
-          </span>
-        </span>
-        <button
-          type="button"
-          className="od-fab-wa"
-          onClick={() => setShowSupport(true)}
-          aria-label="Get help with this order on WhatsApp"
-        >
-          <FaWhatsapp size={22} />
-        </button>
-        <CommunityJoin variant="icon" className="od-fab-comm" />
-      </div>
-      <PwaInstallPromo variant="bar" />
+      <OrderDock
+        payRef={setPayDock}
+        icons={
+          <div className="od-fabs">
+            <span className="od-fabs-tip" aria-hidden="true">
+              <FaWhatsapp size={16} />
+              <span>
+                Need help with this order?
+                <small>Tap to chat with us on WhatsApp</small>
+              </span>
+            </span>
+            <button
+              type="button"
+              className="od-fab-wa"
+              onClick={() => setShowSupport(true)}
+              aria-label="Get help with this order on WhatsApp"
+            >
+              <FaWhatsapp size={22} />
+            </button>
+            <CommunityJoin variant="icon" className="od-fab-comm" />
+          </div>
+        }
+      >
+        <PwaInstallPromo variant="bar" />
+      </OrderDock>
 
       {/* Gift reveal — surprise message popup with confetti (from a scanned QR) */}
       <AnimatePresence>
@@ -5776,16 +5455,19 @@ export default function OrderDetailPage() {
             onClick={() => setGiftOpen(false)}
           >
             <span className="gift-reveal-confetti" aria-hidden="true">
-              {Array.from({ length: 36 }).map((_, i) => (
+              {Array.from({ length: 24 }).map((_, i) => (
                 <span key={i} className={`grc grc-${i % 12}`} />
               ))}
             </span>
             <motion.div
               className="gift-reveal-card"
-              initial={{ scale: 0.8, y: 30, opacity: 0 }}
-              animate={{ scale: 1, y: 0, opacity: 1 }}
-              exit={{ scale: 0.9, y: 20, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 220, damping: 20 }}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="gift-reveal-h"
+              initial={{ y: 40, rotate: -2, opacity: 0 }}
+              animate={{ y: 0, rotate: 0, opacity: 1 }}
+              exit={{ y: 20, opacity: 0 }}
+              transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               onClick={(e) => e.stopPropagation()}
             >
               <button
@@ -5794,18 +5476,28 @@ export default function OrderDetailPage() {
                 onClick={() => setGiftOpen(false)}
                 aria-label="Close"
               >
-                <X size={18} />
+                <X size={20} />
               </button>
-              <div className="gift-reveal-emoji">🎁</div>
-              <div className="gift-reveal-kicker">A surprise for you</div>
+              <svg className="gift-reveal-box" viewBox="0 0 120 96" aria-hidden="true">
+                <path d="M18 42h84v50H18z" fill="var(--brand-500)" />
+                <path d="M53 42h14v50H53z" fill="var(--brand-900)" />
+                <g className="gift-reveal-lid">
+                  <path d="M12 28h96v17H12z" fill="var(--brand-400)" />
+                  <path d="M53 28h14v17H53z" fill="var(--brand-900)" />
+                  <path d="M60 28C44 4 22 10 32 22c5 6 18 6 28 6zm0 0c16-24 38-18 28-6-5 6-18 6-28 6z" fill="none" stroke="var(--brand-900)" strokeWidth="5" strokeLinejoin="round" />
+                </g>
+              </svg>
+              <h2 id="gift-reveal-h">
+                A gift <span className="lab-mark">for you</span>
+              </h2>
               <p className="gift-reveal-msg">{giftMsg}</p>
-              <div className="gift-reveal-foot">
-                With love, from TheBookX 💛
-              </div>
+              <button type="button" className="gift-reveal-go" onClick={() => setGiftOpen(false)}>
+                See your books
+              </button>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
-    </main>
+    </AccountFrame>
   );
 }

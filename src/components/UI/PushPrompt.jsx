@@ -177,8 +177,8 @@ export function PushSheet({ open, view: initialView = "why", onClose }) {
                 <div className="psh-preview" aria-hidden="true">
                   <img src="/icon-black-192.png" alt="" />
                   <span>
-                    <b>📦 In transit · your order</b>
-                    Your books are on the way. Tap to track.
+                    <b>On its way · your order</b>
+                    Your parcel is with India Post. Tap to track.
                   </span>
                   <em>now</em>
                 </div>

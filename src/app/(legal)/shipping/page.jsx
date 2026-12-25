@@ -9,7 +9,7 @@ import {
   RETURNS,
   mailto,
 } from "@/lib/policy";
-import { LegalGlance, LegalToc, legalLinks } from "@/components/legal/LegalBits";
+import { LegalGlance, LegalHead, LegalToc, legalLinks } from "@/components/legal/LegalBits";
 
 export const metadata = {
   title: "Shipping & Delivery Policy",
@@ -71,20 +71,12 @@ const SECTIONS = [
 
 export default function ShippingDeliveryPolicy() {
   return (
-    <main className="legal-page">
-      <div className="legal-header">
-        <h1>Shipping &amp; Delivery Policy</h1>
-        <div className="legal-header-meta">
-          <span className="last-updated">
-            Last updated: {POLICY_EFFECTIVE_DATE}
-          </span>
-          <p className="legal-intro">
-            How we pack, ship and deliver your books, what it costs and how long
-            it takes. Every charge below is the same one you see in your bill at
-            checkout, before you pay. Read it with our {legalLinks}.
-          </p>
-        </div>
-      </div>
+    <div className="legal-page">
+      <LegalHead title="Shipping & Delivery Policy" mark="Delivery" updated={POLICY_EFFECTIVE_DATE}>
+          How we pack, ship and deliver your books, what it costs and how long
+          it takes. Every charge below is the same one you see in your bill at
+          checkout, before you pay. Read it with our {legalLinks}.
+      </LegalHead>
 
       <LegalGlance items={GLANCE} />
       <LegalToc sections={SECTIONS} />
@@ -414,6 +406,6 @@ export default function ShippingDeliveryPolicy() {
           charged as shown in your bill at the time you placed it.
         </p>
       </section>
-    </main>
+    </div>
   );
 }

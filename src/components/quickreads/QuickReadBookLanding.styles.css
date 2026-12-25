@@ -1,168 +1,47 @@
-/* Styles used only by QuickReadBookLanding.jsx (split out of globals.css so other pages
-   don't download them). */
+/* One book's QuickReads page ("Marker" theme). Frame: components/browse/. */
+@import "./QuickReadsSection.styles.css";
 
-.qrb-landing {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 24px 20px 80px;
-}
+.ql .br-hero-in { min-height: 280px; }
+.ql .br-hero { overflow: visible; }
+.ql .br-say h1 { font-size: clamp(34px, 4.6vw, 58px); overflow-wrap: break-word; }
+.ql-by { font-size: 18px; }
+.ql .ql-price { display: flex; align-items: baseline; gap: 9px; margin-top: 14px; }
+.ql-price b { font-family: var(--lab-display), system-ui, sans-serif; font-size: 34px; font-weight: 700; line-height: 1; letter-spacing: -.03em; color: var(--ink); }
+.ql-price s { font-size: 18px; }
+.ql-price span { font-size: 16px; font-weight: 600; color: var(--green); }
+.ql-cover { width: 210px; height: 268px; margin: 24px 24px 24px 0; background: none; overflow: visible; }
+.ql-cover img:not(.cv-photo, .cv-cut) { height: 100%; max-width: 100%; }
+.ql-cover img.cv-photo { border-radius: 18px; }
 
-.qrb-hero {
-  display: flex;
-  gap: 20px;
-  align-items: flex-start;
-}
+.ql-acts { display: flex; gap: 12px; padding: 22px var(--x) 0; }
+.ql .ql-go { flex: 0 1 280px; min-height: 56px; display: inline-flex; align-items: center; justify-content: center; gap: 9px; box-sizing: border-box; padding: 0 20px; border: 0; border-radius: 15px; background: var(--orange); color: var(--ink); font: 700 17px var(--lab-sans), system-ui, sans-serif; white-space: nowrap; text-decoration: none; cursor: pointer; transition: background .2s; }
+.ql .ql-go:hover { background: var(--brand-400); }
+.ql .ql-add { border: 1.5px solid var(--brand-300); background: #fff; }
+.ql .ql-add:hover { background: var(--brand-50); }
+.ql .ql-in { background: #e5f3eb; color: var(--green); }
 
-.qrb-cover {
-  flex: 0 0 auto;
-  width: 140px;
-  height: 196px;
-  border-radius: 14px;
-  overflow: hidden;
-  border: 1px solid var(--dark-50);
-  background: var(--surface-2, #faf9f7);
-}
+.ql-toc { padding: 44px var(--x) 72px; }
+.ql-toc h2 { max-width: 26ch; font-size: clamp(25px, 2.7vw, 33px); font-weight: 700; line-height: 1.15; letter-spacing: -.03em; text-wrap: balance; }
+.ql-toc ol { list-style: none; margin: 18px 0 0; padding: 0; columns: 2; column-gap: 48px; }
+.ql-toc li { break-inside: avoid; border-bottom: 1px solid var(--line); }
+.ql-toc button { width: 100%; min-height: 58px; display: flex; align-items: center; gap: 12px; padding: 9px 0; border: 0; background: none; color: var(--ink); font: 500 17px/1.35 var(--lab-sans), system-ui, sans-serif; text-align: left; cursor: pointer; }
+.ql-toc button svg { flex: none; color: var(--soft); }
+.ql-num { flex: none; width: 1.9em; font-family: var(--lab-display), system-ui, sans-serif; font-weight: 700; color: var(--brand-700); font-variant-numeric: tabular-nums; }
+.ql-tx { flex: 1; min-width: 0; }
+.ql-toc button:hover .ql-tx { text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ql-free { flex: none; font-size: 15px; font-weight: 600; color: var(--green); }
 
-.qrb-cover img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.qrb-info {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.qrb-kicker {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
-  color: var(--tertiary, #fb8500);
-}
-
-.qrb-title {
-  font-size: 24px;
-  font-weight: 800;
-  margin: 8px 0 4px;
-  color: var(--foreground, #111);
-}
-
-.qrb-author {
-  font-size: 14px;
-  color: var(--dark-50, #6b7280);
-}
-
-.qrb-meta {
-  margin: 10px 0 16px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--foreground, #111);
-}
-
-.qrb-actions {
-  display: flex;
-  gap: 10px;
-  flex-wrap: nowrap;
-  width: 100%;
-  margin-top: 20px;
-}
-
-.qrb-actions > * {
-  flex: 1 1 0;
-  justify-content: center;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.qrb-toc {
-  margin-top: 32px;
-}
-
-.qrb-toc-title {
-  font-size: 17px;
-  font-weight: 800;
-  margin-bottom: 14px;
-  color: var(--foreground, #111);
-}
-
-.qrb-toc-list {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 8px;
-}
-
-@media (min-width: 640px) {
-.qrb-toc-list {
-    grid-template-columns: 1fr 1fr;
-  }
-}
-
-.qrb-toc-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--hairline, #e5e7eb);
-  background: var(--background, #fff);
-}
-
-.qrb-toc-num {
-  flex: 0 0 auto;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--tertiary, #fb8500);
-}
-
-.qrb-toc-text {
-  flex: 1 1 auto;
-  min-width: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--foreground, #111);
-}
-
-.qr-read-outline {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  border: 1px solid var(--tertiary, #fb8500);
-  background: transparent;
-  color: var(--tertiary, #fb8500);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.qr-read-outline:hover {
-  background: var(--tertiary, #fb8500);
-  color: #fff;
-}
-
-@media (max-width: 560px) {
-.qrb-hero {
-    gap: 14px;
-  }
-}
-
-@media (max-width: 560px) {
-.qrb-cover {
-    width: 104px;
-    height: 146px;
-  }
-}
-
-@media (max-width: 560px) {
-.qrb-title {
-    font-size: 20px;
-  }
+@media (max-width: 860px) { .ql-toc ol { columns: 1; } }
+@media (max-width: 640px) {
+  .ql .br-hero-in { grid-template-columns: minmax(0, 1fr) 112px; gap: 14px; min-height: 0; align-items: center; }
+  .ql .br-say { padding: 16px 0 18px; }
+  .ql .br-say h1 { font-size: 28px; }
+  .ql .br-say > p { margin-top: 7px; }
+  .ql .br-facts { flex-wrap: wrap; }
+  .ql .ql-price { margin-top: 10px; flex-wrap: wrap; gap: 2px 8px; }
+  .ql-price b { font-size: 28px; }
+  .ql-cover { width: 112px; height: 158px; margin: 0; }
+  .ql-acts { gap: 10px; padding-top: 16px; }
+  .ql .ql-go { flex: 1 1 0; min-height: 54px; padding: 0 8px; font-size: 16px; }
+  .ql-toc { padding: 32px 16px 48px; }
 }

@@ -1026,8 +1026,14 @@ const FORM_SUBMIT_URL =
 // sheet in place (edits without adding a new row). Deploy the script in
 // docs/sheet-edit-apps-script.gs and paste its /exec URL here. Leave empty to
 // keep the old append-on-edit behaviour.
-// From env: NEXT_PUBLIC_APPSCRIPT_ORDER_URL (same /exec URL as APPSCRIPT_ORDER_URL).
-const SHEET_EDIT_API_URL = process.env.NEXT_PUBLIC_APPSCRIPT_ORDER_URL || "";
+// Our own route: it checks the admin sign-in, then writes to APPSCRIPT_ORDER_URL.
+const SHEET_EDIT_API_URL = "/api/admin/sheet";
+// Throws when the write was refused or never reached the sheet.
+const sheetFetch = async (url, init) => {
+  const r = await fetch(url, init);
+  if (!r.ok) throw new Error(r.status === 401 ? "Signed out. Sign in again" : `Sheet write failed (${r.status})`);
+  return r;
+};
 
 // Field mappings for Google Form
 const FORM_FIELD_IDS = {
@@ -7908,7 +7914,7 @@ export default function ManageOrdersPage() {
         data: JSON.stringify(enriched),
       });
       invalidateCache("orders", "wallet");
-      await fetch(SHEET_EDIT_API_URL, { method: "POST", mode: "no-cors", body });
+      await sheetFetch(SHEET_EDIT_API_URL, { method: "POST", mode: "no-cors", body });
       enriched.forEach((r) =>
         patchLocalOrder(r.orderId, {
           "Shipping ID": r.trackingId,
@@ -8268,7 +8274,7 @@ export default function ManageOrdersPage() {
         data: JSON.stringify(enriched),
       });
       invalidateCache("orders", "wallet");
-      await fetch(SHEET_EDIT_API_URL, {
+      await sheetFetch(SHEET_EDIT_API_URL, {
         method: "POST",
         mode: "no-cors",
         body,
@@ -13885,7 +13891,8 @@ export default function ManageOrdersPage() {
   const queueOrderPush = (orderId, fields) => {
     const st = String(fields?.["Order Status"] || "").trim();
     const sid = String(fields?.["Shipping ID"] || "").trim();
-    if (!st && !sid) return;
+    const dd = String(fields?.[DELIVERY_DATE_COL] || "").trim(); // new date + reason
+    if (!st && !sid && !dd) return;
     if (st && !sid && !/ship|transit|out\s*for|deliver|dispatch/i.test(st)) return;
     const o = orders.find((x) => String(x["Order ID"]) === String(orderId));
     if (!o) return;
@@ -13898,8 +13905,9 @@ export default function ManageOrdersPage() {
       name: String(o["Customer Name"] || ""),
       status: st || prev.status || curStatus,
       shippingId: sid || prev.shippingId || String(o["Shipping ID"] || ""),
+      deliveryDate: dd || prev.deliveryDate || "",
     };
-    item.key = `${item.orderId}|${item.status.toLowerCase()}|${item.shippingId.toUpperCase()}`;
+    item.key = `${item.orderId}|${item.status.toLowerCase()}|${item.shippingId.toUpperCase()}${item.deliveryDate ? `|${item.deliveryDate}` : ""}`;
     try {
       if (JSON.parse(localStorage.getItem("mo_push_sent") || "[]").includes(item.key)) return;
     } catch {}
@@ -13927,7 +13935,7 @@ export default function ManageOrdersPage() {
       data: JSON.stringify(fields),
     });
     invalidateCache("orders", "wallet");
-      await fetch(SHEET_EDIT_API_URL, {
+      await sheetFetch(SHEET_EDIT_API_URL, {
       method: "POST",
       mode: "no-cors",
       body,
@@ -14122,6 +14130,17 @@ export default function ManageOrdersPage() {
         ),
       ) || 0;
     return [
+      ...(setDate.ms
+        ? [
+            {
+              key: `new_date_${setDate.ms}`,
+              label: `🗓️ New date · ${expectedBy}`,
+              status: String(order?.["Order Status"] || "") || "Processing",
+              heading: `New delivery date: ${expectedBy}`,
+              subheading: `Your order needs a little more time and should now reach you by ${expectedBy}. We're sorry for the wait.${codNote}`,
+            },
+          ]
+        : []),
       {
         key: "confirm",
         label: "✅ Confirm order",
@@ -14157,7 +14176,7 @@ export default function ManageOrdersPage() {
         status: "In Transit",
         heading: "Your order has shipped 🚚",
         subheading:
-          `Your parcel has been handed to India Post and is officially on its way — ${setDate.ms ? `it should reach you by ${expectedBy}` : `it usually reaches you in ${eta}${byLine}`}. Tap "Track live" below to follow every scan on Track91, where you can also switch on delivery alerts. If you won't be home when it arrives, please let a neighbour or family member know so it isn't missed.${codNote}`,
+          `Your parcel has been handed to India Post and is officially on its way — ${setDate.ms ? `it should reach you by ${expectedBy}` : `it usually reaches you in ${eta}${byLine}`}. Your tracking ID is below, and your order page shows where the parcel is. If you won't be home when it arrives, please let a neighbour or family member know so it isn't missed.${codNote}`,
       },
       {
         key: "transit",
@@ -15293,7 +15312,7 @@ export default function ManageOrdersPage() {
       data: JSON.stringify(fields),
     });
     invalidateCache("orders", "wallet");
-      await fetch(SHEET_EDIT_API_URL, {
+      await sheetFetch(SHEET_EDIT_API_URL, {
       method: "POST",
       mode: "no-cors",
       body,
@@ -15434,7 +15453,7 @@ export default function ManageOrdersPage() {
       try {
         const body = new URLSearchParams({ action: "delete", orderId });
         invalidateCache("orders", "wallet");
-        await fetch(SHEET_EDIT_API_URL, {
+        await sheetFetch(SHEET_EDIT_API_URL, {
           method: "POST",
           mode: "no-cors",
           body,

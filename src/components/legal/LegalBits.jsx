@@ -2,7 +2,20 @@ import "./LegalBits.styles.css";
 import Link from "next/link";
 // Shared building blocks for the policy pages. Server components (no hooks),
 // so the pages can export `metadata` and render as static HTML.
+import MobileTOC from "@/components/blog/MobileTOC";
+import TableOfContents from "@/components/blog/TableOfContents";
+import { BrowseHero } from "@/components/browse/BrowsePage";
 import { BUSINESS, GRIEVANCE, SUPPORT, mailto } from "@/lib/policy";
+
+/** Cream stripe on top: title, last update and the opening words. */
+export function LegalHead({ title, mark, updated, children }) {
+  return (
+    <BrowseHero crumbs={[{ label: title }]} title={title} mark={mark}>
+      {updated && <p className="legal-date">Last updated: {updated}</p>}
+      <p>{children}</p>
+    </BrowseHero>
+  );
+}
 
 /** "At a glance" summary cards shown at the top of each policy page. */
 export function LegalGlance({ title = "At a glance", items }) {
@@ -12,7 +25,7 @@ export function LegalGlance({ title = "At a glance", items }) {
       <div className="contact-topics-grid">
         {items.map(({ icon: Icon, title: t, text }) => (
           <div className="contact-topic" key={t}>
-            {Icon ? <Icon size={18} className="contact-topic-icon" /> : null}
+            {Icon ? <Icon size={24} strokeWidth={1.8} className="contact-topic-icon" /> : null}
             <div>
               <span className="contact-topic-title">{t}</span>
               <p>{text}</p>
@@ -24,19 +37,17 @@ export function LegalGlance({ title = "At a glance", items }) {
   );
 }
 
-/** Table of contents. `sections` = [{ id, label }]. */
+/** Table of contents. `sections` = [{ id, label }]. Beside the text on wide
+    screens, a line under the navbar on phones (both shared with the blog). */
 export function LegalToc({ sections }) {
+  const items = sections.map((s) => ({ id: s.id, text: s.label }));
   return (
-    <nav className="legal-toc" aria-label="On this page">
-      <h2 className="legal-toc-title">On this page</h2>
-      <ul className="legal-toc-list">
-        {sections.map((s) => (
-          <li key={s.id}>
-            <a href={`#${s.id}`}>{s.label}</a>
-          </li>
-        ))}
-      </ul>
-    </nav>
+    <>
+      <MobileTOC items={items} />
+      <div className="legal-toc">
+        <TableOfContents items={items} />
+      </div>
+    </>
   );
 }
 

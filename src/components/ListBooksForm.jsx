@@ -2,17 +2,7 @@
 import "./ListBooksForm.styles.css";
 
 import { useState } from "react";
-import {
-  User,
-  Phone,
-  Mail,
-  BookOpen,
-  Sparkles,
-  BadgeCheck,
-  Megaphone,
-  Send,
-  Layers,
-} from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 
 const WHATSAPP = "917710892108";
 
@@ -28,21 +18,24 @@ const ADDONS = [
     key: "seo",
     label: "Book SEO",
     desc: "Rank your titles on Google & in-store search",
-    icon: Sparkles,
   },
   {
     key: "branding",
     label: "Branding & Better Visibility",
     desc: "Featured placement, banners & author page",
-    icon: BadgeCheck,
   },
   {
     key: "social",
     label: "Social Media Post",
     desc: "Promoted posts across our channels",
-    icon: Megaphone,
   },
 ];
+
+const NEEDED = {
+  "ly-brand": "Please add the author or brand name.",
+  "ly-name": "Please add your name.",
+  "ly-phone": "Please add your WhatsApp number.",
+};
 
 export default function ListBooksForm() {
   const [role, setRole] = useState("Author");
@@ -65,11 +58,12 @@ export default function ListBooksForm() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    if (!name.trim() || !phone.trim() || !brand.trim()) {
-      setError("Please add your name, phone and author/brand name.");
+    const missing = !brand.trim() ? "ly-brand" : !name.trim() ? "ly-name" : !phone.trim() ? "ly-phone" : "";
+    setError(missing);
+    if (missing) {
+      document.getElementById(missing)?.focus();
       return;
     }
-    setError("");
 
     const listingLabel =
       LISTING_TYPES.find((l) => l.key === listingType)?.label || listingType;
@@ -102,153 +96,90 @@ _Sent from the List Your Books page on thebookx.in_`;
     );
   };
 
+  const field = (id, label, value, set, more = {}) => (
+    <div className="ly-field">
+      <label htmlFor={id}>{label}</label>
+      <input
+        id={id}
+        value={value}
+        onChange={(e) => {
+          set(e.target.value);
+          if (error === id) setError("");
+        }}
+        aria-invalid={error === id}
+        aria-describedby={error === id ? `${id}-err` : undefined}
+        {...more}
+      />
+      {error === id && (
+        <p className="ly-err" id={`${id}-err`} role="alert">
+          {NEEDED[id]}
+        </p>
+      )}
+    </div>
+  );
+
   return (
-    <form className="lb-form" onSubmit={handleSubmit} id="list-form">
-      <h2 className="lb-form-title">Tell us about your books</h2>
-      <p className="lb-form-sub">
+    <form className="ly-form" onSubmit={handleSubmit} id="list-form" noValidate>
+      <h2>
+        Tell us about your <span className="lab-mark">books</span>
+      </h2>
+      <p>
         Fill this in and we&apos;ll continue on WhatsApp — quick, personal, no
         back-and-forth emails.
       </p>
 
-      {/* Role */}
-      <label className="lb-label">I am a</label>
-      <div className="lb-chips">
-        {ROLES.map((r) => (
-          <button
-            type="button"
-            key={r}
-            className={`lb-chip ${role === r ? "active" : ""}`}
-            onClick={() => setRole(r)}
-          >
-            {r}
-          </button>
-        ))}
-      </div>
-
-      {/* Listing type */}
-      <label className="lb-label">What do you want to list?</label>
-      <div className="lb-chips">
-        {LISTING_TYPES.map((l) => (
-          <button
-            type="button"
-            key={l.key}
-            className={`lb-chip ${listingType === l.key ? "active" : ""}`}
-            onClick={() => setListingType(l.key)}
-          >
-            <Layers size={13} /> {l.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Book details */}
-      <div className="lb-grid">
-        <div className="lb-field">
-          <label className="lb-label">Author / Brand name *</label>
-          <div className="lb-input-wrap">
-            <BookOpen size={16} className="lb-input-icon" />
-            <input
-              className="lb-input"
-              value={brand}
-              onChange={(e) => setBrand(e.target.value)}
-              placeholder="e.g. Murthy Thevar / Penguin"
-            />
-          </div>
+      <fieldset>
+        <legend>I am a</legend>
+        <div className="ly-picks">
+          {ROLES.map((r) => (
+            <button type="button" key={r} aria-pressed={role === r} onClick={() => setRole(r)} data-no-busy>
+              {r}
+            </button>
+          ))}
         </div>
-        <div className="lb-field">
-          <label className="lb-label">Approx. no. of titles</label>
-          <div className="lb-input-wrap">
-            <Layers size={16} className="lb-input-icon" />
-            <input
-              className="lb-input"
-              value={titles}
-              onChange={(e) => setTitles(e.target.value)}
-              placeholder="e.g. 12"
-            />
-          </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>What do you want to list?</legend>
+        <div className="ly-picks">
+          {LISTING_TYPES.map((l) => (
+            <button type="button" key={l.key} aria-pressed={listingType === l.key} onClick={() => setListingType(l.key)} data-no-busy>
+              {l.label}
+            </button>
+          ))}
         </div>
-      </div>
+      </fieldset>
 
-      <div className="lb-field">
-        <label className="lb-label">Categories / Genre</label>
-        <input
-          className="lb-input lb-input-plain"
-          value={categories}
-          onChange={(e) => setCategories(e.target.value)}
-          placeholder="e.g. Self-help, Fiction, Business"
-        />
+      <div className="ly-two">
+        {field("ly-brand", "Author or brand name", brand, setBrand, { placeholder: "Murthy Thevar or Penguin" })}
+        {field("ly-titles", "Number of titles (optional)", titles, setTitles, { placeholder: "12", inputMode: "numeric" })}
       </div>
+      {field("ly-cats", "Categories or genre (optional)", categories, setCategories, { placeholder: "Self-help, Fiction, Business" })}
 
-      {/* Add-ons */}
-      <label className="lb-label">
-        Add-ons{" "}
-        <span className="lb-optional">(optional, boost your sales)</span>
-      </label>
-      <div className="lb-addons">
-        {ADDONS.map(({ key, label, desc, icon: Icon }) => (
-          <button
-            type="button"
-            key={key}
-            className={`lb-addon ${addons[key] ? "active" : ""}`}
-            onClick={() => toggleAddon(key)}
-            aria-pressed={addons[key]}
-          >
-            <span className="lb-addon-check">{addons[key] ? "" : ""}</span>
-            <Icon size={20} className="lb-addon-icon" />
-            <span className="lb-addon-text">
-              <span className="lb-addon-label">{label}</span>
-              <span className="lb-addon-desc">{desc}</span>
+      <fieldset>
+        <legend>Extras to sell more (optional)</legend>
+        {ADDONS.map(({ key, label, desc }) => (
+          <label key={key} className="ly-extra">
+            <input type="checkbox" checked={addons[key]} onChange={() => toggleAddon(key)} />
+            <i aria-hidden="true">{addons[key] && <Check size={17} strokeWidth={3} />}</i>
+            <span>
+              <b>{label}</b>
+              <small>{desc}</small>
             </span>
-          </button>
+          </label>
         ))}
-      </div>
+      </fieldset>
 
-      {/* Contact */}
-      <div className="lb-grid">
-        <div className="lb-field">
-          <label className="lb-label">Your name *</label>
-          <div className="lb-input-wrap">
-            <User size={16} className="lb-input-icon" />
-            <input
-              className="lb-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Full name"
-            />
-          </div>
-        </div>
-        <div className="lb-field">
-          <label className="lb-label">WhatsApp number *</label>
-          <div className="lb-input-wrap">
-            <Phone size={16} className="lb-input-icon" />
-            <input
-              className="lb-input"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="10-digit number"
-              inputMode="tel"
-            />
-          </div>
-        </div>
+      <div className="ly-two">
+        {field("ly-name", "Your name", name, setName, { placeholder: "Full name", autoComplete: "name" })}
+        {field("ly-phone", "WhatsApp number", phone, setPhone, { placeholder: "10-digit number", inputMode: "tel", autoComplete: "tel" })}
       </div>
+      {field("ly-email", "Email (optional)", email, setEmail, { placeholder: "you@email.com", type: "email", autoComplete: "email" })}
 
-      <div className="lb-field">
-        <label className="lb-label">Email (optional)</label>
-        <div className="lb-input-wrap">
-          <Mail size={16} className="lb-input-icon" />
-          <input
-            className="lb-input"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@email.com"
-            type="email"
-          />
-        </div>
-      </div>
-
-      <div className="lb-field">
-        <label className="lb-label">Anything else?</label>
+      <div className="ly-field">
+        <label htmlFor="ly-msg">Anything else? (optional)</label>
         <textarea
-          className="lb-input lb-textarea"
+          id="ly-msg"
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           placeholder="Tell us about your books, timeline or goals…"
@@ -256,13 +187,10 @@ _Sent from the List Your Books page on thebookx.in_`;
         />
       </div>
 
-      {error && <p className="lb-error">{error}</p>}
-
-      <button type="submit" className="lb-submit">
-        <Send size={18} />
-        Continue on WhatsApp
+      <button type="submit" className="lab-btn lab-btn-main">
+        Continue on WhatsApp <ArrowRight size={19} aria-hidden="true" />
       </button>
-      <p className="lb-note">
+      <p className="ly-note">
         We&apos;ll open WhatsApp with your details pre-filled — just hit send
         and our team takes it from there.
       </p>

@@ -1,0 +1,125 @@
+/* ═══ THE "MARKER" THEME ═══
+   TheBookX's look: Funnel Display + Funnel Sans, brown-black ink on white,
+   and an orange highlighter stroke behind the words that matter.
+   This file holds what every store page shares: the colours and the slide-up
+   sheet (components/UI/Sheet.jsx). The homepage's own rules are in
+   components/lab/. Manage Orders keeps its own look: every sheet rule below
+   starts with body:not(:has(.mo-glass)). */
+:root {
+  /* TheBookX orange: 500 is the brand colour, the rest are its tints and shades */
+  --brand-50: #fff6ec;
+  --brand-100: #ffe8cf;
+  --brand-200: #ffd3a5;
+  --brand-300: #ffb972;
+  --brand-400: #ff9f3d;
+  --brand-500: #fb8500;
+  --brand-600: #d46d00;
+  --brand-700: #9c4f00;
+  --brand-800: #64431f;
+  --brand-900: #1f1206;
+}
+
+/* ── Slide-up sheets ── */
+body:not(:has(.mo-glass)) .bill-modal-overlay:where(:not(:has(> :is(.addr-modal, .pay-sel-modal, .paymeth-modal, .upiv3-modal, .cod-success-modal)))) {
+  background: rgba(31, 18, 6, .56);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+/* Full-page steps (checkout, scan & pay, order placed, scratch card) keep their own frame */
+body:not(:has(.mo-glass)) .bill-modal:where(:not(.addr-modal, .pay-sel-modal, .paymeth-modal, .upiv3-modal, .cod-success-modal)) {
+  border-radius: 26px 26px 0 0;
+  color: var(--brand-900);
+  font-family: var(--lab-sans), var(--font-poppins), sans-serif;
+  box-shadow: 0 -14px 44px rgba(31, 18, 6, .2);
+}
+body:not(:has(.mo-glass)) .bill-modal:where(:not(.addr-modal, .pay-sel-modal, .paymeth-modal, .upiv3-modal, .cod-success-modal)) :is(p, a, li, span, b, strong, small, em, label, input, textarea, select, button, h2, h3, h4) { font-family: inherit; }
+body:not(:has(.mo-glass)) .bill-modal::before { width: 46px; height: 5px; background: var(--brand-200); }
+
+/* The shared sheet itself */
+body .bill-modal.sheet {
+  max-width: none; max-height: 90dvh; margin: 0; outline: 0; overflow-x: hidden; overscroll-behavior: contain;
+  padding: 0 20px calc(20px + env(safe-area-inset-bottom, 0px));
+}
+body .bill-modal.sheet::before { display: none; }
+.sheet-top { position: sticky; top: 0; z-index: 6; margin: 0 -20px; padding: 0 20px 14px; background: #fff; touch-action: none; }
+.sheet-top.bare { padding-bottom: 6px; }
+.sheet-grab { display: block; width: 46px; height: 5px; margin: 0 auto; border-radius: 9px; background: var(--brand-200); position: relative; top: 10px; }
+.sheet-head { display: flex; align-items: flex-start; gap: 10px; padding-top: 26px; }
+.sheet-head-tx { flex: 1; min-width: 0; padding-top: 6px; }
+.sheet-title { display: flex; align-items: flex-start; gap: 10px; }
+.sheet-title > svg { flex: none; width: 22px; height: 22px; margin-top: 4px; color: var(--brand-600); }
+/* The highlighter: one stroke under each line of the title */
+body .bill-modal.sheet .sheet-mark {
+  padding: 0 .14em; margin-left: -.14em; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  font-family: var(--lab-display), var(--font-poppins), sans-serif; font-size: 23px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em;
+  color: var(--brand-900); background: linear-gradient(to top, transparent 6%, var(--brand-300) 6% 44%, transparent 44%) 0 0 / 100% 100% no-repeat;
+  animation: sheetMark .5s .22s cubic-bezier(.65, 0, .2, 1) both;
+}
+@keyframes sheetMark { from { background-size: 0 100%; } }
+.sheet-sub { display: block; margin-top: 6px; font-size: 15.5px; line-height: 1.45; color: var(--brand-800); }
+.sheet-sub b { color: var(--brand-900); }
+.sheet-link { flex: none; min-height: 44px; padding: 0 8px; border: 0; background: none; color: var(--brand-700); font-size: 15px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
+
+/* Close button and older sheet tops drawn by hand */
+:is(.sheet-x, .cdp-x),
+body:not(:has(.mo-glass)) .bill-modal .rq-icon-btn {
+  flex: none; width: 44px; height: 44px; margin: 0; padding: 0; display: grid; place-items: center;
+  border: 0; border-radius: 14px; background: var(--brand-50); box-shadow: none; color: var(--brand-900); cursor: pointer; transition: background .2s;
+}
+:is(.sheet-x, .cdp-x):hover { background: var(--brand-100); }
+body:not(:has(.mo-glass)) .bill-modal:not(.addr-modal, .pay-sel-modal, .paymeth-modal, .upiv3-modal) > .bill-header { align-items: center; border: 0; padding-bottom: 4px; }
+body:not(:has(.mo-glass)) .bill-modal:not(.addr-modal, .pay-sel-modal, .paymeth-modal, .upiv3-modal) > .bill-header .font-16 { font-family: var(--lab-display), var(--font-poppins), sans-serif; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
+body:not(:has(.mo-glass)) .bill-modal > .bill-header > .cursor-pointer:last-child { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px; background: var(--brand-50); }
+
+/* Buttons and fields inside a sheet */
+body:not(:has(.mo-glass)) .sheet :is(.pri-big-btn, .sec-big-btn) { min-height: 54px; border-radius: 15px; font-size: 16.5px; font-weight: 700; letter-spacing: 0; box-shadow: none; }
+body:not(:has(.mo-glass)) .sheet .pri-big-btn { background: var(--brand-500); color: var(--brand-900); }
+body:not(:has(.mo-glass)) .sheet .pri-big-btn:hover { background: var(--brand-400); transform: none; }
+body:not(:has(.mo-glass)) .sheet .pri-big-btn:disabled { background: var(--brand-100); color: var(--brand-800); opacity: 1; }
+body:not(:has(.mo-glass)) .sheet .sec-big-btn { border-color: var(--brand-300) !important; color: var(--brand-900); }
+body:not(:has(.mo-glass)) .sheet .sec-mid-btn:not(.active) { border-color: var(--brand-200); color: var(--brand-900); }
+body:not(:has(.mo-glass)) .sheet .sec-mid-btn.active { background: var(--brand-900); }
+body:not(:has(.mo-glass)) .sheet :is(input, textarea, select):not([type="checkbox"], [type="radio"], [type="range"]) { font-size: 16px; }
+.sheet :is(button, a):focus-visible { outline: 3px solid var(--brand-500); outline-offset: 2px; }
+
+body:not(:has(.mo-glass)) .sheet :is(label, .font-11, .font-12):not(.sheet-title *) { font-size: 14px; }
+
+/* Sheets with their own top */
+body .bill-modal.sheet.rq { padding: 0; }
+body .rq > .sheet-top { margin: 0; }
+body .cj-sheet > .sheet-top { position: absolute; inset: 0 0 auto; z-index: 2; margin: 0; background: none; }
+body .cj-sheet .sheet-grab { background: #fff; }
+body .bill-modal.sheet .cj-title, body .bill-modal.sheet :is(.rq-head-title, .rq-h) { font-family: var(--lab-display), var(--font-poppins), sans-serif; font-weight: 700; letter-spacing: -.02em; }
+
+/* The "cdp" family (alerts, app install, cancel order, map pin) and the small one-off
+   sheets keep their own markup and take the same look. */
+body .cdp-back, body :is(.ckh-back, .upg-qrprev-back, .unlock-modal-overlay) { background: rgba(31, 18, 6, .56); backdrop-filter: none; -webkit-backdrop-filter: none; }
+body :is(.cdp, .ckh-sheet, .upg-qrprev, .qr-saved-sheet, .unlock-modal-content) { font-family: var(--lab-sans), var(--font-poppins), sans-serif; color: var(--brand-900); }
+body :is(.cdp, .ckh-sheet, .upg-qrprev) :is(p, li, span, b, small, button, h3, input) { font-family: inherit; }
+body :is(.cdp, .cdp.psh-full, .ckh-sheet, .upg-qrprev, .qr-saved-sheet) { border-radius: 26px 26px 0 0; box-shadow: 0 -14px 44px rgba(31, 18, 6, .2); }
+body .cdp .cdp-x { position: absolute; top: 14px; }
+body .cdp h3, body .ckh-sheet .support-head-title { font-family: var(--lab-display), var(--font-poppins), sans-serif; font-size: 22px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; color: var(--brand-900); }
+body .cdp .psh-head { margin-right: 54px; margin-bottom: 10px; }
+body .cdp > p { font-size: 15.5px; color: var(--brand-800); }
+body .cdp .cdp-save { height: 54px; border-radius: 15px; background: var(--brand-500); color: var(--brand-900); font-size: 16.5px; font-weight: 700; box-shadow: none; }
+body .cdp .cdp-skip { min-height: 44px; font-size: 15px; color: var(--brand-800); }
+body .cdp :is(.psh-grid li, .psh-steps li, .psh-preview, .psh-master, .psh-topics) { border-color: var(--brand-200); }
+body .cdp .psh-grid { grid-template-columns: 1fr; gap: 0; }
+body .cdp .psh-grid li { display: grid; grid-template-columns: 24px 1fr; gap: 1px 12px; padding: 9px 0; border: 0; }
+body .cdp .psh-grid li svg { grid-row: span 2; align-self: center; color: var(--brand-600); }
+body .cdp :is(.psh-grid b, .psh-tx b) { font-size: 16px; font-weight: 700; color: var(--brand-900); }
+body .cdp :is(.psh-grid small, .psh-tx small, .psh-steps li, .psh-preview span, .psh-fine) { font-size: 14px !important; color: var(--brand-800) !important; }
+
+@media (min-width: 769px) {
+  body .cdp-back.cdp-back-full { align-items: center; }
+  body .cdp.psh-full { width: 520px; max-width: 520px; max-height: 88vh; padding: 26px 24px 24px; border-radius: 26px; }
+  body .cdp.psh-full .cdp-x { right: 18px; }
+}
+
+/* From 769px every sheet is a centred card (its frame is in globals.css) */
+@media (min-width: 769px) {
+  body:not(:has(.mo-glass)) .bill-modal-overlay:has(> .sheet) { background: rgba(31, 18, 6, .56) !important; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  body .bill-modal.sheet { padding: 0 26px 26px; border-radius: 26px !important; animation: none; }
+  .sheet-top { margin: 0 -26px; padding-inline: 26px; }
+  .sheet-grab { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { body .bill-modal.sheet .sheet-mark { animation: none; } }

@@ -4,46 +4,41 @@ import "./AdminLock.styles.css";
 
 import { useState, useEffect } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { isValidAdminCode, ADMIN_CODE_KEY } from "@/lib/adminCode";
+import { adminSignIn, adminSignedIn, adminSignOut } from "@/lib/adminCode";
 
-// Client-side gate only. Anyone with DevTools can bypass it.
-// For real protection use server-side auth.
-//
-// The code is checked by lib/adminCode (shared with the server routes).
-// "Remember me" keeps this device unlocked across visits.
+// The sign-in page. The code is checked on the server, which answers with a
+// cookie; every admin route checks that cookie again, so getting past this
+// screen in DevTools shows an empty console and can't change anything.
 
-const SESSION_KEY = "admin_unlocked"; // sessionStorage — clears on tab close
-const PERSIST_KEY = "admin_remember"; // localStorage — persists across visits
-
-// A code is valid when it is a long-enough substring of the secret string.
-// The secret + check live in lib/adminCode so server routes can verify the
-// same code (sent as "x-admin-code") for admin-only actions.
-const isValidCode = isValidAdminCode;
+// Left on devices by the old browser-only lock.
+const OLD_KEYS = ["admin_unlocked", "admin_remember", "admin_code"];
 
 export default function AdminLock({ children, pageName = "Admin" }) {
-  const [isUnlocked, setIsUnlocked] = useState(false);
   const [checking, setChecking] = useState(true);
+  const [isUnlocked, setIsUnlocked] = useState(false);
+  // Signed out while working (cookie ran out): the form covers the page, so
+  // nothing half-typed underneath is lost.
+  const [expired, setExpired] = useState(false);
   const [code, setCode] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
-  const [rememberCode, setRememberCode] = useState("");
   const [showCode, setShowCode] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [shake, setShake] = useState(0); // bumps on a wrong code to replay the shake
 
-  // On mount: persistent unlock (localStorage) OR this-session unlock.
   useEffect(() => {
-    try {
-      if (
-        localStorage.getItem(PERSIST_KEY) === "true" ||
-        sessionStorage.getItem(SESSION_KEY) === "true"
-      ) {
-        setIsUnlocked(true);
-      }
-    } catch (e) {
-      // storage may be unavailable (SSR, private mode, etc.)
-    }
-    setChecking(false);
+    let live = true;
+    OLD_KEYS.forEach((k) => {
+      try {
+        localStorage.removeItem(k);
+        sessionStorage.removeItem(k);
+      } catch {}
+    });
+    adminSignedIn()
+      .then((ok) => live && setIsUnlocked(ok))
+      .catch(() => live && setError("Couldn't reach the server. Reload the page"))
+      .finally(() => live && setChecking(false));
 
     // noindex belt-and-suspenders (primary noindex is the page metadata export)
     const meta = document.createElement("meta");
@@ -51,78 +46,53 @@ export default function AdminLock({ children, pageName = "Admin" }) {
     meta.content = "noindex, nofollow, noarchive, nosnippet";
     document.head.appendChild(meta);
     return () => {
-      try {
-        document.head.removeChild(meta);
-      } catch {}
+      live = false;
+      meta.remove();
     };
   }, []);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e?.preventDefault();
-
-    // "Remember me" path: validate the remember code and persist the unlock.
-    if (rememberMe) {
-      if (isValidCode(rememberCode)) {
-        try {
-          localStorage.setItem(PERSIST_KEY, "true");
-          sessionStorage.setItem(SESSION_KEY, "true");
-          localStorage.setItem(ADMIN_CODE_KEY, rememberCode.trim());
-        } catch {}
-        setIsUnlocked(true);
-        setError("");
-        setCode("");
-        setRememberCode("");
-        return;
-      }
-      setAttempts((a) => a + 1);
-      setShake((n) => n + 1);
-      setError("Incorrect code");
-      setRememberCode("");
-      return;
-    }
-
-    // Normal path: validate the session code.
-    if (isValidCode(code)) {
-      try {
-        sessionStorage.setItem(SESSION_KEY, "true");
-        sessionStorage.setItem(ADMIN_CODE_KEY, code.trim());
-      } catch {}
+    if (busy || !code) return;
+    setBusy(true);
+    const r = await adminSignIn(code, rememberMe);
+    setBusy(false);
+    setCode("");
+    if (r.ok) {
       setIsUnlocked(true);
+      setExpired(false);
       setError("");
-      setCode("");
+      setAttempts(0);
       return;
     }
     setAttempts((a) => a + 1);
     setShake((n) => n + 1);
-    setError("Incorrect code");
-    setCode("");
+    setError(r.message);
   };
 
-  // Expose a logout helper on window so pages can call it from their UI.
+  // Logout helper for pages, and the "signed out" signal from any admin call
+  // the server refused (sent by the site-wide fetch hook in ClickFeedback).
   useEffect(() => {
-    if (isUnlocked) {
-      window.__adminLogout = () => {
-        try {
-          sessionStorage.removeItem(SESSION_KEY);
-          localStorage.removeItem(PERSIST_KEY);
-          sessionStorage.removeItem(ADMIN_CODE_KEY);
-          localStorage.removeItem(ADMIN_CODE_KEY);
-        } catch {}
-        setIsUnlocked(false);
-      };
-    }
+    if (!isUnlocked) return;
+    const onOut = () => {
+      setError("Your sign-in ran out. Enter the code to carry on");
+      setExpired(true);
+    };
+    window.__adminLogout = async () => {
+      await adminSignOut();
+      setIsUnlocked(false);
+      setExpired(false);
+    };
+    window.addEventListener("tbx:signed-out", onOut);
     return () => {
       delete window.__adminLogout;
+      window.removeEventListener("tbx:signed-out", onOut);
     };
   }, [isUnlocked]);
 
   if (checking) return null;
-  if (isUnlocked) return <>{children}</>;
-
-  const canSubmit = rememberMe ? !!rememberCode : !!code;
-
-  return (
-    <main className="admin-lock-page">
+  const lock = (
+    <main className={`admin-lock-page${expired ? " over" : ""}`}>
       <aside className="admin-lock-side" aria-hidden="true">
         <div className="admin-lock-brand">
           <img src="/icon-192.png" alt="" width={28} height={28} />
@@ -156,7 +126,6 @@ export default function AdminLock({ children, pageName = "Admin" }) {
                 }}
                 autoFocus
                 autoComplete="current-password"
-                inputMode="numeric"
                 spellCheck={false}
               />
               <button
@@ -170,34 +139,11 @@ export default function AdminLock({ children, pageName = "Admin" }) {
               </button>
             </div>
 
-            {rememberMe && (
-              <div className={`admin-lock-field${error ? " err" : ""}`}>
-                <input
-                  type={showCode ? "text" : "password"}
-                  placeholder="Device code"
-                  aria-label="Device code"
-                  value={rememberCode}
-                  onChange={(e) => {
-                    setRememberCode(e.target.value);
-                    if (error) setError("");
-                  }}
-                  autoFocus
-                  autoComplete="one-time-code"
-                  inputMode="numeric"
-                  spellCheck={false}
-                />
-              </div>
-            )}
-
             <label className="admin-lock-remember">
               <input
                 type="checkbox"
                 checked={rememberMe}
-                onChange={(e) => {
-                  setRememberMe(e.target.checked);
-                  setError("");
-                  if (!e.target.checked) setRememberCode("");
-                }}
+                onChange={(e) => setRememberMe(e.target.checked)}
               />
               Keep me signed in on this device
             </label>
@@ -209,32 +155,21 @@ export default function AdminLock({ children, pageName = "Admin" }) {
               </span>
             )}
 
-            <button type="submit" className="admin-lock-btn" disabled={!canSubmit}>
-              Unlock
+            <button type="submit" className="admin-lock-btn" disabled={!code || busy}>
+              {busy ? "Checking…" : "Unlock"}
             </button>
           </form>
         </div>
       </section>
     </main>
   );
-}
-
-// Convenience hook for pages that want to gate their own API calls
-// even after unlock (e.g. before firing fetchOrders).
-export function useAdminUnlocked() {
-  const [unlocked, setUnlocked] = useState(false);
-  useEffect(() => {
-    const read = () => {
-      try {
-        setUnlocked(
-          localStorage.getItem(PERSIST_KEY) === "true" ||
-            sessionStorage.getItem(SESSION_KEY) === "true",
-        );
-      } catch {}
-    };
-    read();
-    window.addEventListener("storage", read);
-    return () => window.removeEventListener("storage", read);
-  }, []);
-  return unlocked;
+  // Same tree shape in both states, so the page underneath keeps its state.
+  return isUnlocked ? (
+    <>
+      {children}
+      {expired && lock}
+    </>
+  ) : (
+    lock
+  );
 }

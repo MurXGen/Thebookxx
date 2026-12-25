@@ -1,0 +1,100 @@
+/* New look for BookCard, in styles only: its markup, links, cart logic and SEO
+   tags stay exactly the same: only cards inside .book-theme
+   change. To use it across the store, put "book-theme" on <body> and move the
+   --brand-* colours (Lab.styles.css) and the two fonts to the root layout. */
+.book-theme .trending-card { position: relative; display: flex; flex-direction: column; min-width: 0 !important; max-width: none !important; padding: 0; border-radius: 18px; background: none; overflow: visible; box-shadow: none; will-change: auto; }
+.book-theme .trending-card:hover { background: none; box-shadow: none; border-radius: 18px; }
+.book-theme .trending-card::before, .book-theme .trending-card::after { display: none; } /* seasonal decor */
+.book-theme .trending-card :is(a, span, div, button) { font-family: var(--lab-sans), system-ui, sans-serif; }
+
+/* The cover sits in the middle of a light grey panel */
+.book-theme .book-image-wrapper { height: 232px !important; padding: 0; align-items: center; justify-content: center; border-radius: 18px; background: #f3f3f4; overflow: hidden; transition: background .25s; }
+.book-theme .trending-card:hover .book-image-wrapper { background: #ececee; }
+.book-theme .book-image-wrapper > a { position: relative; }
+.book-theme .book-image { width: auto; height: 192px; max-width: 142px; object-fit: contain; background: none; border-radius: 3px; filter: drop-shadow(0 6px 8px rgba(31, 18, 6, .2)); }
+.book-theme .trending-card .book-image { transition: opacity .3s, transform .35s cubic-bezier(.2, .8, .2, 1); }
+.book-theme .trending-card:hover .book-image { transform: translateY(-5px) rotate(-1.2deg); }
+.book-theme .image-skeleton-link, .book-theme .book-image-wrapper .book-cover-fallback { height: 192px; }
+.book-theme .image-skeleton { background: #e6e6e9; animation: none; }
+.book-theme .image-skeleton-link .image-skeleton { border-radius: 3px; }
+
+/* Square and wide images use the whole panel (lib/coverShape.js sorts them) */
+.book-theme .book-image-wrapper > a:has(> :is(.cv-photo, .cv-cut)) { position: absolute; inset: 0; width: 100%; height: 100%; }
+.book-theme .book-image-wrapper .book-image:is(.cv-photo, .cv-cut) { width: 100%; height: 100%; max-width: none; border-radius: 0; filter: none; }
+.book-theme .book-image-wrapper .cv-photo { object-fit: cover; }
+.book-theme .cv-cut { box-sizing: border-box; padding: 12px; object-fit: contain; mix-blend-mode: multiply; }
+.book-theme .trending-card:has(.book-card > .orange) .cv-cut { padding-bottom: 32px; }
+.book-theme .trending-card:hover .book-image:is(.cv-photo, .cv-cut) { transform: scale(1.04); }
+
+/* ₹1 tag */
+.book-theme .price-drop-badge { top: 12px; left: 12px; transform: none; width: auto; padding: 5px 9px 5px 8px; border-radius: 0; clip-path: polygon(2% 5%, 100% 0, 98% 95%, 0 100%); background: var(--brand-500); color: var(--brand-900); font-size: 0; font-weight: 700; line-height: 1.2; }
+.book-theme .price-drop-badge::before { content: "Just ₹1"; font-size: 14px; }
+
+/* Words */
+.book-theme .book-card { position: static; flex: 1; display: flex; flex-direction: column; gap: 0; margin-top: 14px !important; padding: 0 2px; }
+.book-theme .book-card > h3 { padding: 0; margin: 0; white-space: normal; overflow: visible; font-weight: 400; }
+.book-theme .book-card .book-title-link { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; min-height: 2.5em; font-family: var(--lab-display), system-ui, sans-serif; font-size: 17px; font-weight: 600; line-height: 1.25; letter-spacing: -.015em; color: var(--brand-900); text-decoration: none; }
+.book-theme .book-title-link:is(:hover, :focus-visible) { text-decoration: underline; text-decoration-color: var(--brand-500); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.book-theme .book-card h3 > div { margin-top: 5px; font-size: 14px; line-height: 1.3; color: var(--brand-800); }
+.book-theme .category-link { color: var(--brand-800); font-size: 14px; font-weight: 400; text-decoration: none; }
+.book-theme .category-link:hover { color: var(--brand-700); text-decoration: underline; }
+
+/* Price and saving share one line */
+.book-theme .book-content { display: block; margin-top: 10px; }
+.book-theme .book-content > div { flex-flow: row wrap; align-items: baseline; gap: 2px 8px; }
+.book-theme .price-row { align-items: baseline; flex-wrap: nowrap; gap: 7px; }
+.book-theme .trending-card .discounted, .book-theme .trending-card .discounted span { font-family: var(--lab-display), system-ui, sans-serif; font-size: 22px; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; color: var(--brand-900) !important; }
+.book-theme .original { font-size: 15px; color: var(--brand-800); }
+.book-theme .book-content .green { font-size: 14px; font-weight: 600; color: #0f7049; }
+
+/* One button, full width */
+.book-theme .bookcard-cart-row { margin-top: auto; padding-top: 12px; }
+.book-theme .trending-card :is(.bookcard-add-btn, .bookcard-notify-btn, .bookcard-qty) { height: 46px; border-radius: 13px; box-shadow: none; font-size: 15.5px; font-weight: 600; }
+.book-theme .bookcard-add-btn { background: var(--brand-200); color: var(--brand-900); transition: background .2s, transform .15s; }
+.book-theme .bookcard-add-btn svg { color: var(--brand-900); }
+.book-theme .bookcard-add-btn:hover { background: var(--brand-500); transform: none; box-shadow: none; border-radius: 13px; }
+.book-theme .bookcard-add-btn:active { transform: scale(.98); }
+.book-theme .bookcard-notify-btn { border: 1.5px solid var(--brand-200); background: #fff; color: var(--brand-900); }
+.book-theme .bookcard-notify-btn svg { color: var(--brand-700); }
+.book-theme .bookcard-notify-btn:hover { border-color: var(--brand-500); background: var(--brand-50); }
+.book-theme .bookcard-qty { padding: 0 5px; border: 0; background: var(--brand-900); color: #fff; }
+.book-theme .bookcard-qty .qty { font-size: 17px; font-weight: 700; color: #fff; }
+.book-theme :is(.minus-cart, .plus-cart) { width: 40px; height: 36px; padding: 0; align-items: center; border-radius: 10px; background: rgba(255, 255, 255, .14); }
+.book-theme .plus-cart { background: var(--brand-500); }
+.book-theme .plus-cart svg { color: var(--brand-900); stroke: var(--brand-900); }
+.book-theme :is(.minus-cart, .plus-cart):hover { filter: none; box-shadow: none; }
+.book-theme .plus-cart[aria-disabled="true"] { opacity: .45; }
+
+/* Heart and share sit on the panel's corner */
+.book-theme .bc-title-icons { top: 8px; right: 8px; z-index: 2; flex-direction: column; gap: 4px; }
+.book-theme .bc-mini-icon { width: 36px; height: 36px; border-radius: 12px; background: #fff; color: var(--brand-900); transition: background .2s, color .2s; }
+.book-theme .bc-mini-icon:hover { background: var(--brand-200); color: var(--brand-900); transform: none; }
+.book-theme .bc-mini-icon.on { color: var(--brand-600); }
+@media (hover: hover) {
+  .book-theme .bc-mini-icon + .bc-mini-icon { opacity: 0; }
+  .book-theme .trending-card:is(:hover, :focus-within) .bc-mini-icon + .bc-mini-icon { opacity: 1; }
+}
+
+/* Low stock note: a shelf edge along the bottom of the panel */
+.book-theme .book-card > .orange { position: absolute; z-index: 1; top: 208px; left: 0; right: 0; height: 24px; display: grid; place-items: center; border-radius: 0 0 18px 18px; background: var(--brand-200); font-size: 13px; font-weight: 600; line-height: 1; color: var(--brand-900); }
+
+@media (max-width: 640px) {
+  .book-theme .book-image-wrapper { height: 196px !important; border-radius: 16px; }
+  .book-theme .image-skeleton-link, .book-theme .book-image-wrapper .book-cover-fallback { height: 160px; }
+  .book-theme .book-image { max-width: 108px; height: 160px; }
+  .book-theme .bc-mini-icon { background: none; }
+  .book-theme .trending-card:has(.cv-photo, .cv-cut) .bc-title-icons { top: 7px; right: 7px; }
+  .book-theme .trending-card:has(.cv-photo, .cv-cut) .bc-mini-icon { width: 34px; height: 34px; background: #fff; }
+  .book-theme .original { font-size: 14px; }
+  .book-theme .price-row { gap: 5px; }
+  .book-theme .book-content > div { column-gap: 6px; }
+  .book-theme .book-content .green { font-size: 13.5px; letter-spacing: -.01em; }
+  .book-theme .book-card .book-title-link { font-size: 16px; }
+  .book-theme .trending-card .discounted, .book-theme .trending-card .discounted span { font-size: 20px; }
+  .book-theme .bc-title-icons { top: 4px; right: 1px; }
+  .book-theme .price-drop-badge { top: 10px; left: 8px; }
+  .book-theme .book-card > .orange { top: 172px; border-radius: 0 0 16px 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .book-theme .trending-card:hover .book-image { transform: none; }
+}

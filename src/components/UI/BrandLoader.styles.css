@@ -1,0 +1,23 @@
+/* The site's loader: the TheBookX logo. The orange marker behind the X runs back
+   over the whole name, then snaps home. Use <span className="bxl" />;
+   --s sets the text size, "bxl bxl-x" shows the X alone (tight spots). */
+.bxl { --x: .96em; display: inline-flex; flex: none; align-items: center; padding: .1em 0 .14em .26em; white-space: nowrap; color: var(--brand-900, #1f1206);
+  font: 700 var(--s, 42px)/1 var(--lab-display), var(--lab-sans), system-ui, sans-serif; letter-spacing: -.035em;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 40' preserveAspectRatio='none'%3E%3Cpath fill='%23fb8500' d='M5 2 100 0 95 38 0 40z'/%3E%3C/svg%3E") 100% 50% / var(--x) 100% no-repeat;
+  animation: bxlMark 1.7s infinite; }
+.bxl.bxl { font-family: var(--lab-display), var(--lab-sans), system-ui, sans-serif; font-size: var(--s, 42px); font-weight: 700; }
+.bxl::before { content: "TheBook"; }
+.bxl::after { content: "X"; box-sizing: border-box; width: var(--x); text-align: center; animation: bxlX 1.7s infinite; }
+.bxl-x { padding-left: 0; animation-name: bxlTile; }
+.bxl-x::before { content: none; }
+@keyframes bxlMark {
+  0%, 12% { background-size: var(--x) 100%; animation-timing-function: cubic-bezier(.65, 0, .2, 1); }
+  46%, 58% { background-size: 100% 100%; animation-timing-function: cubic-bezier(.6, 0, .25, 1); }
+  84% { background-size: calc(var(--x) * .9) 100%; }
+  92%, 100% { background-size: var(--x) 100%; }
+}
+/* The X gets a small bump when the marker comes home */
+@keyframes bxlX { 0%, 76% { transform: none; } 86% { transform: scale(1.16) rotate(-7deg); } 100% { transform: none; } }
+@keyframes bxlTile { 0%, 100% { transform: none; } 35% { transform: rotate(-9deg) scale(1.1); } 70% { transform: rotate(5deg); } }
+@media (prefers-reduced-motion: reduce) { .bxl, .bxl::after { animation: none; } .bxl { animation: bxlFade 1.8s ease-in-out infinite; } }
+@keyframes bxlFade { 50% { opacity: .55; } }

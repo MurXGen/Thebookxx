@@ -147,9 +147,6 @@ export default function OrderScratchCard({
           transition={{ duration: 0.4, ease: "easeOut" }}
         >
           <div className="od-scratch-head">
-            <span className="od-scratch-badge">
-              <Gift size={13} /> Order reward
-            </span>
             <h3 className="od-scratch-title">A reward is hiding here</h3>
             <p className="od-scratch-sub">
               Scratch to reveal what you&apos;ve won — it lands straight in your

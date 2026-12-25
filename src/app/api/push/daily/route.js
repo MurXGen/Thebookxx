@@ -6,11 +6,13 @@
 //   bag (13:00 IST)     bag reminder on days 1, 2, 4, 7 after it last changed
 //   wishlist (20:30)    saved-book nudge on days 2, 5, 9, 14, 21, 28 — skipped
 //                       on a day the bag reminder already went out
+//   reading (every half hour) the reading reminder, at the time each reader picked,
+//                       skipped once they logged pages that day
 // Add &dry=1 to see what would be sent without sending anything.
 
 import { gvizQuery, tableToObjects } from "@/lib/serverSheets";
-import { pushAllRows, pushRowUpdate, sendPush, pool, prefOn, rowActive, checkCronSecret, pushConfigured } from "@/lib/webPushServer";
-import { latestOrderByPhone, orderPush, contactPush, cartPush, wishlistPush, bagDue, wishlistDue } from "@/lib/pushMessages";
+import { pushAllRows, pushRowUpdate, sendPush, pool, prefOn, rowActive, checkCronSecret, pushConfigured, istDate } from "@/lib/webPushServer";
+import { latestOrderByPhone, orderPush, contactPush, cartPush, wishlistPush, bagDue, wishlistDue, readingSlot, readingDue, readingPush } from "@/lib/pushMessages";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 26;
@@ -20,8 +22,8 @@ async function run(request) {
   const qs = new URL(request.url).searchParams;
   const dry = qs.get("dry") === "1";
   const slot = qs.get("slot") || "";
-  if (!["orders", "contact", "bag", "wishlist"].includes(slot)) {
-    return Response.json({ ok: false, error: "slot must be orders | contact | bag | wishlist" }, { status: 400 });
+  if (!["orders", "contact", "bag", "wishlist", "reading"].includes(slot)) {
+    return Response.json({ ok: false, error: "slot must be orders | contact | bag | wishlist | reading" }, { status: 400 });
   }
 
   const rows = (await pushAllRows()).filter(rowActive);
@@ -32,9 +34,13 @@ async function run(request) {
     } catch {}
   }
 
+  const half = readingSlot();
+  const today = istDate();
   const plan = rows.map((r) => {
     let m = null;
-    if (slot === "orders" && prefOn(r, "orders")) {
+    if (slot === "reading") {
+      if (readingDue(r, half, today)) m = readingPush(r);
+    } else if (slot === "orders" && prefOn(r, "orders")) {
       const phone = String(r.Phone ?? "").replace(/\D/g, "").slice(-10);
       if (phone) m = orderPush(orders.get(phone), r.Name);
     } else if (slot === "contact" && prefOn(r, "orders")) {

@@ -1,7 +1,7 @@
-import "./page.styles.css";
 // app/book-sets/page.jsx — box sets & series sets (server-rendered for SEO).
 import Link from "next/link";
 import CategoryListing from "@/components/CategoryListing";
+import { BrowseFaq } from "@/components/browse/BrowsePage";
 import { BOX_SETS, BOX_SET_GENRES } from "@/utils/boxSets";
 import { FREE_DELIVERY_MIN, slugify } from "@/lib/bookSeo";
 
@@ -125,43 +125,33 @@ export default function BookSetsPage() {
         displayName="Book Sets"
         slug="set"
         heading="Book Box Sets & Complete Series"
+        mark="Box Sets"
         crumbs={[{ label: "Books", href: "/books" }, { label: "Book Sets" }]}
       >
-        <section className="section-1200 sets-seo">
-          <p className="sets-seo-intro">
-            Get the whole series in one box. {BOX_SETS.length} box sets from ₹{minPrice} —
-            fantasy, romance, thrillers, manga, children&apos;s favourites and Indian mythology —
-            with Cash on Delivery and free delivery from ₹{FREE_DELIVERY_MIN}. Want two
-            bestsellers instead? <Link href="/combos">See 2-book combos at 10% off</Link>.
-          </p>
-
+        <section className="br-words br-sets">
           <h2>Shop box sets by genre</h2>
-          <ul className="sets-seo-links">
+          <p>
+            Get the whole series in one box. {BOX_SETS.length} box sets from ₹{minPrice}: fantasy, romance,
+            thrillers, manga, children&apos;s favourites and Indian mythology, with Cash on Delivery and free
+            delivery from ₹{FREE_DELIVERY_MIN}. Want two bestsellers instead?{" "}
+            <Link href="/combos">See 2-book combos at 10% off</Link>.
+          </p>
+          <ul>
             {BOX_SET_GENRES.map((g) => (
               <li key={g.key}>
-                <strong>{g.label}</strong>
-                <span>
-                  {g.books.map((b, i) => (
-                    <span key={b.id}>
-                      {i > 0 && " · "}
-                      <Link href={`/books/${slugify(b.name)}`}>{shortName(b.name)}</Link>
-                    </span>
+                <h3>{g.label}</h3>
+                <p>
+                  {g.books.map((b) => (
+                    <Link key={b.id} href={`/books/${slugify(b.name)}`}>
+                      {shortName(b.name)}
+                    </Link>
                   ))}
-                </span>
+                </p>
               </li>
             ))}
           </ul>
-
-          <h2>Book box sets — frequently asked questions</h2>
-          <div className="cd-faq">
-            {faqs.map((f, i) => (
-              <details key={i} open={i === 0}>
-                <summary>{f.q}</summary>
-                <p>{f.a}</p>
-              </details>
-            ))}
-          </div>
         </section>
+        <BrowseFaq title="Book box sets: frequently asked questions" faqs={faqs} />
       </CategoryListing>
     </>
   );

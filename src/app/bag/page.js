@@ -2,18 +2,19 @@
 import "./page.styles.css";
 
 import BookCard from "@/components/BookCard";
-import { deliveryWindows, isFastRegion, windowText } from "@/lib/deliveryEta";
-import { isThunderPincode, thunderCity, thunderCharge, thunderEta } from "@/lib/thunderDelivery";
+import { tgCustomer, tgItem, tgText, tgTime } from "@/lib/telegramText";
+import { deliveryWindows, etaRangeFor, fmtEtaRange, getDeliveryEta, windowText } from "@/lib/deliveryEta";
+import { isThunderPincode, thunderCharge, thunderEta } from "@/lib/thunderDelivery";
 import { comboPairDiscount } from "@/utils/combos";
 import CartItemRow from "@/components/CartItemRow";
 import LazyBookGrid from "@/components/UI/LazyBookGrid";
-import PageHeader from "@/components/UI/PageHeader";
+import BagFrame from "@/components/bag/BagFrame";
 import CheckoutGuide from "@/components/CheckoutGuide";
 import OneRupeeUnlock from "@/components/OneRupeeUnlock";
+import GiftButton from "@/components/GiftButton";
 import WelcomeCouponPopup from "@/components/WelcomeCouponPopup";
 import { trackEvent } from "@/lib/ga";
 import { readBagCoupon, saveBagCoupon, bagCouponOff, BAG_COUPON_EVENT, WELCOME_CODE } from "@/utils/bagCoupon";
-import { XmasSnow } from "@/components/XmasDecor";
 import RecentlyViewed from "@/components/RecentlyViewed";
 import RecommendationModal from "@/components/RecommendationModal";
 import OrderRewards from "@/components/OrderRewards";
@@ -49,7 +50,8 @@ function AddressModal(props) {
   return Comp ? <Comp {...props} /> : null;
 }
 import { SavingsGlow, TopUpCard, BillCard, PolicyNote } from "@/components/BagSections";
-import BagAddons, { BAG_ADDONS_KEY, MAX_BAG_BOOKMARKS, BAG_BOOKMARK_UNIT } from "@/components/BagAddons";
+import { BagTiles, DeliveryLane, GiftRibbon } from "@/components/bag/BagTiles";
+import { BAG_ADDONS_KEY, MAX_BAG_BOOKMARKS, BAG_BOOKMARK_UNIT } from "@/components/BagAddons";
 import DeliveryEtaStripe from "@/components/DeliveryEtaStripe";
 import OrderSuccessCard from "@/components/UI/OrderSuccessCard";
 import { AppPromoCard } from "@/components/AppInstall";
@@ -68,7 +70,8 @@ import {
   notifyQuickReadTelegram,
 } from "@/lib/quickreads";
 import { QUICKREAD_PRICE, quickReadFrameCount } from "@/data/quickreadsMeta";
-import { Zap, BookOpen, Trash2, Minus, Plus, Check, ArrowRight } from "lucide-react";
+import { Minus, Plus, ArrowRight } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { useStore } from "@/context/StoreContext";
 import UpiResume from "@/components/UI/UpiResume";
 import { showToast } from "@/context/ToastContext";
@@ -93,29 +96,21 @@ import {
   isCareFeeBand,
 } from "@/utils/cartOffers";
 import {
-  ArrowLeft,
   Gift,
   Sparkle,
   Sparkles,
-  User,
   Share2,
-  Search,
   ShoppingCart,
-  ShoppingBag,
   RotateCcw,
-  FileText,
   X,
-  Truck,
-  Bookmark,
   PackageCheck,
   ChevronRight,
 } from "lucide-react";
 import { readOrders } from "@/components/HomeResumeStrip";
 import BagEmptyOrders from "@/components/BagEmptyOrders";
-import MobileBottomNav from "@/components/MobileBottomNav";
 import { trackOfferClaim } from "@/utils/cartEvents";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState, useRef, useCallback, Suspense } from "react";
+import { useEffect, useState, useRef, useCallback, Suspense, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { permanentlyUnlockOffer, areOneRupeeBooksEnabled } from "@/utils/book";
 import {
@@ -201,26 +196,33 @@ function BagContent() {
       window.removeEventListener("tbx:pincode-set", read);
     };
   }, []);
+  // Same days and dates as the delivery stripe on the book page and in checkout.
   useEffect(() => {
-    const t = setTimeout(() => {
+    const read = () => {
+      let where = {};
       try {
-        const pin = String(localStorage.getItem("delivery_pincode") || "");
-        const city = localStorage.getItem("delivery_city") || "";
-        if (pin.length === 6) {
-          const st = localStorage.getItem("delivery_state") || "";
-          const addr = { state: st, city, pincode: pin };
-          const win = deliveryWindows(addr);
-          const mh = /^4[0-4]/.test(pin) && !pin.startsWith("403");
-          setEtaWin({
-            std: mh ? "1–5 days" : isFastRegion(addr) ? "4–9 days" : windowText(win.standard),
-            fast: windowText(win.faster),
-          });
-        }
+        where = {
+          pincode: localStorage.getItem("delivery_pincode") || "",
+          city: localStorage.getItem("delivery_city") || "",
+          state: localStorage.getItem("delivery_state") || "",
+        };
       } catch {
         /* ignore */
       }
-    }, 0);
-    return () => clearTimeout(t);
+      const std = etaRangeFor(where);
+      const fast = etaRangeFor({ ...where, faster: true });
+      const dates = (range) => {
+        const eta = getDeliveryEta({ range });
+        return fmtEtaRange(eta.from, eta.to);
+      };
+      setEtaWin({ std: windowText(std), fast: windowText(fast), stdDates: dates(std), fastDates: dates(fast) });
+    };
+    const t = setTimeout(read, 0);
+    window.addEventListener("tbx:pincode-set", read);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("tbx:pincode-set", read);
+    };
   }, []);
   const toggleTopUp = () =>
     setTopUpOn((v) => {
@@ -466,94 +468,53 @@ function BagContent() {
       : createPortal(
     <AnimatePresence>
       {showSharedModal && (
-        <motion.div
-          className="bill-modal-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={() => setShowSharedModal(false)}
+        <Sheet
+          onClose={() => setShowSharedModal(false)}
+          title="A bag was shared with you"
+          sub={<>{sharedBooks.length} book{sharedBooks.length > 1 ? "s" : ""} · ₹{sharedBooks .reduce( (s, { book, qty }) => s + book.discountedPrice * qty, 0, ) .toLocaleString()}</>}
+          className="sharebag-sheet"
         >
-          <motion.div
-            className="bill-modal sharebag-sheet"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.4, ease: "easeOut" }}
-            onClick={(e) => e.stopPropagation()}
-            drag="y"
-            dragConstraints={{ top: 0, bottom: 0 }}
-            dragElastic={{ top: 0, bottom: 0.6 }}
-            onDragEnd={(e, info) => {
-              if (info.offset.y > 120 || info.velocity.y > 600)
-                setShowSharedModal(false);
-            }}
-          >
-            <div className="bill-header">
-              <div className="flex flex-col">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  A bag was shared with you
-                </span>
-                <span className="font-12 gray-500">
-                  {sharedBooks.length} book
-                  {sharedBooks.length > 1 ? "s" : ""} · ₹
-                  {sharedBooks
-                    .reduce(
-                      (s, { book, qty }) => s + book.discountedPrice * qty,
-                      0,
-                    )
-                    .toLocaleString()}
-                </span>
-              </div>
-              <span
-                className="cursor-pointer"
-                onClick={() => setShowSharedModal(false)}
-              >
-                <X size={18} />
-              </span>
-            </div>
-
-            <div className="sharebag-list">
-              {sharedBooks.map(({ book, qty }) => (
-                <div className="sharebag-item" key={book.id}>
-                  {book.image && (
-                    <img
-                      src={book.image}
-                      alt={book.name}
-                      className="sharebag-img"
-                    />
-                  )}
-                  <div className="sharebag-meta">
-                    <span className="sharebag-name">{book.name}</span>
-                    <span className="sharebag-cat">
-                      {book.catalogue?.[0] || "Book"}
-                    </span>
-                  </div>
-                  <div className="sharebag-price">
-                    <span className="sharebag-p">₹{book.discountedPrice}</span>
-                    {qty > 1 && <span className="sharebag-q">×{qty}</span>}
-                  </div>
+          <div className="sharebag-list">
+            {sharedBooks.map(({ book, qty }) => (
+              <div className="sharebag-item" key={book.id}>
+                {book.image && (
+                  <img
+                    src={book.image}
+                    alt={book.name}
+                    className="sharebag-img"
+                  />
+                )}
+                <div className="sharebag-meta">
+                  <span className="sharebag-name">{book.name}</span>
+                  <span className="sharebag-cat">
+                    {book.catalogue?.[0] || "Book"}
+                  </span>
                 </div>
-              ))}
-            </div>
+                <div className="sharebag-price">
+                  <span className="sharebag-p">₹{book.discountedPrice}</span>
+                  {qty > 1 && <span className="sharebag-q">×{qty}</span>}
+                </div>
+              </div>
+            ))}
+          </div>
 
-            <div className="sharebag-cta">
-              <button
-                type="button"
-                className="sec-mid-btn sharebag-btn"
-                onClick={() => addAllShared(true)}
-              >
-                <RotateCcw size={16} /> Reset & add all
-              </button>
-              <button
-                type="button"
-                className="pri-big-btn sharebag-btn"
-                onClick={() => addAllShared(false)}
-              >
-                <ShoppingCart size={16} /> Add all to cart
-              </button>
-            </div>
-          </motion.div>
-        </motion.div>
+          <div className="sharebag-cta">
+            <button
+              type="button"
+              className="sec-mid-btn sharebag-btn"
+              onClick={() => addAllShared(true)}
+            >
+              <RotateCcw size={16} /> Reset & add all
+            </button>
+            <button
+              type="button"
+              className="pri-big-btn sharebag-btn"
+              onClick={() => addAllShared(false)}
+            >
+              <ShoppingCart size={16} /> Add all to cart
+            </button>
+          </div>
+        </Sheet>
       )}
     </AnimatePresence>,
     document.body,
@@ -578,70 +539,45 @@ function BagContent() {
       : createPortal(
     <AnimatePresence>
       {showShareModal && (
-        <motion.div
-          className="bill-modal-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={() => !shareBusy && setShowShareModal(false)}
+        <Sheet
+          onClose={() => !shareBusy && setShowShareModal(false)}
+          title="Share your bag"
+          sub={<>{cartBooks.length} book{cartBooks.length > 1 ? "s" : ""} · ₹{shareTotal.toLocaleString()}</>}
+          className="sharebag-sheet"
         >
-          <motion.div
-            className="bill-modal sharebag-sheet"
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.38, ease: "easeOut" }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bill-header">
-              <div className="flex flex-col">
-                <span className="weight-600 font-16">Share your bag</span>
-                <span className="font-12 gray-500">
-                  {cartBooks.length} book{cartBooks.length > 1 ? "s" : ""} · ₹
-                  {shareTotal.toLocaleString()}
-                </span>
-              </div>
-              <span
-                className="cursor-pointer"
-                onClick={() => !shareBusy && setShowShareModal(false)}
-              >
-                <X size={18} />
-              </span>
-            </div>
-            <p className="ep-hint" style={{ marginBottom: 10 }}>
-              Anyone who opens this link can add these books to their own bag.
-            </p>
-            <div className="sharebag-list">
-              {cartBooks.map((b) => (
-                <div className="sharebag-row" key={b.id}>
-                  {b.image ? (
-                    <img className="sharebag-cover" src={b.image} alt={b.name} />
-                  ) : (
-                    <span className="sharebag-cover sharebag-cover-ph" />
-                  )}
-                  <div className="sharebag-info">
-                    <span className="sharebag-name">{b.name}</span>
-                    <span className="sharebag-meta">
-                      Qty {b.qty || 1} · ₹{b.discountedPrice}
-                    </span>
-                  </div>
-                  <span className="sharebag-amt">
-                    ₹{((b.discountedPrice || 0) * (b.qty || 1)).toLocaleString()}
+          <p className="ep-hint" style={{ marginBottom: 10 }}>
+            Anyone who opens this link can add these books to their own bag.
+          </p>
+          <div className="sharebag-list">
+            {cartBooks.map((b) => (
+              <div className="sharebag-row" key={b.id}>
+                {b.image ? (
+                  <img className="sharebag-cover" src={b.image} alt={b.name} />
+                ) : (
+                  <span className="sharebag-cover sharebag-cover-ph" />
+                )}
+                <div className="sharebag-info">
+                  <span className="sharebag-name">{b.name}</span>
+                  <span className="sharebag-meta">
+                    Qty {b.qty || 1} · ₹{b.discountedPrice}
                   </span>
                 </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              className="pri-big-btn sharebag-cta"
-              onClick={confirmShareBag}
-              disabled={shareBusy}
-            >
-              <Share2 size={17} />
-              {shareBusy ? "Preparing link…" : "Copy & share link"}
-            </button>
-          </motion.div>
-        </motion.div>
+                <span className="sharebag-amt">
+                  ₹{((b.discountedPrice || 0) * (b.qty || 1)).toLocaleString()}
+                </span>
+              </div>
+            ))}
+          </div>
+          <button
+            type="button"
+            className="pri-big-btn sharebag-cta"
+            onClick={confirmShareBag}
+            disabled={shareBusy}
+          >
+            <Share2 size={17} />
+            {shareBusy ? "Preparing link…" : "Copy & share link"}
+          </button>
+        </Sheet>
       )}
     </AnimatePresence>,
     document.body,
@@ -963,18 +899,6 @@ function BagContent() {
     setBagBookmarks((n) => Math.max(bagFreeBookmarks, n));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [giftsClaimed, cartBooks.length]);
-  // Offers they've seen but not claimed → a gift icon in the header reopens them.
-  const [offerDismissed, setOfferDismissed] = useState({ welcome: false, bm: false });
-  useEffect(() => {
-    try {
-      setOfferDismissed({
-        welcome: !!sessionStorage.getItem("tbx_welcome_seen"),
-        bm: !!sessionStorage.getItem("tbx_bmoffer_seen"),
-      });
-    } catch {
-      /* ignore */
-    }
-  }, []);
   useEffect(() => {
     const sync = () => setBagCoupon(readBagCoupon());
     sync();
@@ -1010,6 +934,10 @@ function BagContent() {
   // The coupon only wins if it beats the cart offer AND the free delivery it
   // would take away.
   const couponWins = couponCalc.off - couponDelFee > offerDiscount;
+  // Same rule as the pay bar's "+ FREE delivery".
+  const deliveryReadsFree =
+    isCareFeeBand(totalDiscounted + walletTopUp, hasOneRupeeItem) ||
+    (!(couponWins && couponDelFee > 0) && (giftDeliveryFree || standardDeliveryCharge === 0));
   const couponOff = couponWins ? couponCalc.off : 0; // shown on the coupon row
   const couponShort = couponCalc.short;
   const bagToPay = couponWins
@@ -1026,45 +954,45 @@ function BagContent() {
   //  • below the minimum and no bookmark chosen yet → "Avail free bookmark".
   const welcomeEligible =
     hasBooksForWelcome && !!welcomeRule && !bagCoupon && welcomeCalc.short === 0 && welcomePreview.off > 0;
-  const bmOfferEligible =
-    hasBooksForWelcome && !!welcomeRule && welcomeCalc.short > 0 && bagBookmarks === 0 && !giftsClaimed;
-  useEffect(() => {
-    const kind = welcomeEligible ? "welcome" : bmOfferEligible ? "bm" : null;
-    if (!kind) return;
-    const key = kind === "welcome" ? "tbx_welcome_seen" : "tbx_bmoffer_seen";
-    try {
-      if (sessionStorage.getItem(key)) return;
-    } catch {
-      /* ignore */
-    }
-    const t = setTimeout(() => {
-      try {
-        sessionStorage.setItem(key, "1");
-      } catch {
-        /* ignore */
-      }
-      if (kind === "welcome") setShowWelcome(true);
-      else setShowBmOffer(true);
-    }, 1200);
-    return () => clearTimeout(t);
-  }, [welcomeEligible, bmOfferEligible]);
-
-  // Gift icon in the header, next to Search: shown whenever they haven't
-  // claimed an offer yet (WELCOME10 when it applies, else the free delivery +
-  // bookmarks gift), so the offer is always one tap away — never "missed".
+  // The offer they can still claim: WELCOME10 when it applies, else the free
+  // delivery + bookmarks gift. It stays as a gift icon in the bag's header until then.
   const giftOfferKind =
-    cartBooks.length === 0 || showWelcome || showBmOffer
+    cartBooks.length === 0
       ? null
       : welcomeEligible
         ? "welcome"
         : !giftsClaimed && !bagCoupon && !hasOneRupeeItem
           ? "bm"
           : null;
+  // It also opens by itself once, after they've had 3 seconds with their bag.
+  // Skipped it before (here, on the home page or a book page)? Only the icon.
+  useEffect(() => {
+    if (!giftOfferKind) return;
+    const welcome = giftOfferKind === "welcome";
+    const store = welcome ? sessionStorage : localStorage;
+    const key = welcome ? "tbx_welcome_seen" : "tbx_gift_prompt_seen";
+    try {
+      if (store.getItem(key)) return;
+    } catch {
+      return;
+    }
+    const t = setTimeout(() => {
+      if (document.querySelector(".bill-modal, .bill-modal-overlay")) return; // busy with another sheet
+      try {
+        store.setItem(key, "1");
+      } catch {
+        /* ignore */
+      }
+      if (welcome) setShowWelcome(true);
+      else setShowBmOffer(true);
+    }, 3000);
+    return () => clearTimeout(t);
+  }, [giftOfferKind]);
 
   const burstConfetti = (big = true) =>
     import("canvas-confetti")
       .then(({ default: confetti }) => {
-        const opts = { zIndex: 2147483646, disableForReducedMotion: true, colors: ["#dc2626", "#16a34a", "#f59e0b", "#ffffff", "#1ba672"] };
+        const opts = { zIndex: 2147483646, disableForReducedMotion: true, colors: ["#fb8500", "#ffb872", "#ffe7ce", "#0f7049", "#ffffff"] };
         confetti({ ...opts, particleCount: big ? 90 : 60, spread: 75, startVelocity: 42, origin: { x: 0.5, y: 0.75 } });
         if (!big) return;
         setTimeout(() => {
@@ -1097,7 +1025,7 @@ function BagContent() {
     );
     trackEvent("bag_bookmark_offer_claimed", { cart_value: finalPayable });
     setTimeout(() => {
-      const el = document.querySelector(".bga-bm");
+      const el = document.querySelector(".bgt-bm");
       if (!el) return;
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       el.classList.remove("bga-flash");
@@ -1144,6 +1072,8 @@ function BagContent() {
           b.bookmarkCharge > 0 ? `+₹${b.bookmarkCharge}` : "FREE"
         }`,
       );
+    if (b.packOn) out.push(`Safe packaging: ${b.packCharge > 0 ? `+₹${b.packCharge}` : "FREE"}`);
+    if (b.walletTopUp > 0) out.push(`Wallet top-up: +₹${b.walletTopUp}`);
     if (b.codFee > 0) out.push(`COD fee: +₹${b.codFee}`);
     if (bundledQrTotal > 0) out.push(`QuickReads: +₹${bundledQrTotal}`);
     return out;
@@ -1309,56 +1239,59 @@ Thank you!
           ? "🟢 Confirm on WhatsApp"
           : "💳 Online (UPI)";
 
+    // The layout below is read back by "Paste order" in Manage Orders
+    // (components/manage-orders/PasteOrder.jsx): keep 👤 📞 📍 🚚, the item
+    // lines, "Total: ₹" and "Collect at door: ₹".
     const itemsBlock = cartBooks
-      .map(
-        (book, idx) =>
-          `${idx + 1}. ${book.name} ×${book.qty} — ₹${book.discountedPrice * book.qty}`,
-      )
+      .map((b, i) => tgItem(i, b.name, b.qty || 1, b.discountedPrice))
       .join("\n");
-
-    const addrLine = [
-      addressData.address,
-      addressData.city,
-      addressData.pincode,
-    ]
-      .filter(Boolean)
-      .join(", ");
-
+    const count = cartBooks.reduce((n, b) => n + (b.qty || 1), 0);
     const snap = addressData.bill || null;
     const grandTotal = snap ? snap.total + bundledQrTotal : totalWithDelivery;
-    const orderMessage = snap
-      ? `🛒 *New order · TheBookX*
+    const eta = addressData.etaText ? ` · ${addressData.etaText}` : "";
+    const days = deliveryWindows(addressData || {});
+    const speed = !snap
+      ? deliveryLabel
+      : snap.thunder
+        ? `⚡ ${snap.thunderName || "Thunder"}`
+        : snap.faster
+          ? `Faster · ${windowText(days.faster)}${eta}`
+          : `Standard · ${windowText(days.standard)}${eta}`;
+    const extras = snap
+      ? [
+          snap.gift > 0 && "gift wrap",
+          snap.bookmarkQty > 0 && `${snap.bookmarkQty} bookmark${snap.bookmarkQty > 1 ? "s" : ""}`,
+          snap.packOn && "safe packaging",
+        ].filter(Boolean)
+      : [giftWrapSelected && "gift wrap"].filter(Boolean);
+    const bill = snap
+      ? billLinesFromSnapshot(snap, addressData)
+      : [
+          `You pay for books ₹${totalDiscounted}`,
+          offerDiscount > 0 && `Offer: -₹${offerDiscount}`,
+          `Delivery: ${deliveryCharge > 0 ? `+₹${deliveryCharge}` : "FREE"}`,
+          giftWrapSelected && `Gift wrap: +₹${GIFT_WRAP_CHARGE}`,
+          codFee > 0 && `COD fee: +₹${codFee}`,
+          bundledQrTotal > 0 && `QuickReads: +₹${bundledQrTotal}`,
+        ].filter(Boolean);
 
-👤 *${addressData.name || "Customer"}*
-📞 ${addressData.phone || "—"}
-📍 ${addrLine || "—"}
-
-📚 *Items (${cartBooks.reduce((n, b) => n + (b.qty || 1), 0)})*
-${itemsBlock}${qrLines}
-
-🧾 *Bill*
-${billLinesFromSnapshot(snap, addressData)
-  .map((l) => `• ${l}`)
-  .join("\n")}
-💰 *Total: ₹${grandTotal}*
-💳 ${snapshotPayLine(snap, paymentType)}${
-          snap.codCollect > 0 ? `\n💵 *Collect at door: ₹${snap.codCollect}*` : ""
-        }
-🚚 ${snap.thunder ? `⚡ ${snap.thunderName || "Thunder"}` : snap.faster ? `Faster · ${windowText(deliveryWindows(addressData || {}).faster)}` : `Standard · ${windowText(deliveryWindows(addressData || {}).standard)}`}${
-          snap.note ? `\n📝 ${snap.note}` : ""
-        }${orderId ? `\n\n🆔 ${orderId}` : ""}`
-      : `🛒 *New order · TheBookX*
-
-👤 *${addressData.name || "Customer"}*  ·  ${payLine}
-📞 ${addressData.phone || "—"}
-📍 ${addrLine || "—"}
-
-📚 *Items (${cartBooks.length})*
-${itemsBlock}${qrLines}
-
-🧾 Subtotal ₹${totalDiscounted}${offerDiscount > 0 ? ` · Offer -₹${offerDiscount}` : ""} · Delivery ₹${deliveryCharge}${giftWrapSelected ? ` · Gift +₹${GIFT_WRAP_CHARGE}` : ""}${codFee > 0 ? ` · COD +₹${codFee}` : ""}${bundledQrTotal > 0 ? ` · QuickReads +₹${bundledQrTotal}` : ""}
-💰 *Total: ₹${totalWithDelivery}*${codFee > 0 ? ` _(₹${codFee} collected at door)_` : ""}
-🚚 ${deliveryLabel}${orderId ? `\n\n🆔 ${orderId}` : ""}`;
+    const orderMessage = [
+      `🛒 *New order · TheBookX*\n${orderId ? `🆔 ${orderId}\n` : ""}🕐 ${tgTime()}`,
+      tgCustomer(addressData),
+      `📚 *Items (${count})*\n${itemsBlock}${qrLines ? `\n${qrLines}` : ""}`,
+      extras.length || snap?.note
+        ? [extras.length ? `🎁 *Pack with:* ${extras.join(", ")}` : "", snap?.note ? `📝 ${tgText(snap.note)}` : ""]
+            .filter(Boolean)
+            .join("\n")
+        : "",
+      `🧾 *Bill*\n${bill.map((l) => `• ${tgText(l)}`).join("\n")}`,
+      `💰 *Total: ₹${grandTotal}*\n${snap ? `💳 ${opts.verifyButtons && !snap.advance ? "UPI · QR shown, not confirmed yet" : tgText(snapshotPayLine(snap, paymentType))}` : payLine}${
+        snap?.codCollect > 0 ? `\n💵 *Collect at door: ₹${snap.codCollect}*` : ""
+      }\n🚚 ${tgText(speed)}`,
+      opts.verifyButtons ? "Tap Passed once the payment is in, or Failed if it isn't." : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
 
     const url = "https://api.journalx.app/api/bookxTelegram/order";
     const payload = JSON.stringify({
@@ -1702,70 +1635,41 @@ ${itemsBlock}${qrLines}
     }
   };
 
+  const bagCount = cartBooks.reduce((n, b) => n + b.qty, 0) + qrItems.length;
   const isCheckoutDisabled = !canCheckout || isShortening;
 
   if (!cartBooks.length && !qrItems.length && !libraryBooks.length) {
     return (
-      <div className="bag-xmas">
-        {/* Christmas: light snowfall behind the bag */}
-        <div className="pdp-fx" aria-hidden="true">
-          <XmasSnow className="pdp-snowfall" density={0.9} ink />
+      <BagFrame title="Your bag is empty" mark="empty" nav onSearch={() => setSearchOpen(true)}>
+        <div className="bagm-ctas">
+          <Link href="/books" className="bagm-btn">
+            Browse books
+          </Link>
+          <button type="button" className="bagm-btn ghost" onClick={() => setShowRecommendationModal(true)}>
+            <Sparkles size={19} aria-hidden="true" /> Help me choose
+          </button>
         </div>
-        <div className="section-680">
-          <PageHeader
-            title="Your Bag"
-            subtitle={`${cartBooks.length} book${cartBooks.length === 1 ? "" : "s"} in cart`}
-            right={
-              <Link href="/profile" className="sec-mid-btn">
-                Order History
-              </Link>
-            }
-          />
-        </div>
-        {/* Empty bag — give them a way in: ask for help, start under ₹199,
-            or pick from quick-add rows (one tap each). */}
-        <div className="section-680 bag-empty2">
-          <div className="bag-empty2-hero">
-            <span className="bag-empty2-ic" aria-hidden="true">
-              <ShoppingBag size={26} />
-            </span>
-            <h2 className="bag-empty2-title">Your bag is empty</h2>
-            <div className="bag-empty2-ctas">
-              <Link href="/books" className="pri-big-btn">
-                Browse books
-              </Link>
-              <button
-                type="button"
-                onClick={() => setShowRecommendationModal(true)}
-                className="sec-big-btn bag-empty2-help"
-              >
-                <Sparkles size={16} /> Help me choose
-              </button>
-            </div>
-          </div>
-
+        <div className="bagm-pair">
           <BagEmptyOrders />
-
           <OrderRewards amount={0} celebrate={false} />
+        </div>
 
-          <BagQuickAdd empty />
+        <BagQuickAdd empty />
 
-          <WishlistStrip />
+        <WishlistStrip />
 
-          <div className="bag-empty2-ask">
-            <span>
-              <b>Looking for a particular book?</b>
-              <small>Send us the title, we&apos;ll check and get back.</small>
-            </span>
-            <a
-              href="https://wa.me/917710892108?text=Hi%20TheBookX!%20I%27m%20looking%20for%20this%20book%3A%20"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bag-empty2-wa"
-            >
-              <FaWhatsapp size={16} /> Ask
-            </a>
-          </div>
+        <div className="bagm-ask">
+          <span>
+            <b>Looking for a particular book?</b>
+            <small>Send us the title, we&apos;ll check and get back.</small>
+          </span>
+          <a
+            href="https://wa.me/917710892108?text=Hi%20TheBookX!%20I%27m%20looking%20for%20this%20book%3A%20"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <FaWhatsapp size={19} aria-hidden="true" /> Ask us
+          </a>
         </div>
 
         <RecommendationModal
@@ -1775,23 +1679,19 @@ ${itemsBlock}${qrLines}
 
         {sharedModal}
         {shareModal}
-        {/* Nothing in the bag: show the app's bottom tabs so they can move on */}
-        <MobileBottomNav />
-      </div>
+        <SearchOverlay open={searchOpen} onClose={() => setSearchOpen(false)} />
+      </BagFrame>
     );
   }
 
   return (
-    <section className="section-680 flex flex-col gap-24 bag-page bag-xmas">
+    <>
       <WelcomeCouponPopup
         open={showWelcome && cartBooks.length > 0 && welcomePreview.off > 0}
         code={welcomeRule?.code || WELCOME_CODE}
         save={welcomePreview.off}
         onApply={applyWelcome}
-        onClose={() => {
-          setShowWelcome(false);
-          setOfferDismissed((d) => ({ ...d, welcome: true }));
-        }}
+        onClose={() => setShowWelcome(false)}
       />
       <WelcomeCouponPopup
         variant="bookmark"
@@ -1799,77 +1699,50 @@ ${itemsBlock}${qrLines}
         freeBookmarks={bagFreeBookmarks}
         deliveryFree={!hasOneRupeeItem && totalDiscounted >= FREE_DELIVERY_OFFER_AT}
         deliveryShort={Math.max(0, Math.ceil(FREE_DELIVERY_OFFER_AT - totalDiscounted))}
-        freeAt={FREE_DELIVERY_OFFER_AT}
         onApply={availBookmark}
-        onClose={() => {
-          setShowBmOffer(false);
-          setOfferDismissed((d) => ({ ...d, bm: true }));
-        }}
+        onClose={() => setShowBmOffer(false)}
       />
-      {/* Christmas: light snowfall behind the bag */}
-      <div className="pdp-fx" aria-hidden="true">
-        <XmasSnow className="pdp-snowfall" density={0.9} ink />
-      </div>
-      <PageHeader
-        title="Your Bag"
-        subtitle={`${cartBooks.length} book${cartBooks.length > 1 ? "s" : ""} in cart`}
-        right={
-          <div className="bag-header-actions">
-            {giftOfferKind && (
-              <button
-                type="button"
-                className="bag-icon-btn bag-gift-btn"
-                onClick={() => {
-                  trackEvent("bag_gift_icon_tap", { offer: giftOfferKind });
-                  if (giftOfferKind === "welcome") setShowWelcome(true);
-                  else setShowBmOffer(true);
-                }}
-                aria-label={
-                  giftOfferKind === "welcome" ? "Open your WELCOME10 offer" : "Claim free delivery + free bookmarks"
-                }
-                title={giftOfferKind === "welcome" ? "WELCOME10 · 10% off" : "Your gifts: free delivery + bookmarks"}
-              >
-                <Gift size={19} />
-                <span className="bag-gift-dot" aria-hidden="true" />
-              </button>
-            )}
-            <button
-              type="button"
-              className="bag-icon-btn"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search books"
-              title="Search books"
-            >
-              <Search size={19} />
-            </button>
-            <Link
-              href="/profile"
-              className="bag-icon-btn"
-              aria-label="Order history / profile"
-              title="Order history"
-            >
-              <User size={20} />
-            </Link>
-          </div>
+      <BagFrame
+        title={bagCount ? "Your bag" : "Your bag is empty"}
+        mark={bagCount ? "bag" : "empty"}
+        nav={!bagCount}
+        onSearch={() => setSearchOpen(true)}
+        gift={
+          giftOfferKind && (
+            <GiftButton
+              className="bagm-ic"
+              badge={giftOfferKind === "welcome" ? "%" : "2"}
+              label={giftOfferKind === "welcome" ? "Get 10% off this order" : "Claim your 2 free gifts"}
+              onClick={() => {
+                trackEvent("bag_gift_icon_tap", { offer: giftOfferKind });
+                if (giftOfferKind === "welcome") setShowWelcome(true);
+                else setShowBmOffer(true);
+              }}
+            />
+          )
         }
-      />
+        support={{
+          books: cartBooks.map((b) => ({ name: b.name, qty: b.qty || 1, price: b.discountedPrice })),
+          total: bagToPay,
+          giftWrap,
+          bookmarkQty: bagBookmarks,
+        }}
+        note={bagCount > 0 && `${bagCount} ${bagCount === 1 ? "item" : "items"}`}
+        stripes={
+          <>
+            {totalSaved > 0 && cartBooks.length > 0 && <SavingsGlow amount={totalSaved} mrp={totalOriginal} />}
+          </>
+        }
+      >
 
       {cartBooks.length === 0 && qrItems.length === 0 && (
         <>
-          <div className="bag-empty-hero">
-            <span className="bag-empty-ic">
-              <BookOpen size={30} />
-            </span>
-            <p className="bag-empty-title">Your bag is empty</p>
-            <p className="bag-empty-sub">
-              Add a book and unlock free delivery, wallet rewards and more.
-            </p>
-            <Link href="/books" className="pri-big-btn">
-              Browse all books
+          <div className="bagm-ctas">
+            <Link href="/books" className="bagm-btn">
+              Browse books
             </Link>
-            <BagEmptyOrders />
           </div>
-          <MobileBottomNav />
+          <BagEmptyOrders />
 
           {/* Below the empty state: on the QuickReads tab show ONLY QuickReads;
               otherwise show the full set of homepage book rails. */}
@@ -1896,54 +1769,68 @@ ${itemsBlock}${qrLines}
 
       {(cartBooks.length > 0 || qrItems.length > 0) && (
         <>
-          {/* Savings first, above the books */}
-          {cartBooks.length > 0 && <SavingsGlow amount={totalSaved} mrp={totalOriginal} />}
+          <div className="bagm-cols">
+          <div className="bagm-main">
+          {cartBooks.length > 0 && (
+            <BagTiles
+              bookmarks={bagBookmarks}
+              onBookmarks={setBagBookmarks}
+              freeBookmarks={bagFreeBookmarks}
+              faster={billFaster && !thunderActive}
+              onFaster={(on) => {
+                setBillFaster(on);
+                setBillThunder(false);
+              }}
+              fasterFee={Math.max(0, regularFasterCharge - standardDeliveryCharge)}
+              fasterEta={etaWin.fast}
+              thunder={thunderActive}
+              onThunder={(on) => {
+                setBillFaster(on);
+                setBillThunder(on);
+              }}
+              thunderFee={Math.max(0, thunderChargeBag - standardDeliveryCharge)}
+              thunderDays={bagThunderEta.days}
+              thunderAvailable={thunderOkBag}
+              pincode={bagPin}
+              onPincode={(pin) => {
+                setBagPin(pin);
+                try {
+                  localStorage.setItem("delivery_pincode", pin);
+                } catch {}
+                if (isThunderPincode(pin)) showToast(`Thunder delivery is available at ${pin}`, "success");
+              }}
+              gift={giftWrap}
+              onGift={(on) => {
+                setGiftWrap(on);
+                trackEvent("bag_gift_wrap", { on });
+              }}
+              giftFee={giftWrapChargeEff}
+            />
+          )}
           {bagBookCount >= 3 && topUpCardEl}
+          {cartBooks.length > 0 && (
+            <DeliveryLane
+              kind={thunderActive ? "thunder" : billFaster ? "faster" : deliveryReadsFree ? "free" : ""}
+              label={thunderActive || billFaster ? "Arrives" : "FREE delivery"}
+              when={thunderActive ? bagThunderEta.dateText : billFaster ? etaWin.fastDates : etaWin.stdDates}
+              days={thunderActive ? (bagThunderEta.days === 1 ? "tomorrow" : `in ${bagThunderEta.days} days`) : `in ${billFaster ? etaWin.fast : etaWin.std}`}
+            />
+          )}
           <div
-            className={`cart-items-panel bg-cart bg-cart-glow${giftWrap ? " gifted" : ""}${
-              giftsClaimed && bagBookmarks > 0 ? " freebies" : ""
-            }`}
+            className={`cart-items-panel bg-cart${giftWrap && cartBooks.length > 0 ? " gifted" : ""}`}
           >
-            <span className="bg-cart-ring" aria-hidden="true" />
-            {giftWrap && <span className="bg-gift-band" aria-hidden="true" />}
+            <GiftRibbon on={giftWrap && cartBooks.length > 0} />
             <div className="bg-cart-head">
               <b>
                 Your books
                 {giftWrap && (
                   <span className="bg-gift-tag">
-                    <span aria-hidden="true">🎀</span> Gift packed
+                    <Gift size={15} aria-hidden="true" /> Gift packed
                   </span>
                 )}
               </b>
-              <span>
-                {cartBooks.reduce((n, b) => n + b.qty, 0) + qrItems.length} item
-                {cartBooks.reduce((n, b) => n + b.qty, 0) + qrItems.length === 1 ? "" : "s"}
-              </span>
+              <Link href="/books">Add more</Link>
             </div>
-            {giftsClaimed && bagBookmarks > 0 && (
-              <div className="bg-freebies" role="status">
-                <span className="bg-freebies-k">
-                  <span aria-hidden="true">🎁</span> Free with this order
-                </span>
-                <span className="bg-freebies-chips">
-                  <span className={`bg-fchip del${couponWins && couponDelFee > 0 ? " off" : ""}`}>
-                    <Truck size={13} />{" "}
-                    {baseDeliveryFee === 0
-                      ? couponWins && couponDelFee > 0
-                        ? "Delivery: replaced by coupon"
-                        : "FREE delivery"
-                      : `FREE delivery at ₹${FREE_DELIVERY_AT}`}
-                  </span>
-                  <span className="bg-fchip bm">
-                    <Bookmark size={13} /> {Math.min(bagBookmarks, bagFreeBookmarks)} FREE bookmark
-                    {Math.min(bagBookmarks, bagFreeBookmarks) > 1 ? "s" : ""}
-                  </span>
-                </span>
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <i key={i} className="bg-freebies-spark" style={{ "--i": i }} aria-hidden="true" />
-                ))}
-              </div>
-            )}
             <div className="cart-items-list">
               {cartBooks.map((book) => (
                 <CartItemRow key={book.id} book={book} combo={pairCombo.perBook?.[book.id]} />
@@ -2017,72 +1904,10 @@ ${itemsBlock}${qrLines}
                 </div>
               ))}
             </div>
-            {/* Pack as a gift — ticks the same Gift wrap option in checkout */}
-              {/* Add-ons sit inside Your books, above the gift option */}
-            {cartBooks.length > 0 && (
-              <BagAddons
-                inline
-                bookmarks={bagBookmarks}
-                onBookmarks={setBagBookmarks}
-                freeBookmarks={bagFreeBookmarks}
-                faster={billFaster && !thunderActive}
-                onFaster={(on) => {
-                  setBillFaster(on);
-                  setBillThunder(false);
-                }}
-                thunderAvailable={thunderOkBag}
-              pincode={bagPin}
-              thunderCityName={thunderCity(bagPin)}
-              onPincode={(pin) => {
-                setBagPin(pin);
-                try {
-                  localStorage.setItem("delivery_pincode", pin);
-                } catch {}
-                if (isThunderPincode(pin)) showToast(`Thunder delivery is available at ${pin}`, "success");
-              }}
-                thunder={thunderActive}
-                onThunder={(on) => {
-                  setBillFaster(on);
-                  setBillThunder(on);
-                }}
-                thunderFee={Math.max(0, thunderChargeBag - standardDeliveryCharge)}
-                thunderName="Thunder 1-day delivery"
-                thunderDate={bagThunderEta.days === 1 ? `tomorrow, ${bagThunderEta.dateText}` : bagThunderEta.dateText}
-                standardFee={standardDeliveryCharge}
-                fasterFee={regularFasterCharge}
-                standardEta={etaWin.std}
-                fasterEta={etaWin.fast}
-              />
-            )}
-            <button
-              type="button"
-              className={`bg-gift${giftWrap ? " on" : ""}`}
-              onClick={() => {
-                const next = !giftWrap;
-                setGiftWrap(next);
-                trackEvent("bag_gift_wrap", { on: next });
-                if (next) showToast("We'll gift-wrap your books 🎁", "success");
-              }}
-              aria-pressed={giftWrap}
-              data-no-busy
-            >
-              <span className="bg-gift-ic" aria-hidden="true">
-                <Gift size={16} />
-              </span>
-              <span className="bg-gift-txt">
-                <b>Pack this as a gift</b>
-                <small>Gift wrap with a note · add a message at checkout</small>
-              </span>
-              <span className="bg-gift-price">+₹{totalDiscounted > 500 ? 35 : 15}</span>
-              <span className={`bg-gift-check${giftWrap ? " on" : ""}`} aria-hidden="true">
-                {giftWrap && <Check size={12} strokeWidth={3} />}
-              </span>
-            </button>
             <div className="bg-cart-foot">
-              <span>Missed a book?</span>
-              <Link href="/books">Add more</Link>
+              <span>Not sure what to read next?</span>
               <button type="button" onClick={() => setShowRecommendationModal(true)} data-no-busy>
-                <Sparkle size={12} /> Suggest me
+                <Sparkle size={16} aria-hidden="true" /> Suggest me
               </button>
             </div>
           </div>
@@ -2190,13 +2015,9 @@ ${itemsBlock}${qrLines}
             </div>
           )}
 
-          {/* Wishlist — horizontal strip below the added books */}
-          <WishlistStrip />
+          </div>
 
-          {cartBooks.length > 0 && (
-            <BagQuickAdd cartBooks={cartBooks} amount={totalDiscounted} />
-          )}
-
+          <div className="bagm-side">
           {cartBooks.length > 0 && (
             <BillCard
               totalOriginal={totalOriginal}
@@ -2232,31 +2053,6 @@ ${itemsBlock}${qrLines}
           )}
           {cartBooks.length > 0 && <PolicyNote />}
           {cartBooks.length > 0 && <AppPromoCard source="bag" title="Order faster next time with the app" compact />}
-
-          {recommendedBooks.length > 0 && (
-            <div className="cart-sep">
-              <span className="cart-sep-line" />
-              <span className="cart-sep-label">
-                <Sparkles size={13} /> You may also add
-              </span>
-              <span className="cart-sep-line" />
-            </div>
-          )}
-
-          {recommendedBooks.length > 0 && (
-            <div className="cart-recommendations">
-              <div className="cart-rec-head">
-                <span className="cart-rec-title">
-                  More you may like
-                </span>
-                <span className="cart-rec-sub">
-                  Hand-picked for you, add one more and make it a reading
-                  you&apos;ll remember
-                </span>
-              </div>
-              <LazyBookGrid items={recommendedBooks} batch={20} />
-            </div>
-          )}
 
           {cartBooks.length > 0 ? (
             <div
@@ -2316,7 +2112,7 @@ ${itemsBlock}${qrLines}
                     Add ₹{Math.ceil(FREE_DELIVERY_AT - totalDiscounted - walletTopUp)} more for free delivery
                   </span>
                 )}
-                <em>View bill ▴</em>
+                <em>View bill</em>
               </button>
               <button
                 type="button"
@@ -2335,32 +2131,43 @@ ${itemsBlock}${qrLines}
             </div>
           ) : (
             <div
-              className={`fixed-bill-bar flex flex-col${showRecommendationModal ? " reco-open" : ""}`}
+              className={`fixed-bill-bar bg-paybar is-qr${showRecommendationModal ? " reco-open" : ""}`}
             >
-              <div className="flex flex-row justify-between width100 items-center">
-                <div className="bill-left">
-                  <span className="font-12 dark-50">Total payable</span>
-                  <div className="flex flex-col">
-                    <span className="font-16 weight-600 discounted">
-                      ₹{qrTotal}
-                    </span>
-                    <span className="font-14 green weight-600">
-                      {qrItems.length} QuickRead{qrItems.length > 1 ? "s" : ""}
-                    </span>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="pri-big-btn"
-                  onClick={() => setShowQrCheckout(true)}
-                >
-                  Checkout QuickReads
-                </button>
+              <div className="bg-paybar-left">
+                <small>Total payable</small>
+                <b>₹{qrTotal}</b>
               </div>
+              <button
+                type="button"
+                className="pri-mid-btn bg-paybar-btn"
+                onClick={() => setShowQrCheckout(true)}
+              >
+                <span className="bg-paybar-btn-in">
+                  Checkout <ArrowRight size={18} strokeWidth={2.5} aria-hidden="true" />
+                </span>
+              </button>
             </div>
+          )}
+          </div>
+          </div>
+
+          {/* Wishlist — horizontal strip below the added books */}
+          <WishlistStrip />
+
+          {cartBooks.length > 0 && (
+            <BagQuickAdd cartBooks={cartBooks} amount={totalDiscounted} />
+          )}
+
+          {recommendedBooks.length > 0 && (
+            <section className="bagm-more" aria-labelledby="bagm-more-h">
+              <h2 id="bagm-more-h">More you may like</h2>
+              <LazyBookGrid items={recommendedBooks} batch={20} className="lk-grid" />
+            </section>
           )}
         </>
       )}
+
+      </BagFrame>
 
       <FreeShippingNudgeModal
         open={showFreeShippingNudge}
@@ -2375,112 +2182,42 @@ ${itemsBlock}${qrLines}
           any QuickReads, so shoppers know they're digital-only. */}
       <AnimatePresence>
         {showQrConfirm && qrItems.length > 0 && (
-          <motion.div
-            className="bill-modal-overlay"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={() => setShowQrConfirm(false)}
-            style={{ maxWidth: "980px", margin: "0 auto" }}
+          <Sheet
+            onClose={() => setShowQrConfirm(false)}
+            title="QuickReads are digital"
+            sub="You read them on your phone. They are not delivered."
+            className="bqr"
           >
-            <motion.div
-              className="bill-modal qrc-modal"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.3, ease: "easeOut" }}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="bill-header">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <Zap size={17} /> Your bag has QuickReads
-                </span>
-                <span
-                  className="cursor-pointer"
-                  onClick={() => setShowQrConfirm(false)}
-                >
-                  <X size={18} />
-                </span>
-              </div>
-
-              <div className="qrc-body">
-                <div className="qrc-explain">
-                  <FileText size={15} />
+            <ul className="bqr-list">
+              {qrItems.map((b) => (
+                <li key={b.id}>
+                  <img src={b.image} alt="" />
                   <span>
-                    <b>₹{QUICKREAD_PRICE} QuickReads</b> are a{" "}
-                    <b>digital PDF</b> of the book&apos;s key ideas — read only
-                    in TheBookX, not delivered. Prefer the paperback? Swap below.
+                    <strong>{b.name}</strong>
+                    QuickRead, ₹{QUICKREAD_PRICE}
                   </span>
-                </div>
-
-                <div className="qrc-swaplist">
-                  {qrItems.map((b) => (
-                    <div className="qrs-item" key={b.id}>
-                      <img className="qrs-cover" src={b.image} alt={b.name} />
-                      <div className="qrs-info">
-                        <span className="qrs-name">{b.name}</span>
-                        <span className="qrs-tag">
-                          <Zap size={11} /> QuickRead · ₹{QUICKREAD_PRICE} ·
-                          digital PDF
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="qrs-swap"
-                        onClick={() => swapQrToBook(b)}
-                      >
-                        <span className="qrs-swap-top">
-                          Paperback ₹{b.discountedPrice}
-                        </span>
-                        <span className="qrs-swap-sub">Physical copy</span>
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                {cartBooks.length > 0 && (
-                  <div className="qrc-group">
-                    <span className="qrc-group-lbl">
-                      <BookOpen size={12} /> Paperbacks in your bag
-                    </span>
-                    <div className="qrc-covers">
-                      {cartBooks.map((b) => (
-                        <div className="qrc-cover" key={b.id}>
-                          <img src={b.image} alt={b.name} />
-                          <span className="qrc-cover-cap">
-                            ₹{b.discountedPrice}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              <div className="qrc-actions">
-                <button
-                  type="button"
-                  className="sec-big-btn qrc-preview"
-                  onClick={() =>
-                    window.open(
-                      `/quickreads/${qrSlugify(qrItems[0].name)}`,
-                      "_blank",
-                      "noopener,noreferrer",
-                    )
-                  }
-                >
-                  <BookOpen size={16} /> Preview
-                </button>
-                <button
-                  type="button"
-                  className="pri-big-btn qrc-confirm"
-                  onClick={handleQrConfirm}
-                >
-                  <Check size={16} /> Yes, confirm order
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
+                  <button type="button" onClick={() => swapQrToBook(b)}>
+                    Get the book
+                    <b>₹{b.discountedPrice}</b>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <p className="bqr-note">
+              Want paper instead? “Get the book” swaps the QuickRead for the printed copy.
+            </p>
+            <button type="button" className="pri-big-btn width100" onClick={handleQrConfirm}>
+              Continue with QuickReads
+            </button>
+            <a
+              className="bqr-see"
+              href={`/quickreads/${qrSlugify(qrItems[0].name)}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              See what a QuickRead looks like
+            </a>
+          </Sheet>
         )}
       </AnimatePresence>
 
@@ -2606,6 +2343,9 @@ ${itemsBlock}${qrLines}
         totalWithStandardDelivery={totalWithStandardDelivery}
         cartBooks={cartBooks}
         isFasterDelivery={billFaster}
+        thunderDays={thunderActive ? bagThunderEta.days : 0}
+        stdEta={etaWin.std}
+        fastEta={etaWin.fast}
         bookmarkCharge={bagBookmarkCharge}
         bagCoupon={bagCoupon ? { code: bagCoupon.code, off: couponOff, short: couponShort } : null}
         bagTotal={bagToPay}
@@ -2651,7 +2391,7 @@ ${itemsBlock}${qrLines}
           />
         )}
       </AnimatePresence>
-    </section>
+    </>
   );
 }
 
@@ -2724,7 +2464,12 @@ function BagFabs({ onShare }) {
 }
 
 // useSearchParams (shared-bag links) must live inside a Suspense boundary.
+// The bag lives on the phone, so the server can't know what's in it: draw only
+// the header until the browser takes over (no flash of "Your bag is empty").
+const noSub = () => () => {};
 export default function BagPage() {
+  const ready = useSyncExternalStore(noSub, () => true, () => false);
+  if (!ready) return <BagFrame title="Your bag" mark="bag" />;
   return (
     <Suspense fallback={null}>
       <BagContent />

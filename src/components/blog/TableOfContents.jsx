@@ -2,7 +2,6 @@
 import "./TableOfContents.styles.css";
 
 import { useEffect, useState } from "react";
-import { List } from "lucide-react";
 
 // On-page table of contents built from the post's H2 headings. Smooth-scrolls
 // and highlights the section currently in view (scrollspy). Hidden if a post
@@ -30,28 +29,13 @@ export default function TableOfContents({ items = [] }) {
 
   if (!items || items.length < 2) return null;
 
-  const go = (e, id) => {
-    e.preventDefault();
-    const el = document.getElementById(id);
-    if (el) {
-      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: "smooth" });
-      setActive(id);
-    }
-  };
-
   return (
-    <nav className="blog-toc" aria-label="Table of contents">
-      <div className="blog-toc-head">
-        <List size={15} /> On this page
-      </div>
+    <nav className="pst-toc" aria-label="Table of contents">
+      <b>On this page</b>
       <ul>
         {items.map((it) => (
           <li key={it.id}>
-            <a
-              href={`#${it.id}`}
-              onClick={(e) => go(e, it.id)}
-              className={active === it.id ? "active" : ""}
-            >
+            <a href={`#${it.id}`} aria-current={active === it.id ? "true" : undefined} onClick={(e) => toHeading(e, it.id)}>
               {it.text}
             </a>
           </li>
@@ -59,4 +43,12 @@ export default function TableOfContents({ items = [] }) {
       </ul>
     </nav>
   );
+}
+
+// Glide to a heading; how far below the navbar it stops is its scroll-margin-top
+export function toHeading(e, id) {
+  e.preventDefault();
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  document.getElementById(id)?.scrollIntoView({ behavior: calm ? "instant" : "smooth" });
+  window.history.replaceState(null, "", `#${id}`);
 }

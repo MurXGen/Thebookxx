@@ -83,7 +83,7 @@ function useBottomClearance() {
   return clear;
 }
 
-const navOffset = () => (document.querySelector(".navbar-wrapper")?.offsetHeight || 64) + 8;
+const navOffset = () => (document.querySelector(".ln")?.offsetHeight || 64) + 8;
 
 const targetY = (id) => {
   if (id === "hs-top") return 0;
@@ -118,9 +118,7 @@ export default function HomeDock() {
   const [dragIdx, setDragIdx] = useState(null);
   const [scrolling, setScrolling] = useState(false);
   const [openKey, setOpenKey] = useState(0); // restarts the countdown ring
-  const [flash, setFlash] = useState(false); // "you've reached …" chip
   const [waTip, setWaTip] = useState(false); // WhatsApp tooltip on arrival
-  const flashTimer = useRef(null);
   const lastActive = useRef(null);
   const closeTimer = useRef(null);
   const railRef = useRef(null);
@@ -128,7 +126,13 @@ export default function HomeDock() {
 
   // Which sections exist on this page.
   useEffect(() => {
-    const find = () => setSections(SECTIONS.filter((s) => { const el = document.getElementById(s.id); return el && el.offsetParent !== null; }));
+    const find = () =>
+      setSections(
+        SECTIONS.map((s) => ({ s, el: document.getElementById(s.id) }))
+          .filter(({ el }) => el && el.offsetParent !== null)
+          .sort((a, b) => a.el.getBoundingClientRect().top - b.el.getBoundingClientRect().top)
+          .map(({ s }) => s),
+      );
     find();
     const t = setTimeout(find, 1500);
     return () => clearTimeout(t);
@@ -141,6 +145,8 @@ export default function HomeDock() {
   const prog = useSpring(progTarget, { stiffness: 260, damping: 34, mass: 0.6 });
   const progScale = useTransform(prog, (v) => Math.max(0, Math.min(1, v / 100)));
   const thumbTop = useTransform(prog, (v) => `${Math.max(0, Math.min(100, v))}%`);
+  // Hangs from its top at the start and stands on its foot at the end, so it never leaves the line
+  const thumbY = useTransform(prog, (v) => `${-Math.max(0, Math.min(100, v))}%`);
   const scrollingRef = useRef(false);
   const deepLinking = useRef(false); // true while opening /?section=… (don't rewrite the URL mid-flight)
 
@@ -261,7 +267,6 @@ export default function HomeDock() {
     // The section-name chip no longer pops up on its own while scrolling (it
     // read as the index opening); the index shows only when tapped.
   }, [active]);
-  useEffect(() => () => clearTimeout(flashTimer.current), []);
 
   const close = useCallback(() => {
     clearTimeout(closeTimer.current);
@@ -430,7 +435,10 @@ export default function HomeDock() {
         >
           <span className="hd-line" aria-hidden="true" />
           <motion.span className="hd-progress" aria-hidden="true" style={{ scaleY: progScale }} />
-          <motion.span className="hd-thumb" aria-hidden="true" style={{ top: thumbTop }} />
+          {/* A bookmark with the section's name, sliding down the edge of the page */}
+          <motion.span className="hd-thumb" aria-hidden="true" style={{ top: thumbTop, y: thumbY }}>
+            <span key={sections[hi]?.id}>{sections[hi]?.label}</span>
+          </motion.span>
           {sections.map((s, i) => {
             const Icon = s.icon;
             const on = i === hi;
@@ -453,27 +461,6 @@ export default function HomeDock() {
                     </motion.button>
                   )}
                 </AnimatePresence>
-                <AnimatePresence>
-                  {on && scrolling && !shown && !open && (
-                    <motion.span
-                      key={`flash-${s.id}`}
-                      className="hd-reached"
-                      initial={{ opacity: 0, x: 16, scale: 0.92 }}
-                      animate={{ opacity: 1, x: 0, scale: 1 }}
-                      exit={{ opacity: 0, x: 10 }}
-                      transition={{ type: "spring", stiffness: 380, damping: 28 }}
-                      role="status"
-                    >
-                      <Icon size={13} />
-                      <span>{s.label}</span>
-                    </motion.span>
-                  )}
-                </AnimatePresence>
-                <motion.span
-                  className="hd-dot"
-                  animate={{ scale: on ? (shown ? 1.5 : 1.25) : 1 }}
-                  transition={{ type: "spring", stiffness: 420, damping: 24 }}
-                />
               </div>
             );
           })}

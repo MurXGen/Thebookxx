@@ -1,0 +1,30 @@
+/* Marker theme: a shelf with one book missing */
+.nf { min-height: 86vh; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 20px 56px; background: #fff; color: var(--brand-900); text-align: center; }
+.nf, .nf :is(p, a, span, input, button) { font-family: var(--lab-sans), system-ui, sans-serif; }
+.nf-shelf { display: flex; align-items: flex-end; gap: 6px; width: min(100%, 372px); height: 156px; border-bottom: 8px solid var(--brand-900); }
+.nf-shelf i { flex: 1; border-radius: 5px 5px 0 0; background: linear-gradient(transparent 14%, rgba(31, 18, 6, .16) 14% 18%, transparent 18% 80%, rgba(31, 18, 6, .16) 80% 84%, transparent 84%) var(--brand-300); }
+.nf-shelf i:nth-of-type(3n+1) { background-color: var(--brand-500); }
+.nf-shelf i:nth-of-type(3n) { background-color: var(--brand-200); }
+.nf-shelf i:nth-of-type(4) { transform: rotate(7deg); transform-origin: 100% 100%; } /* leans into the gap */
+.nf-shelf b { flex: 0 0 92px; align-self: center; font-family: var(--lab-display), system-ui, sans-serif; font-size: 40px; font-weight: 800; letter-spacing: -.04em; color: var(--brand-900); }
+.nf h1 { max-width: 16ch; margin: 34px 0 0; font-family: var(--lab-display), system-ui, sans-serif; font-size: clamp(34px, 7vw, 56px); font-weight: 700; line-height: 1.08; letter-spacing: -.035em; text-wrap: balance; }
+.nf-mark { position: relative; display: inline-block; isolation: isolate; padding: 0 .12em; }
+.nf-mark::before { content: ""; position: absolute; z-index: -1; inset: .1em 0 .02em; background: var(--brand-500); clip-path: polygon(1.2% 4%, 100% 0, 98.8% 95%, 0 100%); transform-origin: 0 50%; animation: nfMark .7s .3s cubic-bezier(.65, 0, .2, 1) both; }
+@keyframes nfMark { from { transform: scaleX(0); } }
+.nf p { max-width: 44ch; margin: 16px 0 0; font-size: 17px; line-height: 1.5; color: var(--brand-800); overflow-wrap: anywhere; text-wrap: pretty; }
+.nf-find { display: flex; align-items: center; gap: 10px; width: min(100%, 440px); height: 58px; margin-top: 28px; padding: 0 7px 0 18px; border-radius: 17px; background: var(--brand-50); }
+.nf-find:focus-within { box-shadow: 0 0 0 3px var(--brand-500); }
+.nf-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: inherit; font-size: 17px; }
+.nf-find input::placeholder { color: var(--brand-800); opacity: 1; }
+.nf-find button { flex: none; width: 45px; height: 45px; display: grid; place-items: center; border: 0; border-radius: 13px; background: var(--brand-200); color: inherit; cursor: pointer; }
+.nf-acts { display: flex; gap: 12px; width: min(100%, 440px); margin-top: 12px; }
+.nf-acts a { flex: 1; min-height: 56px; display: grid; place-items: center; padding: 0 12px; border-radius: 16px; font-size: 17px; font-weight: 700; color: var(--brand-900); text-decoration: none; }
+.nf-go { background: var(--brand-500); }
+.nf-go:hover { background: var(--brand-400); }
+.nf-alt { box-shadow: inset 0 0 0 1.5px var(--brand-300); }
+.nf-alt:hover { background: var(--brand-50); }
+.nf-links { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0 18px; max-width: 480px; margin-top: 30px; }
+.nf-links span { flex: 0 0 100%; margin-bottom: 2px; font-size: 16px; font-weight: 600; }
+.nf-links a { padding: 11px 0; font-size: 16px; color: var(--brand-700); text-decoration: underline; text-decoration-color: var(--brand-300); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+.nf :is(a, button):focus-visible { outline: 3px solid var(--brand-500); outline-offset: 3px; }
+@media (prefers-reduced-motion: reduce) { .nf-mark::before { animation: none; } }

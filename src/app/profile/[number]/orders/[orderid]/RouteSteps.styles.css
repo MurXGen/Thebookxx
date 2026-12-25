@@ -1,0 +1,14 @@
+/* Order progress on the status card, with the small tracking ID line under it */
+.rts { position: relative; max-width: 760px; margin-top: 18px; }
+.rts-track { position: absolute; left: 10%; right: 10%; top: 12px; height: 4px; border-radius: 4px; background: var(--brand-100); }
+.rts-track i { display: block; height: 100%; border-radius: 4px; background: var(--green); }
+.rts ol { position: relative; display: grid; grid-template-columns: repeat(5, 1fr); margin: 0; padding: 0; list-style: none; }
+.rts li { display: grid; justify-items: center; align-content: start; gap: 7px; text-align: center; font-size: 14.5px; line-height: 1.2; }
+.rts-dot { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--brand-100); color: #fff; }
+.rts .on .rts-dot { background: var(--green); }
+.rts .now { font-weight: 700; }
+.rts .off .rts-dot { background: var(--red); }
+@media (max-width: 480px) { .rts { margin-inline: -8px; } .rts li { font-size: 14px; } }
+
+.ordp .od-trkline { margin: 12px 0 0; font-size: 15px; line-height: 1.4; color: var(--soft); }
+.ordp .od-trkline a { display: inline-block; padding: 8px 0; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; overflow-wrap: anywhere; }

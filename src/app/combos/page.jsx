@@ -1,6 +1,4 @@
 // app/combos/page.jsx — Combo offers landing page (server component for SEO)
-import Navbar from "@/components/Navbar";
-import CartBar from "@/components/CartBar";
 import CombosClient from "./CombosClient";
 import { combos, clarityCombos, bookPairCombos, getComboBooks, getComboPricing } from "@/utils/combos";
 
@@ -157,9 +155,7 @@ export default function CombosPage() {
           dangerouslySetInnerHTML={{ __html: JSON.stringify(block) }}
         />
       ))}
-      <Navbar />
       <CombosClient />
-      <CartBar />
     </>
   );
 }

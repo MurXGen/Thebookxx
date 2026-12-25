@@ -1,13 +1,9 @@
 import "./page.styles.css";
 import Link from "next/link";
-import { ArrowRight, Clock, TrendingUp } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { getAllBlogs } from "@/utils/blogs";
-import {
-  getBlogCategories,
-  readingMinutes,
-  isTrending,
-  coverFor,
-} from "@/utils/blogExtras";
+import { TOPIC_NAMES, bookCoversFor, coverFor, isTrending, postDate, readingMinutes, shorten, topicsFor } from "@/utils/blogExtras";
+import BrowsePage, { BrowseHero } from "@/components/browse/BrowsePage";
 import BlogCover from "@/components/UI/BlogCover";
 import BlogListClient from "@/components/blog/BlogListClient";
 import BlogSubscribe from "@/components/blog/BlogSubscribe";
@@ -23,7 +19,6 @@ export const metadata = {
 
 export default function BlogsPage() {
   const blogs = getAllBlogs();
-  const categories = getBlogCategories();
 
   // Featured = newest trending post, else newest post overall.
   const featured = blogs.find((b) => isTrending(b)) || blogs[0];
@@ -36,84 +31,61 @@ export default function BlogsPage() {
     slug: b.slug,
     title: b.title,
     excerpt: b.excerpt,
-    author: b.author,
-    publishDate: b.publishDate,
+    date: postDate(b.publishDate),
     categories: b.categories || [],
+    topics: topicsFor(b),
     cover: coverFor(b),
+    books: bookCoversFor(b),
     reading: readingMinutes(b),
   }));
 
   return (
-    <div className="section-1200 blog-index">
-      <div className="blog-index-head">
-        <h1 className="blog-index-title">Blogs &amp; Insights</h1>
-        <p className="blog-index-sub">
+    <BrowsePage>
+      <BrowseHero crumbs={[{ label: "Blogs" }]} title="Blogs & Insights" mark="Insights">
+        <p>
           Book lists, trending reads, reviews &amp; QuickReads — curated for
           readers who want the best of every shelf.
         </p>
-      </div>
+      </BrowseHero>
 
-      {/* Featured hero */}
       {featured && (
-        <Link href={`/blogs/${featured.slug}`} className="blog-hero">
-          <div className="blog-hero-media">
-            <BlogCover
-              src={coverFor(featured)}
-              alt={featured.title}
-              fit="cover" wrapperStyle={{ width: "100%", height: "100%" }}
-              imgStyle={{ width: "100%", height: "100%" }}
-            />
-          </div>
-          <div className="blog-hero-body">
-            <span className="blog-hero-badge">
-              <TrendingUp size={13} /> Featured
-            </span>
-            <h2 className="blog-hero-title">{featured.title}</h2>
-            <p className="blog-hero-excerpt">
-              {(featured.excerpt || "").substring(0, 180)}…
-            </p>
-            <span className="blog-hero-meta">
-              <Clock size={13} /> {readingMinutes(featured)} min read
-              <span className="blog-hero-cta">
-                Read article <ArrowRight size={15} />
+        <section className="bj-first" aria-label="Featured post">
+          <Link href={`/blogs/${featured.slug}`}>
+            <BlogCover src={coverFor(featured)} alt={featured.title} books={bookCoversFor(featured)} width={620} eager />
+            <div>
+              <p className="bj-kind">Featured</p>
+              <h2>{featured.title}</h2>
+              <p className="bj-lead">{shorten(featured.excerpt, 180)}</p>
+              <span className="bj-go">
+                Read article <ArrowRight size={18} aria-hidden="true" />
+                <small>{readingMinutes(featured)} min read</small>
               </span>
-            </span>
-          </div>
-        </Link>
-      )}
-
-      {/* Trending / Top 10 rail */}
-      {trending.length > 0 && (
-        <section className="blog-rail-section">
-          <div className="blog-rail-head">
-            <TrendingUp size={18} /> Trending &amp; Top Lists
-          </div>
-          <div className="blog-rail">
-            {trending.map((b) => (
-              <Link key={b.slug} href={`/blogs/${b.slug}`} className="blog-rail-card">
-                <BlogCover
-                  src={coverFor(b)}
-                  alt={b.title}
-                  fit="cover" wrapperStyle={{ width: "100%", height: "120px" }}
-                  imgStyle={{ width: "100%", height: "100%" }}
-                />
-                <div className="blog-rail-body">
-                  <h3 className="blog-rail-title">{b.title}</h3>
-                  <span className="blog-rail-meta">
-                    <Clock size={11} /> {readingMinutes(b)} min
-                  </span>
-                </div>
-              </Link>
-            ))}
-          </div>
+            </div>
+          </Link>
         </section>
       )}
 
-      {/* Subscribe */}
-      <BlogSubscribe source="blog-index" />
+      {trending.length > 0 && (
+        <section className="bj-top" aria-labelledby="bj-top-h">
+          <h2 id="bj-top-h">Trending &amp; Top Lists</h2>
+          <ul>
+            {trending.map((b) => (
+              <li key={b.slug}>
+                <Link href={`/blogs/${b.slug}`}>
+                  <span>
+                    <h3>{b.title}</h3>
+                    <small>{readingMinutes(b)} min read</small>
+                  </span>
+                  <ArrowRight size={19} aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
-      {/* Category-filterable grid */}
-      <BlogListClient posts={cards} categories={categories} />
-    </div>
+      <BlogListClient posts={cards} topics={TOPIC_NAMES} />
+      <BlogSubscribe source="blog-index" />
+    </BrowsePage>
   );
 }

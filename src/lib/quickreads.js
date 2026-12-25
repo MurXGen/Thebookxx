@@ -5,6 +5,8 @@
 // CONFIG — paste your dedicated QuickReads Google Form + Sheet here.
 // (Kept separate from the books order form/sheet.)
 // ============================================================
+import { tgText, tgTime } from "@/lib/telegramText";
+
 export const QR_FORM_URL =
   "https://docs.google.com/forms/d/e/1FAIpQLSdvvTVLhLx9ZsJYGmpoU4S69UL-ch86CjwV_4Ywzy-YYbOYPA/formResponse";
 // Mapped in the order of the form's prefill link. If any value lands in the
@@ -318,17 +320,15 @@ export async function submitQuickReadOrder(order) {
 // Notify Telegram of a QuickReads order (reuses the existing bridge).
 export async function notifyQuickReadTelegram(order) {
   const msg = `
-🧠 *NEW QUICKREADS ORDER — THEBOOKX*
+🧠 *QuickReads order · TheBookX*
+🕐 ${tgTime()}
 
-━━━━━━━━━━━━━━━━━━━━
-👤 *Name:* ${order.name || "-"}
-📞 *Mobile:* ${order.mobile || "-"}
-📖 *Book:* ${order.bookName || "-"} (${order.bookId || "-"})
-💰 *Amount:* ₹${order.amount ?? "-"}
-💳 *Payment:* ${order.paymentMethod || "UPI"} · ${order.paymentStatus || "unverified"}
-⏳ *Approval:* Pending manual verification
-${order.txnRef ? `🔖 *Txn Ref:* ${order.txnRef}\n` : ""}━━━━━━━━━━━━━━━━━━━━
-_Approve this order in the QuickReads sheet to grant access._
+👤 Name: ${tgText(order.name) || "-"}
+📞 ${tgText(order.mobile) || "-"}
+📖 ${tgText(order.bookName) || "-"} (${tgText(order.bookId) || "-"})
+💰 *Total: ₹${order.amount ?? "-"}* · ${tgText(order.paymentMethod || "UPI")}, ${tgText(order.paymentStatus || "unverified")}${order.txnRef ? `\n🔖 Payment ref: ${tgText(order.txnRef)}` : ""}
+
+Approve it in the QuickReads sheet to unlock the book.
   `.trim();
   const payload = JSON.stringify({
     orderDetails: msg,
@@ -370,6 +370,7 @@ export function notifyQuickReadCheckoutTelegram({ name, mobile, items = [], plan
     : items.map((b, i) => `${i + 1}. ${clean(b.name)}`).join("\n");
   const msg = `
 🧠 *QuickReads order · TheBookX*
+🕐 ${tgTime()}
 
 👤 Name: ${name || "-"}
 📞 ${mobile || "-"}

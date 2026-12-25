@@ -17,10 +17,17 @@ export default function PdpWhatsApp({ book, price, mrp, liked = false, heart = n
   const [hint, setHint] = useState(false);
 
   useEffect(() => {
-    const show = setTimeout(() => setHint(true), 1200);
-    const hide = setTimeout(() => setHint(false), 5200); // visible for 4s
+    // Waits for the first scroll, so it never covers the title and price.
+    let hide;
+    const onScroll = () => {
+      if (window.scrollY < 420) return;
+      window.removeEventListener("scroll", onScroll);
+      setHint(true);
+      hide = setTimeout(() => setHint(false), 4000);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      clearTimeout(show);
+      window.removeEventListener("scroll", onScroll);
       clearTimeout(hide);
     };
   }, []);

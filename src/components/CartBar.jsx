@@ -3,6 +3,7 @@ import "./CartBar.styles.css";
 
 import { books } from "@/utils/book";
 import { useStore } from "@/context/StoreContext";
+import useInBrowser from "@/lib/useInBrowser";
 import { QUICKREAD_PRICE } from "@/data/quickreadsMeta";
 import { resolveAppliedOffer } from "@/utils/cartOffers";
 import { useRouter } from "next/navigation";
@@ -115,7 +116,8 @@ export default function CartBar({ tab = "books" }) {
   }, []);
 
   const hasCart = cart.length > 0;
-  const showBar = isQuickReads ? qrCount > 0 : hasCart;
+  const inBrowser = useInBrowser();
+  const showBar = inBrowser && (isQuickReads ? qrCount > 0 : hasCart);
 
   const cartBooks = cart
     .map((item) => {

@@ -4,7 +4,8 @@ import "./ReviewRewardModal.styles.css";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { Gift, Upload, Check, Clock, XCircle, X, Mail } from "lucide-react";
+import { Gift, Upload, Check, Clock, XCircle, Mail } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { FaWhatsapp } from "react-icons/fa";
 import { getSavedPhone } from "@/utils/userPhone";
 import { showToast } from "@/context/ToastContext";
@@ -52,15 +53,6 @@ export default function ReviewRewardModal({
   useEffect(() => {
     if (open && norm(phone).length === 10) loadSubs(phone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return;
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = prev;
-    };
   }, [open]);
 
   const submit = async () => {
@@ -224,160 +216,137 @@ export default function ReviewRewardModal({
       : createPortal(
           <AnimatePresence>
             {open && (
-              <motion.div
-                className="bill-modal-overlay"
-                style={{ maxWidth: "980px", margin: "0 auto" }}
-                onClick={() => setOpen(false)}
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
+              <Sheet
+                onClose={() => setOpen(false)}
+                icon={<Gift />}
+                title={<>Share &amp; earn up to ₹{MAX_REWARD}</>}
+                className="rr-modal"
               >
-                <motion.div
-                  className="bill-modal rr-modal"
-                  onClick={(e) => e.stopPropagation()}
-                  initial={{ y: "100%", opacity: 0 }}
-                  animate={{ y: 0, opacity: 1 }}
-                  exit={{ y: "100%", opacity: 0 }}
-                  transition={{ duration: 0.4, ease: "easeOut" }}
-                >
-                  <div className="bill-header">
-                    <span className="weight-600 font-16 flex items-center gap-8">
-                      <Gift size={18} /> Share &amp; earn up to ₹{MAX_REWARD}
+                <div className="rr-modal-body">
+                  <p className="rr-sub-txt">
+                    Post a reel or story with your books &amp; an honest review
+                    on Instagram or YouTube, paste the link below, and we&apos;ll
+                    credit your wallet. 📚✨
+                  </p>
+
+                  <div className="rr-steps">
+                    <span>
+                      <b>1</b> Post with your books
                     </span>
-                    <span
-                      className="cursor-pointer"
-                      onClick={() => setOpen(false)}
+                    <span>
+                      <b>2</b> Paste the link
+                    </span>
+                    <span>
+                      <b>3</b> Send us the screenshot
+                    </span>
+                  </div>
+
+                  {subs.length > 0 && (
+                    <div className="rr-subs">
+                      {subs.slice(0, 4).map((s, i) => (
+                        <StatusRow s={s} key={s.subId || i} />
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="rr-form">
+                    <input
+                      className="rr-input"
+                      placeholder="Paste the post/reel/story link"
+                      value={link}
+                      onChange={(e) => setLink(e.target.value)}
+                    />
+
+                    <input
+                      className="rr-input"
+                      inputMode="numeric"
+                      maxLength={10}
+                      placeholder="Your 10-digit mobile number"
+                      value={phone}
+                      onChange={(e) =>
+                        setPhone(e.target.value.replace(/\D/g, ""))
+                      }
+                    />
+
+                    <button
+                      type="button"
+                      className="rr-cta"
+                      onClick={submit}
+                      disabled={busy}
                     >
-                      <X size={18} />
-                    </span>
-                  </div>
-
-                  <div className="rr-modal-body">
-                    <p className="rr-sub-txt">
-                      Post a reel or story with your books &amp; an honest review
-                      on Instagram or YouTube, paste the link below, and we&apos;ll
-                      credit your wallet. 📚✨
+                      {busy ? (
+                        "Submitting…"
+                      ) : (
+                        <>
+                          <Upload size={16} /> Submit &amp; send screenshot
+                        </>
+                      )}
+                    </button>
+                    <p className="rr-fine">
+                      After submitting, send us the screenshot on WhatsApp or
+                      Email. Reward is paid to your TheBookX wallet once
+                      verified.
                     </p>
-
-                    <div className="rr-steps">
-                      <span>
-                        <b>1</b> Post with your books
-                      </span>
-                      <span>
-                        <b>2</b> Paste the link
-                      </span>
-                      <span>
-                        <b>3</b> Send us the screenshot
-                      </span>
-                    </div>
-
-                    {subs.length > 0 && (
-                      <div className="rr-subs">
-                        {subs.slice(0, 4).map((s, i) => (
-                          <StatusRow s={s} key={s.subId || i} />
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="rr-form">
-                      <input
-                        className="rr-input"
-                        placeholder="Paste the post/reel/story link"
-                        value={link}
-                        onChange={(e) => setLink(e.target.value)}
-                      />
-
-                      <input
-                        className="rr-input"
-                        inputMode="numeric"
-                        maxLength={10}
-                        placeholder="Your 10-digit mobile number"
-                        value={phone}
-                        onChange={(e) =>
-                          setPhone(e.target.value.replace(/\D/g, ""))
-                        }
-                      />
-
-                      <button
-                        type="button"
-                        className="rr-cta"
-                        onClick={submit}
-                        disabled={busy}
-                      >
-                        {busy ? (
-                          "Submitting…"
-                        ) : (
-                          <>
-                            <Upload size={16} /> Submit &amp; send screenshot
-                          </>
-                        )}
-                      </button>
-                      <p className="rr-fine">
-                        After submitting, send us the screenshot on WhatsApp or
-                        Email. Reward is paid to your TheBookX wallet once
-                        verified.
-                      </p>
-                    </div>
                   </div>
+                </div>
 
-                  {/* Screenshot prompt — slide-up on top after submit. */}
-                  <AnimatePresence>
-                    {shotPrompt && (
+                {/* Screenshot prompt — slide-up on top after submit. */}
+                <AnimatePresence>
+                  {shotPrompt && (
+                    <motion.div
+                      className="rr-shot-overlay"
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      onClick={finishPrompt}
+                    >
                       <motion.div
-                        className="rr-shot-overlay"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        exit={{ opacity: 0 }}
-                        onClick={finishPrompt}
+                        className="rr-shot-sheet"
+                        onClick={(e) => e.stopPropagation()}
+                        initial={{ y: "100%" }}
+                        animate={{ y: 0 }}
+                        exit={{ y: "100%" }}
+                        transition={{ duration: 0.32, ease: "easeOut" }}
                       >
-                        <motion.div
-                          className="rr-shot-sheet"
-                          onClick={(e) => e.stopPropagation()}
-                          initial={{ y: "100%" }}
-                          animate={{ y: 0 }}
-                          exit={{ y: "100%" }}
-                          transition={{ duration: 0.32, ease: "easeOut" }}
-                        >
-                          <div className="rr-shot-grab" />
-                          <div className="rr-shot-emoji">📸</div>
-                          <h3 className="rr-shot-title">
-                            One last step — send your screenshot
-                          </h3>
-                          <p className="rr-shot-sub">
-                            Your link is in! Now send us a screenshot of your
-                            story/post so we can verify it. Attach the image and
-                            send it on WhatsApp or Email — we&apos;ll release
-                            your reward within 24 hours. 🎉
-                          </p>
-                          <div className="rr-shot-btns">
-                            <button
-                              type="button"
-                              className="rr-shot-wa"
-                              onClick={sendWhatsApp}
-                            >
-                              <FaWhatsapp size={18} /> Send on WhatsApp
-                            </button>
-                            <button
-                              type="button"
-                              className="rr-shot-email"
-                              onClick={sendEmail}
-                            >
-                              <Mail size={17} /> Send via Email
-                            </button>
-                          </div>
+                        <div className="rr-shot-grab" />
+                        <div className="rr-shot-emoji">📸</div>
+                        <h3 className="rr-shot-title">
+                          One last step — send your screenshot
+                        </h3>
+                        <p className="rr-shot-sub">
+                          Your link is in! Now send us a screenshot of your
+                          story/post so we can verify it. Attach the image and
+                          send it on WhatsApp or Email — we&apos;ll release
+                          your reward within 24 hours. 🎉
+                        </p>
+                        <div className="rr-shot-btns">
                           <button
                             type="button"
-                            className="rr-shot-done"
-                            onClick={finishPrompt}
+                            className="rr-shot-wa"
+                            onClick={sendWhatsApp}
                           >
-                            I&apos;ve sent it
+                            <FaWhatsapp size={18} /> Send on WhatsApp
                           </button>
-                        </motion.div>
+                          <button
+                            type="button"
+                            className="rr-shot-email"
+                            onClick={sendEmail}
+                          >
+                            <Mail size={17} /> Send via Email
+                          </button>
+                        </div>
+                        <button
+                          type="button"
+                          className="rr-shot-done"
+                          onClick={finishPrompt}
+                        >
+                          I&apos;ve sent it
+                        </button>
                       </motion.div>
-                    )}
-                  </AnimatePresence>
-                </motion.div>
-              </motion.div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </Sheet>
             )}
           </AnimatePresence>,
           document.body,

@@ -1,7 +1,9 @@
 "use client";
 import "./CodPayOnline.styles.css";
+import "@/components/account/AccountSheets.styles.css";
 
 import { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   X,
@@ -68,6 +70,7 @@ export default function CodPayOnline({
   bd = {},
   onPaid,
   autoOpen = false,
+  dock = null, // element the fixed bar is drawn in
 }) {
   const [open, setOpen] = useState(false);
   const [stage, setStage] = useState("choose"); // choose | qr | done
@@ -278,31 +281,19 @@ export default function CodPayOnline({
 
   return (
     <>
-      <div className="cpo-card">
-        <div className="cpo-card-top">
-          <span className="cpo-badge-ic">
-            <Wallet size={18} />
-          </span>
-          <div className="cpo-card-txt">
-            <h3 className="cpo-title">Paying cash on delivery?</h3>
-            <p className="cpo-sub">Pay online now and unlock extra perks.</p>
-          </div>
-        </div>
-        <div className="cpo-perks">
-          <span className="cpo-perk">
-            <Gift size={14} /> Free bookmark
-          </span>
-          <span className="cpo-perk">
-            <ShieldCheck size={14} /> No COD fee
-          </span>
-          {codFee > 0 && (
-            <span className="cpo-perk save">Save ₹{Math.round(codFee)}</span>
-          )}
-        </div>
-        <button type="button" className="cpo-cta" onClick={openModal}>
-          Pay online now
-        </button>
-      </div>
+      {dock &&
+        createPortal(
+          <div className="cpo-bar">
+            <span>
+              <b>Paying cash on delivery?</b>
+              <small>{codFee > 0 ? `Pay online, save ₹${Math.round(codFee)}` : "Pay online, get a free bookmark"}</small>
+            </span>
+            <button type="button" onClick={openModal}>
+              Pay online
+            </button>
+          </div>,
+          dock,
+        )}
 
       <AnimatePresence>
         {open && (
@@ -645,7 +636,7 @@ export default function CodPayOnline({
               {stage === "done" && (
                 <div className="cpo-done">
                   <span className="cpo-waiting-ic">
-                    <Loader2 size={30} className="cpo-spin" />
+                    <span className="bxl bxl-x" style={{ "--s": "30px" }} aria-hidden="true" />
                   </span>
                   <h3>Waiting for payment confirmation…</h3>
                   <p>

@@ -2,7 +2,6 @@
 import "./BlogSubscribe.styles.css";
 
 import { useState, useEffect } from "react";
-import { Mail, Check } from "lucide-react";
 import {
   submitSubscription,
   isValidEmail,
@@ -11,7 +10,7 @@ import {
 } from "@/utils/subscribeForm";
 
 // Email capture box for the blog (listing + posts). Submits to a Google Sheet.
-export default function BlogSubscribe({ source = "blog", compact = false }) {
+export default function BlogSubscribe({ source = "blog" }) {
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState("idle"); // idle | sending | done | error
   const [already, setAlready] = useState(false);
@@ -38,58 +37,42 @@ export default function BlogSubscribe({ source = "blog", compact = false }) {
     }
   };
 
-  if (already && status !== "done") {
-    return (
-      <div className={`blog-subscribe ${compact ? "compact" : ""} subscribed`}>
-        <div className="blog-subscribe-inner">
-          <Check size={18} />
-          <span>You're subscribed — new reads are on the way. </span>
-        </div>
-      </div>
-    );
-  }
+  const joined = already || status === "done";
 
   return (
-    <div className={`blog-subscribe ${compact ? "compact" : ""}`}>
-      <div className="blog-subscribe-inner">
-        <div className="blog-subscribe-copy">
-          <div className="blog-subscribe-title">
-            <Mail size={compact ? 16 : 18} />
-            Get the best reads in your inbox
-          </div>
-          {!compact && (
-            <p className="blog-subscribe-sub">
-              New book lists, trending picks & QuickReads — no spam, unsubscribe
-              anytime.
-            </p>
-          )}
-        </div>
-
-        {status === "done" ? (
-          <div className="blog-subscribe-done">
-            <Check size={18} /> Thanks! You're on the list.
-          </div>
-        ) : (
-          <form className="blog-subscribe-form" onSubmit={onSubmit}>
-            <input
-              type="email" inputMode="email" placeholder="you@email.com" value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                if (status === "error") setStatus("idle");
-              }}
-              aria-label="Email address" className="blog-subscribe-input"
-            />
-            <button
-              type="submit" className="blog-subscribe-btn" disabled={status === "sending"}
-            >
-              {status === "sending" ? "Joining…" : "Subscribe"}
-            </button>
-          </form>
-        )}
+    <section className="bj-sub" aria-labelledby="bj-sub-h">
+      <div>
+        <h2 id="bj-sub-h">{joined ? "You're on the list" : "Get the best reads in your inbox"}</h2>
+        <p>
+          {joined
+            ? "New book lists and reading guides are on the way."
+            : "New book lists, trending picks & QuickReads. No spam, unsubscribe anytime."}
+        </p>
       </div>
-      {status === "error" && (
-        <p className="blog-subscribe-err">Please enter a valid email address.</p>
+      {!joined && (
+        <form onSubmit={onSubmit} noValidate>
+          <input
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="you@email.com"
+            value={email}
+            onChange={(e) => {
+              setEmail(e.target.value);
+              if (status === "error") setStatus("idle");
+            }}
+            aria-label="Email address"
+            aria-invalid={status === "error"}
+            aria-describedby="bj-sub-err"
+          />
+          <button type="submit" className="lab-btn lab-btn-main" disabled={status === "sending"}>
+            {status === "sending" ? "Joining…" : "Subscribe"}
+          </button>
+          <p id="bj-sub-err" role="alert">
+            {status === "error" && (isValidEmail(email) ? "That didn't go through. Please try again." : "Please enter a valid email address.")}
+          </p>
+        </form>
       )}
-    </div>
+    </section>
   );
 }

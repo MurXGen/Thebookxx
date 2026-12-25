@@ -1,0 +1,123 @@
+/* Order tracking ("Marker" theme). Cream header, orange status stripe, plain
+   sections. Loaded after track.css; scoped to .tk-page. */
+body:has(.tk-page) { background: #fff; }
+.tk-page.tk-page { --x: max(20px, calc(50vw - 380px)); --green: #0f7049; max-width: none; gap: 0; padding: 0 0 28px; font-family: var(--lab-sans), system-ui, sans-serif; color: var(--ink); }
+.tk-page :is(p, a, span, b, small, input, button, li) { font-family: inherit; }
+.tk-page :is(h1, h2) { font-family: var(--lab-display), system-ui, sans-serif; }
+.tk-page :is(a, button):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+.tk-page .tk-top { padding: 14px var(--x) 4px; background: var(--brand-100); }
+.tk-page .tk-brand { min-height: 44px; gap: 10px; font-size: 21px; font-weight: 700; letter-spacing: -.02em; }
+.tk-page .tk-brand img { width: 32px; height: 32px; }
+.tk-page .tk-top-tag { padding: 0; border: 0; background: none; color: var(--soft); font-size: 16px; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.tk-page .tk-search { position: relative; gap: 10px; padding: 8px 8px 8px 16px; margin: 0; border: 0; border-radius: 0; background: var(--brand-100); padding: 8px var(--x) 18px; color: var(--ink); box-shadow: none; }
+.tk-page .tk-search > svg { position: absolute; left: calc(var(--x) + 16px); width: 20px; height: 20px; }
+.tk-page .tk-search input { height: 56px; padding: 0 12px 0 48px !important; border-radius: 15px; background: #fff; color: var(--ink); font-size: 17px; font-weight: 600; }
+.tk-page .tk-search input::placeholder { color: var(--soft); font-weight: 400; opacity: 1; }
+.tk-page .tk-search input:focus { box-shadow: inset 0 0 0 2px var(--orange); }
+.tk-page .tk-search button { height: 56px; padding: 0 22px; border-radius: 15px; background: var(--orange); color: var(--ink); font-size: 17px; font-weight: 700; }
+.tk-page .tk-search button:disabled { background: var(--brand-200); color: var(--soft); }
+
+.tk-page .tk-card { padding: 26px var(--x); border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; box-shadow: none; }
+.tk-page .tk-card:last-of-type { border-bottom: 0; }
+.tk-page .tk-card h2 { margin: 0 0 16px; font-size: 23px; font-weight: 700; letter-spacing: -.025em; text-transform: none; color: var(--ink); }
+.tk-page .tk-center { padding-block: 64px; border: 0; font-size: 17px; line-height: 1.5; color: var(--soft); }
+.tk-page .tk-center svg { width: 34px; height: 34px; color: var(--ink); }
+.tk-page .tk-hint b { font-family: var(--lab-display), system-ui, sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.03em; color: var(--ink); }
+.tk-page .tk-hint span { max-width: 34ch; }
+.tk-page .tk-err, .tk-page .tk-err svg { color: #b3261e; }
+
+/* Status stripe */
+.tk-page .tk-hero { background: var(--brand-300); border: 0; }
+.tk-page .tk-hero.done { background: #cfe9da; }
+.tk-page .tk-hero:is(.bad, .tk-closed) { background: var(--brand-100); }
+.tk-page .tk-oid { font-size: 16px; font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.tk-page :is(.tk-status, .tk-express) { padding: 5px 12px; border: 0; border-radius: 10px; background: #fff; color: var(--ink); font-size: 15px; font-weight: 700; }
+.tk-page .tk-status { gap: 9px; }
+.tk-page .tk-live { background: var(--brand-600); color: var(--brand-600); }
+.tk-page.tk-page .tk-hero.done .tk-tl-check { background: var(--green); }
+.tk-page .s-delivered .tk-live { background: var(--green); }
+.tk-page .tk-hero h1 { margin: 14px 0 6px; font-size: clamp(30px, 5vw, 44px); font-weight: 700; line-height: 1.1; letter-spacing: -.035em; color: var(--ink); }
+.tk-page .tk-hero.is-cancelled h1, .tk-page .tk-hero.is-returning h1 { color: #b3261e; }
+.tk-page .tk-hero:is(.done, .is-refunded) h1 { color: var(--green); }
+.tk-page .tk-hero p { font-size: 17px; line-height: 1.45; color: var(--ink); }
+.tk-page .tk-eta { margin-top: 12px; padding: 0; border: 0; background: none; font-size: 18px; color: var(--ink); }
+.tk-page .tk-eta b { background: linear-gradient(var(--orange), var(--orange)) 0 88% / 100% 38% no-repeat; }
+
+/* Route bar and steps */
+.tk-page .tk-ends { font-size: 19px; font-weight: 700; }
+.tk-page .tk-ends small { font-size: 15px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--soft); }
+.tk-page .tk-bar { height: 8px; margin: 22px 10px 16px; background: #fff; }
+.tk-page .tk-bar-fill, .tk-page .tk-dot.on { background: var(--green); }
+.tk-page .tk-bar-live { background: repeating-linear-gradient(90deg, var(--ink) 0 6px, transparent 6px 12px); opacity: .45; }
+.tk-page .tk-dot { border-color: var(--brand-600); }
+.tk-page .tk-dot.on { border-color: #fff; }
+.tk-page .tk-truck { width: 38px; height: 38px; background: var(--ink); box-shadow: none; }
+.tk-page .tk-truck::after, .tk-page .tk-dot.pulse::after { border-color: var(--ink); }
+.tk-page .tk-truck svg { width: 19px; height: 19px; }
+.tk-page .tk-bar-meta { font-size: 15.5px; line-height: 1.35; color: var(--soft); }
+.tk-page .tk-bar-meta span:last-child, .tk-page .tk-hero.done .tk-bar-meta span:last-child { color: var(--ink); font-weight: 600; }
+.tk-page .tk-steps { margin-top: 20px; padding-top: 18px; border-top: 1.5px solid var(--brand-400); }
+.tk-page .done .tk-steps { border-color: #9dcfb4; }
+.tk-page .tk-steps li { gap: 7px; font-size: 14.5px; font-weight: 500; line-height: 1.2; color: var(--ink); }
+.tk-page .tk-steps li small { font-size: 14px; font-weight: 400; color: var(--soft); }
+.tk-page .tk-step-ic { width: 34px; height: 34px; }
+.tk-page .tk-steps li:is(.done, .live) .tk-step-ic { background: var(--green); }
+.tk-page .tk-steps li.live { font-weight: 700; }
+.tk-page .tk-steps li.live .tk-step-ic::after { border-color: var(--green); }
+.tk-page .tk-steps li:not(.done):not(.now) .tk-step-ic { border: 0; background: #fff; color: var(--ink); }
+
+/* Journey */
+.tk-page .tk-map { height: 340px; margin: 0; border: 0; border-radius: 18px; }
+.tk-page .tk-map-pin-in { border-color: var(--orange); box-shadow: 0 4px 12px rgba(60, 42, 10, .3); }
+.tk-page .tk-map-note { gap: 9px; margin: 12px 0 0; font-size: 15px; color: var(--soft); }
+.tk-page .tk-map-note svg { width: 18px; height: 18px; }
+.tk-page .tk-timeline li { gap: 14px; padding-bottom: 22px; color: var(--soft); }
+.tk-page .tk-timeline li:not(:last-child)::before { left: 11px; top: 26px; border-color: var(--brand-200); }
+.tk-page .tk-timeline li.on:not(:last-child)::before { top: 26px; border-color: var(--green); }
+.tk-page .tk-tl-dot { flex-basis: 24px; }
+.tk-page.tk-page .tk-tl-check { width: 24px; height: 24px; background: var(--green); }
+.tk-page.tk-page .tk-timeline li.now .tk-tl-check { background: var(--orange); color: var(--ink); }
+.tk-page .tk-timeline li.now .tk-tl-dot { height: 24px; }
+.tk-page .tk-timeline li.now .tk-tl-dot::after { width: 24px; height: 24px; border-color: var(--orange); }
+.tk-page .tk-timeline b { font-size: 17px; font-weight: 600; line-height: 1.35; }
+.tk-page .tk-timeline li.now b::after { padding: 2px 9px; border-radius: 8px; background: var(--orange); color: var(--ink); font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; vertical-align: 1px; }
+.tk-page :is(.tk-tl-date, .tk-tl-date.on, .tk-timeline li.now .tk-tl-date.on) { display: block; margin: 2px 0; padding: 0; border: 0; background: none; font-size: 15.5px; font-weight: 600; color: var(--brand-700); }
+.tk-page.tk-page .tk-timeline .tk-tl-date.on.on { color: var(--green); }
+.tk-page .tk-timeline small { font-size: 15px; line-height: 1.4; color: var(--soft); }
+.tk-page .tk-ip { margin-top: 6px; padding: 16px; border: 0; border-radius: 16px; background: var(--brand-50); font-size: 16px; line-height: 1.4; color: var(--soft); }
+.tk-page .tk-ip b { color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; overflow-wrap: anywhere; }
+
+/* Order details */
+.tk-page .tk-books { gap: 14px; }
+.tk-page .tk-book { gap: 14px; font-size: 17px; }
+.tk-page .tk-book-ic { flex-basis: 24px; height: 24px; background: none; color: var(--ink); }
+.tk-page .tk-book-ic svg { width: 22px; height: 22px; }
+.tk-page .tk-book-qty { color: var(--soft); }
+.tk-page .tk-rows { gap: 11px; margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 16.5px; }
+.tk-page .tk-rows > div > span:first-child { color: var(--soft); }
+.tk-page .tk-rows .tot { font-size: 19px; font-weight: 700; }
+.tk-page .tk-rows .tot > span:first-child { color: var(--ink); }
+.tk-page .tk-rows .pay, .tk-page .tk-rows .pay.cod { padding: 15px 16px; border-radius: 16px; background: #e5f3eb; color: var(--green); font-size: 17px; font-weight: 700; }
+.tk-page .tk-rows .pay.cod { background: var(--brand-100); }
+.tk-page .tk-rows .pay > span, .tk-page .tk-rows .pay.cod > span, .tk-page .tk-rows .pay > span:first-child { color: inherit; }
+.tk-page .tk-rows .pay.cod { color: var(--ink); }
+.tk-page .tk-addr { gap: 10px; margin-top: 18px; font-size: 16px; color: var(--ink); }
+.tk-page .tk-addr svg { flex: none; width: 20px; height: 20px; }
+
+/* Cancelled, returned, refunded */
+.tk-page .tk-closed-steps { border-top: 1.5px solid var(--brand-200); }
+.tk-page .tk-closed-steps li:not(:last-child)::after { background: var(--brand-300); }
+.tk-page .tk-closed-steps b { font-size: 16px; }
+.tk-page .tk-closed-steps small { font-size: 15px; color: var(--brand-800); }
+.tk-page .tk-closed-steps li { color: var(--brand-800); }
+.tk-page .tk-closed-steps .on i { background: var(--green); }
+.tk-page .tk-closed-steps .bad i { background: #b3261e; }
+.tk-page .tk-back-line span { box-shadow: 0 0 0 5px var(--brand-100); }
+.tk-page .tk-closed-acts a { min-height: 54px; border: 2px solid var(--brand-300); border-radius: 15px; background: #fff; color: var(--ink); font-size: 16.5px; }
+.tk-page .tk-closed-acts .main { border-color: var(--orange); background: var(--orange); color: var(--ink); }
+.tk-page .tk-closed .tk-ip { background: #fff; }
+
+.tk-page .tk-foot { padding: 20px var(--x) 0; gap: 4px; font-size: 15px; color: var(--soft); }
+.tk-page .tk-foot a { min-height: 46px; gap: 9px; font-size: 17px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.tk-page .tk-foot svg { width: 20px; height: 20px; color: #12763b; }
+@media (max-width: 480px) { .tk-page .tk-steps li, .tk-page .tk-steps li small { font-size: 14px; } .tk-page .tk-closed-acts a { font-size: 16px; } }

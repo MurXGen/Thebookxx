@@ -1,11 +1,8 @@
-import "./page.styles.css";
 // app/1rupee/page.js — "Books at just ₹1" promotional landing page.
 // Short, memorable route: /1rupee
 import { books } from "@/utils/book";
-import Navbar from "@/components/Navbar";
-import Breadcrumbs from "@/components/UI/Breadcrumbs";
+import BrowsePage, { BrowseFaq } from "@/components/browse/BrowsePage";
 import OneRupeeExperience from "@/components/OneRupeeExperience";
-import CartBar from "@/components/CartBar";
 import Script from "next/script";
 
 function slugify(text) {
@@ -111,8 +108,6 @@ export default function OneRupeePage() {
 
   return (
     <>
-      <Navbar />
-
       <Script
         id="one-rupee-itemlist"
         type="application/ld+json"
@@ -129,32 +124,11 @@ export default function OneRupeePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
 
-      <main className="or-page">
-        <div className="or-container">
-          <div className="or-breadcrumb">
-            <Breadcrumbs items={[{ label: "Books at ₹1" }]} />
-          </div>
-
-          {/* Promo stripe + ₹1 grid → swaps to full catalogue on add */}
-          <OneRupeeExperience />
-
-          {/* ===== FAQ (static, for SEO) ===== */}
-          <section className="or-section">
-            <h2 className="or-grab-title">Frequently asked questions</h2>
-            <div className="or-faq-list">
-              {faqs.map((f, i) => (
-                <div key={i} className="or-faq-item">
-                  <h3 className="or-faq-q">{f.q}</h3>
-                  <p className="or-faq-a">{f.a}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      </main>
-
-      {/* Sticky price + checkout cart bar (includes the Search + Suggest quick actions) */}
-      <CartBar />
+      <BrowsePage>
+        {/* ₹1 shelf, which becomes the full catalogue once a ₹1 book is picked */}
+        <OneRupeeExperience />
+        <BrowseFaq title="Frequently asked questions" faqs={faqs} />
+      </BrowsePage>
     </>
   );
 }

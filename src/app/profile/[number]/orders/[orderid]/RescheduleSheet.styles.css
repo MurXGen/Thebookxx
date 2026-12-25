@@ -1,0 +1,16 @@
+/* "Pick a new day" sheet */
+.sheet .rsd-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
+.sheet .rsd-days button { display: grid; justify-items: center; gap: 1px; min-height: 78px; padding: 8px 0; border: 0; border-radius: 14px; background: var(--brand-50); color: var(--brand-900); cursor: pointer; }
+.sheet .rsd-days small { font-size: 14px; line-height: 1.2; }
+.sheet .rsd-days b { font-family: var(--lab-display), sans-serif; font-size: 22px; font-weight: 700; line-height: 1.15; letter-spacing: -.02em; }
+.sheet :is(.rsd-days, .rsd-why) button:hover { background: var(--brand-200); }
+.sheet :is(.rsd-days, .rsd-why) button.on { background: var(--brand-500); }
+.sheet :is(.rsd-days, .rsd-why, .rsd-foot) button:focus-visible { outline: 3px solid var(--brand-900); outline-offset: 2px; }
+.sheet.rsd h3 { margin: 22px 0 10px; font-size: 17px; font-weight: 600; color: var(--brand-900); }
+.sheet.rsd h3 span { font-weight: 400; color: var(--brand-800); }
+.sheet .rsd-why { display: flex; flex-wrap: wrap; gap: 8px; }
+.sheet .rsd-why button { min-height: 44px; padding: 0 15px; border: 0; border-radius: 12px; background: var(--brand-50); color: var(--brand-900); font-size: 16px; font-weight: 600; cursor: pointer; }
+.sheet .rsd-foot { margin-top: 24px; }
+.sheet .rsd-go { display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; border: 0; border-radius: 15px; background: var(--brand-500); color: var(--brand-900); font-size: 17px; font-weight: 700; cursor: pointer; }
+.sheet .rsd-go:disabled { background: var(--brand-100); color: var(--brand-800); cursor: default; }
+.sheet .rsd-foot p { margin: 10px 0 0; font-size: 15px; text-align: center; color: var(--brand-800); }

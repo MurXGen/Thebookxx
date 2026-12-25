@@ -5,24 +5,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence } from "framer-motion";
-import {
-  ArrowLeft,
-  BookOpen,
-  Crown,
-  Clock,
-  RefreshCw,
-  Lock,
-  Plus,
-  BookmarkCheck,
-  ShoppingCart,
-  Zap,
-  Smartphone,
-  Layers,
-  Bookmark,
-  Play,
-  ChevronRight,
-  Gift,
-} from "lucide-react";
+import { BookmarkCheck, ChevronRight, Crown, Lock, Play, Plus, ShoppingCart } from "lucide-react";
 import { books } from "@/utils/book";
 import { useStore } from "@/context/StoreContext";
 import { showToast } from "@/context/ToastContext";
@@ -46,6 +29,9 @@ import {
 import QuickReadsReader from "@/components/quickreads/QuickReadsReader";
 import QuickReadsPlans from "@/components/quickreads/QuickReadsPlans";
 import MobileBottomNav from "@/components/MobileBottomNav";
+import AccountFrame from "@/components/account/AccountFrame";
+import QuickCover from "@/components/quickreads/QuickCover";
+import "@/components/quickreads/QuickReadsSection.styles.css";
 
 const dedupe = (list) => {
   const seen = new Set();
@@ -216,414 +202,277 @@ export default function MyQuickReadsPage() {
       .getElementById("mqr-browse")
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
 
-  const Card = ({ b, owned }) => {
-    const inCart = isInQrCart(b.id);
+  // One book in a list: tap it to read, the button on the right buys or opens it.
+  const row = (b, owned, waiting = false) => {
     const total = quickReadFrameCount(b.id);
     const done = owned ? readCount(progress, b) : 0;
     return (
-      <div className="mqr-card">
-        <button
-          type="button"
-          className="mqr-card-open"
-          onClick={() => setOpenBook(b)}
-        >
-          <span className="mqr-cover">
-            {b.image ? (
-              <img src={b.image} alt={b.name} loading="lazy" />
-            ) : (
-              <BookOpen size={22} />
-            )}
-          </span>
-          <span className="mqr-card-body">
-            <span className="mqr-card-name">{b.name}</span>
-            <span className="mqr-card-meta">
-              {owned ? (
-                done > 0 ? (
-                  <>
-                    {done}/{total} insights read
-                  </>
-                ) : (
-                  <>
-                    <Crown size={12} /> {total} insights · Unlocked
-                  </>
-                )
-              ) : (
-                <>
-                  {total} insights · ₹{QUICKREAD_PRICE}
-                </>
-              )}
+      <li key={b.id} className="mq-row">
+        <button type="button" className="mq-open" onClick={() => setOpenBook(b)}>
+          <QuickCover book={b} className="mq-cov" sizes="80px" />
+          <span className="mq-tx">
+            <strong>{b.name}</strong>
+            <span>
+              {waiting
+                ? "We're checking your payment"
+                : owned
+                ? done > 0
+                  ? `${done} of ${total} insights read`
+                  : `${total} insights`
+                : `${total} insights · ₹${QUICKREAD_PRICE}`}
             </span>
-            {owned && done > 0 && (
-              <span className="mqx-bar" aria-hidden="true">
-                <span style={{ width: `${Math.round((done / total) * 100)}%` }} />
+            {done > 0 && (
+              <span className="mq-bar" aria-hidden="true">
+                <i style={{ width: `${Math.round((done / total) * 100)}%` }} />
               </span>
             )}
           </span>
         </button>
-        {owned ? (
-          <button
-            type="button"
-            className="mqr-card-cta read"
-            onClick={() => setOpenBook(b)}
-          >
+        {waiting ? null : owned ? (
+          <button type="button" className="mq-btn" onClick={() => setOpenBook(b)}>
             {done > 0 && done < total ? "Resume" : "Read"}
           </button>
-        ) : inCart ? (
-          <Link href="/bag?tab=quickreads" className="mqr-card-cta incart">
-            <BookmarkCheck size={14} /> In bag
+        ) : isInQrCart(b.id) ? (
+          <Link href="/bag?tab=quickreads" className="mq-btn is-in">
+            <BookmarkCheck size={17} /> In bag
           </Link>
         ) : (
           <button
             type="button"
-            className="mqr-card-cta"
+            className="mq-btn"
             onClick={() => {
               addQuickRead(b.id);
-              showToast("Added to your bag 🎉", "success");
+              showToast("Added to your bag", "success");
             }}
           >
-            <Plus size={14} /> Add
+            <Plus size={17} /> Add
           </button>
         )}
-      </div>
+      </li>
     );
   };
 
+  // Plan ran out: offer to renew.
+  const renderLapsed = () => (
+    <div className="mq-plan is-off">
+      <Lock size={22} aria-hidden="true" />
+      <span>
+        <strong>Your Unlimited plan has ended</strong>
+        Renew to open every QuickRead again.
+      </span>
+      <button type="button" className="mq-btn" onClick={() => setShowPlans(true)}>
+        Renew
+      </button>
+    </div>
+  );
+
   // Intro for shoppers who don't own any QuickReads yet.
   const renderHero = () => (
-    <section className="mqx-hero" aria-labelledby="mqx-hero-title">
-      <div className="mqx-hero-covers" aria-hidden="true">
-        {allQr.slice(0, 5).map((b, i) => (
-          <span key={b.id} className={`mqx-hero-cover c${i}`}>
-            {b.image && <img src={b.image} alt="" />}
-          </span>
-        ))}
+    <section className="mq-hero" aria-labelledby="mq-hero-title">
+      <div>
+        <h2 id="mq-hero-title">The big ideas of a book, in minutes</h2>
+        <p>
+          Each QuickRead turns a bestseller into about {avgInsights} short insights: the key
+          lessons, frameworks and takeaways, ready to read on your phone.
+        </p>
+        <div className="mq-ctas">
+          <button type="button" className="acct-btn" onClick={scrollToBrowse}>
+            Browse {allQr.length} QuickReads <ChevronRight size={19} />
+          </button>
+          <button type="button" className="mq-alt" onClick={() => setShowPlans(true)}>
+            Unlimited for ₹{SUB_MONTHLY_PRICE}/month
+          </button>
+        </div>
       </div>
-      <span className="mqx-kicker">
-        <Zap size={13} /> QuickReads by TheBookX
-      </span>
-      <h2 id="mqx-hero-title" className="mqx-hero-title">
-        The big ideas of a book, in minutes
-      </h2>
-      <p className="mqx-hero-sub">
-        Each QuickRead turns a bestseller into short insight cards: the key
-        lessons, frameworks and takeaways, ready to read on your phone.
-      </p>
-      <div className="mqx-facts">
-        <span>
-          <b>{allQr.length}</b> books
-        </span>
-        <span>
-          <b>~{avgInsights}</b> insights each
-        </span>
-        <span>
-          <b>₹{QUICKREAD_PRICE}</b> <s>₹{QUICKREAD_MRP}</s> per book
-        </span>
-      </div>
-      <div className="mqx-hero-ctas">
-        <button type="button" className="pri-big-btn" onClick={scrollToBrowse}>
-          Browse QuickReads <ChevronRight size={18} />
-        </button>
-        <button
-          type="button"
-          className="mqx-ghost"
-          onClick={() => setShowPlans(true)}
-        >
-          <Crown size={16} /> Unlimited · ₹{SUB_MONTHLY_PRICE}/mo
-        </button>
-      </div>
-      <ol className="mqx-steps">
+      <ol className="mq-steps">
         <li>
-          <span className="mqx-step-ic">
-            <Layers size={16} />
-          </span>
-          <span>
-            <b>Pick a book</b>
-            <small>First {QUICKREAD_FREE_FRAMES} insights are free to try</small>
-          </span>
+          <b>Pick a book</b>
+          First {QUICKREAD_FREE_FRAMES} insights are free to try
         </li>
         <li>
-          <span className="mqx-step-ic">
-            <Gift size={16} />
-          </span>
-          <span>
-            <b>Unlock it for ₹{QUICKREAD_PRICE}</b>
-            <small>Or read every book with Unlimited</small>
-          </span>
+          <b>
+            Unlock it for ₹{QUICKREAD_PRICE} <s>₹{QUICKREAD_MRP}</s>
+          </b>
+          Or read every book with Unlimited
         </li>
         <li>
-          <span className="mqx-step-ic">
-            <Smartphone size={16} />
-          </span>
-          <span>
-            <b>Read anytime</b>
-            <small>Pick up where you left off, save the best insights</small>
-          </span>
+          <b>Read anytime</b>
+          Pick up where you left off, save the best insights
         </li>
       </ol>
     </section>
   );
 
   const renderPhoneLookup = () => (
-    <div className="mqr-login mqx-lookup">
-      <p className="mqr-login-lbl">
+    <form
+      className="mq-find"
+      onSubmit={(e) => {
+        e.preventDefault();
+        submitPhone();
+      }}
+    >
+      <label htmlFor="mq-phone">
         Already bought QuickReads? Enter the number you used
-      </p>
-      <div className="mqr-login-row">
-        <span className="rapido-cc">+91</span>
-        <input
-          type="tel"
-          inputMode="numeric"
-          maxLength={10}
-          className="phone-card-input"
-          placeholder="10-digit mobile number"
-          value={phoneInput}
-          onChange={(e) =>
-            setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 10))
-          }
-          onKeyDown={(e) => e.key === "Enter" && submitPhone()}
-        />
+      </label>
+      <div className="mq-find-row">
+        <span className="mq-num">
+          +91
+          <input
+            id="mq-phone"
+            type="tel"
+            inputMode="numeric"
+            autoComplete="tel-national"
+            maxLength={10}
+            placeholder="10-digit number"
+            value={phoneInput}
+            onChange={(e) =>
+              setPhoneInput(e.target.value.replace(/\D/g, "").slice(0, 10))
+            }
+          />
+        </span>
+        <button type="submit" className="acct-btn" disabled={phoneInput.length !== 10}>
+          View my library
+        </button>
       </div>
-      <button
-        type="button"
-        className="pri-big-btn"
-        disabled={phoneInput.length !== 10}
-        onClick={submitPhone}
-      >
-        View my library
-      </button>
-    </div>
+    </form>
   );
 
   return (
-    <main className="mqr-page">
-      <header className="ord-head">
-        <button
-          type="button"
-          className="ord-back"
-          onClick={() => router.push("/")}
-          aria-label="Back"
-        >
-          <ArrowLeft size={20} />
-        </button>
-        <div className="ord-head-titles">
-          <h1 className="ord-head-title">My QuickReads</h1>
-        </div>
-      </header>
-
-      {loading ? (
-        <div className="mqr-loading">
-          <RefreshCw size={18} className="cpo-spin" /> Loading your library…
-        </div>
-      ) : !hasLibrary ? (
-        <>
-          {renderHero()}
-          {!phone && renderPhoneLookup()}
-          {lapsed && (
-            <div className="mqr-sub-banner lapsed">
-              <span className="mqr-sub-ic">
-                <Lock size={18} />
-              </span>
-              <div className="mqr-sub-txt">
-                <strong>Your Unlimited plan expired</strong>
-                <small>Renew to unlock every QuickRead again.</small>
-              </div>
-              <button
-                type="button"
-                className="mqr-sub-renew"
-                onClick={() => setShowPlans(true)}
-              >
-                Renew
-              </button>
-            </div>
-          )}
-        </>
-      ) : (
-        <>
-          {/* Plan status */}
-          {subActive ? (
-            <div className="mqx-plan">
-              <span className="mqx-plan-ic">
-                <Crown size={20} />
-              </span>
-              <span className="mqx-plan-txt">
-                <span className="mqx-plan-tag">Active</span>
-                <strong>Unlimited · {planName}</strong>
-                <small>
-                  All {allQr.length} QuickReads unlocked
-                  {renewalDate ? ` · Valid till ${renewalDate}` : ""}
-                </small>
-              </span>
-            </div>
-          ) : lapsed ? (
-            <div className="mqr-sub-banner lapsed">
-              <span className="mqr-sub-ic">
-                <Lock size={18} />
-              </span>
-              <div className="mqr-sub-txt">
-                <strong>Your Unlimited plan expired</strong>
-                <small>Renew to unlock every QuickRead again.</small>
-              </div>
-              <button
-                type="button"
-                className="mqr-sub-renew"
-                onClick={() => setShowPlans(true)}
-              >
-                Renew
-              </button>
-            </div>
-          ) : (
-            <button
-              type="button"
-              className="mqr-go-unlimited"
-              onClick={() => setShowPlans(true)}
-            >
-              <Crown size={16} /> Go Unlimited · read every book for ₹
-              {SUB_MONTHLY_PRICE}/mo
-            </button>
-          )}
-
-          {/* At a glance */}
-          <div className="mqx-stats">
-            <span>
-              <b>{activeBooks.length}</b>
-              <small>{subActive ? "Books unlocked" : "Books owned"}</small>
-            </span>
-            <span>
-              <b>{insightsTotal}</b>
-              <small>Insights unlocked</small>
-            </span>
-            <span>
-              <b>{insightsRead}</b>
-              <small>Insights read</small>
-            </span>
-            <span>
-              <b>{savedCount}</b>
-              <small>
-                <Bookmark size={10} /> Saved
-              </small>
-            </span>
-          </div>
-
-          {/* Continue reading */}
-          {inProgress.length > 0 && (
-            <section className="mqr-section">
-              <h2 className="mqr-section-title">Continue reading</h2>
-              <div className="mqx-resume-row">
-                {inProgress.map((b) => {
-                  const total = quickReadFrameCount(b.id);
-                  const done = readCount(progress, b);
-                  return (
-                    <button
-                      key={b.id}
-                      type="button"
-                      className="mqx-resume"
-                      onClick={() => setOpenBook(b)}
-                    >
-                      <span className="mqx-resume-cover">
-                        {b.image ? (
-                          <img src={b.image} alt="" loading="lazy" />
-                        ) : (
-                          <BookOpen size={20} />
-                        )}
-                        <span className="mqx-resume-play">
-                          <Play size={14} />
-                        </span>
-                      </span>
-                      <span className="mqx-resume-name">{b.name}</span>
-                      <span className="mqx-bar" aria-hidden="true">
-                        <span
-                          style={{ width: `${Math.round((done / total) * 100)}%` }}
-                        />
-                      </span>
-                      <span className="mqx-resume-meta">
-                        {done}/{total} insights
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </section>
-          )}
-
-          {/* Library */}
-          <section className="mqr-section">
-            <h2 className="mqr-section-title">
-              {subActive ? "All QuickReads (Unlimited)" : "Your library"}
-            </h2>
-            {activeBooks.length === 0 ? (
-              <p className="mqr-empty">
-                Your QuickReads appear here as soon as your payment is confirmed.
-              </p>
-            ) : (
-              <div className="mqr-grid">
-                {activeBooks.map((b) => (
-                  <Card key={b.id} b={b} owned />
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Awaiting verification */}
-          {pending.length > 0 && (
-            <section className="mqr-section">
-              <h2 className="mqr-section-title">
-                <Clock size={14} /> Awaiting confirmation
-              </h2>
-              <div className="mqr-grid">
-                {pending.map((b) => (
-                  <Card key={b.id} b={b} owned={false} />
-                ))}
-              </div>
-            </section>
-          )}
-        </>
-      )}
-
-      {/* Browse every QuickRead — add to cart (lazy-loaded) */}
-      {!loading && !subActive && browseAll.length > 0 && (
-        <section className="mqr-section" id="mqr-browse">
-          <h2 className="mqr-section-title">
-            {hasLibrary ? "More QuickReads" : "All QuickReads"}
-          </h2>
-          <p className="mqx-browse-note">
-            Tap any book to read its first {QUICKREAD_FREE_FRAMES} insights free.
-          </p>
-          <div className="mqr-grid">
-            {browse.map((b) => (
-              <Card key={b.id} b={b} owned={false} />
+    <>
+      <AccountFrame
+        title="My QuickReads"
+        mark="QuickReads"
+        note={!loading && hasLibrary && !subActive ? `${activeBooks.length} ${activeBooks.length === 1 ? "book" : "books"} unlocked` : ""}
+        className={`mq${!loading && qrCart.length > 0 ? " has-bag" : ""}`}
+      >
+        {loading ? (
+          <div className="mq-load" role="status" aria-label="Loading your library">
+            {[0, 1, 2, 3].map((i) => (
+              <span key={i} className="acct-sk" />
             ))}
           </div>
-          {hasMore && (
-            <div className="mqr-more">
-              <RefreshCw size={15} className="cpo-spin" /> Loading more…
-            </div>
-          )}
-        </section>
-      )}
-
-      {/* Sticky checkout bar — matches the main cart checkout bottom bar */}
-      {qrCart.length > 0 && (
-        <div className="cart-bar">
-          <div className="cart-bar-main flex flex-row gap-12">
-            <div className="flex flex-col width100 gap-4">
-              <div className="flex flex-row justify-between items-center">
-                <span className="font-14">Total amount</span>
-                <span className="final weight-600">
-                  ₹{qrCart.length * QUICKREAD_PRICE}
+        ) : !hasLibrary ? (
+          <>
+            {renderHero()}
+            {lapsed && renderLapsed()}
+            {!phone && renderPhoneLookup()}
+          </>
+        ) : (
+          <>
+            {/* Plan status */}
+            {subActive ? (
+              <div className="mq-plan">
+                <Crown size={24} aria-hidden="true" />
+                <span>
+                  <strong>Unlimited {planName}</strong>
+                  All {allQr.length} QuickReads unlocked
+                  {renewalDate ? `, valid till ${renewalDate}` : ""}
                 </span>
               </div>
-              <span className="font-12 green weight-600">
-                {qrCart.length} QuickRead{qrCart.length === 1 ? "" : "s"} in bag
+            ) : lapsed ? (
+              renderLapsed()
+            ) : (
+              <button type="button" className="mq-plan" onClick={() => setShowPlans(true)}>
+                <Crown size={24} aria-hidden="true" />
+                <span>
+                  <strong>Go Unlimited</strong>
+                  Read every book for ₹{SUB_MONTHLY_PRICE}/month
+                </span>
+                <ChevronRight size={21} aria-hidden="true" />
+              </button>
+            )}
+
+            {/* At a glance */}
+            <p className="mq-facts">
+              <span>
+                <b>{insightsRead}</b> of {insightsTotal} insights read
               </span>
-            </div>
-            <button
-              type="button"
-              className="pri-big-btn"
-              onClick={() => router.push("/bag?tab=quickreads")}
-            >
-              <ShoppingCart size={16} /> Checkout
-            </button>
-          </div>
+              <span>
+                <b>{savedCount}</b> saved
+              </span>
+            </p>
+
+            {/* Continue reading */}
+            {inProgress.length > 0 && (
+              <section className="mq-sec">
+                <h2>Continue reading</h2>
+                <ul className="mq-now">
+                  {inProgress.map((b) => {
+                    const total = quickReadFrameCount(b.id);
+                    const done = readCount(progress, b);
+                    return (
+                      <li key={b.id}>
+                        <button type="button" onClick={() => setOpenBook(b)}>
+                          <QuickCover book={b} className="mq-cov" sizes="110px" />
+                          <span className="mq-tx">
+                            <strong>{b.name}</strong>
+                            <span>
+                              {done} of {total} insights
+                            </span>
+                            <span className="mq-bar" aria-hidden="true">
+                              <i style={{ width: `${Math.round((done / total) * 100)}%` }} />
+                            </span>
+                            <span className="mq-go">
+                              <Play size={16} aria-hidden="true" /> Resume
+                            </span>
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            )}
+
+            {/* Library */}
+            <section className="mq-sec">
+              <h2>{subActive ? "All QuickReads" : "Your library"}</h2>
+              {activeBooks.length === 0 ? (
+                <p className="mq-note">
+                  Your QuickReads appear here as soon as your payment is confirmed.
+                </p>
+              ) : (
+                <ul className="mq-list">{activeBooks.map((b) => row(b, true))}</ul>
+              )}
+            </section>
+
+            {/* Awaiting verification */}
+            {pending.length > 0 && (
+              <section className="mq-sec">
+                <h2>Opening soon</h2>
+                <ul className="mq-list">{pending.map((b) => row(b, false, true))}</ul>
+              </section>
+            )}
+          </>
+        )}
+
+        {/* Browse every QuickRead — add to cart (lazy-loaded) */}
+        {!loading && !subActive && browseAll.length > 0 && (
+          <section className="mq-sec" id="mqr-browse">
+            <h2>{hasLibrary ? "More QuickReads" : "All QuickReads"}</h2>
+            <p className="mq-note">
+              Tap a book to read its first {QUICKREAD_FREE_FRAMES} insights free.
+            </p>
+            <ul className="mq-list">{browse.map((b) => row(b, false))}</ul>
+            {hasMore && (
+              <p className="mq-note" role="status">
+                Loading more…
+              </p>
+            )}
+          </section>
+        )}
+      </AccountFrame>
+
+      {/* Checkout bar while QuickReads are in the bag */}
+      {!loading && qrCart.length > 0 && (
+        <div className="mq-bag">
+          <span>
+            <b>₹{qrCart.length * QUICKREAD_PRICE}</b>
+            {qrCart.length} QuickRead{qrCart.length === 1 ? "" : "s"} in bag
+          </span>
+          <button type="button" onClick={() => router.push("/bag?tab=quickreads")}>
+            <ShoppingCart size={19} /> Checkout
+          </button>
         </div>
       )}
 
@@ -645,7 +494,6 @@ export default function MyQuickReadsPage() {
         {showPlans && (
           <QuickReadsPlans
             book={allQr[0] || null}
-            variant="sheet"
             onClose={() => setShowPlans(false)}
             onSinglePaid={() => {
               setShowPlans(false);
@@ -660,6 +508,6 @@ export default function MyQuickReadsPage() {
       </AnimatePresence>
 
       <MobileBottomNav />
-    </main>
+    </>
   );
 }

@@ -35,21 +35,21 @@
 }
 
 .ops-track {
-  fill: #ecfdf5;
-  stroke: #d1fae5;
+  fill: var(--brand-50);
+  stroke: var(--brand-200);
   stroke-width: 6;
 }
 
 .ops-ring {
   fill: none;
-  stroke: #16a34a;
+  stroke: var(--brand-500);
   stroke-width: 6;
   stroke-linecap: round;
 }
 
 .ops-check {
   fill: none;
-  stroke: #16a34a;
+  stroke: var(--brand-900);
   stroke-width: 8;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -60,7 +60,7 @@
   width: 120px;
   height: 120px;
   border-radius: 50%;
-  border: 3px solid #22c55e;
+  border: 3px solid var(--brand-500);
   pointer-events: none;
 }
 
@@ -69,23 +69,25 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #22c55e;
+  background: var(--brand-500);
   pointer-events: none;
 }
 
 .ops-spark:nth-child(odd) {
-  background: var(--tertiary, #fb8500);
+  background: var(--brand-900);
 }
 
 .ops-title {
   margin: 22px 0 4px;
-  font-size: 22px;
-  font-weight: 800;
-  color: var(--foreground, #111827);
+  font-family: var(--lab-display), system-ui, sans-serif;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+  color: var(--brand-900);
 }
 
 .ops-sub {
   margin: 0;
-  font-size: 13.5px;
-  color: var(--gray-500, #6b7280);
+  font-size: 16.5px;
+  color: var(--brand-800);
 }

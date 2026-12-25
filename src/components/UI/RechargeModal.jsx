@@ -1,11 +1,13 @@
 "use client";
 import "./RechargeModal.styles.css";
+import "@/components/account/AccountSheets.styles.css";
 
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence } from "framer-motion";
 import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { X, Copy, Check, ShieldCheck, Wallet } from "lucide-react";
+import { Copy, Check, ShieldCheck, Wallet } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { FaWhatsapp } from "react-icons/fa";
 import { appendWalletTx } from "@/utils/googleFormOrder";
 import { showToast } from "@/context/ToastContext";
@@ -81,12 +83,17 @@ export default function RechargeModal({ isOpen, onClose, phone }) {
     setSubmitting(true);
     const id = `RCG${Date.now()}`;
     // Write a PENDING recharge row (won't count toward balance until confirmed).
-    await appendWalletTx(digits, {
+    const saved = await appendWalletTx(digits, {
       amount: amt,
       type: "Recharge (unconfirmed)",
       reason: "Recharge",
       orderId: id,
     });
+    if (!saved?.success) {
+      setSubmitting(false);
+      showToast("Couldn't start the recharge. Please try again.", "error");
+      return;
+    }
     setRechargeId(id);
     setSubmitting(false);
     setStep("pay");
@@ -133,126 +140,106 @@ export default function RechargeModal({ isOpen, onClose, phone }) {
       )}
 
       {isOpen && step !== "done" && (
-        <motion.div
-          className="bill-modal-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
+        <Sheet
+          onClose={onClose}
+          icon={<Wallet />}
+          title={<>{step === "amount" ? "Recharge wallet" : `Pay ₹${amt}`}</>}
+          className="rcg-modal"
         >
-          <motion.div
-            className="bill-modal rcg-modal"
-            onClick={(e) => e.stopPropagation()}
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.35, ease: "easeOut" }}
-          >
-            <div className="bill-header">
-              <span className="weight-600 font-16 flex items-center gap-8">
-                <Wallet size={16} />
-                {step === "amount" ? "Recharge wallet" : `Pay ₹${amt}`}
-              </span>
-              <span className="cursor-pointer" onClick={onClose}>
-                <X size={18} />
-              </span>
+          {step === "amount" ? (
+            <div className="rcg-body">
+              <p className="rcg-hint">
+                Add money to your TheBookX wallet and use it on any order.
+              </p>
+              <div className="rcg-chips">
+                {AMOUNT_CHIPS.map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    className={`sec-mid-btn${amt === v ? " active" : ""}`}
+                    onClick={() => setAmount(String(v))}
+                  >
+                    ₹{v}
+                  </button>
+                ))}
+              </div>
+              <div className="input-group">
+                <label className="flex flex-row gap-4 items-center">
+                  <Wallet size={14} />
+                  Enter amount (min ₹{MIN_AMOUNT})
+                </label>
+                <input
+                  type="tel"
+                  inputMode="numeric"
+                  className="sec-mid-btn"
+                  placeholder="Amount in ₹"
+                  value={amount}
+                  maxLength={5}
+                  onChange={(e) =>
+                    setAmount(e.target.value.replace(/\D/g, "").slice(0, 5))
+                  }
+                  onKeyDown={(e) => e.key === "Enter" && submitAmount()}
+                />
+              </div>
+              <button
+                type="button"
+                className="pri-big-btn width100 rcg-submit"
+                onClick={submitAmount}
+                disabled={submitting || amt < MIN_AMOUNT}
+              >
+                {submitting ? "Please wait…" : `Recharge ₹${amt || 0}`}
+              </button>
             </div>
-
-            {step === "amount" ? (
-              <div className="rcg-body">
-                <p className="rcg-hint">
-                  Add money to your TheBookX wallet and use it on any order.
-                </p>
-                <div className="rcg-chips">
-                  {AMOUNT_CHIPS.map((v) => (
-                    <button
-                      key={v}
-                      type="button"
-                      className={`sec-mid-btn${amt === v ? " active" : ""}`}
-                      onClick={() => setAmount(String(v))}
-                    >
-                      ₹{v}
-                    </button>
-                  ))}
+          ) : (
+            <div className="rcg-body">
+              <div className="rcg-qr-card">
+                <div className="rcg-qr-top">
+                  <span className="rcg-qr-payee">Paying to TheBookX</span>
+                  <span className="rcg-qr-amt">₹{amt}</span>
                 </div>
-                <div className="input-group">
-                  <label className="flex flex-row gap-4 items-center">
-                    <Wallet size={14} />
-                    Enter amount (min ₹{MIN_AMOUNT})
-                  </label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    className="sec-mid-btn"
-                    placeholder="Amount in ₹"
-                    value={amount}
-                    maxLength={5}
-                    onChange={(e) =>
-                      setAmount(e.target.value.replace(/\D/g, "").slice(0, 5))
-                    }
-                    onKeyDown={(e) => e.key === "Enter" && submitAmount()}
+                <div className="rcg-qr-img">
+                  <Image
+                    src="/books/uskillbook.png"
+                    alt="UPI QR code"
+                    width={260}
+                    height={312}
                   />
                 </div>
-                <button
-                  type="button"
-                  className="pri-big-btn width100 rcg-submit"
-                  onClick={submitAmount}
-                  disabled={submitting || amt < MIN_AMOUNT}
-                >
-                  {submitting ? "Please wait…" : `Recharge ₹${amt || 0}`}
-                </button>
-              </div>
-            ) : (
-              <div className="rcg-body">
-                <div className="rcg-qr-card">
-                  <div className="rcg-qr-top">
-                    <span className="rcg-qr-payee">Paying to TheBookX</span>
-                    <span className="rcg-qr-amt">₹{amt}</span>
-                  </div>
-                  <div className="rcg-qr-img">
-                    <Image
-                      src="/books/uskillbook.png"
-                      alt="UPI QR code"
-                      width={260}
-                      height={312}
-                    />
-                  </div>
-                  <span className="rcg-qr-scan">
-                    Scan with any UPI app and pay ₹{amt}
-                  </span>
-                  <button type="button" className="rcg-upi" onClick={copyUpi}>
-                    {copied ? <Check size={14} /> : <Copy size={14} />}
-                    {copied ? "Copied!" : `Copy UPI ID · ${UPI_ID}`}
-                  </button>
-                </div>
-
-                <div className="rcg-verify">
-                  <span className="rcg-spin" />
-                  <div className="rcg-verify-txt">
-                    <strong>Verifying your recharge…</strong>
-                    <span>
-                      We&apos;ll confirm automatically once your payment lands.
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  className="sec-big-btn width100 rcg-wa"
-                  onClick={verifyOnWhatsApp}
-                >
-                  <FaWhatsapp size={18} color="#25D366" />
-                  Verify on WhatsApp
-                </button>
-
-                <span className="rcg-trust">
-                  <ShieldCheck size={13} /> Secure UPI · added to your wallet
-                  after confirmation
+                <span className="rcg-qr-scan">
+                  Scan with any UPI app and pay ₹{amt}
                 </span>
+                <button type="button" className="rcg-upi" onClick={copyUpi}>
+                  {copied ? <Check size={14} /> : <Copy size={14} />}
+                  {copied ? "Copied!" : `Copy UPI ID · ${UPI_ID}`}
+                </button>
               </div>
-            )}
-          </motion.div>
-        </motion.div>
+
+              <div className="rcg-verify">
+                <span className="rcg-spin" />
+                <div className="rcg-verify-txt">
+                  <strong>Verifying your recharge…</strong>
+                  <span>
+                    We&apos;ll confirm automatically once your payment lands.
+                  </span>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="sec-big-btn width100 rcg-wa"
+                onClick={verifyOnWhatsApp}
+              >
+                <FaWhatsapp size={18} color="#25D366" />
+                Verify on WhatsApp
+              </button>
+
+              <span className="rcg-trust">
+                <ShieldCheck size={13} /> Secure UPI · added to your wallet
+                after confirmation
+              </span>
+            </div>
+          )}
+        </Sheet>
       )}
     </AnimatePresence>,
     document.body,

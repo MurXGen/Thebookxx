@@ -1,5 +1,6 @@
 "use client";
 import "./SearchOverlay.styles.css";
+import "./lab/BookCardTheme.styles.css";
 
 import BookCard from "@/components/BookCard";
 import RecommendationModal from "@/components/RecommendationModal";
@@ -14,7 +15,6 @@ import { showToast } from "@/context/ToastContext";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   X,
-  Loader2,
   Zap,
   Clock,
   ShoppingCart,
@@ -33,6 +33,7 @@ import {
   Info,
   Layers,
 } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { combos, getComboBooks } from "@/utils/combos";
 import { fuzzyMatchBooks, didYouMean } from "@/utils/fuzzySearch";
 import { isBookHidden, isSwitchableBook, useHiddenBooksVersion } from "@/utils/bookVisibility";
@@ -653,7 +654,7 @@ export default function SearchOverlay({
                 onClick={onClose}
               >
                 <motion.div
-                  className="search-modal"
+                  className="search-modal book-theme"
                   initial={{ opacity: 0, scale: 0.96, y: 12 }}
                   animate={{ opacity: 1, scale: 1, y: 0 }}
                   exit={{ opacity: 0, scale: 0.96, y: 12 }}
@@ -700,24 +701,9 @@ export default function SearchOverlay({
                             transition={{ duration: 0.15 }}
                             onClick={handleClearInput}
                             aria-label="Clear search"
-                            style={{
-                              position: "absolute",
-                              right: 10,
-                              transform: "translateY(-50%)",
-                              background: "var(--dark-10)",
-                              border: "none",
-                              borderRadius: "50%",
-                              width: 22,
-                              height: 22,
-                              display: "flex",
-                              alignItems: "center",
-                              justifyContent: "center",
-                              cursor: "pointer",
-                              color: "var(--dark-50)",
-                              padding: 0,
-                            }}
+                            className="search-clear"
                           >
-                            <X size={12} />
+                            <X size={18} />
                           </motion.button>
                         )}
                       </AnimatePresence>
@@ -1046,17 +1032,7 @@ export default function SearchOverlay({
                             gap: 12,
                           }}
                         >
-                          <motion.div
-                            animate={{ rotate: 360 }}
-                            transition={{
-                              duration: 0.9,
-                              repeat: Infinity,
-                              ease: "linear",
-                            }}
-                            style={{ color: "var(--tertiary, #fb8500)" }}
-                          >
-                            <Loader2 size={28} />
-                          </motion.div>
+                          <span className="bxl" style={{ "--s": "32px" }} aria-hidden="true" />
                           <span className="font-12 dark-50">
                             Searching books...
                           </span>
@@ -1457,7 +1433,7 @@ export default function SearchOverlay({
                               ref={moreSentinelRef}
                               className="sx-more-sentinel"
                             >
-                              <Loader2 size={18} className="sx-more-spin" />
+                              <span className="bxl" style={{ "--s": "19px" }} aria-hidden="true" />
                               <span>Loading more…</span>
                             </div>
                           )}
@@ -1478,70 +1454,45 @@ export default function SearchOverlay({
         createPortal(
           <AnimatePresence>
             {sheetOpen && isNarrow && (
-              <motion.div
-                className="sx-sheet-backdrop"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{ opacity: 0 }}
-                onClick={() => setSheetOpen(false)}
+              <Sheet
+                onClose={() => setSheetOpen(false)}
+                icon={<SlidersHorizontal />}
+                title="Filters"
+                z={1100}
+                className="sx-sheet"
               >
-                <motion.div
-                  className="sx-sheet"
-                  role="dialog"
-                  aria-modal="true"
-                  aria-labelledby="sx-sheet-title"
-                  initial={{ y: "100%" }}
-                  animate={{ y: 0 }}
-                  exit={{ y: "100%" }}
-                  transition={{ duration: 0.28, ease: "easeOut" }}
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="sx-sheet-head">
-                    <strong id="sx-sheet-title">
-                      <SlidersHorizontal size={16} /> Filters
-                    </strong>
-                    <button
-                      type="button"
-                      className="sx-sheet-x"
-                      aria-label="Close filters"
-                      onClick={() => setSheetOpen(false)}
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                  <div className="sx-sheet-body">
-                    {renderFilterGroups(draft, {
-                      sort: (v) => setDraft((d) => ({ ...d, sort: v })),
-                      price: (v) => setDraft((d) => ({ ...d, price: v })),
-                      genre: (v) => setDraft((d) => ({ ...d, genre: v })),
-                    })}
-                  </div>
-                  <div className="sx-sheet-foot">
-                    <button
-                      type="button"
-                      className="sx-sheet-reset"
-                      onClick={() =>
-                        setDraft({
-                          sort: "relevance",
-                          price: null,
-                          genre: null,
-                        })
-                      }
-                    >
-                      Reset
-                    </button>
-                    <button
-                      type="button"
-                      className="sx-filter-apply sx-sheet-save"
-                      onClick={saveDraft}
-                    >
-                      {draftCount != null
-                        ? `Save · show ${draftCount} ${draftCount === 1 ? "book" : "books"}`
-                        : "Save"}
-                    </button>
-                  </div>
-                </motion.div>
-              </motion.div>
+                <div className="sx-sheet-body">
+                  {renderFilterGroups(draft, {
+                    sort: (v) => setDraft((d) => ({ ...d, sort: v })),
+                    price: (v) => setDraft((d) => ({ ...d, price: v })),
+                    genre: (v) => setDraft((d) => ({ ...d, genre: v })),
+                  })}
+                </div>
+                <div className="sx-sheet-foot">
+                  <button
+                    type="button"
+                    className="sx-sheet-reset"
+                    onClick={() =>
+                      setDraft({
+                        sort: "relevance",
+                        price: null,
+                        genre: null,
+                      })
+                    }
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    className="sx-filter-apply sx-sheet-save"
+                    onClick={saveDraft}
+                  >
+                    {draftCount != null
+                      ? `Save · show ${draftCount} ${draftCount === 1 ? "book" : "books"}`
+                      : "Save"}
+                  </button>
+                </div>
+              </Sheet>
             )}
           </AnimatePresence>,
           document.body,

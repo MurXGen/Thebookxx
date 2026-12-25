@@ -47,7 +47,7 @@ export default function LazyBookGrid({
       </div>
       {visible < items.length && (
         <div ref={sentinelRef} className="lazy-sentinel">
-          <span className="lazy-spinner" />
+          <span className="bxl" style={{ "--s": "19px" }} aria-hidden="true" />
           <span>Loading more books…</span>
         </div>
       )}

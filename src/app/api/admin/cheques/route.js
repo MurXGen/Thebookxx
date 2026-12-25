@@ -1,5 +1,5 @@
 // Manage-orders → Collections → cheques received (COD remittances).
-// Admin only (x-admin-code header).
+// Admin only (admin sign-in cookie).
 //
 // GET                         → every row of the "Cheques" tab
 // POST { cheque: {...} }      → add one cheque
@@ -7,7 +7,7 @@
 // Tab "Cheques": Cheque ID | Received On | Amount | Cheque No | Bank | From |
 // Note | Added At | Covers From | Covers To. Dates are stored as YYYY-MM-DD.
 
-import { isValidAdminCode } from "@/lib/adminCode";
+import { isAdmin } from "@/lib/adminAuth";
 import { gvizQuery, tableToObjects, chequeAppend, CHEQUES_SHEET_NAME } from "@/lib/serverSheets";
 import { fmtTs } from "@/lib/sheetTime";
 
@@ -17,7 +17,7 @@ export const maxDuration = 60;
 // "Covers From" / "Covers To": the order dates this cheque pays for (optional).
 const HEADERS = ["Cheque ID", "Received On", "Amount", "Cheque No", "Bank", "From", "Note", "Added At", "Covers From", "Covers To"];
 const deny = () => Response.json({ success: false, error: "unauthorized" }, { status: 401 });
-const authed = (req) => isValidAdminCode(req.headers.get("x-admin-code"));
+const authed = isAdmin;
 
 // gviz returns the FIRST tab when the named one is missing.
 async function readRows() {

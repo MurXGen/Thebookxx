@@ -1,3 +1,4 @@
+import "./TrendingBookLinks.styles.css";
 import Link from "next/link";
 import { books } from "@/utils/book";
 import { slugify } from "@/lib/bookSeo";
@@ -26,14 +27,12 @@ export default function TrendingBookLinks() {
   );
   if (!list.length) return null;
   return (
-    <nav aria-label="Trending books" style={{ margin: "28px 0 8px" }}>
-      <h2 style={{ fontSize: 18, fontWeight: 800, margin: "0 0 10px" }}>Trending books on TheBookX</h2>
-      <ul style={{ margin: 0, paddingLeft: 20, lineHeight: 1.9 }}>
+    <nav className="pst-hot" aria-labelledby="pst-hot-h">
+      <h2 id="pst-hot-h">Trending books on TheBookX</h2>
+      <ul>
         {list.map((b) => (
           <li key={b.id}>
-            <Link href={`/books/${slugify(b.name)}`} style={{ color: "#fb8500", fontWeight: 600 }}>
-              {b.name}
-            </Link>
+            <Link href={`/books/${slugify(b.name)}`}>{b.name}</Link>
             {b.author ? ` by ${b.author}` : ""} · ₹{b.discountedPrice}
           </li>
         ))}

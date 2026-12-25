@@ -78,59 +78,21 @@
 
 .delbar-btn:not(.set) { background: var(--tertiary, #fb8500); color: #fff; }
 
-.delbar-overlay { display: flex; align-items: flex-end; justify-content: center; }
+.delbar-err { display: block; margin-top: 7px; font-size: 14px; font-weight: 600; color: #dc2626; }
 
-@media (min-width: 640px) {
-.delbar-overlay { align-items: center; }
-}
-
-.delbar-sheet {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: min(420px, 100%);
-  padding: 18px 18px calc(18px + env(safe-area-inset-bottom, 0px));
-  border-radius: 20px 20px 0 0;
-  background: #fff;
-}
-
-@media (min-width: 640px) {
-.delbar-sheet { border-radius: 20px; }
-}
-
-.delbar-sheet-head { display: flex; align-items: center; justify-content: space-between; }
-
-.delbar-sheet-head b { font-size: 17px; color: #1c1814; }
-
-.delbar-sheet-x { padding: 4px; border: 0; background: none; color: #6b7280; cursor: pointer; }
-
-.delbar-sheet-sub { margin: -4px 0 4px; font-size: 13px; color: #6b5f52; }
-
-.delbar-err { margin-top: -4px; font-size: 12px; font-weight: 600; color: #dc2626; }
-
-.delbar-submit { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.delbar-submit { margin-top: 14px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 
 .delbar { background: #fff !important; border-bottom: 2px solid var(--tertiary, #fb8500) !important; }
 
-.delbar-sheet {
-  width: 100%;
-  max-width: 980px;
-  margin: 0 auto;
-  border-radius: 20px 20px 0 0 !important;
-  padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
-}
-
-.delbar-overlay { align-items: flex-end !important; }
-
-.delbar-lbl { margin-top: 2px; font-size: 13px; font-weight: 700; color: #1c1814; }
+.delbar-lbl { display: block; margin-bottom: 7px; font-size: 14px; font-weight: 700; color: #1c1814; }
 
 .delbar-input2 {
   width: 100%;
-  min-height: 48px;
+  min-height: 54px;
   padding: 12px 14px;
-  border: 1px solid var(--dark-20, #82828250);
+  border: 1.5px solid var(--brand-300);
   border-radius: 12px;
-  background: #fafafa;
+  background: #fff;
   font: inherit;
   font-size: 15px;
   color: #1c1814;
@@ -147,8 +109,6 @@
 .delbar-input2.err { border-color: #dc2626; }
 
 .delbar-input2::placeholder { color: #a8a29e; }
-
-.delbar-overlay { z-index: 2147482000 !important; }
 
 @media (max-width: 520px) {
 .delbar-msg-fast { display: none; }

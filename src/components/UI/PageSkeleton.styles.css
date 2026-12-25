@@ -1,16 +1,16 @@
-.psk { position: relative; max-width: 680px; min-height: 100vh; margin: 0 auto; padding: 14px 16px 120px; background: #f0f0f4; display: flex; flex-direction: column; gap: 0; animation: pskIn .25s ease-out both; }
-.psk-top { height: 56px; display: flex; align-items: center; margin-bottom: 10px; }
-.psk-back { display: grid; place-items: center; width: 40px; height: 40px; margin-left: -6px; border: 0; background: none; color: #6b7280; cursor: pointer; }
-.psk-bar { display: block; flex: none; background: linear-gradient(90deg, #d9d9df 0%, #e6e6eb 40%, #d9d9df 80%) 0 0 / 260% 100%; animation: pskShine 1.3s linear infinite; }
-.psk-card { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; padding: 16px; border-radius: 22px; background: #fff; box-shadow: 0 1px 2px rgba(15, 23, 42, .03); }
-.psk-card + .psk-card { margin-top: 14px; }
+.app-shell:has(.psk) { max-width: none; }
+.psk { --x: max(20px, calc(50vw - 580px)); position: relative; min-height: 100vh; padding: 0 var(--x) 120px; background: #fff; display: flex; flex-direction: column; animation: pskIn .25s ease-out both; }
+.psk-top { height: 76px; display: flex; align-items: center; margin: 0 calc(var(--x) * -1) 24px; padding: 0 var(--x); background: var(--brand-100); }
+.psk-back { display: grid; place-items: center; width: 44px; height: 44px; margin-left: -10px; border: 0; background: none; color: var(--brand-900); cursor: pointer; }
+.psk-bar { display: block; flex: none; max-width: 640px; background: var(--brand-100); }
+.psk-card { display: flex; flex-direction: column; gap: 16px; max-width: 640px; padding: 20px 0; border-bottom: 1px solid var(--brand-200); }
 .psk-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.psk-div { height: 2px; margin: 0 -16px; background: #f0f0f4; }
+.psk-div { height: 1px; background: var(--brand-200); }
 .psk-dot { width: 20px; height: 20px; border-radius: 50%; }
-.psk-foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 24px; padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px)); border-radius: 22px 22px 0 0; background: #fff; box-shadow: 0 -6px 24px -18px rgba(15, 23, 42, .3); }
-.psk-foot > .psk-bar { flex: 1 1 50%; }
-.psk-foot-tx { flex: 1 1 50%; display: flex; flex-direction: column; gap: 12px; }
-@media (min-width: 720px) { .psk-foot { left: 50%; right: auto; width: 680px; transform: translateX(-50%); } }
-@keyframes pskShine { to { background-position: -260% 0; } }
+.psk-foot { display: none; }
 @keyframes pskIn { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .psk-bar { animation: none; } }
+/* One light over the whole page instead of one per bar */
+.psk { overflow: hidden; }
+.psk::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(100deg, rgb(255 255 255 / 0) 30%, rgb(255 255 255 / .65) 50%, rgb(255 255 255 / 0) 70%); transform: translateX(-100%); animation: pskPass 1.5s linear infinite; }
+@keyframes pskPass { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .psk::after { animation: none; } }

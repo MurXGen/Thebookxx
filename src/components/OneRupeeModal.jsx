@@ -3,8 +3,9 @@ import "./OneRupeeModal.styles.css";
 
 import BookCard from "@/components/BookCard";
 import { books } from "@/utils/book";
-import { AnimatePresence, motion } from "framer-motion";
-import { X, Sparkles, Clock, Lock } from "lucide-react";
+import { AnimatePresence } from "framer-motion";
+import { Sparkles, Clock, Lock } from "lucide-react";
+import Sheet from "@/components/UI/Sheet";
 import { useEffect, useMemo } from "react";
 
 /**
@@ -38,28 +39,6 @@ export default function OneRupeeModal({
         return 0;
       });
   }, []);
-
-  // Prevent body scroll while open
-  useEffect(() => {
-    if (isOpen) {
-      document.body.style.overflow = "hidden";
-    } else {
-      document.body.style.overflow = "auto";
-    }
-    return () => {
-      document.body.style.overflow = "auto";
-    };
-  }, [isOpen]);
-
-  // ESC closes
-  useEffect(() => {
-    if (!isOpen) return;
-    const handler = (e) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [isOpen, onClose]);
 
   // Subtitle based on mode
   const getSubtitle = () => {
@@ -98,93 +77,68 @@ export default function OneRupeeModal({
   return (
     <AnimatePresence>
       {isOpen && (
-        <motion.div
-          className="bill-modal-overlay"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onClick={onClose}
+        <Sheet
+          onClose={onClose}
+          icon={<Sparkles />}
+          title={headerTitle}
+          className="one-rupee-modal"
         >
-          <motion.div
-            className="bill-modal one-rupee-modal"
-            style={{ maxHeight: "85vh" }}
-            initial={{ y: "100%" }}
-            animate={{ y: 0 }}
-            exit={{ y: "100%" }}
-            transition={{ duration: 0.35, ease: "easeOut" }}
-            onClick={(e) => e.stopPropagation()}
+          {/* Scrollable body */}
+          <div
+            className="address-form-content"
+           
           >
-            {/* Header */}
-            <div className="bill-header">
-              <div className="flex flex-col gap-4">
-                <span className="weight-600 font-16 flex items-center gap-8">
-                  <Sparkles size={16} color="#fb8500" />
-                  {headerTitle}
-                </span>
-                {/* <span className="font-12 dark-50">{getSubtitle()}</span> */}
-              </div>
-              <span className="cursor-pointer" onClick={onClose}>
-                <X size={16} />
-              </span>
-            </div>
-
-            {/* Scrollable body */}
-            <div
-              className="address-form-content"
-              style={{ overflowY: "auto", maxHeight: "70vh" }}
-            >
-              {oneRupeeBooks.length > 0 ? (
-                <>
-                  <div className="one-rupee-stats flex flex-row items-center justify-between mb-12">
-                    <span className="font-12 dark-50">
-                      {oneRupeeBooks.length} books available at ₹1
-                    </span>
-                    {mode === "permanentUnlocked" && (
-                      <span className="font-12 green weight-600">Unlocked</span>
-                    )}
-                  </div>
-
-                  <div className="grid-2">
-                    {oneRupeeBooks.map((book) => (
-                      <BookCard key={book.id} book={book} />
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <div
-                  className="empty-state flex flex-col items-center gap-12"
-                  style={{ padding: "32px 16px" }}
-                >
-                  <span className="font-16 weight-500">
-                    No ₹1 books available right now
-                  </span>
+            {oneRupeeBooks.length > 0 ? (
+              <>
+                <div className="one-rupee-stats flex flex-row items-center justify-between mb-12">
                   <span className="font-12 dark-50">
-                    Check back soon for new deals!
+                    {oneRupeeBooks.length} books available at ₹1
                   </span>
+                  {mode === "permanentUnlocked" && (
+                    <span className="font-12 green weight-600">Unlocked</span>
+                  )}
                 </div>
-              )}
 
-              {/* Locked-state CTA at the bottom */}
-              {mode === "locked" && onAddBooksClick && (
-                <div className="mt-16 flex flex-col gap-8">
-                  <button
-                    className="pri-big-btn width100"
-                    onClick={() => {
-                      onAddBooksClick();
-                      onClose();
-                    }}
-                  >
-                    Add ₹{remainingForUnlock} more to unlock
-                  </button>
-                  <span className="font-12 dark-50 text-center">
-                    Browse the catalogue and add books worth ₹
-                    {remainingForUnlock} or more
-                  </span>
+                <div className="grid-2">
+                  {oneRupeeBooks.map((book) => (
+                    <BookCard key={book.id} book={book} />
+                  ))}
                 </div>
-              )}
-            </div>
-          </motion.div>
-        </motion.div>
+              </>
+            ) : (
+              <div
+                className="empty-state flex flex-col items-center gap-12"
+                style={{ padding: "32px 16px" }}
+              >
+                <span className="font-16 weight-500">
+                  No ₹1 books available right now
+                </span>
+                <span className="font-12 dark-50">
+                  Check back soon for new deals!
+                </span>
+              </div>
+            )}
+
+            {/* Locked-state CTA at the bottom */}
+            {mode === "locked" && onAddBooksClick && (
+              <div className="mt-16 flex flex-col gap-8">
+                <button
+                  className="pri-big-btn width100"
+                  onClick={() => {
+                    onAddBooksClick();
+                    onClose();
+                  }}
+                >
+                  Add ₹{remainingForUnlock} more to unlock
+                </button>
+                <span className="font-12 dark-50 text-center">
+                  Browse the catalogue and add books worth ₹
+                  {remainingForUnlock} or more
+                </span>
+              </div>
+            )}
+          </div>
+        </Sheet>
       )}
     </AnimatePresence>
   );

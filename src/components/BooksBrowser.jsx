@@ -1,61 +1,94 @@
 "use client";
-import "./BooksBrowser.styles.css";
-
-// /books — find a category fast: filter box, Popular / A–Z sort, the biggest
-// shelves featured on top, then every category as a crawlable link card.
-
-import { useMemo, useState } from "react";
+// /books and /category: find a category fast. Filter box, Popular / A–Z order,
+// the biggest shelves on top, then every category as a crawlable link.
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, Search, X, ChevronRight, BookOpen } from "lucide-react";
-import CartBar from "@/components/CartBar";
-import MobileBottomNav from "@/components/MobileBottomNav";
+import { ArrowRight, ChevronDown, Search, X } from "lucide-react";
+import BrowsePage, { BrowseHero } from "@/components/browse/BrowsePage";
 import SearchOverlay from "@/components/SearchOverlay";
+import { optImg } from "@/lib/optImg";
 
 const FEATURED = 4;
+const SMALL = 2; // categories with this many books or fewer sit together in "Others"
+const SHORTCUTS = [
+  { href: "/1rupee", name: "₹1 books", note: "One with every order" },
+  { href: "/combos", name: "Combos", note: "Two books, 10% off" },
+  { href: "/book-sets", name: "Box sets", note: "The whole series in a box" },
+  { href: "/quickreads", name: "QuickReads", note: "A book in 10 minutes" },
+];
 
-function Fan({ covers, color, big = false }) {
-  const list = covers.slice(0, 3);
+function FolderFace({ covers, label, note }) {
   return (
-    <span
-      className={`bkb-fan${big ? " big" : ""}`}
-      style={{ background: `linear-gradient(160deg, ${color}26, ${color}0d)` }}
-      aria-hidden="true"
-    >
-      {list.length ? (
-        list.map((src, i) => (
+    <>
+      <span className="lc-peek" aria-hidden="true">
+        {covers.map((src) => (
           // eslint-disable-next-line @next/next/no-img-element
-          <img key={src + i} src={src} alt="" loading="lazy" className={`bkb-cv n${list.length} i${i}`} />
-        ))
-      ) : (
-        <BookOpen size={24} style={{ color }} />
-      )}
-    </span>
+          <img key={src} src={optImg(src, 96)} alt="" loading="lazy" decoding="async" />
+        ))}
+      </span>
+      <span className="lc-folder">
+        <b>{label}</b>
+        <small>{note}</small>
+      </span>
+    </>
   );
 }
 
-function CatCard({ c, big = false }) {
+function Folder({ c }) {
   return (
-    <Link href={`/category/${c.slug}`} className={`bkb-card${big ? " big" : ""}`}>
-      <Fan covers={c.covers} color={c.color} big={big} />
-      <span className="bkb-body">
-        <span className="bkb-name">{c.label}</span>
-        <span className="bkb-meta">
-          {c.count} books
-          {c.from && <em>From ₹{c.from}</em>}
-        </span>
-      </span>
-      <ChevronRight size={16} className="bkb-go" aria-hidden="true" />
+    <Link href={`/category/${c.slug}`} className="lc-cat">
+      <FolderFace
+        covers={c.covers}
+        label={c.label}
+        note={
+          <>
+            {c.count} {c.count === 1 ? "book" : "books"}
+            {c.from && <span> from ₹{c.from}</span>}
+          </>
+        }
+      />
     </Link>
   );
 }
 
+// The last folder: opens the small categories underneath. Their links are always
+// in the page, so search engines still find them while it is closed.
+function Others({ list }) {
+  const [open, setOpen] = useState(false);
+  const shelf = useRef(null);
+  useEffect(() => {
+    if (open) shelf.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [open]);
+  return (
+    <>
+      <button
+        type="button"
+        className="lc-cat br-others"
+        aria-expanded={open}
+        aria-controls="br-others"
+        onClick={() => setOpen(!open)}
+        data-no-busy
+      >
+        <FolderFace
+          covers={[...new Set(list.map((c) => c.covers[c.covers.length - 1]).filter(Boolean))].slice(-3)}
+          label="Others"
+          note={open ? "Tap to close" : `${list.length} small categories`}
+        />
+        <ChevronDown size={22} aria-hidden="true" />
+      </button>
+      <div id="br-others" ref={shelf} className="br-folders br-others-in" hidden={!open}>
+        {list.map((c) => (
+          <Folder key={c.key} c={c} />
+        ))}
+      </div>
+    </>
+  );
+}
+
 export default function BooksBrowser({ categories, totalBooks }) {
-  const router = useRouter();
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("popular");
   const [searchOpen, setSearchOpen] = useState(false);
-  const [searchSeed, setSearchSeed] = useState("");
 
   const query = q.trim().toLowerCase();
   const list = useMemo(() => {
@@ -67,129 +100,111 @@ export default function BooksBrowser({ categories, totalBooks }) {
 
   const showFeatured = !query && sort === "popular";
   const featured = showFeatured ? list.slice(0, FEATURED) : [];
-  const rest = showFeatured ? list.slice(FEATURED) : list;
-
-  const openSearch = (seed = "") => {
-    setSearchSeed(seed);
-    setSearchOpen(true);
-  };
+  const after = showFeatured ? list.slice(FEATURED) : list;
+  const few = query ? [] : after.filter((c) => c.count <= SMALL);
+  const others = few.length > 1 ? few : []; // a lone small one keeps its own folder
+  const rest = others.length ? after.filter((c) => c.count > SMALL) : after;
 
   return (
-    <>
-      <header className="bkb-top">
-        <div className="bkb-top-in">
-          <button type="button" className="bkb-icon" onClick={() => router.push("/")} aria-label="Go back">
-            <ArrowLeft size={20} />
-          </button>
-          <span className="bkb-top-title">Categories</span>
-          <button type="button" className="bkb-icon" onClick={() => openSearch()} aria-label="Search books">
-            <Search size={20} />
-          </button>
-        </div>
-      </header>
-
-      <main className="bkb">
-        <div className="bkb-hero">
-          <h1>Browse books by category</h1>
-          <p>
-            {categories.length} categories · {totalBooks}+ books · Cash on Delivery
-          </p>
-        </div>
-
-        <div className="bkb-tools">
-          <label className="bkb-find">
-            <Search size={17} aria-hidden="true" />
+    <BrowsePage>
+      <BrowseHero crumbs={[{ label: "Categories" }]} title="Browse books by category" mark="category">
+        <p>
+          {categories.length} categories, {totalBooks}+ books, Cash on Delivery across India.
+        </p>
+        <div className="br-tools">
+          <label className="br-find">
+            <Search size={19} aria-hidden="true" />
             <input
               type="search"
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Find a category"
               aria-label="Find a category"
+              autoComplete="off"
             />
             {q && (
-              <button type="button" onClick={() => setQ("")} aria-label="Clear">
-                <X size={16} />
+              <button type="button" onClick={() => setQ("")} aria-label="Clear" data-no-busy>
+                <X size={18} />
               </button>
             )}
           </label>
-          <div className="bkb-sort" role="tablist" aria-label="Sort categories">
+          <div className="br-order" role="group" aria-label="Order of categories">
             {[
               ["popular", "Popular"],
               ["az", "A–Z"],
             ].map(([k, l]) => (
-              <button
-                key={k}
-                type="button"
-                role="tab"
-                aria-selected={sort === k}
-                className={sort === k ? "on" : ""}
-                onClick={() => setSort(k)}
-                data-no-busy
-              >
+              <button key={k} type="button" aria-pressed={sort === k} onClick={() => setSort(k)} data-no-busy>
                 {l}
               </button>
             ))}
           </div>
         </div>
+      </BrowseHero>
 
-        {featured.length > 0 && (
-          <section className="bkb-sec" aria-labelledby="bkb-top-h">
-            <h2 id="bkb-top-h" className="bkb-h2">Biggest shelves</h2>
-            <div className="bkb-feat">
-              {featured.map((c) => (
-                <CatCard key={c.key} c={c} big />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {rest.length > 0 && (
-          <section className="bkb-sec" aria-labelledby="bkb-all-h">
-            <h2 id="bkb-all-h" className="bkb-h2">
-              {query ? `${list.length} match${list.length === 1 ? "" : "es"}` : showFeatured ? "More categories" : "All categories"}
-            </h2>
-            <div className="bkb-grid">
-              {rest.map((c) => (
-                <CatCard key={c.key} c={c} />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {list.length === 0 && (
-          <div className="bkb-empty">
-            <b>No category called “{q.trim()}”</b>
-            <span>It might still be a book title or an author.</span>
-            <button type="button" className="bkb-empty-btn" onClick={() => openSearch(q.trim())}>
-              <Search size={16} /> Search books for “{q.trim()}”
-            </button>
+      {featured.length > 0 && (
+        <section className="lc br-shelf" aria-labelledby="bkb-top-h">
+          <h2 id="bkb-top-h">Biggest shelves</h2>
+          <div className="br-folders big">
+            {featured.map((c) => (
+              <Folder key={c.key} c={c} />
+            ))}
           </div>
-        )}
-
-        <section className="bkb-seo" aria-labelledby="bkb-seo-h">
-          <h2 id="bkb-seo-h">Buy books online by category</h2>
-          <p>
-            TheBookX stocks {totalBooks}+ genuine books across {categories.length} categories, from{" "}
-            {categories.slice(0, 6).map((c, i, arr) => (
-              <span key={c.key}>
-                <Link href={`/category/${c.slug}`}>{c.label.toLowerCase()}</Link>
-                {i < arr.length - 2 ? ", " : i === arr.length - 2 ? " and " : ""}
-              </span>
-            ))}{" "}
-            to niche shelves. Every order ships within a day with Cash on Delivery, free delivery above ₹249 and
-            7-day replacement.
-          </p>
         </section>
-      </main>
+      )}
 
-      <CartBar />
-      <MobileBottomNav />
-      <SearchOverlay
-        key={searchSeed}
-        open={searchOpen}
-        initialQuery={searchSeed}
-        onClose={() => setSearchOpen(false)}
-      />
-    </>
+      {showFeatured && (
+        <nav className="br-short" aria-label="More ways to shop">
+          {SHORTCUTS.map((s) => (
+            <Link key={s.href} href={s.href}>
+              <b>{s.name}</b>
+              <small>{s.note}</small>
+              <ArrowRight size={20} aria-hidden="true" />
+            </Link>
+          ))}
+        </nav>
+      )}
+
+      {rest.length > 0 && (
+        <section className="lc br-shelf" aria-labelledby="bkb-all-h">
+          <h2 id="bkb-all-h">
+            {query ? `${list.length} match${list.length === 1 ? "" : "es"}` : showFeatured ? "More categories" : "All categories"}
+          </h2>
+          <div className="br-folders">
+            {rest.map((c) => (
+              <Folder key={c.key} c={c} />
+            ))}
+            {others.length > 0 && <Others list={others} />}
+          </div>
+        </section>
+      )}
+
+      {list.length === 0 && (
+        <div className="lk br-none">
+          <p className="lk-none">
+            No category called “{q.trim()}”. It might be a book or an author.
+            <button type="button" onClick={() => setSearchOpen(true)}>
+              Search books for “{q.trim()}”
+            </button>
+          </p>
+        </div>
+      )}
+
+      <section className="br-words" aria-labelledby="bkb-seo-h">
+        <h2 id="bkb-seo-h">Buy books online by category</h2>
+        <p>
+          TheBookX stocks {totalBooks}+ genuine books across {categories.length} categories, from{" "}
+          {categories.slice(0, 6).map((c, i, arr) => (
+            <span key={c.key}>
+              <Link href={`/category/${c.slug}`}>{c.label.toLowerCase()}</Link>
+              {i < arr.length - 2 ? ", " : i === arr.length - 2 ? " and " : ""}
+            </span>
+          ))}{" "}
+          to niche shelves. Every order ships within a day with Cash on Delivery, free delivery above ₹249 and
+          7-day replacement.
+        </p>
+      </section>
+
+      <SearchOverlay key={searchOpen ? q : ""} open={searchOpen} initialQuery={q.trim()} onClose={() => setSearchOpen(false)} />
+    </BrowsePage>
   );
 }

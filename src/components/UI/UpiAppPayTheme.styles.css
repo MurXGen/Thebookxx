@@ -1,0 +1,42 @@
+/* "Pay in your UPI app" pop-up in the "Marker" theme. */
+.bill-modal.upm-sheet { background: #fff; color: var(--brand-900); font-family: var(--lab-sans), system-ui, sans-serif; }
+.upm-sheet :is(p, span, small, b, button, li) { font-family: inherit; }
+.upm-sheet .bill-header { border: 0; background: none; }
+.upm-sheet .bill-header .font-16, .upm-sheet .upm-title { font-family: var(--lab-display), system-ui, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -.02em; color: var(--brand-900); }
+.upm-sheet :is(.upm-text, .upv-sub) { font-size: 16.5px; line-height: 1.45; color: var(--brand-800); }
+.upm-sheet .upm-text b { color: var(--brand-900); }
+.upm-sheet .upm-fly-qr { background: var(--brand-500); color: var(--brand-900); }
+.upm-sheet .upm-device { background: var(--brand-900); }
+.upm-sheet .upm-device-check { background: #0f7049; }
+.upm-sheet .upm-check { padding: 13px 15px; border: 0; border-radius: 15px; background: #e6f3ec; font-size: 16px; color: #0f7049; }
+.upm-sheet .upm-check-icbtn { width: 44px; height: 44px; border-radius: 13px; color: #0f7049; }
+.upm-sheet .upm-check-btn { height: 44px; border-radius: 13px; font-size: 15px; }
+.upm-sheet .upm-steps-lbl { font-size: 17px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--brand-900); }
+.upm-sheet .upm-step { border: 0; border-radius: 16px; background: var(--brand-50); }
+.upm-sheet .upm-step-n { width: 26px; height: 26px; background: var(--brand-900); font-size: 15px; font-weight: 700; }
+.upm-sheet .upm-step-icon { color: var(--brand-900); }
+.upm-sheet .upm-step-tx { font-size: 15px; font-weight: 500; color: var(--brand-900); }
+.upm-sheet .upm-scan-line { background: var(--brand-500); box-shadow: none; }
+.upm-sheet .upm-cta { min-height: 58px; border-radius: 16px !important; background: var(--brand-500); color: var(--brand-900); font-size: 18px !important; font-weight: 700; }
+.upm-sheet .upm-cancel { min-height: 46px; font-size: 16px; color: var(--brand-800); }
+.upm-sheet .upv-track { stroke: var(--brand-100); }
+.upm-sheet .upv-prog { stroke: var(--brand-500); }
+.upm-sheet .upv-ring::after { background: radial-gradient(circle, rgba(251, 133, 0, .14), transparent 70%); }
+.upm-sheet .upv-ring-in b { font-weight: 700; color: var(--brand-900); }
+.upm-sheet .upv-shield { color: var(--brand-900); }
+.upm-sheet .upv-steps li { font-size: 15px; font-weight: 500; color: var(--brand-800); }
+.upm-sheet .upv-steps li.on { font-weight: 600; color: var(--brand-900); }
+.upm-sheet .upv-steps li.done { color: #0f7049; }
+.upm-sheet .upv-steps li.done > span { border-color: #0f7049; background: #0f7049; }
+.upm-sheet .upv-steps li.on > span { border-color: var(--brand-500); }
+.upm-sheet .upv-steps li.on > span::after { background: var(--brand-500); }
+.upm-sheet .upv-steps li + li::before { background: var(--brand-200); }
+.upm-sheet .upv-qbtn { height: 52px; border: 2px solid var(--brand-200); border-radius: 15px; font-size: 16px; color: var(--brand-900); }
+.upm-sheet .upv-qbtn.on { background: #e6f3ec; }
+.upm-sheet .upv-qr { border: 2px solid var(--brand-200); border-radius: 15px; background: #fff; }
+.upm-sheet .upv-qr summary { min-height: 48px; font-size: 16px; font-weight: 600; color: var(--brand-900); }
+.upm-sheet .upv-qr-side small { font-size: 15px; color: var(--brand-800); }
+.upm-sheet .upv-chip { height: 44px; border: 2px solid var(--brand-200); font-size: 15px; color: var(--brand-900); }
+.upm-sheet .upv-btn { height: 54px; border: 2px solid var(--brand-200); border-radius: 15px; font-size: 17px; font-weight: 600; color: var(--brand-900); }
+.upm-sheet .upv-btn.pri { border-color: var(--brand-500); background: var(--brand-500); font-weight: 700; }
+.upm-sheet button[class*="cod"] { min-height: 44px; font-size: 15.5px; color: var(--brand-900); }

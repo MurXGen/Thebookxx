@@ -1,8 +1,9 @@
 import "./page.styles.css";
 // app/author/page.js
 import { books } from "@/utils/book";
-import Link from "next/link";
-import { BookOpen } from "lucide-react";
+import { getCategoryLabel } from "@/utils/catalogueUtils";
+import BrowsePage, { BrowseHero } from "@/components/browse/BrowsePage";
+import AuthorsList from "@/components/AuthorsList";
 
 function slugify(text) {
   return text
@@ -42,6 +43,7 @@ export default function AuthorsPage() {
         slug,
         bookCount: 0,
         genres: new Set(),
+        cover: book.image,
       });
     }
     const a = authorMap.get(slug);
@@ -79,54 +81,18 @@ export default function AuthorsPage() {
   };
 
   return (
-    <>
+    <BrowsePage>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
-      <div
-        className="section-680 authors-page flex flex-col gap-20"
-        style={{ padding: "20px 16px 64px" }}
-      >
-        <nav className="breadcrumbs" style={{ fontSize: "14px", color: "#666" }}>
-          <Link href="/" style={{ color: "#fb8500" }}>
-            Home
-          </Link>
-          <span> / </span>
-          <span style={{ color: "#374151" }}>Authors</span>
-        </nav>
-
-        <header className="authors-hero">
-          <h1 className="authors-hero-title">Our Authors</h1>
-          <p className="authors-hero-sub">
-            Browse {authors.length} authors and {totalBooks}+ books — buy online
-            at the lowest prices, starting at just ₹1.
-          </p>
-        </header>
-
-        <div className="authors-grid">
-          {authors.map((author) => (
-            <Link
-              key={author.slug}
-              href={`/author/${author.slug}`}
-              className="author-card"
-              aria-label={`Browse ${author.bookCount} books by ${author.name}`}
-            >
-              <span className="author-card-avatar">{author.name[0]}</span>
-              <span className="author-card-body">
-                <span className="author-card-name">{author.name}</span>
-                <span className="author-card-meta">
-                  <BookOpen size={12} />
-                  {author.bookCount} {author.bookCount === 1 ? "book" : "books"}
-                  {author.genres[0]
-                    ? ` · ${author.genres[0].replace(/-/g, " ")}`
-                    : ""}
-                </span>
-              </span>
-            </Link>
-          ))}
-        </div>
-      </div>
-    </>
+      <BrowseHero crumbs={[{ label: "Authors" }]} title="Our Authors" mark="Authors">
+        <p>
+          Browse {authors.length} authors and {totalBooks}+ books — buy online
+          at the lowest prices, starting at just ₹1.
+        </p>
+      </BrowseHero>
+      <AuthorsList authors={authors.map((a) => ({ ...a, genres: undefined, genre: a.genres[0] ? getCategoryLabel(a.genres[0]) : "" }))} />
+    </BrowsePage>
   );
 }

@@ -28,7 +28,7 @@ const LAYERS = {
 };
 const INDIA_CENTER = [22.6, 79.0];
 // Below this zoom a pin can't mark a door (it covers a whole neighbourhood).
-const MIN_PIN_ZOOM = 16;
+const MIN_PIN_ZOOM = 17;
 
 function loadLeaflet() {
   return new Promise((resolve) => {
@@ -58,7 +58,7 @@ function loadLeaflet() {
   });
 }
 
-export default function MapPinPicker({ open, initial, searchQuery, onClose, onConfirm }) {
+export default function MapPinPicker({ open, initial, searchQuery, locate, onClose, onConfirm }) {
   const elRef = useRef(null);
   const mapRef = useRef(null);
   const tileRef = useRef(null);
@@ -69,6 +69,35 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
   const [zoom, setZoom] = useState(5);
   const [locating, setLocating] = useState(false);
   const [locErr, setLocErr] = useState("");
+  const [off, setOff] = useState(0); // metres the phone may be off by
+  const located = useRef(false);
+
+  const findMe = () => {
+    setLocErr("");
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocErr("This device can't share its location. Move the map to your door instead.");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setLocating(false);
+        if (!mapRef.current) return;
+        located.current = true;
+        setOff(Math.round(pos.coords.accuracy || 0));
+        mapRef.current.setView([pos.coords.latitude, pos.coords.longitude], 18);
+      },
+      (err) => {
+        setLocating(false);
+        setLocErr(
+          err && err.code === 1
+            ? "Location is off for this site. Move the map to your door instead."
+            : "We couldn't find you right now. Move the map to your door instead.",
+        );
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 },
+    );
+  };
 
   // Build the map when the sheet opens; tear it down when it closes.
   useEffect(() => {
@@ -76,6 +105,8 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
     let dead = false;
     setFailed(false);
     setLocErr("");
+    setOff(0);
+    located.current = false;
     setLayer("streets");
     (async () => {
       const L = await loadLeaflet();
@@ -90,7 +121,7 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
       const map = L.map(elRef.current, {
         zoomControl: false,
         attributionControl: true,
-      }).setView(start, initial ? (initial.accuracy > 150 ? 16 : 18) : 5);
+      }).setView(start, initial ? (initial.accuracy > 150 ? 17 : 18) : 5);
       L.control.zoom({ position: "bottomright" }).addTo(map);
       tileRef.current = L.tileLayer(LAYERS.streets.url, {
         maxZoom: 19,
@@ -105,7 +136,9 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
       setZoom(map.getZoom());
       setReady(true);
       // The sheet slides in — re-measure once it has settled.
-      setTimeout(() => map.invalidateSize(), 320);
+      setTimeout(() => !dead && map.invalidateSize(), 320);
+      // Tapped "Pin my exact spot": ask for their location straight away.
+      if (locate && !initial) findMe();
 
       // No earlier pin → start on the shopper's pincode / city.
       if (!initial && searchQuery) {
@@ -113,7 +146,7 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
           const r = await fetch(`/api/geocode?q=${encodeURIComponent(searchQuery)}`).then((x) =>
             x.json(),
           );
-          if (!dead && r?.result && mapRef.current) {
+          if (!dead && r?.result && mapRef.current && !located.current) {
             mapRef.current.setView([r.result.lat, r.result.lng], 15);
           }
         } catch {
@@ -142,30 +175,6 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
       attribution: LAYERS[layer].attribution,
     }).addTo(map);
   }, [layer, ready]);
-
-  const useMyLocation = () => {
-    setLocErr("");
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocErr("Location isn't available on this device — drag the map instead.");
-      return;
-    }
-    setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setLocating(false);
-        mapRef.current?.setView([pos.coords.latitude, pos.coords.longitude], 18);
-      },
-      (err) => {
-        setLocating(false);
-        setLocErr(
-          err && err.code === 1
-            ? "Location permission is off — drag the map to your door instead."
-            : "Couldn't find you right now — drag the map to your door instead.",
-        );
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
-    );
-  };
 
   const canConfirm = ready && !moving && zoom >= MIN_PIN_ZOOM;
   const confirm = () => {
@@ -212,21 +221,25 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
             </button>
             <div className="psh-head">
               <MapPin size={22} aria-hidden="true" />
-              <h3 id="mpp-h">Pin your delivery location</h3>
+              <h3 id="mpp-h">Pin your exact spot</h3>
             </div>
-            <p>Move the map so the pin sits right on your door.</p>
+            <p>
+              {off > 25
+                ? `Your phone may be about ${off > 999 ? `${Math.round(off / 1000)} km` : `${off} m`} off. Move the map until the pin is on your door.`
+                : "Move the map until the pin is on your door."}
+            </p>
 
             <div className="mpp-map-wrap">
               <div ref={elRef} className="mpp-map" />
               {!ready && !failed && (
                 <div className="mpp-state">
-                  <Loader2 size={20} className="mpp-spin" /> Loading map…
+                  <span className="bxl" style={{ "--s": "21px" }} aria-hidden="true" /> Loading map…
                 </div>
               )}
               {failed && (
                 <div className="mpp-state">
                   {initial
-                    ? "The map couldn't load, but we have your location. Tap confirm to use it."
+                    ? "The map couldn't load, but we have your location. Tap save to use it."
                     : "The map couldn't load. Your typed address is enough, you can close this."}
                 </div>
               )}
@@ -262,7 +275,7 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
                   <button
                     type="button"
                     className="mpp-locate"
-                    onClick={useMyLocation}
+                    onClick={findMe}
                     disabled={locating}
                   >
                     {locating ? (
@@ -286,10 +299,10 @@ export default function MapPinPicker({ open, initial, searchQuery, onClose, onCo
             >
               {canConfirm || !ready ? (
                 <>
-                  <Check size={17} strokeWidth={2.6} /> Confirm this location
+                  <Check size={17} strokeWidth={2.6} /> Save this spot
                 </>
               ) : (
-                "Zoom in to your exact spot"
+                "Zoom in to your door"
               )}
             </button>
             <button type="button" className="cdp-skip" onClick={onClose}>

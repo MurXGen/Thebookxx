@@ -1,7 +1,6 @@
 import "./page.styles.css";
 // app/list-your-books/page.js — Sell/list your books with TheBookX.
-import Navbar from "@/components/Navbar";
-import Breadcrumbs from "@/components/UI/Breadcrumbs";
+import BrowsePage, { BrowseFaq, BrowseHero } from "@/components/browse/BrowsePage";
 import ListBooksForm from "@/components/ListBooksForm";
 import Script from "next/script";
 import {
@@ -11,9 +10,6 @@ import {
   TrendingUp,
   Megaphone,
   ShieldCheck,
-  FileText,
-  MessageCircle,
-  PackageCheck,
 } from "lucide-react";
 
 const CANONICAL = "https://thebookx.in/list-your-books";
@@ -86,17 +82,14 @@ const benefits = [
 
 const steps = [
   {
-    icon: FileText,
     title: "1. Share your details",
-    desc: "Fill the short form below with your titles and the add-ons you want.",
+    desc: "Fill the short form with your titles and the add-ons you want.",
   },
   {
-    icon: MessageCircle,
     title: "2. Chat on WhatsApp",
     desc: "We instantly open WhatsApp with your request so we can align on pricing & scope.",
   },
   {
-    icon: PackageCheck,
     title: "3. Go live & sell",
     desc: "We list, optimize and promote your books — you start receiving orders.",
   },
@@ -162,9 +155,7 @@ export default function ListYourBooksPage() {
   };
 
   return (
-    <>
-      <Navbar />
-
+    <BrowsePage>
       <Script
         id="lyb-service"
         type="application/ld+json"
@@ -181,85 +172,45 @@ export default function ListYourBooksPage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
       />
 
-      <main className="lb-page">
-        <div className="lb-container">
-          <div className="lb-breadcrumb">
-            <Breadcrumbs items={[{ label: "List Your Books" }]} />
-          </div>
+      <BrowseHero crumbs={[{ label: "List Your Books" }]} title="List your books on TheBookX" mark="TheBookX">
+        <p>
+          Get your titles in front of thousands of readers across India.
+          List a single book, an entire author catalogue, or your full
+          publishing house — and let us handle selling, delivery and
+          marketing.
+        </p>
+        <p className="ly-who">For authors, publishers &amp; brands. Free to submit.</p>
+      </BrowseHero>
 
-          {/* ===== Hero ===== */}
-          <section className="lb-hero">
-            <span className="lb-hero-badge">
-              {" "}
-              For authors, publishers & brands
-            </span>
-            <h1 className="lb-hero-title">
-              List your books on <span className="lb-accent">TheBookX</span>
-            </h1>
-            <p className="lb-hero-sub">
-              Get your titles in front of thousands of readers across India.
-              List a single book, an entire author catalogue, or your full
-              publishing house — and let us handle selling, delivery and
-              marketing.
-            </p>
-            <a href="#list-form" className="lb-hero-cta">
-              Start listing — it&apos;s free to submit
-            </a>
-          </section>
+      <div className="ly-main">
+        <ListBooksForm />
+        <section className="ly-steps" aria-labelledby="ly-steps-h">
+          <h2 id="ly-steps-h">How it works</h2>
+          <ol>
+            {steps.map(({ title, desc }) => (
+              <li key={title}>
+                <h3>{title}</h3>
+                <p>{desc}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+      </div>
 
-          {/* ===== Why list with us ===== */}
-          <section className="lb-section">
-            <h2 className="lb-section-title">
-              Why authors & publishers list with us
-            </h2>
-            <div className="lb-benefits">
-              {benefits.map(({ icon: Icon, title, desc }) => (
-                <div className="lb-benefit" key={title}>
-                  <span className="lb-benefit-icon">
-                    <Icon size={22} />
-                  </span>
-                  <h3 className="lb-benefit-title">{title}</h3>
-                  <p className="lb-benefit-desc">{desc}</p>
-                </div>
-              ))}
-            </div>
-          </section>
+      <section className="ly-why" aria-labelledby="ly-why-h">
+        <h2 id="ly-why-h">Why authors &amp; publishers list with us</h2>
+        <ul>
+          {benefits.map(({ icon: Icon, title, desc }) => (
+            <li key={title}>
+              <Icon size={26} strokeWidth={1.8} aria-hidden="true" />
+              <h3>{title}</h3>
+              <p>{desc}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
 
-          {/* ===== How it works ===== */}
-          <section className="lb-section">
-            <h2 className="lb-section-title">How it works</h2>
-            <div className="lb-steps">
-              {steps.map(({ icon: Icon, title, desc }) => (
-                <div className="lb-step" key={title}>
-                  <span className="lb-step-icon">
-                    <Icon size={20} />
-                  </span>
-                  <h3 className="lb-step-title">{title}</h3>
-                  <p className="lb-step-desc">{desc}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* ===== Form ===== */}
-          <section className="lb-section lb-form-section">
-            <ListBooksForm />
-          </section>
-
-          {/* ===== FAQ ===== */}
-          <section className="lb-section">
-            <h2 className="lb-section-title">Frequently asked questions</h2>
-            <div className="lb-faq-list">
-              {faqs.map((f, i) => (
-                <div className="lb-faq-item" key={i}>
-                  <h3 className="lb-faq-q">{f.q}</h3>
-                  <p className="lb-faq-a">{f.a}</p>
-                </div>
-              ))}
-            </div>
-          </section>
-        </div>
-      </main>
-    </>
+      <BrowseFaq title="Frequently asked questions" faqs={faqs} />
+    </BrowsePage>
   );
 }

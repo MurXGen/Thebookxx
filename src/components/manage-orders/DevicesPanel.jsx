@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { RefreshCw, Search, X, MapPin, ShoppingBag, Clock, Check, Phone } from "lucide-react";
 import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
-import { ADMIN_CODE_KEY } from "@/lib/adminCode";
+import { ADMIN_CODE_KEY, adminSignIn } from "@/lib/adminCode";
 
 function adminCode() {
   try {
@@ -176,16 +176,11 @@ export default function DevicesPanel() {
       {needCode && (
         <form
           className="vz-code"
-          onSubmit={(e) => {
+          onSubmit={async (e) => {
             e.preventDefault();
             const c = codeInput.trim();
             if (!c) return;
-            try {
-              localStorage.setItem(ADMIN_CODE_KEY, c);
-              sessionStorage.setItem(ADMIN_CODE_KEY, c);
-            } catch {
-              /* ignore */
-            }
+            await adminSignIn(c);
             setCodeInput("");
             load();
           }}

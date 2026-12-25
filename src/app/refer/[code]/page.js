@@ -1,9 +1,11 @@
 "use client";
+import "@/components/lab/Lab.styles.css";
 import "./page.styles.css";
 
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { Gift, Loader2, BookOpen } from "lucide-react";
+import ThemeOnBody from "@/components/lab/ThemeOnBody";
+import { Gift, BookOpen } from "lucide-react";
 
 // Friend opens thebookx.in/refer/ABC123 → we validate the code, remember it,
 // then send them to the profile page to enter their number and apply it.
@@ -48,21 +50,22 @@ export default function ReferCapture() {
   }, [code, router]);
 
   return (
-    <div className="refer-capture">
-      <div className="refer-capture-card">
+    <main className="lab refer">
+      <ThemeOnBody />
+      <div className="refer-in">
         {valid === false ? (
           <>
-            <div className="refer-capture-ic refer-capture-ic-muted">
-              <BookOpen size={28} />
-            </div>
-            <h1 className="refer-capture-title">This link isn&apos;t valid</h1>
-            <p className="refer-capture-sub">
+            <BookOpen size={40} strokeWidth={1.6} />
+            <h1>
+              This link <span className="lab-mark">isn&apos;t valid</span>
+            </h1>
+            <p>
               The referral code looks incorrect or expired. You can still shop
               all our books at ₹1 and up!
             </p>
             <button
               type="button"
-              className="refer-capture-btn"
+              className="refer-btn"
               onClick={() => router.replace("/")}
             >
               Start shopping
@@ -70,21 +73,21 @@ export default function ReferCapture() {
           </>
         ) : (
           <>
-            <div className="refer-capture-ic">
-              <Gift size={30} />
-            </div>
-            <h1 className="refer-capture-title">You&apos;ve been invited! 🎁</h1>
-            <p className="refer-capture-sub">
+            <Gift size={40} strokeWidth={1.6} />
+            <h1>
+              You&apos;ve been <span className="lab-mark">invited</span>
+            </h1>
+            <p>
               A friend gifted you a welcome reward on your first TheBookX order.
               Taking you to claim it…
             </p>
-            <div className="refer-capture-loading">
-              <Loader2 size={18} className="refer-capture-spin" />
+            <div className="refer-wait">
+              <span className="bxl" style={{ "--s": "25px" }} aria-hidden="true" />
               <span>Setting things up…</span>
             </div>
           </>
         )}
       </div>
-    </div>
+    </main>
   );
 }

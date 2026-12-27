@@ -240,7 +240,15 @@ import {
   sendOrderStatusEmail,
   reviewBooksFor,
 } from "@/utils/orderEmail";
-import { getDeliveryCharge, isCareFeeBand } from "@/utils/cartOffers";
+import { BillCompare, ChangeReview, billChanges } from "@/components/manage-orders/EditPreview";
+import {
+  FREE_DELIVERY_BASE_AT,
+  FREE_DELIVERY_OFFER_AT,
+  BELOW_FREE_FEE,
+  expressReplacesStandard,
+  getDeliveryCharge,
+  isCareFeeBand,
+} from "@/utils/cartOffers";
 import { trackingUrl } from "@/utils/trackingLink";
 import { DELIVERY_DATE_COL, parseDeliveryDate } from "@/lib/deliveryEta";
 import DeliveryDateSheet, { currentDelivery, fmtIstDay } from "@/components/manage-orders/DeliveryDateSheet";
@@ -256,7 +264,7 @@ import {
   rememberHandoff,
   takeHandoffPhones,
 } from "@/utils/trustpilotAsk";
-import { goOrder, GO_PROFILE, GO_REVIEW, GO_STORE } from "@/lib/goLinks";
+import { goOrder, goOrders, GO_PROFILE, GO_REVIEW, GO_STORE } from "@/lib/goLinks";
 import {
   classifyOrderProduct,
   productFromTracking,
@@ -464,8 +472,7 @@ const downloadCsv = (filename, headers, rows) => {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 };
 
-// Customer links in messages go through tracking.thebookx.in/go so they share
-// with a TheBookX preview card (src/lib/goLinks.js), then open the store page.
+// Customer links in messages are plain thebookx.in pages (src/lib/goLinks.js).
 const PROFILE_URL = GO_PROFILE;
 
 // Speed Post or not: a booked tracking ID decides (E… Speed, C… Contractual);
@@ -623,7 +630,7 @@ const waMessages = (order) => {
     `\n\n━━━━━━━━━━━━━━` +
     (orderId ? `\n📦 *Order ID:* ${orderId}` : "") +
     `\n🔗 *Order:* ${orderDetailUrl}` +
-    `\n👤 *Profile:* ${PROFILE_URL}` +
+    `\n👤 *All orders:* ${goOrders(phone10)}` +
     (tracking
       ? `\n🚚 *Tracking ID:* ${tracking}\n📍 *Track live:* ${trackingUrl(tracking)}`
       : "") +
@@ -1093,6 +1100,23 @@ const payModeOf = (paymentType, advancePaid) => {
   if (/cash|cod/i.test(t)) return "cod";
   if (/card|gift/i.test(t)) return "card";
   return "upi";
+};
+
+// The free-delivery offer (from ₹179 instead of ₹249) is remembered only on the
+// customer's phone, so here it's read from the bill the order was placed with.
+const inOfferBand = (sub, hasOneRupee = false) =>
+  !hasOneRupee && sub >= FREE_DELIVERY_OFFER_AT && sub < FREE_DELIVERY_BASE_AT;
+const paidOfferDelivery = (order) => {
+  // A free delivery (0) reaches this page as a blank cell.
+  const n = (k) => parseFloat(String(order?.[k] ?? "").replace(/[^\d.-]/g, "")) || 0;
+  return inOfferBand(n("Subtotal")) && n("Delivery Charge") < BELOW_FREE_FEE;
+};
+// Delivery by the store's rules, with the ₹69 left out when the offer was claimed.
+const orderDeliveryCharge = (sub, isFaster, hasOneRupee, claimed) => {
+  const fee = getDeliveryCharge(sub, isFaster, hasOneRupee);
+  if (!claimed || !inOfferBand(sub, hasOneRupee)) return fee;
+  if (isFaster && expressReplacesStandard(sub, hasOneRupee)) return fee; // no ₹69 in it
+  return Math.max(0, fee - getDeliveryCharge(sub, false, hasOneRupee));
 };
 
 // Confirm queue: "12m", "3h 5m", "2d 4h" since the order came in.
@@ -14677,7 +14701,7 @@ export default function ManageOrdersPage() {
       // Re-tier delivery on the new subtotal; keep gift/COD fees as recorded.
       const giftFee = parseFloat(rbOrder["Gift Wrap Charge"]) || 0;
       const isFaster = /faster|express/i.test(rbOrder["Delivery Type"] || "");
-      const autoDel = getDeliveryCharge(newSubtotal, isFaster, false);
+      const autoDel = orderDeliveryCharge(newSubtotal, isFaster, false, paidOfferDelivery(rbOrder));
       const delivery =
         bkEdits.delivery !== undefined && bkEdits.delivery !== ""
           ? Math.max(0, Math.round(Number(bkEdits.delivery) || 0))
@@ -14753,11 +14777,7 @@ export default function ManageOrdersPage() {
     const refund = !isCOD && extra < 0 ? -extra : 0;
     return { isCOD, paid, oldTotal, extra, increase, bal, walletUse, remaining, refund, payable: Math.max(0, newTotal - walletUse) };
   };
-  const payLinkFor = (order) => {
-    const origin = typeof window !== "undefined" ? window.location.origin : "https://thebookx.in";
-    const p10 = String(order?.["Phone Number"] || "").replace(/\D/g, "").slice(-10);
-    return `${origin}/profile/${p10}/orders/${encodeURIComponent(order?.["Order ID"] || "")}?pay=online`;
-  };
+  const payLinkFor = (order) => goOrder(order?.["Order ID"], order?.["Phone Number"], { pay: true });
   // mode: "online" | "cod" | "none". what: short reason for the Wallet tab.
   const applyBookSettle = async ({ order, newTotal, bookFields, localPatch, mode, what, lead }) => {
     const st = settleOf(order, newTotal);
@@ -14909,7 +14929,7 @@ export default function ManageOrdersPage() {
     const couponDiscount = Math.max(0, ed("coupon") ?? num("Coupon Discount"));
     const walletApplied = num("Wallet Applied");
     const isFaster = /faster|express/i.test(abOrder["Delivery Type"] || "");
-    const autoDelivery = getDeliveryCharge(newSubtotal, isFaster, false);
+    const autoDelivery = orderDeliveryCharge(newSubtotal, isFaster, false, paidOfferDelivery(abOrder));
     const delivery = Math.max(0, ed("delivery") ?? autoDelivery);
     const freeDelivery = delivery === 0;
     const adjust = ed("adjust") ?? 0;
@@ -15196,7 +15216,7 @@ export default function ManageOrdersPage() {
     const walletApplied = num("Wallet Applied");
     const isFaster = /faster|express/i.test(rmOrder["Delivery Type"] || "");
     const delivery = newLines.length
-      ? getDeliveryCharge(newSubtotal, isFaster, false)
+      ? orderDeliveryCharge(newSubtotal, isFaster, false, paidOfferDelivery(rmOrder))
       : 0;
     const freeDelivery = delivery === 0;
     const isCOD = /cash|cod/i.test(rmOrder["Payment Type"] || "");
@@ -15947,6 +15967,8 @@ export default function ManageOrdersPage() {
   // (bookmarks, QuickReads, offer/coupon/wallet discounts, MRP). Delivery and
   // COD fee follow the same checkout tiers, so switching Standard ↔ Faster (or
   // changing books/gift) updates the total live.
+  // fd.billMode "keep": every line and the total stay as saved on the order, and
+  // only the amounts typed over (or a gift wrap change) move the total.
   const computeEditBreakdown = (fd, baseOrder = {}) => {
     const num = (k) => {
       const v = parseFloat(String(baseOrder[k] ?? "").replace(/[^\d.-]/g, ""));
@@ -15954,10 +15976,13 @@ export default function ManageOrdersPage() {
     };
     const lines = parseBooksList(fd.booksList || "");
     const parsedSubtotal = lines.reduce((s, b) => s + (b.total || 0), 0);
-    const subtotalAuto =
-      parsedSubtotal > 0
-        ? parsedSubtotal
-        : num("Subtotal") || num("Total Amount");
+    const savedTotal = num("Total Amount");
+    const keep = fd.billMode === "keep" && savedTotal > 0;
+    const savedSubtotal =
+      num("Subtotal") ||
+      (keep ? parseBooksList(baseOrder["Books List"] || "").reduce((s, b) => s + (b.total || 0), 0) : 0) ||
+      savedTotal;
+    const subtotalAuto = !keep && parsedSubtotal > 0 ? parsedSubtotal : savedSubtotal;
     const isFaster = /faster|express/i.test(fd.deliveryType || "");
     const hasOneRupee = lines.some((b) => Number(b.price) === 1);
     // Manual overrides from the Edit order modal ("" = use the automatic value).
@@ -15975,9 +16000,12 @@ export default function ManageOrdersPage() {
     // Thunder = Standard delivery + the weight-based Speed Post fee.
     const isThunder = isFaster && /thunder/i.test(fd.deliveryType || "");
     const thunderGrams = isThunder ? orderEconomics(lines).weight || lines.reduce((g, b) => g + 250 * (Number(b.quantity) || 1), 0) : 0;
-    const deliveryAuto = isThunder
-      ? getDeliveryCharge(subtotal, false, hasOneRupee) + thunderFee(thunderGrams)
-      : getDeliveryCharge(subtotal, isFaster, hasOneRupee);
+    const offerClaimed = fd.offerClaimed ?? paidOfferDelivery(baseOrder);
+    const deliveryAuto = keep
+      ? num("Delivery Charge")
+      : isThunder
+        ? orderDeliveryCharge(subtotal, false, hasOneRupee, offerClaimed) + thunderFee(thunderGrams)
+        : orderDeliveryCharge(subtotal, isFaster, hasOneRupee, offerClaimed);
     const deliveryOverridden = ovr(fd.deliveryOverride) != null;
     const delivery = deliveryOverridden ? ovr(fd.deliveryOverride) : deliveryAuto;
     // In the care band (above ₹1000; from ₹409 with a ₹1 book) the delivery
@@ -16001,7 +16029,16 @@ export default function ManageOrdersPage() {
       fd.payMode || payModeOf(fd.paymentType, baseOrder["Advance Paid"]);
     const advancePaid = mode === "advance";
     const isCOD = mode === "cod" || advancePaid;
+    // Keep: whatever the saved lines don't explain (older orders, manual totals)
+    // stays in the total as an adjustment.
+    const savedGift = /^yes/i.test(baseOrder["Gift Wrap"] || "") ? num("Gift Wrap Charge") : 0;
+    const adjust = keep
+      ? savedTotal -
+        (savedSubtotal + num("Delivery Charge") + savedGift + num("Bookmark Charge") + packFee +
+          num("QuickReads Total") + num("COD Fee") - num("Offer Discount") - num("Coupon Discount") - num("Wallet Applied"))
+      : 0;
     const preCod =
+      adjust +
       subtotal +
       delivery +
       giftFee +
@@ -16012,17 +16049,34 @@ export default function ManageOrdersPage() {
       couponDiscount -
       walletApplied;
     // Same fee as checkout: ₹29 minimum, or 5.9% of the bill when higher.
-    const codFeeAuto = mode === "cod" ? Math.max(29, Math.round(Math.max(0, preCod) * 0.059)) : 0;
-    const codFeeOverridden = mode === "cod" && ovr(fd.codFeeOverride) != null;
+    const codFeeAuto = keep ? num("COD Fee") : mode === "cod" ? Math.max(29, Math.round(Math.max(0, preCod) * 0.059)) : 0;
+    const codFeeOverridden = (mode === "cod" || codFeeAuto > 0) && ovr(fd.codFeeOverride) != null;
     const codFee = codFeeOverridden ? ovr(fd.codFeeOverride) : codFeeAuto;
-    const total = Math.max(0, Math.round(preCod + codFee));
+    // The total itself can be typed too; it then wins over the lines.
+    const totalAuto = Math.max(0, Math.round(preCod + codFee));
+    const total = pick("total", totalAuto);
     const mrp = pick("mrp", num("Total MRP"));
     const itemDiscount = mrp > 0 ? Math.max(0, mrp - subtotal) : 0;
     const advanceAuto = advancePaid ? num("Advance Amount") || 99 : 0;
     const advanceAmount = advancePaid ? Math.min(total, pick("advance", advanceAuto)) : 0;
-    const codCollectible = isCOD ? Math.max(0, total - advanceAmount) : 0;
+    // Keep: the saved door amount stays too, moved only by what was changed.
+    const savedCollect = num("COD Collectible");
+    const sameMode = mode === payModeOf(baseOrder["Payment Type"], baseOrder["Advance Paid"]);
+    const doorGap =
+      keep && sameMode && savedCollect > 0
+        ? savedCollect - Math.max(0, savedTotal - (advancePaid ? Math.min(savedTotal, advanceAuto) : 0))
+        : 0;
+    const codCollectible = isCOD ? Math.max(0, total - advanceAmount + doorGap) : 0;
     return {
       lines,
+      keep,
+      sameMode,
+      savedTotal,
+      totalAuto,
+      adjust: Math.round(adjust),
+      booksSum: parsedSubtotal,
+      offerClaimed,
+      offerBand: inOfferBand(subtotal, hasOneRupee) && !(isFaster && !isThunder && expressReplacesStandard(subtotal, hasOneRupee)),
       subtotal,
       subtotalAuto,
       advanceAuto,
@@ -16119,17 +16173,27 @@ export default function ManageOrdersPage() {
       "Offer Applied": formData.offerApplied,
       "Gift Wrap": formData.giftWrap,
       "Gift Wrap Charge": String(b.giftFee),
-      Subtotal: String(b.subtotal),
-      "Delivery Charge": String(b.delivery),
-      // Keep the Handling & Care column in step with the delivery line so
-      // every bill shows the same figure the total was built from.
-      "Handling & Care": String(b.isHandling ? b.delivery : 0),
-      "COD Fee": String(b.codFee),
-      "Total Amount": String(b.total),
+      // Bill kept: a line is written only when it was typed over, so the bill
+      // the customer ordered with stays as it is on the sheet.
+      ...(!b.keep || b.overridden("subtotal") ? { Subtotal: String(b.subtotal) } : {}),
+      ...(!b.keep || b.deliveryOverridden
+        ? {
+            "Delivery Charge": String(b.delivery),
+            // Keep the Handling & Care column in step with the delivery line so
+            // every bill shows the same figure the total was built from.
+            "Handling & Care": String(b.isHandling ? b.delivery : 0),
+          }
+        : {}),
+      ...(!b.keep || b.codFeeOverridden ? { "COD Fee": String(b.codFee) } : {}),
+      ...(!b.keep || b.total !== Math.round(b.savedTotal) ? { "Total Amount": String(b.total) } : {}),
       // Same payment columns checkout writes for each method.
-      "Advance Paid": b.advancePaid ? "Yes" : "",
-      "Advance Amount": String(b.advanceAmount),
-      "COD Collectible": String(b.isCOD ? b.codCollectible : 0),
+      ...(!b.keep || !b.sameMode || b.total !== Math.round(b.savedTotal) || b.overridden("advance")
+        ? {
+            "Advance Paid": b.advancePaid ? "Yes" : "",
+            "Advance Amount": String(b.advanceAmount),
+            "COD Collectible": String(b.isCOD ? b.codCollectible : 0),
+          }
+        : {}),
       ...(newDate && !Number.isNaN(newDate.getTime())
         ? {
             Timestamp: formatDateForSheet(newDate),
@@ -16139,13 +16203,17 @@ export default function ManageOrdersPage() {
               : {}),
           }
         : {}),
-      ...(b.mrp > 0
+      ...(b.mrp > 0 && (!b.keep || b.overridden("mrp") || b.overridden("subtotal"))
         ? { "Total MRP": String(b.mrp), "Item Discount": String(b.itemDiscount) }
         : {}),
       // Lines typed over in the bill: only those are written.
       ...(b.overridden("bookmark") ? { "Bookmark Charge": String(b.bookmarkFee) } : {}),
       ...(b.overridden("quickreads") ? { "QuickReads Total": String(b.quickReadsTotal) } : {}),
-      ...(b.overridden("offer") ? { "Offer Discount": String(b.offerDiscount) } : {}),
+      // A lower total typed by hand is saved as discount too, so the customer's
+      // bill says where the difference went.
+      ...(b.overridden("offer") || b.total < b.totalAuto
+        ? { "Offer Discount": String(b.offerDiscount + Math.max(0, b.totalAuto - b.total)) }
+        : {}),
       ...(b.overridden("coupon") ? { "Coupon Discount": String(b.couponDiscount) } : {}),
       ...(b.overridden("wallet") ? { "Wallet Applied": String(b.walletApplied) } : {}),
     };
@@ -16192,6 +16260,8 @@ export default function ManageOrdersPage() {
       payMode: payModeOf(order["Payment Type"], order["Advance Paid"]),
       billOver: {},
       billShow: [],
+      billMode: "keep",
+      offerClaimed: paidOfferDelivery(order),
       orderDateLocal: toLocalInput(getOrderDate(order)),
       origDateLocal: toLocalInput(getOrderDate(order)),
     };
@@ -18709,15 +18779,15 @@ export default function ManageOrdersPage() {
                                         role="menuitem"
                                         className="mo-kebab-item"
                                         onClick={() => {
-                                          const url = `https://tracking.thebookx.in/?id=${encodeURIComponent(orderId)}`;
+                                          const url = goOrder(orderId, order["Phone Number"]);
                                           navigator.clipboard?.writeText(url).then(
-                                            () => showToast("Tracking link copied", "success"),
+                                            () => showToast("Order page link copied", "success"),
                                             () => showToast(url, "info"),
                                           );
                                           setCardMenuId(null);
                                         }}
                                       >
-                                        <Route size={14} /> Copy tracking link
+                                        <Route size={14} /> Copy order link
                                       </button>
                                       <button
                                         type="button"
@@ -18728,12 +18798,12 @@ export default function ManageOrdersPage() {
                                             String(order["Customer Name"] || "").replace(/\(unconfirmed\)/i, "").trim().split(/\s+/)[0] || "there";
                                           openWhatsApp(
                                             order["Phone Number"],
-                                            `Hi ${first}, track your TheBookX order ${orderId} here: https://tracking.thebookx.in/?id=${encodeURIComponent(orderId)} 📦📚`,
+                                            `Hi ${first}, see and track your TheBookX order ${orderId} here: ${goOrder(orderId, order["Phone Number"])} 📦📚`,
                                           );
                                           setCardMenuId(null);
                                         }}
                                       >
-                                        <Send size={14} /> Send tracking link
+                                        <Send size={14} /> Send order link
                                       </button>
                                       <button
                                         type="button"
@@ -20216,7 +20286,7 @@ export default function ManageOrdersPage() {
                 oosMany ? "copies are" : "copy is"
               } reserved for you. \n\n` +
               `Thank you for your patience! \n\n` +
-              ` View your order anytime: ${PROFILE_URL}\n— Team TheBookX `;
+              ` View your order anytime: ${goOrder(oid, order["Phone Number"])}\n— Team TheBookX `;
             const dHasTracking =
               order.shippingId && String(order.shippingId).trim() !== "";
             const dTiny = order["TinyURL"];
@@ -31498,7 +31568,7 @@ export default function ManageOrdersPage() {
                                     <span>₹{c.newSubtotal}</span>
                                   </div>
                                 )}
-                                {rbRecompute && bkField("delivery", "Delivery", getDeliveryCharge(c.newSubtotal, /faster|express/i.test(rbOrder["Delivery Type"] || ""), false))}
+                                {rbRecompute && bkField("delivery", "Delivery", orderDeliveryCharge(c.newSubtotal, /faster|express/i.test(rbOrder["Delivery Type"] || ""), false, paidOfferDelivery(rbOrder)))}
                                 {rbRecompute && c.giftFee > 0 && (
                                   <div className="mo-rb-prow">
                                     <span>Gift wrap</span>
@@ -33261,7 +33331,7 @@ export default function ManageOrdersPage() {
                 const detailUrl = goOrder(oid, phone10);
                 const detailsMsg = `Hi${
                   nm ? " " + nm.split(" ")[0] : ""
-                } 👋 Thanks for shopping with TheBookX!\n\n🔗 Your order details: ${detailUrl}\n👤 All your orders: ${PROFILE_URL}\n\n— Team TheBookX 📚`;
+                } 👋 Thanks for shopping with TheBookX!\n\n🔗 Your order details: ${detailUrl}\n👤 All your orders: ${goOrders(phone10)}\n\n— Team TheBookX 📚`;
 
                 // "Ask for email" only when the order has none — and then first.
                 const hasMail = !!String(waPickerOrder["Email"] || "").trim();
@@ -35579,7 +35649,6 @@ export default function ManageOrdersPage() {
                             { k: "mrp", label: "Total MRP" },
                             { k: "bookmark", label: "Bookmarks" },
                             { k: "quickreads", label: "QuickReads" },
-                            { k: "offer", label: "Offer discount", minus: true },
                             { k: "coupon", label: "Coupon", minus: true },
                             { k: "wallet", label: "Wallet used", minus: true },
                           ];
@@ -35593,12 +35662,74 @@ export default function ManageOrdersPage() {
                           const saved = eb.itemDiscount + eb.offerDiscount + eb.couponDiscount;
                           return (
                             <div className="mo-bd">
+                              {(() => {
+                                const kept = computeEditBreakdown({ ...formData, billMode: "keep" }, selectedOrder || {});
+                                if (!kept.keep) return null; // no saved total to keep
+                                const redo = computeEditBreakdown({ ...formData, billMode: "recalc" }, selectedOrder || {});
+                                const snap = editSnapRef.current || {};
+                                const moved = [
+                                  ["booksList", "Books"],
+                                  ["payMode", "Payment"],
+                                  ["deliveryType", "Delivery"],
+                                ].filter(([k]) => String(formData[k] ?? "") !== String(snap[k] ?? ""));
+                                return (
+                                  <>
+                                    <BillCompare
+                                      before={computeEditBreakdown({ ...snap, billMode: "keep" }, selectedOrder || {})}
+                                      now={eb}
+                                    />
+                                    <label className={`mo-bm${eb.keep ? "" : " on"}`}>
+                                      <input
+                                        type="checkbox"
+                                        checked={!eb.keep}
+                                        onChange={(e) => setField("billMode", e.target.checked ? "recalc" : "keep")}
+                                      />
+                                      <span>
+                                        <b>Recalculate bill</b>
+                                        <small>
+                                          {eb.keep
+                                            ? "Off: the bill stays as ordered. Only amounts you type change."
+                                            : "On: books, delivery and COD fee follow the store rules."}
+                                        </small>
+                                      </span>
+                                      <em>
+                                        {redo.total === (eb.keep ? kept.total : Math.round(eb.savedTotal)) ? (
+                                          "Same total"
+                                        ) : eb.keep ? (
+                                          <>Would be ₹{redo.total.toLocaleString()}</>
+                                        ) : (
+                                          <>Was ₹{Math.round(eb.savedTotal).toLocaleString()}</>
+                                        )}
+                                      </em>
+                                    </label>
+                                    {!eb.keep && eb.offerBand && (
+                                      <label className="mo-bm-offer">
+                                        <input
+                                          type="checkbox"
+                                          checked={!!eb.offerClaimed}
+                                          onChange={(e) => setField("offerClaimed", e.target.checked)}
+                                        />
+                                        <span>
+                                          Customer claimed the free delivery offer
+                                          <small>Free from ₹{FREE_DELIVERY_OFFER_AT} instead of ₹{FREE_DELIVERY_BASE_AT}</small>
+                                        </span>
+                                      </label>
+                                    )}
+                                    {eb.keep && moved.length > 0 && redo.total !== kept.total && (
+                                      <p className="mo-bm-note" role="status">
+                                        {moved.map((m) => m[1]).join(", ")} changed, but the bill is kept at ₹
+                                        {kept.total.toLocaleString()}. Tick Recalculate bill to make it ₹{redo.total.toLocaleString()}.
+                                      </p>
+                                    )}
+                                  </>
+                                );
+                              })()}
                               <div className="mo-bd-hint">
                                 <Pencil size={12} aria-hidden="true" /> Tap any amount to change it ·{" "}
                                 {eb.isThunder ? "Thunder" : eb.isFaster ? "Speed" : "Standard"} delivery
                               </div>
                               {optRow("mrp")}
-                              {ov("subtotal", "Books", "from the books list")}
+                              {ov("subtotal", "Books", eb.keep ? "as ordered" : "from the books list")}
                               {eb.itemDiscount > 0 && (
                                 <div className="mo-bd-row ro">
                                   <span className="mo-bd-l">
@@ -35611,7 +35742,9 @@ export default function ManageOrdersPage() {
                               {BR({
                                 k: "delivery",
                                 label: eb.isHandling ? "Handling & Care" : "Delivery fee",
-                                sub: eb.deliveryAuto === 0 ? "Free by store rules" : "by store rules",
+                                sub: eb.keep
+                                  ? eb.deliveryAuto === 0 ? "Free, as ordered" : "as ordered"
+                                  : eb.deliveryAuto === 0 ? "Free by store rules" : "by store rules",
                                 auto: eb.deliveryAuto,
                                 value: formData.deliveryOverride,
                                 onChange: (v) => setField("deliveryOverride", v),
@@ -35638,20 +35771,31 @@ export default function ManageOrdersPage() {
                                 </div>
                               )}
                               {optRow("quickreads")}
-                              {optRow("offer")}
+                              {ov("offer", "Discount", "taken off this order", true)}
                               {optRow("coupon")}
                               {optRow("wallet")}
-                              {eb.mode === "cod" &&
+                              {(eb.mode === "cod" || eb.codFeeAuto > 0) &&
                                 BR({
                                   k: "codfee",
                                   label: "COD fee",
-                                  sub: "₹29 or 5.9%",
+                                  sub: eb.keep ? "as ordered" : "₹29 or 5.9%",
                                   auto: eb.codFeeAuto,
                                   value: formData.codFeeOverride,
                                   onChange: (v) => setField("codFeeOverride", v),
                                   edited: eb.codFeeOverridden,
                                   onUndo: () => setField("codFeeOverride", ""),
                                 })}
+                              {eb.adjust !== 0 && (
+                                <div className="mo-bd-row ro">
+                                  <span className="mo-bd-l">
+                                    <span>{eb.adjust > 0 ? "Other charges" : "Adjustment"}</span>
+                                    <small>in the saved total</small>
+                                  </span>
+                                  <b className={eb.adjust < 0 ? "minus" : ""}>
+                                    {eb.adjust < 0 ? "−" : ""}₹{Math.abs(eb.adjust).toLocaleString()}
+                                  </b>
+                                </div>
+                              )}
                               {hidden.length > 0 && (
                                 <div className="mo-bd-add" role="group" aria-label="Add a line">
                                   {hidden.map((o) => (
@@ -35667,9 +35811,17 @@ export default function ManageOrdersPage() {
                                   ))}
                                 </div>
                               )}
-                              <div className="mo-bd-row total">
-                                <span>Total amount</span>
-                                <b>₹{eb.total.toLocaleString()}</b>
+                              <div className="mo-bd-total">
+                                {BR({
+                                  k: "total",
+                                  label: "Total amount",
+                                  sub: "",
+                                  auto: eb.totalAuto,
+                                  value: formData.billOver?.total,
+                                  onChange: (v) => setOver("total", v),
+                                  edited: eb.overridden("total"),
+                                  onUndo: () => setOver("total", ""),
+                                })}
                               </div>
                               {eb.advancePaid &&
                                 BR({
@@ -35807,32 +35959,40 @@ export default function ManageOrdersPage() {
                     booksList: "Books",
                     payMode: "Payment",
                     deliveryType: "Delivery",
-                    giftWrap: "Gift wrap",
-                    giftWrapCharge: "Gift wrap",
-                    offerApplied: "Offer",
+                    giftWrap: "Gift wrap added",
+                    offerApplied: "Offer note",
                     tinyUrl: "Link",
                   };
-                  const changed = new Set();
+                  const changes = [];
                   if (showEditModal) {
+                    // What it was → what will be saved, for the review list.
+                    const show = (k, fd) => {
+                      const v = String(fd[k] ?? "").trim();
+                      if (k === "payMode") return PAY_MODES.find((m) => m.k === v)?.label || v;
+                      if (k === "deliveryType") return cleanDeliveryType(v) || v;
+                      if (k === "orderDateLocal") return v.replace("T", " ");
+                      if (k === "booksList")
+                        return parseBooksList(v)
+                          .map((x) => `${x.name}${Number(x.quantity) > 1 ? ` ×${x.quantity}` : ""} · ₹${Math.round(x.total || 0)}`)
+                          .join("\n") || v;
+                      return v;
+                    };
                     Object.keys(LABELS).forEach((k) => {
-                      if (String(formData[k] ?? "") !== String(snap[k] ?? "")) changed.add(LABELS[k]);
+                      if (String(formData[k] ?? "") !== String(snap[k] ?? ""))
+                        changes.push({ label: LABELS[k], from: show(k, snap), to: show(k, formData) });
                     });
-                    const billEdited =
-                      String(formData.deliveryOverride ?? "") !== "" ||
-                      String(formData.codFeeOverride ?? "") !== "" ||
-                      Object.values(formData.billOver || {}).some((v) => String(v ?? "") !== "");
-                    if (billEdited) changed.add("Bill");
+                    changes.push(
+                      ...billChanges(
+                        computeEditBreakdown({ ...snap, billMode: "keep" }, selectedOrder || {}),
+                        computeEditBreakdown(formData, selectedOrder || {}),
+                      ),
+                    );
                   }
-                  const list = [...changed];
-                  const none = showEditModal && list.length === 0;
+                  const none = showEditModal && changes.length === 0;
                   return (
                     <>
                       {showEditModal && (
-                        <div className={`mo-edit-changes${none ? " none" : ""}`} aria-live="polite">
-                          {none
-                            ? "No changes yet"
-                            : `${list.length} change${list.length === 1 ? "" : "s"}: ${list.slice(0, 4).join(", ")}${list.length > 4 ? "…" : ""}`}
-                        </div>
+                        <ChangeReview key={formData.orderId} changes={changes} />
                       )}
                       <button
                         type="button"

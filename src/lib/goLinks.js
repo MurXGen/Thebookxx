@@ -1,7 +1,8 @@
-// Short customer links on tracking.thebookx.in/go/… Each one shows a TheBookX
-// preview card (same look as the tracking-link card) when it is shared on
-// WhatsApp, then opens the real store page. Used by every Manage Orders message.
+// Links for customer messages. Order, profile, wallet, review and shop links are
+// the plain thebookx.in pages, so the customer sees where the link goes.
 //
+// Only the saved-bag link still uses tracking.thebookx.in/go, for its preview
+// card. The other /go addresses must keep working: messages already sent have them.
 //   /go/o/<Order ID>?p=<phone>   → the customer's order page (&pay=online keeps the pay sheet)
 //   /go/w?a=<₹ added>            → wallet
 //   /go/r                        → write a review
@@ -10,24 +11,27 @@
 //   /go/s                        → the shop
 
 export const GO_SITE = "https://tracking.thebookx.in/go";
-const STORE = "https://www.thebookx.in";
+const STORE = "https://thebookx.in"; // www redirects here
 
 const phone10 = (p) => String(p || "").replace(/\D/g, "").slice(-10);
-const cleanId = (id) => (/^ORD\d{6,}$/i.test(String(id || "").trim()) ? String(id).trim().toUpperCase() : "");
+// ORD… normal, MRG… merged, TBX… added by hand.
+const cleanId = (id) => (/^[A-Z]{3}\d{6,}$/i.test(String(id || "").trim()) ? String(id).trim().toUpperCase() : "");
 
 export function goOrder(orderId, phone, { pay = false } = {}) {
   const id = cleanId(orderId);
   const p = phone10(phone);
-  if (!id || p.length !== 10) return `${GO_SITE}/p`;
-  return `${GO_SITE}/o/${id}?p=${p}${pay ? "&pay=online" : ""}`;
+  if (!id || p.length !== 10) return GO_PROFILE;
+  return `${STORE}/profile/${p}/orders/${id}${pay ? "?pay=online" : ""}`;
 }
-export const goWallet = (amount) => {
-  const a = Math.round(Number(amount) || 0);
-  return a > 0 ? `${GO_SITE}/w?a=${a}` : `${GO_SITE}/w`;
-};
-export const GO_REVIEW = `${GO_SITE}/r`;
-export const GO_PROFILE = `${GO_SITE}/p`;
-export const GO_STORE = `${GO_SITE}/s`;
+// Every order of one customer; the sign-in page when there's no number.
+export function goOrders(phone) {
+  const p = phone10(phone);
+  return p.length === 10 ? `${STORE}/profile/${p}/orders` : GO_PROFILE;
+}
+export const goWallet = () => `${STORE}/wallet`;
+export const GO_REVIEW = `${STORE}/review`;
+export const GO_PROFILE = `${STORE}/profile`;
+export const GO_STORE = STORE;
 const cleanShared = (v) => (/^[\w-]+:\d+(,[\w-]+:\d+)*$/.test(String(v || "")) ? String(v) : "");
 export function goBag(shared, { count = 0, total = 0 } = {}) {
   const q = new URLSearchParams();
@@ -48,7 +52,7 @@ export function goDestination(kind, { id, p, pay, shared } = {}) {
     if (oid && ph.length === 10) return `${STORE}/profile/${ph}/orders/${encodeURIComponent(oid)}${pay === "online" ? "?pay=online" : ""}`;
     return `${STORE}/profile`;
   }
-  if (kind === "w") return "https://thebookx.in/wallet";
+  if (kind === "w") return `${STORE}/wallet`;
   if (kind === "r") return `${STORE}/review`;
   if (kind === "b") {
     const sh = cleanShared(shared);

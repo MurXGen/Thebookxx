@@ -3660,7 +3660,8 @@ function drawGridLabel(ctx, data, { mono = true, width, height, barcode = false 
 // pixels (300 dpi) from millimetre sizes, so print sizes are exact:
 // TheBookX header → TO | Deliver to → Name → Address → Call before delivery →
 // Collect ₹ / Prepaid with the order barcode on the right → books, note,
-// From, Seller with the QR at the end.
+// From, Seller, the BNPL posting line, with the QR at the end.
+const BNPL_LINE = "BNPL : MATUNGA : CID : 1479752753"; // India Post booking office and customer ID
 const MM = 300 / 25.4;
 const FORM_KIND = {
   normal: { chip: "SHIPPING LABEL", tag: "Books, delivered with care" },
@@ -3725,6 +3726,120 @@ function formRuns(ctx, runs, maxW, maxLines) {
     out.length = maxLines;
   }
   return out;
+}
+
+// Border drawn OUTSIDE the label, in the blank gap around it, so the label's own
+// layout and barcode sizes never change. Black & white, tells the parcel type
+// apart at a glance: Thunder = lightning, Express = rail track, Gift = ribbon.
+const DECO = 2.6 * MM;
+// Evenly spaced points along a rounded rect: [x, y, normalX, normalY].
+function rectWalk(x, y, w, h, rad, step) {
+  const arc = (Math.PI / 2) * rad;
+  const legs = [
+    [w - 2 * rad, (t) => [x + rad + t, y, 0, -1]],
+    [arc, (t) => arcPt(x + w - rad, y + rad, -Math.PI / 2 + t / rad)],
+    [h - 2 * rad, (t) => [x + w, y + rad + t, 1, 0]],
+    [arc, (t) => arcPt(x + w - rad, y + h - rad, t / rad)],
+    [w - 2 * rad, (t) => [x + w - rad - t, y + h, 0, 1]],
+    [arc, (t) => arcPt(x + rad, y + h - rad, Math.PI / 2 + t / rad)],
+    [h - 2 * rad, (t) => [x, y + h - rad - t, -1, 0]],
+    [arc, (t) => arcPt(x + rad, y + rad, Math.PI + t / rad)],
+  ];
+  function arcPt(cx, cy, a) {
+    return [cx + rad * Math.cos(a), cy + rad * Math.sin(a), Math.cos(a), Math.sin(a)];
+  }
+  const total = legs.reduce((n, l) => n + l[0], 0);
+  const n = Math.round(total / step);
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    let t = ((i + 0.5) * total) / n;
+    const leg = legs.find((l) => (t <= l[0] ? true : ((t -= l[0]), false)));
+    if (leg) out.push(leg[1](t));
+  }
+  return out;
+}
+function drawDecoBorder(ctx, v, W, H, rad) {
+  if (v === "normal") return;
+  const band = () => {
+    // The ring from just inside the label's frame to DECO outside it.
+    const i = 0.3 * MM;
+    const p = new Path2D();
+    p.roundRect(-DECO, -DECO, W + 2 * DECO, H + 2 * DECO, rad + DECO);
+    p.roundRect(i, i, W - 2 * i, H - 2 * i, rad - i);
+    return p;
+  };
+  const mid = (step) => rectWalk(-DECO / 2, -DECO / 2, W + DECO, H + DECO, rad + DECO / 2, step);
+  ctx.save();
+  ctx.fillStyle = BW_INK;
+  ctx.strokeStyle = BW_INK;
+  if (v === "thunder") {
+    ctx.fill(band(), "evenodd");
+    ctx.fillStyle = "#fff";
+    const k = (2.1 * MM) / 66;
+    mid(4.2 * MM).forEach(([x, y]) => {
+      ctx.save();
+      ctx.translate(x - 20 * k, y - 33 * k);
+      ctx.scale(k, k);
+      ctx.beginPath();
+      [[24, 0], [0, 38], [18, 38], [9, 66], [40, 26], [21, 26]].forEach(([a, b], i) => (i ? ctx.lineTo(a, b) : ctx.moveTo(a, b)));
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    });
+  } else if (v === "speed") {
+    // Sleepers across, two rails along.
+    ctx.lineWidth = 0.75 * MM;
+    mid(2.1 * MM).forEach(([x, y, nx, ny]) => {
+      ctx.beginPath();
+      ctx.moveTo(x - nx * 0.95 * MM, y - ny * 0.95 * MM);
+      ctx.lineTo(x + nx * 1.3 * MM, y + ny * 1.3 * MM);
+      ctx.stroke();
+    });
+    ctx.lineWidth = 0.4 * MM;
+    [0.75, 2.05].forEach((o) => {
+      const d = o * MM;
+      bwRoundRect(ctx, -d, -d, W + 2 * d, H + 2 * d, rad + d);
+      ctx.stroke();
+    });
+  } else {
+    // Gift: diagonal ribbon stripes with a bow at the top.
+    ctx.save();
+    ctx.clip(band(), "evenodd");
+    ctx.lineWidth = 1.15 * MM;
+    ctx.beginPath();
+    for (let x = -H - 4 * DECO; x < W + 4 * DECO; x += 3.3 * MM) {
+      ctx.moveTo(x, H + 2 * DECO);
+      ctx.lineTo(x + H + 4 * DECO, -2 * DECO);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.lineWidth = 0.3 * MM;
+    bwRoundRect(ctx, -DECO, -DECO, W + 2 * DECO, H + 2 * DECO, rad + DECO);
+    ctx.stroke();
+    const cx = W / 2;
+    const cy = -DECO / 2 + 0.4 * MM; // stays clear of the cut line
+    ctx.lineJoin = "round";
+    [-1, 1].forEach((s) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.bezierCurveTo(cx + s * 2.2 * MM, cy - 3.1 * MM, cx + s * 6.4 * MM, cy - 2.4 * MM, cx + s * 6.2 * MM, cy);
+      ctx.bezierCurveTo(cx + s * 6.4 * MM, cy + 2.2 * MM, cx + s * 2.2 * MM, cy + 1.9 * MM, cx, cy);
+      ctx.closePath();
+      ctx.fillStyle = "#fff";
+      ctx.fill();
+      ctx.lineWidth = 0.55 * MM;
+      ctx.stroke();
+      ctx.lineWidth = 0.35 * MM;
+      ctx.beginPath();
+      ctx.moveTo(cx + s * 1.2 * MM, cy - 0.1 * MM);
+      ctx.lineTo(cx + s * 4 * MM, cy - 0.3 * MM);
+      ctx.stroke();
+    });
+    ctx.fillStyle = BW_INK;
+    bwRoundRect(ctx, cx - 1 * MM, cy - 1.1 * MM, 2 * MM, 2.2 * MM, 0.7 * MM);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 function drawFormLabel(ctx, data, W, H, six) {
@@ -3847,18 +3962,38 @@ function drawFormLabel(ctx, data, W, H, six) {
   const vPad = 1.1 * MM;
   const valX = kw + kvPadX;
   const valW = W - frame / 2 - valX - kvPadX;
-  const kvRow = (label, valueLines, labelLines = [label]) => {
-    const n = Math.max(valueLines.length, labelLines.length);
-    const rowH = n * lh + vPad * 2;
-    labelLines.forEach((l, i) => text(l, kvPadX, y + vPad + lh * (i + 0.5) + (n - labelLines.length) * lh * 0.5, F(800, fs / MM)));
+  const kvRow = (label, valueLines, labelLines = [label], valMm = fs / MM) => {
+    const vlh = valMm * MM * 1.3;
+    const inner = Math.max(valueLines.length * vlh, labelLines.length * lh);
+    const rowH = inner + vPad * 2;
+    labelLines.forEach((l, i) => text(l, kvPadX, y + vPad + lh * (i + 0.5) + (inner - labelLines.length * lh) / 2, F(800, fs / MM)));
     valueLines.forEach((l, i) => {
-      if (typeof l === "function") l(y + vPad + lh * (i + 0.5) + (n - valueLines.length) * lh * 0.5);
-      else text(l, valX, y + vPad + lh * (i + 0.5) + (n - valueLines.length) * lh * 0.5, F(600, fs / MM));
+      const cy = y + vPad + vlh * (i + 0.5) + (inner - valueLines.length * vlh) / 2;
+      if (typeof l === "function") l(cy);
+      else text(l, valX, cy, F(600, valMm));
     });
     vRule(kw, y, y + rowH);
     y += rowH;
     hRule(y);
   };
+  // Long text prints smaller so it isn't cut: first in the height of 3 normal
+  // lines, then (very long, 6 per page) smaller still in the height of 4.
+  // Beyond that "cut" lines come back with fits: false.
+  const shrinkLines = (t) => {
+    const steps = six ? [[2.2, 3], [1.8, 4]] : [[2.5, 3], [2.1, 3]];
+    let mm = fs / MM;
+    let max = 3;
+    for (const [minMm, rows] of steps) {
+      for (; mm > minMm - 0.01; mm -= 0.1) {
+        max = Math.floor((rows * lh) / (mm * MM * 1.3) + 0.001);
+        const lines = wrapLines(t, valW, F(600, mm), 99);
+        if (lines.length <= max) return { mm, lines, fits: true };
+      }
+    }
+    mm = steps[1][0];
+    return { mm, lines: wrapLines(t, valW, F(600, mm), max), fits: false };
+  };
+  const joinLines = (lines) => lines.map((l) => l.map((w) => w.text).join(" "));
   kvRow("Name", [(cy) => fit(data.customerName || "—", valX, cy, valW, 600, fs / MM, fs / MM - 0.8)]);
   const cleanAddress = String(data.customerAddress || "")
     .replace(/,?\s*Pinned location:\s*https?:\/\/\S+/i, "")
@@ -3866,9 +4001,13 @@ function drawFormLabel(ctx, data, W, H, six) {
     .trim();
   const place = [String(data.customerCity || "").trim(), String(data.customerState || "").trim()].filter(Boolean).join(", ");
   const pin = String(data.customerPincode || "").trim();
-  const fullAddr = [[cleanAddress, place].filter(Boolean).join(", "), pin].filter(Boolean).join(" – ");
-  const addrLines = wrapLines(fullAddr || "—", valW, F(600, fs / MM), 3).map((l) => l.map((w) => w.text).join(" "));
-  kvRow("Address", addrLines);
+  const addrWith = (a) => [[a, place].filter(Boolean).join(", "), pin].filter(Boolean).join(" – ");
+  let addr = shrinkLines(addrWith(cleanAddress) || "—");
+  // Too long even at the smallest size: cut the street part, never the city or PIN.
+  for (let cut = cleanAddress.length - 5; !addr.fits && cut > 40; cut -= 5) {
+    addr = shrinkLines(addrWith(`${cleanAddress.slice(0, cut).trim()}…`));
+  }
+  kvRow("Address", joinLines(addr.lines), undefined, addr.mm);
   const phones = [formPhone(data.customerPhone), formPhone(data.customerAltPhone)].filter(Boolean);
   const callLabel = wrapLines("Call before delivery", kw - kvPadX * 2, F(800, fs / MM), 2).map((l) => l.map((w) => w.text).join(" "));
   kvRow(
@@ -3894,8 +4033,8 @@ function drawFormLabel(ctx, data, W, H, six) {
   // Customer's own note: its own row under the phones, up to 3 lines.
   const custNote = deliveryNoteFor(data.note);
   if (custNote.isCustomer) {
-    const noteLines = wrapLines(custNote.text, valW, F(600, fs / MM), 3).map((l) => l.map((w) => w.text).join(" "));
-    kvRow("Note", noteLines);
+    const note = shrinkLines(custNote.text);
+    kvRow("Note", joinLines(note.lines), undefined, note.mm);
   }
 
   // ── Payment (left) · order barcode (right) ──
@@ -3954,11 +4093,12 @@ function drawFormLabel(ctx, data, W, H, six) {
   const bMm = six ? 2.3 : 2.6;
   const bLh = bMm * 1.3 * MM;
   const insMm = six ? 2.3 : 2.6;
-  const fromMm = six ? 2.1 : 2.4;
+  const fromMm = six ? 2.1 : 2.4; // BNPL and Seller lines
+  const addrMm = six ? 1.65 : 1.8; // From address, printed smaller
   const gap = 0.8 * MM;
   // Standard instruction (the customer's note has its own row above).
   const insLines = wrapLines("Deliver to the customer — do not return.", lw, F(800, insMm), 2);
-  const fixedH = insLines.length * insMm * 1.25 * MM + 2 * fromMm * 1.25 * MM + gap * 3;
+  const fixedH = insLines.length * insMm * 1.25 * MM + (addrMm + 2 * fromMm) * 1.25 * MM + gap * 4;
   // Books: "BM 2 | 5 books: Title | Title …", wrapping as far as the space allows.
   const books = Array.isArray(data.books) ? data.books : [];
   const nBooks = books.reduce((n, b) => n + (Math.max(1, Number(b.qty) || 1)), 0);
@@ -3992,15 +4132,18 @@ function drawFormLabel(ctx, data, W, H, six) {
   const tagMm = six ? 1.9 : 2.1;
   const fromTxt = six ? "TheBookX, Matunga, Mumbai 400019" : "TheBookX, Maheshwari Udyan Circle, Matunga, Mumbai 400019";
   [
-    ["FROM", fromTxt],
-    ["SELLER", `☎ ${String(SENDER.mobile).replace(/\b(\d{5})(\d{5})\b/g, "$1 $2")}`],
-  ].forEach(([k, val]) => {
-    const cy = ty + fromMm * 0.625 * MM;
-    ls(0.06, tagMm);
-    text(k, lx, cy, F(800, tagMm), soft);
-    ls0();
-    fit(val, lx + tagW, cy, lw - tagW, 500, fromMm, fromMm - 0.4, "#222");
-    ty += fromMm * 1.25 * MM + gap;
+    ["FROM", fromTxt, addrMm],
+    ["SELLER", `☎ ${String(SENDER.mobile).replace(/\b(\d{5})(\d{5})\b/g, "$1 $2")}`, fromMm],
+    ["", BNPL_LINE, fromMm],
+  ].forEach(([k, val, mm]) => {
+    const cy = ty + mm * 0.625 * MM;
+    if (k) {
+      ls(0.06, tagMm);
+      text(k, lx, cy, F(800, tagMm), soft);
+      ls0();
+      fit(val, lx + tagW, cy, lw - tagW, 500, mm, mm - 0.4, "#222");
+    } else fit(val, lx, cy, lw, 700, mm, mm - 0.4);
+    ty += mm * 1.25 * MM + gap;
   });
   ctx.restore();
 
@@ -4017,6 +4160,7 @@ function drawFormLabel(ctx, data, W, H, six) {
     bwRoundRect(ctx, frame / 2, frame / 2, W - frame, H - frame, rad);
     ctx.stroke();
   }
+  drawDecoBorder(ctx, v, W, H, rad);
   ctx.restore();
 }
 

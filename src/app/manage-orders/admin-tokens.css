@@ -10705,6 +10705,17 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #1f1e1d; }
   margin-top: 8px; padding: 8px 12px; border-radius: 10px; text-align: center;
   background: rgba(22, 163, 74, 0.1); color: var(--adm-good-ink); font-size: 13px; font-weight: 600;
 }
+/* Order card: address much longer than usual */
+.my-orders-page.mo-glass .mo2-longaddr {
+  display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 10px 0 0; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--adm-hairline); background: var(--adm-accent-soft); color: var(--adm-accent-ink); text-align: left; cursor: pointer; font: inherit;
+}
+.my-orders-page.mo-glass .mo2-longaddr svg { flex: none; }
+.my-orders-page.mo-glass .mo2-longaddr span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.my-orders-page.mo-glass .mo2-longaddr b { font-size: 13px; font-weight: 600; }
+.my-orders-page.mo-glass .mo2-longaddr em { font-style: normal; font-size: 12px; line-height: 1.4; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .mo2-longaddr i { flex: none; font-style: normal; font-size: 13px; font-weight: 600; }
+.my-orders-page.mo-glass .mo2-longaddr:focus-visible { outline: 2px solid var(--adm-accent); outline-offset: 2px; }
 /* Earlier bill → bill as it will be saved */
 .my-orders-page.mo-glass .mo-cmp { display: grid; grid-template-columns: 1fr 20px 1fr; align-items: center; gap: 8px; margin: 0 0 12px; font-variant-numeric: tabular-nums; }
 .my-orders-page.mo-glass .mo-cmp-side { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--adm-hairline); }

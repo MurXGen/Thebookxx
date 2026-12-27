@@ -1119,6 +1119,17 @@ const orderDeliveryCharge = (sub, isFaster, hasOneRupee, claimed) => {
   return Math.max(0, fee - getDeliveryCharge(sub, false, hasOneRupee));
 };
 
+// Addresses this long are about twice the usual (median 59 characters, 95% are
+// under 112), so they print small on the labels.
+const LONG_ADDRESS_FROM = 110;
+const longAddressLen = (order) => {
+  if (/deliver|cancel|refund|return|shipped|transit/i.test(String(order?.["Order Status"] || ""))) return 0;
+  const n = String(order?.["Address"] || "")
+    .replace(/,?\s*Pinned location:\s*https?:\/\/\S+/i, "")
+    .trim().length;
+  return n > LONG_ADDRESS_FROM ? n : 0;
+};
+
 // Confirm queue: "12m", "3h 5m", "2d 4h" since the order came in.
 const cqElapsed = (ms) => {
   const m = Math.max(0, Math.floor(ms / 60000));
@@ -16270,6 +16281,12 @@ export default function ManageOrdersPage() {
     setShowEditModal(true);
     // "Edit charges" from the bill → jump to the Bill section and focus the
     // delivery / handling box.
+    if (opts.focus === "address") {
+      setTimeout(() => {
+        document.getElementById("mo-ef-s-customer")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.querySelector('.mo-edit-modal textarea[name="address"]')?.focus({ preventScroll: true });
+      }, 380);
+    }
     if (opts.focus === "bill") {
       setTimeout(() => {
         const sec = document.querySelector(".mo-ef-bill");
@@ -18025,6 +18042,25 @@ export default function ManageOrdersPage() {
                                 </div>
                               </div>
                             </div>
+
+                            {longAddressLen(order) > 0 && (
+                              <button
+                                type="button"
+                                className="mo2-longaddr"
+                                title={String(order["Address"] || "")}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openEditModal(order, { focus: "address" });
+                                }}
+                              >
+                                <AlertTriangle size={15} aria-hidden="true" />
+                                <span>
+                                  <b>Address is too long</b>
+                                  <em>{longAddressLen(order)} characters, so it prints small on the label</em>
+                                </span>
+                                <i>Shorten</i>
+                              </button>
+                            )}
 
                             {/* Held by India Post — why it usually happens and
                                 what to do. Collapsed to one line until opened. */}

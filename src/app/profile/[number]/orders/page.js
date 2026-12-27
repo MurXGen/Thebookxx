@@ -1,5 +1,7 @@
 "use client";
-import { fmtEtaDate, parseDeliveryDate, toIst } from "@/lib/deliveryEta";
+import { customerStatus } from "@/lib/orderStatus";
+import { parseSheetTime } from "@/lib/sheetTime";
+import { fmtEtaDate, parseDeliveryDate, placedFromOrderId, toIst } from "@/lib/deliveryEta";
 import "./page.styles.css";
 
 import { useEffect, useRef, useState } from "react";
@@ -69,18 +71,6 @@ function parseBooks(str) {
     .filter(Boolean);
 }
 
-function parseSheetDate(v) {
-  if (!v) return null;
-  const s = String(v);
-  const m = s.match(/Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/);
-  if (m) return new Date(+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), 0);
-  const dmy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ ,T]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
-  if (dmy)
-    return new Date(+dmy[3], +dmy[2] - 1, +dmy[1], +(dmy[4] || 0), +(dmy[5] || 0), +(dmy[6] || 0));
-  const d = new Date(s);
-  return isNaN(d) ? null : d;
-}
-
 // Colour of the small status dot.
 const toneOf = (st = "") => {
   const s = st.toLowerCase();
@@ -142,12 +132,11 @@ export default function OrdersListPage() {
         return {
           ...o,
           _books: parseBooks(o["Books List"]),
-          _date: parseSheetDate(
-            o["Timestamp (D)"] || o["Timestamp"] || o["Timestamp(D)"],
-          ),
-          _status:
-            trackDetail ||
-            (isUnconfirmed ? "Unconfirmed" : rawStatus || "Processing"),
+          _date: (() => {
+            const ms = parseSheetTime(o["Timestamp"]) || placedFromOrderId(o["Order ID"]);
+            return ms ? new Date(ms) : null;
+          })(),
+          _status: trackDetail || (isUnconfirmed && !/unconfirmed|pending/i.test(rawStatus) ? "Not confirmed yet" : customerStatus(rawStatus)),
           _isUnconfirmed: isUnconfirmed && !trackDetail,
         };
       })
@@ -267,7 +256,7 @@ export default function OrdersListPage() {
   const byKey = {};
   visible.forEach((o) => {
     const key = o._date
-      ? o._date.toLocaleDateString("en-IN", { month: "long", year: "numeric" })
+      ? o._date.toLocaleDateString("en-IN", { month: "long", year: "numeric", timeZone: "Asia/Kolkata" })
       : "Earlier";
     if (!byKey[key]) {
       byKey[key] = { label: key, items: [] };
@@ -276,7 +265,7 @@ export default function OrdersListPage() {
     byKey[key].items.push(o);
   });
   const fmtDay = (d) =>
-    d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "";
+    d ? d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" }) : "";
   // Tabs only help when the orders are in more than one state.
   const tabs = FILTERS.filter((f) => f.k === "all" || counts[f.k] > 0);
   const showTabs = tabs.length > 2;
@@ -353,7 +342,7 @@ export default function OrdersListPage() {
                   pay,
                 ].filter(Boolean);
                 // A date the shop set by hand; the reason is on the order page.
-                const newDate = /deliver|cancel|return|refund|rto|unconfirmed/i.test(o._status) ? 0 : parseDeliveryDate(o).ms;
+                const newDate = /^delivered|cancel|return|refund|rto|unconfirmed/i.test(o._status) || o._isUnconfirmed ? 0 : parseDeliveryDate(o).ms;
                 return (
                   <Link
                     key={oid || i}
@@ -378,7 +367,7 @@ export default function OrdersListPage() {
                       <span className="ol-meta">{meta.join(" · ")}</span>
                       {newDate > 0 && <span className="ol-note">New delivery date: {fmtEtaDate(toIst(newDate))}</span>}
                       {o._isUnconfirmed && (
-                        <span className="ol-note">Not confirmed yet. Tap to get help.</span>
+                        <span className="ol-note">{/pending|failed/i.test(o._status) ? "Tap to finish the payment." : "Tap to see what's next."}</span>
                       )}
                     </span>
                     {total ? <span className="ol-total">₹{total}</span> : null}

@@ -76,14 +76,14 @@ function Row({ id, title, sub, more, tools, resetKey, count, render, first = 0, 
             </Link>
           )}
           {count > 5 && (
-            <>
+            <div className="lc-arrows">
               <button type="button" className="lc-arrow" onClick={() => slide(-1)} disabled={edge === "start"} aria-label="Scroll back" data-no-busy>
                 <ArrowLeft size={20} />
               </button>
               <button type="button" className="lc-arrow" onClick={() => slide(1)} disabled={edge === "end"} aria-label="Scroll for more" data-no-busy>
                 <ArrowRight size={20} />
               </button>
-            </>
+            </div>
           )}
         </div>
       </div>
@@ -151,7 +151,7 @@ function Categories() {
           <Link key={c.key} href={c.href} className="lc-cat" aria-label={`${c.label}, ${c.books.length} books`}>
             <span className="lc-peek">
               {c.books.filter((b) => b.image).slice(0, 2).map((b) => (
-                <img key={b.id} src={optImg(imgOf(b), 64)} alt="" loading="lazy" decoding="async" />
+                <img key={b.id} src={optImg(imgOf(b), 64)} alt={`${b.name} book cover`} loading="lazy" decoding="async" />
               ))}
             </span>
             <span className="lc-folder">
@@ -188,7 +188,7 @@ function QuickReads() {
         </div>
         <div className="lq-fan" aria-hidden="true">
           {picks.map((b) => (
-            <img key={b.id} src={optImg(imgOf(b), 160)} alt="" loading="lazy" decoding="async" />
+            <img key={b.id} src={optImg(imgOf(b), 160)} alt={`${b.name} book cover`} loading="lazy" decoding="async" />
           ))}
         </div>
       </div>

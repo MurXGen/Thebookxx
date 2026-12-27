@@ -32,7 +32,7 @@ import { savedOk, updateOrderRow } from "@/utils/googleFormOrder";
 import { encodeAddonsField, BOOKMARK_UNIT } from "@/utils/addonsField";
 import { showToast } from "@/context/ToastContext";
 import ContactDetailsPrompt from "@/components/UI/ContactDetailsPrompt";
-import { deliveryWindows, isFastRegion } from "@/lib/deliveryEta";
+import { etaRangeFor, fmtEtaDate, fmtEtaRange, getDeliveryEta } from "@/lib/deliveryEta";
 import { AppPromoCard } from "@/components/AppInstall";
 
 const slugify = (t) =>
@@ -301,20 +301,14 @@ export default function OrderSuccessCard({
     }
   };
 
-  // Latest expected arrival, by region: a date in the fast-lane regions, a
-  // day range elsewhere (no dates).
+  // Expected arrival, the same dates as checkout and the order page.
   const regionAddr = { state: address.state, city: address.city, pincode: address.pincode };
-  const regionWin = deliveryWindows(regionAddr)[isFaster ? "faster" : "standard"];
-  const arriveBy = (() => {
-    if (!isFastRegion(regionAddr)) return `${regionWin[0]}–${regionWin[1]} days`;
-    const d = new Date();
-    d.setDate(d.getDate() + regionWin[1]);
-    return d.toLocaleDateString("en-IN", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    });
-  })();
+  const etaFor = (faster) => getDeliveryEta({ range: etaRangeFor({ ...regionAddr, faster }) });
+  const datesFor = (faster) => {
+    const e = etaFor(faster);
+    return fmtEtaRange(e.from, e.to);
+  };
+  const arriveBy = fmtEtaDate(etaFor(isFaster).to);
   // WhatsApp help with the order details pre-filled.
   const helpLink = (() => {
     const origin =
@@ -580,7 +574,7 @@ export default function OrderSuccessCard({
               <b>₹{total}</b>
             </span>
             <span className="osc-stat">
-              <small>{/days/.test(arriveBy) ? "Arrives in" : "Arrives by"}</small>
+              <small>Arrives by</small>
               <b>
                 <CalendarDays size={14} /> {arriveBy}
               </b>
@@ -685,8 +679,8 @@ export default function OrderSuccessCard({
                   Get it faster for +₹{upgradeExtra}
                 </span>
                 <span className="osc-up-sub">
-                  <b>1–6 days</b> instead of 5–9 · priority dispatch by air ·
-                  same books, sooner.
+                  <span className="osc-up-was">Standard <s>{datesFor(false)}</s></span>
+                  Arrives <b>{datesFor(true)}</b> · priority dispatch by air
                 </span>
               </div>
               <button
@@ -705,7 +699,7 @@ export default function OrderSuccessCard({
               </div>
               <div className="osc-up-main">
                 <span className="osc-up-title">Faster delivery added</span>
-                <span className="osc-up-sub">Arriving in 1–6 days.</span>
+                <span className="osc-up-sub">Arriving {datesFor(true)}.</span>
               </div>
             </div>
           ) : null}

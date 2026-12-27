@@ -1081,7 +1081,7 @@ export default function BookDetailsModal({ book: bookProp }) {
                 <Truck size={23} />
                 <span>
                   <b>Ships within a day</b>
-                  4–9 days across India, 1–5 days in Maharashtra. Faster delivery at checkout brings it to 1–6 days.
+                  4–9 days across India, 1–5 days in Maharashtra. Faster delivery at checkout brings it to 1–6 days, 1–3 in Maharashtra.
                 </span>
               </li>
               <li>

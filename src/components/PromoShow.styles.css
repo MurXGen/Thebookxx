@@ -1,0 +1,90 @@
+/* Offer sheet (free gifts, Express): dark and warm, with a looping 3D scene.
+   Up from the bottom on phones, in the middle on bigger screens. */
+.gs-back { position: fixed; inset: 0; z-index: 10050; display: grid; place-items: end center; background: rgba(15, 7, 1, .72); }
+.gs { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: 100dvh; overflow: hidden auto; border-radius: 28px 28px 0 0; background: radial-gradient(90% 46% at 50% 54%, #8a3405 0, #57200388 45%, transparent 100%), #1c0a02; color: #fff3e4; text-align: center; font-family: var(--lab-sans), var(--font-poppins), sans-serif; outline: 0; scrollbar-width: none; }
+.gs:focus, .gs:focus-visible { outline: 0 !important; border-radius: 28px 28px 0 0 !important; }
+.gs > * { flex: none; }
+.gs-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); }
+
+/* The tab hanging from the top edge */
+.gs-tab { align-self: center; width: 216px; padding: 7px 0 9px; background: linear-gradient(90deg, #ff7a00, #ffa030 50%, #ff7a00); clip-path: polygon(0 0, 100% 0, 93% 100%, 7% 100%); color: #1f1206; font-size: 15px; font-weight: 700; line-height: 1.2; }
+.gs .gs-x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border: 6px solid transparent; border-radius: 50%; background: #d9cec4 padding-box; color: #1f1206; cursor: pointer; }
+
+/* Words for the two scenes, on top of each other */
+.gs-words { display: grid; align-items: center; min-height: 104px; margin-top: 22px; padding: 0 20px; }
+.gs-words > div { grid-area: 1 / 1; transition: opacity .3s, transform .45s cubic-bezier(.2, .8, .3, 1); }
+.gs-words b { display: block; font: 700 27px/1.18 var(--lab-display), var(--font-poppins), sans-serif; letter-spacing: -.02em; }
+.gs .gs-w2 b { font-size: 34px; }
+.gs-w2 span { display: block; margin-bottom: 4px; font-size: 20px; color: #ffc48f; }
+.gs-words[data-scene="1"] .gs-w2, .gs-words[data-scene="2"] .gs-w1 { opacity: 0; transform: translateY(12px); }
+.gs-pill { display: inline-flex; align-items: center; gap: 7px; margin-top: 12px; padding: 8px 26px; background: linear-gradient(90deg, transparent, #0d0400 18% 82%, transparent); font-size: 16px; font-weight: 500; }
+.gs-pill i { font: 700 20px/1 var(--lab-display), sans-serif; font-style: normal; color: #ff9d3f; }
+.gs-pill em { width: 9px; height: 9px; margin: 0 4px; background: #ffc48f; clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%); }
+
+.gs-when i { font-size: 18px; white-space: nowrap; }
+
+/* Standard's dates, struck through above Express's */
+.gs-usual { display: block; margin-top: 10px; font-size: 16px; font-weight: 500; color: #e0b893; }
+.gs-usual s { white-space: nowrap; text-decoration: line-through 1.5px #ff7a00cc; }
+.gs-usual + .gs-pill { margin-top: 6px; }
+
+/* The picture */
+.gs-stage { position: relative; height: clamp(190px, 38dvh, 330px); }
+.gs-stage::before { content: ""; position: absolute; inset: 0 6%; background: radial-gradient(closest-side, rgba(255, 122, 20, .5), transparent); animation: gsGlow 4s ease-in-out infinite; }
+.gs-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gs-free { position: absolute; margin: 0; font-size: 18px; font-weight: 500; line-height: 1.1; color: #ffd2a8; text-align: left; text-shadow: 0 1px 8px #1c0a02; transition: opacity .3s, transform .5s .35s cubic-bezier(.2, .9, .3, 1.2); }
+.gs-free b { display: block; font: 800 34px/1 var(--lab-display), var(--font-poppins), sans-serif; letter-spacing: -.01em; background: linear-gradient(100deg, #ff7a00 0 38%, #fff0dc 50%, #ff7a00 62% 100%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; text-shadow: none; animation: gsShine 4s linear infinite; }
+.gs-l { left: 22px; bottom: 2px; }
+.gs-r { right: 20px; bottom: 2px; }
+.gs-stage[data-scene="2"] .gs-free { opacity: 0; transform: translateY(14px); transition-delay: 0s; }
+.gs-star { position: absolute; top: 12%; left: 9%; width: 16px; height: 16px; background: #fff; clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); animation: gsStar 2.6s ease-in-out infinite; }
+.gs-star:nth-of-type(2) { top: 4%; left: 88%; width: 12px; height: 12px; animation-delay: .9s; }
+.gs-star:nth-of-type(3) { top: 58%; left: 93%; animation-delay: 1.6s; }
+.gs-star:nth-of-type(4) { top: 62%; left: 4%; width: 10px; height: 10px; animation-delay: 2.1s; }
+
+/* Express: old price struck through, offer price */
+.gs-price { position: absolute; left: 0; right: 0; bottom: -4px; display: flex; align-items: baseline; justify-content: center; gap: 12px; margin: 0; }
+.gs-price s { font-size: 24px; font-weight: 600; color: #ffd2a8; text-decoration: line-through 2.5px #ff7a00; }
+.gs-price b { font: 800 46px/1 var(--lab-display), var(--font-poppins), sans-serif; letter-spacing: -.02em; color: #fff3e4; }
+
+/* Claim big, skip small */
+.gs-foot { padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); }
+.gs .gs-claim { position: relative; display: block; width: 100%; min-height: 64px; overflow: hidden; border: 0; border-radius: 18px; background: #ff8a0f; color: #1f1206; font: 700 21px/1.2 var(--lab-display), var(--font-poppins), sans-serif; cursor: pointer; animation: gsPulse 2.4s ease-in-out infinite; }
+.gs-claim span { position: relative; z-index: 1; }
+.gs-claim::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 34%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .55), transparent); transform: translateX(-130%); animation: gsSweep 2.4s ease-in-out infinite; }
+.gs .gs-skip { display: block; min-height: 44px; margin: 4px auto 0; padding: 0 20px; border: 0; background: none; color: #ffd9b8; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
+.gs button:focus-visible { outline: 3px solid #fff3e4 !important; outline-offset: -3px; }
+
+@keyframes gsGlow { 50% { opacity: .62; transform: scale(1.08); } }
+@keyframes gsShine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+@keyframes gsStar { 0%, 100% { opacity: 0; transform: scale(.2) rotate(0); } 45% { opacity: 1; transform: rotate(40deg); } }
+@keyframes gsPulse { 50% { transform: scale(1.018); } }
+@keyframes gsSweep { 45%, 100% { transform: translateX(420%); } }
+
+@media (min-width: 600px) {
+  .gs-back { place-items: center; padding: 16px; }
+  .gs, .gs:focus, .gs:focus-visible { width: 430px; max-height: calc(100dvh - 32px); border-radius: 28px !important; }
+}
+/* The narrow outer screen of a fold phone */
+@media (max-width: 340px) {
+  .gs-words b { font-size: 22px; }
+  .gs-tab { width: 160px; }
+  .gs-pill { padding: 8px 4px; font-size: 14px; gap: 5px; }
+  .gs-when i { font-size: 15px; }
+  .gs-usual { font-size: 14px; }
+  .gs-free { font-size: 15px; }
+  .gs-free b { font-size: 26px; }
+  .gs-l { left: 14px; }
+  .gs-r { right: 12px; }
+  .gs .gs-claim { font-size: 19px; }
+}
+@media (max-height: 600px) {
+  .gs-words { min-height: 84px; margin-top: 10px; }
+  .gs .gs-claim { min-height: 56px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gs *, .gs *::before, .gs *::after { animation: none !important; transition: none !important; }
+  .gs-star { opacity: .8; }
+  .gs-claim span { position: relative; z-index: 1; }
+.gs-claim::after { display: none; }
+}

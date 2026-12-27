@@ -202,6 +202,20 @@ export const resolveAppliedOffer = (
   );
 };
 
+// Faster / Express, on top of the standard charge: ₹39 on orders up to ₹999
+// (offer), then ₹149 up to ₹1,999 and ₹199 from ₹2,000.
+export const EXPRESS_OFFER_FEE = 39;
+export const EXPRESS_OFFER_BELOW = 1000;
+export const expressFee = (orderAmount = 0) => {
+  const amt = Number(orderAmount) || 0;
+  return amt >= 2000 ? 199 : amt >= EXPRESS_OFFER_BELOW ? 149 : EXPRESS_OFFER_FEE;
+};
+// The regular price shown struck through beside the offer; 0 = no offer.
+export const expressWas = (orderAmount = 0) => {
+  const amt = Number(orderAmount) || 0;
+  return amt >= EXPRESS_OFFER_BELOW ? 0 : amt >= 499 ? 99 : 49;
+};
+
 export const getDeliveryCharge = (
   orderAmount,
   isFasterDelivery = false,
@@ -226,13 +240,9 @@ export const getDeliveryCharge = (
     standard = amt < freeDeliveryAt() ? 69 : 0;
   }
 
-  // Faster / Express = the standard charge (incl. any Handling & Care) PLUS a
-  // priority fee by order value: ₹49 below ₹499, ₹99 up to ₹1000, ₹149 up to
-  // ₹2000, ₹199 above ₹2000. Faster never costs less than Standard.
-  if (isFasterDelivery) {
-    const priority = amt >= 2000 ? 199 : amt >= 1000 ? 149 : amt >= 499 ? 99 : 49;
-    return standard + priority;
-  }
+  // Faster / Express = the standard charge (incl. any Handling & Care) PLUS
+  // the express fee. Faster never costs less than Standard.
+  if (isFasterDelivery) return standard + expressFee(amt);
   return standard;
 };
 

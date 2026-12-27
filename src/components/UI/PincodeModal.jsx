@@ -160,6 +160,10 @@ export default function PincodeModal() {
     const open = () => {
       setIsOpen(true);
       setStartTime(Date.now());
+      // Opened by hand: no need to open by itself today.
+      try {
+        localStorage.setItem(PINCODE_STORAGE_KEY, String(Date.now()));
+      } catch (_) {}
     };
     window.addEventListener("tbx:open-scratch", open);
     return () => window.removeEventListener("tbx:open-scratch", open);
@@ -170,6 +174,7 @@ export default function PincodeModal() {
   useEffect(() => {
     if (typeof window === "undefined") return;
     let done = false;
+    let cancelWait = null;
     const eligible = () => {
       if (isLoggedIn()) return false;
       try {
@@ -184,8 +189,10 @@ export default function PincodeModal() {
       done = true;
       window.removeEventListener("scroll", onScroll);
       if (!eligible()) return;
-      // Never on top of the first-visit gift popup: wait until it's closed.
-      waitForGiftPrompt(() => {
+      // Never on top of the first-visit gift popup, nor right after it: a
+      // minute later (see waitForGiftPrompt).
+      cancelWait = waitForGiftPrompt(() => {
+        if (!eligible()) return; // signed in or opened it themselves meanwhile
         setIsOpen(true);
         setStartTime(Date.now());
         try {
@@ -194,7 +201,10 @@ export default function PincodeModal() {
       });
     };
     window.addEventListener("scroll", onScroll, { passive: true });
-    return () => window.removeEventListener("scroll", onScroll);
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      cancelWait?.();
+    };
   }, []);
 
   // Fetch location details based on pincode

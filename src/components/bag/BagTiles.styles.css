@@ -19,8 +19,9 @@
 .bgt-sp { flex-direction: column; align-items: stretch; gap: 0; padding: 12px 14px 11px; }
 .bgt-sp-top { display: flex; align-items: center; justify-content: space-between; min-height: 26px; margin-bottom: 7px; }
 .bgt-sp b { font-size: 16px; font-weight: 600; white-space: nowrap; }
-.bgt-sp-ft { display: flex; justify-content: space-between; gap: 8px; margin-top: 2px; font-size: 15px; color: var(--soft); white-space: nowrap; }
+.bgt-sp-ft { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; font-size: 15px; color: var(--soft); white-space: nowrap; }
 .bgt-sp-ft span:last-child { font-weight: 600; color: var(--ink); }
+.bgt-sp-ft s { margin-right: 2px; font-weight: 500; color: var(--soft); }
 .bgt-sp.on .bgt-sp-ft { color: var(--ink); }
 .bgt-dot { position: relative; width: 24px; height: 24px; border: 2px solid var(--brand-400); border-radius: 50%; background: #fff; }
 .bgt-dot::after { content: ""; position: absolute; inset: 4px; border-radius: 50%; background: var(--orange); transform: scale(0); transition: transform .24s cubic-bezier(.34, 1.56, .64, 1); }

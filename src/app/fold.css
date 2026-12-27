@@ -1,0 +1,67 @@
+/* Fold phones. "html body" lifts these over each page's own styles, which load later;
+   the :is(…, #id) parts match how the checkout and order-placed styles are written. */
+
+/* Open screen: the contact popup is as wide as the screen, so its close button goes to the corner */
+@media (min-width: 560px) and (max-width: 768px) {
+  html body .cdp.psh-full .cdp-x { right: 14px; }
+}
+
+/* Around 344px (Fold outer screen) */
+@media (max-width: 370px) {
+  html body .bgl-in { gap: 8px; font-size: 15px; }
+  html body .bgl-road { min-width: 28px; }
+  html body .bgl-when small { font-size: 14px; }
+  html body :is(.osc-full, #osk) .osc-foot.osc-foot { gap: 8px; padding-inline: 12px; }
+  html body :is(.osc-full, #osk) .osc-foot .osc-foot-ghost.osc-foot-ghost,
+  html body :is(.osc-full, #osk) .osc-foot .osc-foot-cta.osc-foot-cta { min-width: 0; padding: 0 10px !important; font-size: 16px !important; }
+}
+
+/* Around 280px (older folds, shut) */
+@media (max-width: 320px) {
+  /* Navbar: logo and icons stay on one line */
+  html body header.ln .ln-in { gap: 8px; padding-inline: 12px; }
+  html body header.ln.ln .ln-logo { font-size: 21px; }
+  html body header.ln.ln .ln-acts { gap: 0; }
+  html body header.ln.ln .ln-acts .ln-ic:not(.ln-bag) { width: 34px; min-width: 34px; padding: 0; }
+  html body header.ln.ln .ln-acts .ln-bag { width: 40px; min-width: 40px; height: 40px; }
+  html body header.ln.ln .ln-acts:has(.ln-gift) .ln-wal { display: none; } /* it is in the account page */
+
+  /* Bag */
+  html body .bagm-bar button.bagm-ic, html body .bagm-bar .ln-ic, html body .bagm-bar .bagm-ic { width: 36px; min-width: 36px; }
+  html body .bagm-bar h1 { font-size: 20px; white-space: nowrap; }
+  html body .bagm-bar .bagm-wa { display: none; } /* WhatsApp is also in the corner */
+  html body .bagm-save { font-size: 16px; }
+  html body .bagm-save-tx b { font-size: 20px; }
+  html body .bgt-row, html body .bgt-speed { grid-template-columns: minmax(0, 1fr); }
+  html body .bgt-or { display: none; }
+  html body .bgl-road { display: none; }
+  html body .bgl-in { justify-content: space-between; }
+
+  /* Book page */
+  html body .bp-bar-in { gap: 8px; padding-inline: 12px; }
+  html body .bp-bar-price b { font-size: 20px; }
+  html body .bp-bar .bp-bar-cta { padding: 0 4px; font-size: 15px; }
+  html body .bp-bar .bp-bar-cta svg { display: none; }
+  html body .bp-facts span + span::before { margin: 0 7px; }
+  html body .bp-facts { font-size: 14px; }
+
+  /* Checkout */
+  html body :is(.ckm, #ckm) .pa-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  html body :is(.ckm, #ckm) .addr-footer .af-foot { gap: 8px; }
+  html body :is(.ckm, #ckm) .addr-footer .af-foot .af-proceed.af-proceed.af-proceed.af-proceed { min-width: 0; padding: 0 8px !important; font-size: 15px !important; }
+
+  /* Order placed */
+  html body :is(.osc-full, #osk) .osc-step .osc-step-lbl { font-size: 13px; }
+  html body :is(.osc-full, #osk) .osc-foot .osc-foot-ghost.osc-foot-ghost,
+  html body :is(.osc-full, #osk) .osc-foot .osc-foot-cta.osc-foot-cta { padding: 0 6px !important; font-size: 14.5px !important; }
+  html body :is(.osc-full, #osk) .osc-foot .osc-foot-cta svg { display: none; }
+
+  /* Account and orders pages */
+  html body .acct-bar h1, html body .acct-ttl h1 { font-size: 20px; white-space: nowrap; }
+  html body .acct-ttl p { font-size: 14px; white-space: nowrap; }
+  html body .acct-bar .acct-help { gap: 0; padding-inline: 12px; font-size: 0; } /* only the WhatsApp icon shows */
+
+  /* Tracking page */
+  html body .tk-page .tk-top-tag { font-size: 14px; text-align: right; }
+  html body .tk-page .tk-search button { padding: 0 14px; }
+}

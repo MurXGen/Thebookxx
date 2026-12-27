@@ -21,11 +21,13 @@ export function BagTiles({
   faster,
   onFaster,
   fasterFee,
+  fasterWas = 0, // regular price, struck through beside the offer
   fasterEta,
   thunder,
   onThunder,
   thunderFee,
   thunderDays,
+  thunderDate,
   thunderAvailable,
   pincode,
   onPincode,
@@ -45,13 +47,13 @@ export function BagTiles({
 
   // One or the other; tapping the picked one again goes back to standard delivery.
   const speeds = [
-    { k: "fast", icon: Truck, name: "Faster delivery", days: fasterEta, price: `+₹${fasterFee}`, on: faster, tap: () => onFaster(!faster) },
+    { k: "fast", icon: Truck, name: "Faster delivery", days: fasterEta, price: `+₹${fasterFee}`, was: fasterWas, on: faster, tap: () => onFaster(!faster) },
     // Without a metro pincode Thunder can't be added yet: the line asks for one
     {
       k: "thd",
       icon: Zap,
       name: "Thunder delivery",
-      days: thunderDays === 1 ? "1 day" : `${thunderDays} days`,
+      days: thunderAvailable ? thunderDate : thunderDays === 1 ? "1 day" : `${thunderDays} days`,
       price: thunderAvailable ? `+₹${thunderFee}` : "Check",
       on: thunder,
       tap: thunderAvailable ? () => onThunder(!thunder) : null,
@@ -149,7 +151,7 @@ export function BagTiles({
         ))}
       </div>
       <div className="bgt-speed" role="radiogroup" aria-label="Quicker delivery">
-        {speeds.map(({ k, icon: Icon, name, days, price, on, tap }) => (
+        {speeds.map(({ k, icon: Icon, name, days, price, was, on, tap }) => (
           <button
             key={k}
             type="button"
@@ -172,7 +174,9 @@ export function BagTiles({
             <b>{name}</b>
             <span className="bgt-sp-ft">
               <span>{days}</span>
-              <span>{price}</span>
+              <span>
+                {was > 0 && <s>₹{was}</s>} {price}
+              </span>
             </span>
           </button>
         ))}

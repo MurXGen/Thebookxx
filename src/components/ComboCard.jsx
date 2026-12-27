@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useStore } from "@/context/StoreContext";
 import { showToast } from "@/context/ToastContext";
 import { getComboBooks, getComboPricing } from "@/utils/combos";
-import { ShoppingBag, Check, Layers, Plus } from "lucide-react";
+import { Check } from "lucide-react";
+import Ico from "./UI/Ico";
 import { useState } from "react";
 
 /**
@@ -36,12 +37,12 @@ export function ComboCoverArt({ items, burst, className = "" }) {
     <div className={`combo-covers${pair ? " pair" : ""} ${className}`} aria-hidden="true">
       {items.slice(0, 4).map((b, i) => (
         <span className="combo-cover" key={b.id} style={{ zIndex: items.length - i }}>
-          {b.image && <img src={optImg(b.image, 84)} alt="" loading="lazy" />}
+          {b.image && <img src={optImg(b.image, 84)} alt={`${b.name} book cover`} loading="lazy" />}
         </span>
       ))}
       {pair && (
         <span className="combo-plus">
-          <Plus size={14} strokeWidth={3} />
+          <Ico name="plus" size={14} bold />
         </span>
       )}
       {burst}
@@ -81,7 +82,7 @@ export default function ComboCard({ combo }) {
       <div className="combo-badge-row">
         <span className="combo-cat">{combo.category}</span>
         <span className="combo-count">
-          <Layers size={12} /> {count} books
+          <Ico name="layers" size={12} /> {count} books
         </span>
       </div>
 
@@ -132,7 +133,7 @@ export default function ComboCard({ combo }) {
           </>
         ) : (
           <>
-            <ShoppingBag size={17} /> Add combo to bag
+            <Ico name="bag" size={17} /> Add combo to bag
           </>
         )}
       </button>

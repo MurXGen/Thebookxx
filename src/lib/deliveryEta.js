@@ -3,7 +3,9 @@
 // the longer ones. Detection uses the state/city text and falls back to the
 // pincode prefix, so it works even when only one of them is known.
 
-export const FAST_WINDOWS = { faster: [1, 6], standard: [5, 9] };
+// Faster must always end sooner than Standard in the same region.
+export const LOCAL_WINDOWS = { faster: [1, 3], standard: [1, 5] }; // Maharashtra
+export const FAST_WINDOWS = { faster: [1, 6], standard: [4, 9] };
 export const SLOW_WINDOWS = { faster: [3, 9], standard: [4, 12] };
 
 const STATE_RE = /gujarat|maharashtra|\bgoa\b|delhi/i;
@@ -20,8 +22,26 @@ export function isFastRegion({ state, city, district, pincode } = {}) {
   return false;
 }
 
-export function deliveryWindows(addr) {
+// Maharashtra pincodes: 40–44, except 403 (Goa).
+const isLocalPin = (pin) => /^4[0-4]\d{4}$/.test(pin) && !pin.startsWith("403");
+
+export function deliveryWindows(addr = {}) {
+  const { state, city, district, pincode } = addr || {};
+  const pin = String(pincode || "").replace(/\D/g, "");
+  // No address yet → the site-wide promise.
+  if (pin.length !== 6 && !state && !city && !district) return FAST_WINDOWS;
+  if (isLocalPin(pin)) return LOCAL_WINDOWS;
   return isFastRegion(addr) ? FAST_WINDOWS : SLOW_WINDOWS;
+}
+
+// Orders placed before this keep the window they were given back then.
+const NEW_WINDOWS_FROM = Date.UTC(2026, 11, 27, 18, 30); // 28 Dec 2026, India
+const isOldOrder = (placedMs) => placedMs > 0 && placedMs < NEW_WINDOWS_FROM;
+
+// The windows that apply to an order placed at placedMs.
+export function orderWindows(addr, placedMs = 0) {
+  if (!isOldOrder(placedMs)) return deliveryWindows(addr);
+  return isFastRegion(addr) ? { faster: [1, 6], standard: [5, 9] } : SLOW_WINDOWS;
 }
 
 export const windowText = ([a, b]) => `${a}–${b} days`;
@@ -38,18 +58,10 @@ export function addrFromOrder(order = {}) {
   };
 }
 
-// The range a shopper is shown for a pincode (same rules as the bag):
-// Maharashtra 1–5, other fast-lane regions 4–9, elsewhere the longer standard
-// window; Faster delivery uses the region's faster window.
+// The range a shopper is shown for a pincode: [min, max] days.
 export function etaRangeFor({ pincode = "", state = "", city = "", faster = false } = {}) {
-  const pin = String(pincode || "").replace(/\D/g, "");
-  // No pincode yet → the site-wide promise.
-  if (pin.length !== 6 && !state && !city) return faster ? [1, 6] : [4, 9];
-  const addr = { pincode: pin, state, city };
-  const win = deliveryWindows(addr);
-  if (faster) return win.faster;
-  if (pin.length === 6 && /^4[0-4]/.test(pin) && !pin.startsWith("403")) return [1, 5];
-  return isFastRegion(addr) ? [4, 9] : win.standard;
+  const win = deliveryWindows({ pincode, state, city });
+  return faster ? win.faster : win.standard;
 }
 
 // ── Delivery DATES ("Get it Wed 26 – Mon 1 Dec") ─────────────────────────────
@@ -144,10 +156,16 @@ export function daysFromToday(d, now = Date.now()) {
 // setMs (a date the shop set for this order, see parseDeliveryDate) replaces
 // the estimate: no "from", just "by" that day.
 export function orderEtaWindow({ placedMs = 0, addr = {}, express = false, setMs = 0 } = {}) {
-  const win = deliveryWindows(addr);
+  const win = orderWindows(addr, placedMs);
   const [min, max] = express ? win.faster : win.standard;
   if (setMs) return { min, max, from: null, by: setMs };
   if (!placedMs) return { min, max, from: null, by: null };
+  if (!isOldOrder(placedMs)) {
+    // The dates checkout showed when the order was placed (noon, India).
+    const eta = getDeliveryEta({ range: [min, max], now: placedMs });
+    const noon = (d) => d.getTime() - IST_OFFSET_MIN * 60000 + DAY / 2;
+    return { min, max, from: noon(eta.from), by: noon(eta.to) };
+  }
   const at = (n) => {
     let ms = placedMs + n * DAY;
     if (toIst(ms).getUTCDay() === 0) ms += DAY;
@@ -161,6 +179,19 @@ export function orderEtaWindow({ placedMs = 0, addr = {}, express = false, setMs
 export function placedFromOrderId(id) {
   const ms = Number((String(id || "").match(/(\d{13})/) || [])[1]);
   return ms > 1.6e12 && ms < Date.now() + DAY ? ms : 0;
+}
+
+// Thunder's promised day, saved in the Delivery Type ("… by Fri 5 Dec"), as
+// India-time noon. 0 for any other order.
+export function thunderBy(order, placedMs = 0) {
+  const type = String(order?.["Delivery Type"] || "");
+  const m = /thunder/i.test(type) && type.match(/by\s+\w{3}\s+(\d{1,2})\s+([A-Za-z]{3})/i);
+  const mo = m ? MO.findIndex((x) => x.toLowerCase() === m[2].toLowerCase()) : -1;
+  if (mo < 0) return 0;
+  const from = placedMs || Date.now();
+  const y = toIst(from).getUTCFullYear();
+  const ms = istNoon(y, mo, +m[1]);
+  return ms < from - DAY ? istNoon(y + 1, mo, +m[1]) : ms;
 }
 
 // ── A delivery date set by hand (Manage Orders → Delivery date) ─────────────

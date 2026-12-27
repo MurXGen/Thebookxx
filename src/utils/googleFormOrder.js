@@ -93,7 +93,7 @@ const FORM_FIELD_IDS = {
 
 // Fallback delivery-charge estimate (used only when the real customer-shown
 // charge wasn't passed). Faster uses the shared flat tiers so it never drifts
-// from checkout: ₹49 / ₹99 / ₹149 / ₹199.
+// from checkout: ₹39 / ₹149 / ₹199.
 const getDeliveryChargeValue = (totalDiscounted, isFasterDelivery) => {
   if (isFasterDelivery) return getDeliveryCharge(totalDiscounted, true);
   if (totalDiscounted < 399) return 100;

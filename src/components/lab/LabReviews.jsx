@@ -77,6 +77,7 @@ export default function LabReviews({ rating }) {
   const ref = useRef(null);
   const row = useRef(null);
   const [seen, setSeen] = useState(false);
+  const [near, setNear] = useState(false); // the second copy is only needed once the row can be seen
   const [dot, setDot] = useState(0);
   useDrift(row);
 
@@ -114,6 +115,20 @@ export default function LabReviews({ rating }) {
     return () => io.disconnect();
   }, []);
 
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      ([e]) => {
+        if (e.isIntersecting) {
+          setNear(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "600px 0px" },
+    );
+    if (ref.current) io.observe(ref.current);
+    return () => io.disconnect();
+  }, []);
+
   return (
     <section ref={ref} id="hs-reviews" className={`lr${seen ? " seen" : ""}`} aria-labelledby="lr-h">
       <div className="lr-head">
@@ -124,12 +139,12 @@ export default function LabReviews({ rating }) {
       </div>
       <div className="lr-view">
         <div className="lr-row" ref={row} onScroll={onScroll} tabIndex={0} role="region" aria-label="Reader photos and reviews">
-        {[0, 1].map((copy) => (
+        {(near ? [0, 1] : [0]).map((copy) => (
           <ul key={copy} aria-hidden={copy === 1 || undefined}>
             {LAB_REVIEWS.map((r) =>
               r.img ? (
                 <li key={r.img} className={`lr-pic${r.wide ? " wide" : ""}`}>
-                  <img src={optImg(r.img, r.wide ? 320 : 180)} alt={copy ? "" : r.alt} loading="lazy" decoding="async" draggable={false} />
+                  <img src={optImg(r.img, r.wide ? 320 : 180)} alt={r.alt} loading="lazy" decoding="async" draggable={false} />
                 </li>
               ) : (
                 <li key={r.text} className="lr-say">

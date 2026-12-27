@@ -65,7 +65,7 @@ import {
 } from "@/utils/reviewForm";
 import TrackSheet from "@/components/profile/TrackSheet";
 import PageSkeleton from "@/components/UI/PageSkeleton";
-import { orderPhones, safePackOf, resellOf } from "@/utils/orderPhones";
+import { orderPhones, resellOf } from "@/utils/orderPhones";
 import SupportSheet from "@/components/profile/SupportSheet";
 import OrderScratchCard from "@/components/profile/OrderScratchCard";
 import ReferAndEarn from "@/components/profile/ReferAndEarn";
@@ -82,7 +82,7 @@ import {
   fetchWalletBalance,
   creditWalletReward,
 } from "@/utils/googleFormOrder";
-import { parseAddonsField } from "@/utils/addonsField";
+import { orderBill, billLines } from "@/lib/orderBill";
 import { isGiftOrder } from "@/utils/giftOrder";
 import { showToast } from "@/context/ToastContext";
 import { trackEvent } from "@/lib/ga";
@@ -94,13 +94,13 @@ import OrderPayFlow from "@/components/profile/OrderPayFlow";
 import { parseSheetTime } from "@/lib/sheetTime";
 import { isRefundInProcess, isRefundDone, REFUND_LATE_MS } from "@/lib/refundStatus";
 import { getDeliveryCharge } from "@/utils/cartOffers";
-import { deliveryWindows, addrFromOrder, windowText, parseDeliveryDate } from "@/lib/deliveryEta";
+import { orderWindows, addrFromOrder, windowText, parseDeliveryDate, orderEtaWindow, placedFromOrderId, thunderBy } from "@/lib/deliveryEta";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { trackingUrl } from "@/utils/trackingLink";
 import { OrderPushPrompt } from "@/components/UI/PushPrompt";
 import ContactDetailsPrompt from "@/components/UI/ContactDetailsPrompt";
 import MapPinPicker from "@/components/UI/MapPinPicker";
-import { JourneyProgress, JourneyTimeline, etaLine, trackPageUrl } from "@/components/TrackJourney";
+import { JourneyProgress, JourneyTimeline, trackPageUrl } from "@/components/TrackJourney";
 import {
   AddrTypeChips,
   AreaChips,
@@ -360,7 +360,9 @@ function statusLabel(order) {
     return { title: "Out for delivery", sub: "Arriving today — keep your phone handy" };
   if (/in\s*transit/.test(st))
     return { title: "In transit", sub: "Your parcel is on its way" };
-  if (/shipped|getting shipped/.test(st))
+  if (/shipped/.test(st) && !/getting/.test(st))
+    return { title: "Shipped", sub: "India Post has your parcel. It starts moving soon" };
+  if (/getting shipped/.test(st))
     return { title: "About to ship", sub: "Your parcel is being handed over" };
   if (/processing/.test(st))
     return { title: "Preparing your order", sub: "We're packing your books" };
@@ -398,6 +400,8 @@ function statusLabel(order) {
       title: "Order is still processing",
       sub: "It will be processed within the next few minutes or hours",
     };
+  if (/payment\s*failed/.test(st))
+    return { title: "Payment didn't go through", sub: "Your order is saved. Pay again and we'll start packing" };
   if (/unconfirmed|pending/.test(st)) {
     return {
       title: "Awaiting confirmation",
@@ -1093,7 +1097,7 @@ export default function OrderDetailPage() {
   // Simulated journey from /api/track — the same data tracking.thebookx.in
   // shows, so cities, dates and progress match on both pages.
   const [journey, setJourney] = useState(null);
-  const [journeyOpen, setJourneyOpen] = useState(true); // city-by-city open by default
+  const [journeyOpen, setJourneyOpen] = useState(false); // city-by-city: closed until tapped
   const [ctMore, setCtMore] = useState(false);
   const journeyId = String(order?.["Order ID"] || orderId || "").trim();
   useEffect(() => {
@@ -1977,194 +1981,23 @@ export default function OrderDetailPage() {
     [order],
   );
 
-  // Price breakdown (mirrors the profile invoice logic).
-  const bd = useMemo(() => {
-    const sub = books.reduce((s, b) => s + (b.total || b.price * b.qty || 0), 0);
-    const grand = parseFloat(order?.["Total Amount"]) || sub;
-    const isFree = (order?.["Delivery Type"] || "").toLowerCase().includes("free");
-    let deliveryFee = parseFloat(order?.["Delivery Charge"]) || 0;
-    const addons = parseAddonsField(order?.["Gift Wrap"]);
-    const giftFee = addons.giftOn
-      ? parseFloat(order?.["Gift Wrap Charge"]) || 0
-      : 0;
-    const bookmarkFee = addons.bookmarkCharge;
-    const pack = safePackOf(order);
-    const packFee = pack.fee;
-    const advancePaidFlag = /^\s*yes/i.test(
-      String(order?.["Advance Paid"] || ""),
-    );
-    // COD covers plain Cash-on-Delivery AND ₹99-advance orders (balance at door).
-    const isCOD =
-      /cash on delivery|\bcod\b|advance/i.test(
-        String(order?.["Payment Type"] || ""),
-      ) || advancePaidFlag;
-    const hasCodFee = /cash on delivery/i.test(
-      String(order?.["Payment Type"] || ""),
-    );
-    let codFee = 0;
-    let discount = 0;
-    const extra = grand - sub - deliveryFee - giftFee - bookmarkFee - packFee;
-    if (extra > 0) {
-      if (hasCodFee) codFee = extra;
-      else deliveryFee += extra;
-    } else if (extra < 0) discount = -extra;
-    const freeDelivery = isFree || deliveryFee === 0;
-    const isHandling = /handling/i.test(order?.["Delivery Type"] || "");
-    // Listing (MRP) = sum of book original prices where known, else sub*1.5
-    let listing = 0;
-    books.forEach((b) => {
-      const bk = findBook(b.name);
-      const mrp = bk?.originalPrice || Math.round((b.price || b.total) * 1.5);
-      listing += mrp * (b.qty || 1);
-    });
-    if (!listing) listing = Math.round(sub * 1.5);
-    // ₹99 advance (Pay in two parts): paid online, the rest collected at the
-    // door. "Pay on delivery" is the grand total minus any advance already paid.
-    const advancePaid = advancePaidFlag;
-    const advanceAmount = advancePaid ? 99 : 0;
-    const payOnDelivery = Math.max(0, grand - advanceAmount);
-    // Applied coupon (code column + discount parsed from the Offer Applied note).
-    const couponCode = String(order?.["Coupon"] || "").trim();
-    const cMatch = String(order?.["Offer Applied"] || "").match(
-      /Coupon\s+\S+\s*\(₹(\d+)\s*OFF\)/i,
-    );
-    let couponDiscount = cMatch ? parseInt(cMatch[1], 10) : 0;
+  // The bill, one shared reading of the row (lib/orderBill).
+  const bd = useMemo(
+    () => orderBill(order, books, (b) => findBook(b.name)?.originalPrice || 0),
+    [books, order],
+  );
 
-    // Prefer the dedicated itemised billing columns when they're present (new
-    // orders). Old orders (no columns) keep the parsed/derived values above.
-    const col = (name) => {
-      const v = order?.[name];
-      if (v === undefined || v === null || String(v).trim() === "") return null;
-      const num = parseFloat(String(v).replace(/[^\d.-]/g, ""));
-      return Number.isFinite(num) ? num : null;
-    };
-    const cSub = col("Subtotal");
-    const cMrp = col("Total MRP");
-    const cItemDisc = col("Item Discount");
-    const cOffer = col("Offer Discount");
-    const cCoupon = col("Coupon Discount");
-    const cWallet = col("Wallet Applied");
-    const cBookmark = col("Bookmark Charge");
-    const cQr = col("QuickReads Total");
-    const cCodFee = col("COD Fee");
-    const cAdvance = col("Advance Amount");
-    const cCollect = col("COD Collectible");
-
-    const subF = cSub != null ? cSub : sub;
-    const listingF = cMrp != null ? cMrp : listing;
-    const giftF = giftFee;
-    const bookmarkF = cBookmark != null ? cBookmark : bookmarkFee;
-    const codFeeF = cCodFee != null ? cCodFee : codFee;
-    const offerF = cOffer != null ? cOffer : 0;
-    if (cCoupon != null) couponDiscount = cCoupon;
-    const walletF = cWallet != null ? cWallet : 0;
-    const qrF = cQr != null ? cQr : 0;
-    // For new orders (dedicated columns) the offer, coupon and wallet each get
-    // their OWN line, so the "Discount" line is just the auto offer. Old orders
-    // keep the single derived "discount" (which rolls everything together).
-    const hasBillCols =
-      cSub != null || cOffer != null || cItemDisc != null || cMrp != null;
-    const discountF = hasBillCols ? offerF : discount;
-    // An advance order always carries the ₹99 paid online — some rows (e.g. ones
-    // switched to "COD + ₹99" from Manage Orders) hold 0 / blank in the column.
-    const advanceAmountF = advancePaid
-      ? cAdvance != null && cAdvance > 0
-        ? cAdvance
-        : 99
-      : cAdvance != null
-        ? cAdvance
-        : advanceAmount;
-    const payOnDeliveryF =
-      cCollect != null ? cCollect : Math.max(0, grand - advanceAmountF);
-    const itemDiscountF =
-      cItemDisc != null ? cItemDisc : Math.max(0, listingF - subF);
-
-    // Collected at the door = the balance. The COD fee in the bill is the only
-    // COD charge (no extra collection % on top).
-    const codBalance = isCOD ? payOnDeliveryF : 0;
-    const payAtDoor = isCOD ? Math.round(codBalance) : 0;
-    const codCollectCharge = Math.max(0, payAtDoor - codBalance);
-
-    return {
-      sub: subF,
-      grand,
-      deliveryFee,
-      giftFee: giftF,
-      bookmarkFee: bookmarkF,
-      packOn: pack.on,
-      packFee,
-      bookmarkCharged: addons.bookmarkCharged,
-      bookmarkFree: addons.bookmarkFree,
-      bookmarkQty: addons.bookmarkQty,
-      quickReadsTotal: qrF,
-      codFee: codFeeF,
-      discount: discountF,
-      offerDiscount: offerF,
-      walletApplied: walletF,
-      itemDiscount: itemDiscountF,
-      freeDelivery,
-      deliveryLabel: !freeDelivery && isHandling ? "Handling & Care" : "Delivery",
-      listing: listingF,
-      savings: Math.max(0, listingF - subF),
-      isCOD,
-      advancePaid,
-      advanceAmount: advanceAmountF,
-      payOnDelivery: payOnDeliveryF,
-      payAtDoor,
-      codCollectCharge,
-      couponCode,
-      couponDiscount,
-      giftOn: addons.giftOn,
-      giftMessage: addons.message,
-    };
-  }, [books, order]);
 
   const downloadBill = () => {
     if (!order) return;
     const items = books;
-    const {
-      sub,
-      grand,
-      deliveryFee,
-      giftFee,
-      bookmarkFee,
-      bookmarkCharged,
-      bookmarkFree,
-      packOn,
-      packFee,
-      codFee,
-      discount,
-      freeDelivery,
-      deliveryLabel,
-      quickReadsTotal,
-      couponCode,
-      couponDiscount,
-      walletApplied,
-      advancePaid,
-      advanceAmount,
-      payOnDelivery,
-      payAtDoor,
-      codCollectCharge,
-      listing,
-      itemDiscount,
-    } = bd;
+    const { grand, advancePaid, advanceAmount, payAtDoor } = bd;
+    const lines = billLines(bd, items.reduce((n, b) => n + (b.qty || 1), 0));
     const W = 700;
     const P = 44;
     const rowH = 32;
     const scale = 2;
-    const summaryCount =
-      1 + // Total MRP
-      (itemDiscount > 0 ? 1 : 0) +
-      (sub > 0 ? 1 : 0) + // Total after discount
-      1 + // delivery
-      (giftFee > 0 ? 1 : 0) +
-      (bookmarkFee > 0 ? 1 : 0) +
-      (quickReadsTotal > 0 ? 1 : 0) +
-      (codFee > 0 ? 1 : 0) +
-      (discount > 0 ? 1 : 0) +
-      (couponDiscount > 0 ? 1 : 0) +
-      (walletApplied > 0 ? 1 : 0) +
-      (advancePaid ? 2 : 0);
+    const summaryCount = lines.length + (advancePaid ? 2 : 0);
     const H = 300 + items.length * rowH + summaryCount * 26 + 70 + 70;
     const canvas = document.createElement("canvas");
     canvas.width = W * scale;
@@ -2183,7 +2016,7 @@ export default function OrderDetailPage() {
     ctx.font = "13px Arial";
     ctx.fillText(`Invoice · Order ${order["Order ID"] || orderId}`, P, y);
     y += 18;
-    ctx.fillText(`${order["Timestamp"] || ""}`, P, y);
+    ctx.fillText(orderDate ? `Ordered ${orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" })}` : "", P, y);
     y += 18;
     ctx.fillText(
       `${order["Customer Name"] || ""} · ${order["Phone Number"] || number}`,
@@ -2238,33 +2071,7 @@ export default function OrderDetailPage() {
       ctx.textAlign = "left";
     };
     y += 8;
-    sumLine(`Total MRP (${items.length} items)`, `₹${listing}`);
-    if (itemDiscount > 0)
-      sumLine("Discount on MRP", `−₹${itemDiscount}`, "#008f0c");
-    if (sub > 0) sumLine("Total after discount", `₹${sub}`);
-    if (quickReadsTotal > 0) sumLine("QuickReads", `+₹${quickReadsTotal}`);
-    if (discount > 0) sumLine("Offer discount", `−₹${discount}`, "#008f0c");
-    if (couponDiscount > 0)
-      sumLine(
-        `Coupon${couponCode ? ` (${couponCode})` : ""}`,
-        `−₹${couponDiscount}`,
-        "#008f0c",
-      );
-    sumLine(
-      deliveryLabel,
-      freeDelivery ? "FREE" : `+₹${deliveryFee}`,
-      freeDelivery ? "#008f0c" : "#0a0a0a",
-    );
-    if (giftFee > 0) sumLine("Gift wrapping", `+₹${giftFee}`);
-    if (bookmarkFee > 0)
-      sumLine(
-        `Bookmarks (${bookmarkFree > 0 ? "free + " : ""}${bookmarkCharged} × ₹${bookmarkCharged ? Math.round(bookmarkFee / bookmarkCharged) : 5})`,
-        `+₹${bookmarkFee}`,
-      );
-    if (packOn) sumLine("Safe packaging", packFee > 0 ? `+₹${packFee}` : "FREE", packFee > 0 ? "#0a0a0a" : "#008f0c");
-    if (codFee > 0) sumLine("COD handling fee", `+₹${codFee}`);
-    if (walletApplied > 0)
-      sumLine("Wallet applied", `−₹${walletApplied}`, "#008f0c");
+    lines.forEach((l) => sumLine(l.label, l.text, /save|free/.test(l.tone) ? "#008f0c" : "#0a0a0a"));
     y += 18;
     ctx.strokeStyle = "#cccccc";
     ctx.setLineDash([4, 4]);
@@ -2276,7 +2083,7 @@ export default function OrderDetailPage() {
     y += 28;
     ctx.fillStyle = "#0a0a0a";
     ctx.font = "700 17px Arial";
-    ctx.fillText(advancePaid ? "Order total" : "Total paid", P, y);
+    ctx.fillText(bd.isCOD && !delivered ? "Order total" : "Total paid", P, y);
     ctx.textAlign = "right";
     ctx.fillText(`₹${grand}`, W - P, y);
     ctx.textAlign = "left";
@@ -2291,27 +2098,16 @@ export default function OrderDetailPage() {
       y += 24;
       ctx.fillStyle = "#0a0a0a";
       ctx.font = "700 14px Arial";
-      if (codCollectCharge > 0) {
-        ctx.font = "13px Arial";
-        ctx.fillStyle = "#555555";
-        ctx.fillText("COD collection charge (1.5%)", P, y);
-        ctx.textAlign = "right";
-        ctx.fillText(`+₹${codCollectCharge}`, W - P, y);
-        ctx.textAlign = "left";
-        y += 22;
-        ctx.fillStyle = "#0a0a0a";
-        ctx.font = "700 14px Arial";
-      }
       ctx.fillText("Collect at door", P, y);
       ctx.textAlign = "right";
-      ctx.fillText(`₹${payAtDoor || payOnDelivery}`, W - P, y);
+      ctx.fillText(`₹${payAtDoor}`, W - P, y);
       ctx.textAlign = "left";
       y += 30;
     }
     ctx.fillStyle = "#888888";
     ctx.font = "12px Arial";
     ctx.fillText(
-      `Payment: ${order["Payment Type"] || ""} · Delivery: ${order["Delivery Type"] || ""}`,
+      `Payment: ${payLabel} · ${bd.deliveryLabel === "Delivery" ? "Standard delivery" : bd.deliveryLabel}`,
       P,
       y,
     );
@@ -2470,17 +2266,19 @@ export default function OrderDetailPage() {
   const canPayNow = paymentDue || ((payPending || payFailed || verifyingPayment) && onlineOrder);
   const payNowAmount = paymentDue ? dueAmount : isAdvanceOrder ? 99 : dueTotal;
   const payItems = books.map((b) => ({ name: b.name, qty: b.qty || 1, price: b.total || (b.price || 0) * (b.qty || 1), image: b.image }));
-  // Placed-on date + estimated arrival window (calendar dates, not a static
-  // "5–9 days" that never counts down).
-  const orderDate = parseSheetDate(
-    order["Timestamp (D)"] || order["Timestamp"] || order["Timestamp(D)"],
-  );
+  // Placed-on time (India), from the sheet or, if its cell is blank, the Order ID.
+  const placedMs = parseSheetTime(order["Timestamp"]) || placedFromOrderId(order["Order ID"] || orderId);
+  const orderDate = placedMs ? new Date(placedMs) : null;
   const fmtDay = (d) =>
     d.toLocaleDateString("en-IN", {
       weekday: "short",
       day: "numeric",
       month: "short",
+      timeZone: "Asia/Kolkata",
     });
+  const payLabel = String(order["Payment Type"] || "").replace(/\s*[·,+(-]*\s*(₹\s*\d+\s*)?advance paid\)?/i, "").trim() || "—";
+  // Money is still to be collected at the door (never on a closed order).
+  const toPayAtDoor = bd.isCOD && !delivered && !cancelled && bd.payAtDoor > 0;
   // Which scene the animated Route tab shows, + the lead book cover (with a
   // "+N" badge for the rest) to ride in the vehicle's cargo.
   const routeStage = isReturned
@@ -2854,48 +2652,39 @@ export default function OrderDetailPage() {
     : Math.round(computeProgress(order) * 100);
 
   // Delivery window (min/max days) — used for the support sheet ETA copy.
-  // Windows depend on the region: fast lane (Faster 1–6 / Standard 5–9) shows
-  // calendar dates; elsewhere (Faster 3–9 / Standard 4–12) shows only the
-  // day range from the order date — no dates.
+  // Windows depend on the region and on when the order was placed.
   const orderAddr = addrFromOrder(order);
-  const regionWin = deliveryWindows(orderAddr);
+  const regionWin = orderWindows(orderAddr, placedMs);
   const [etaMin, etaMax] = isFaster ? regionWin.faster : regionWin.standard;
-  const fasterWinText = windowText(regionWin.faster);
+  // "Tue 29 Dec – Thu 31 Dec", or the day count when the order time is unknown.
+  const fasterWin = orderEtaWindow({ placedMs, addr: orderAddr, express: true });
+  const winDates = (w) => (w.by ? `${fmtDay(new Date(w.from))} – ${fmtDay(new Date(w.by))}` : windowText([w.min, w.max]));
+  const fasterWinText = winDates(fasterWin);
+  const standardWinText = winDates(orderEtaWindow({ placedMs, addr: orderAddr }));
   // "Reaches you Fri 27 Nov – Thu 3 Dec": real dates for every region,
   // counted from the order date (a date landing on a Sunday moves to Monday).
   // A date we set for this order (with a note) replaces the estimate.
   const setDate = parseDeliveryDate(order);
-  const etaText = (() => {
-    if (setDate.ms)
-      return Date.now() > setDate.ms + 86400000
-        ? "Taking a little longer than usual — it should reach you soon"
-        : `Reaches you by ${fmtDay(new Date(setDate.ms))}`;
-    // Same window as tracking.thebookx.in when the journey has loaded.
-    if (journey && etaLine(journey.order)) return etaLine(journey.order);
-    if (!orderDate) return `Reaches you in ${etaMin}–${etaMax} days`;
-    const day = (n) => {
-      const d = new Date(orderDate.getTime() + n * 86400000);
-      if (d.getDay() === 0) d.setDate(d.getDate() + 1);
-      return d;
-    };
-    const from = day(etaMin);
-    const by = day(etaMax);
-    const now = Date.now();
-    if (now > by.getTime() + 86400000)
-      return "Taking a little longer than usual — it should reach you soon";
-    if (now >= from.getTime()) return `Reaches you by ${fmtDay(by)}`;
-    return `Reaches you ${fmtDay(from)} – ${fmtDay(by)}`;
-  })();
-  // Big date tile on the status card: the last day of the delivery window.
+  // Thunder's promised day; both replace the region's window.
+  const thunderMs = thunderBy(order, placedMs);
+  // The same rule tracking.thebookx.in uses, so both show the same dates.
+  const win = orderEtaWindow({ placedMs, addr: orderAddr, express: isFaster, setMs: setDate.ms || thunderMs });
+  const etaLate = !!win.by && nowTs > win.by + 86400000;
+  const etaText = etaLate
+    ? "Taking a little longer than usual. It should reach you soon"
+    : !win.by
+      ? `Reaches you in ${etaMin}–${etaMax} days`
+      : win.from && nowTs < win.from
+        ? `Reaches you ${fmtDay(new Date(win.from))} – ${fmtDay(new Date(win.by))}`
+        : `Reaches you by ${fmtDay(new Date(win.by))}`;
+  // Date tile on the status card. No date once it has passed, or while the
+  // order waits on a payment or a problem.
   const etaTile = (() => {
-    const by = setDate.ms || journey?.order?.eta || (orderDate ? orderDate.getTime() + etaMax * 86400000 : 0);
-    if (!by) return null;
-    const d = new Date(by);
-    return {
-      top: "By",
-      day: d.getDate(),
-      mon: d.toLocaleDateString("en-IN", { month: "short" }),
-    };
+    if (onHold || unconfirmed || (etaLate && !outForDelivery)) return null;
+    const ms = outForDelivery ? nowTs : win.by;
+    if (!ms) return null;
+    const p = (o) => new Date(ms).toLocaleDateString("en-IN", { ...o, timeZone: "Asia/Kolkata" });
+    return { top: outForDelivery ? "Today" : "By", day: p({ day: "numeric" }), mon: p({ month: "short" }) };
   })();
   // Delivered-on date, when the live India Post status recorded it.
   const deliveredOn =
@@ -3064,8 +2853,8 @@ export default function OrderDetailPage() {
       (b) => Number(b.price) === 1 || Number(b.total) === 1,
     );
     const standardCharge = getDeliveryCharge(orderValue, false, hasOneRupee);
-    const fasterCharge = getDeliveryCharge(orderValue, true, hasOneRupee);
-    const diff = Math.max(0, fasterCharge - standardCharge);
+    const paidCharge = parseFloat(order["Delivery Charge"]) || getDeliveryCharge(orderValue, true, hasOneRupee);
+    const diff = Math.max(0, paidCharge - standardCharge); // what this order really paid for Faster
     const newTotal = Math.max(
       0,
       (parseFloat(order["Total Amount"]) || bd.grand) - diff,
@@ -3394,26 +3183,12 @@ export default function OrderDetailPage() {
           "Track your order" opens the steps and city-by-city updates here. */}
       {order && (() => {
         const dt = String(order["Delivery Type"] || "");
-        const thunder = (() => {
-          const m = dt.match(/thunder\s*(\d)\s*-?\s*day/i);
-          if (!m) return null;
-          const hrs = Number(m[1]) * 24;
-          const dm = dt.match(/by\s+\w{3}\s+(\d{1,2})\s+([A-Za-z]{3})/i);
-          let by = null;
-          if (dm) {
-            const y = (orderDate || new Date()).getFullYear();
-            by = new Date(`${dm[1]} ${dm[2]} ${y}`);
-            if (orderDate && by.getTime() < orderDate.getTime() - 86400000) by.setFullYear(y + 1);
-            if (isNaN(by)) by = null;
-          }
-          return { hrs, by };
-        })();
+        const tm = dt.match(/thunder\s*(\d)\s*-?\s*day/i);
+        const thunder = tm ? { hrs: Number(tm[1]) * 24 } : null;
         const isDone = delivered || trackStage?.idx === 4;
-        const tile = thunder?.by && !setDate.ms
-          ? { top: "By", day: thunder.by.getDate(), mon: thunder.by.toLocaleDateString("en-IN", { month: "short" }) }
-          : etaTile;
+        const tile = etaTile;
         const st = String(order["Order Status"] || "");
-        const shippedNow = (/shipped/i.test(st) && !/getting/i.test(st)) || !!shippingId;
+        const shippedNow = (/shipped/i.test(st) && !/getting/i.test(st)) || (!!shippingId && !/processing|getting/i.test(st));
         const reached = cancelled || unconfirmed || onHold
           ? -1
           : isDone
@@ -3434,7 +3209,7 @@ export default function OrderDetailPage() {
         const sub = refundState
           ? stLabel.sub
           : cancelled
-            ? "This order was cancelled"
+            ? isReturned ? stLabel.sub : "This order was cancelled"
             : onHold || unconfirmed
               ? stLabel.sub
               : isDone
@@ -3443,8 +3218,8 @@ export default function OrderDetailPage() {
                   : "Your books have arrived, enjoy!"
                 : outForDelivery
                   ? "Arriving today, keep your phone handy"
-                  : thunder && !setDate.ms
-                    ? `Reaches you within ${thunder.hrs} hours${thunder.by ? `, by ${fmtDay(thunder.by)}` : ""}`
+                  : thunder && !setDate.ms && !etaLate
+                    ? `Reaches you within ${thunder.hrs} hours${thunderMs ? `, by ${fmtDay(new Date(thunderMs))}` : ""}`
                     : etaText;
         return (
           <section className={`od-eta2${thunder && !isDone && !cancelled ? " is-thunder" : ""}`}>
@@ -3465,7 +3240,7 @@ export default function OrderDetailPage() {
                   {thunder ? <Zap size={12} className="od-bolt" /> : isFaster ? <Plane size={12} /> : <Train size={12} />}
                   {kicker}
                   {orderDate && (
-                    <em><i> · </i>Ordered {orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</em>
+                    <em><i> · </i>Ordered {orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}</em>
                   )}
                 </small>
                 <strong>{(!refundState && trackDetail) || stLabel.title}</strong>
@@ -3526,7 +3301,7 @@ export default function OrderDetailPage() {
               <div className="od-eta2-note">
                 <CalendarClock size={20} aria-hidden="true" />
                 <p>
-                  <b>New delivery date: {fmtDay(new Date(setDate.ms))}</b>
+                  <b>{etaLate ? "Running a little late" : `New delivery date: ${fmtDay(new Date(setDate.ms))}`}</b>
                   {setDate.note || "Your parcel needs a little more time. Sorry for the wait."}
                 </p>
               </div>
@@ -4197,8 +3972,11 @@ export default function OrderDetailPage() {
                 <div className="fdu-hero-txt">
                   <strong>Air mode dispatch</strong>
                   <span>
-                    Your parcel ships by <b>air</b> on priority — arriving in{" "}
-                    <b>{fasterWinText}</b> instead of {etaMin}–{etaMax} days.
+                    Your parcel ships by <b>air</b> on priority.
+                  </span>
+                  <span className="fdu-dates">
+                    <span>Standard <s>{standardWinText}</s></span>
+                    <span>Arrives <b>{fasterWinText}</b></span>
                   </span>
                 </div>
               </div>
@@ -4209,7 +3987,7 @@ export default function OrderDetailPage() {
                   first
                 </div>
                 <div className="fdu-benefit">
-                  <Truck size={15} /> Faster transit: {fasterWinText} delivery window
+                  <Truck size={15} /> Faster transit than standard delivery
                 </div>
                 <div className="fdu-benefit">
                   <ShieldCheck size={15} /> Same safe, tracked handling — end to
@@ -4382,103 +4160,12 @@ export default function OrderDetailPage() {
       {/* Price details (Flipkart-style breakdown) */}
       <section className="od-block od-price-block">
         <h2 className="od-block-title">Price details</h2>
-        {/* Clear, meaningful flow: Total MRP → after discount → offer/coupon →
-            add-ons → wallet → net bill (each step adds up to the next). */}
-        <div className="od-price-row">
-          <span>
-            Total MRP ({itemCount} {itemCount === 1 ? "book" : "books"})
-          </span>
-          <span className="od-strike">₹{bd.listing}</span>
-        </div>
-        {bd.itemDiscount > 0 && (
-          <div className="od-price-row od-price-save">
-            <span>Discount on MRP</span>
-            <span>−₹{bd.itemDiscount}</span>
+        {billLines(bd, itemCount).map((l) => (
+          <div key={l.k} className={`od-price-row${l.tone === "save" ? " od-price-save" : l.tone === "sub" ? " od-price-sub" : ""}`}>
+            <span>{l.label}</span>
+            <span className={l.tone === "strike" ? "od-strike" : l.tone === "free" ? "od-free" : undefined}>{l.text}</span>
           </div>
-        )}
-        {bd.itemDiscount > 0 && Number(bd.sub) !== Number(bd.grand) && (
-          <div className="od-price-row od-price-sub">
-            <span>Total after discount</span>
-            <span>₹{bd.sub}</span>
-          </div>
-        )}
-        {bd.quickReadsTotal > 0 && (
-          <div className="od-price-row">
-            <span>QuickReads</span>
-            <span>+₹{bd.quickReadsTotal}</span>
-          </div>
-        )}
-        {bd.discount > 0 && (
-          <div className="od-price-row od-price-save">
-            <span>Offer discount</span>
-            <span>−₹{bd.discount}</span>
-          </div>
-        )}
-        {(bd.couponDiscount > 0 || bd.couponCode) && (
-          <div className="od-price-row od-price-save">
-            <span>Coupon{bd.couponCode ? ` (${bd.couponCode})` : ""}</span>
-            <span>
-              {bd.couponDiscount > 0 ? `−₹${bd.couponDiscount}` : "Applied"}
-            </span>
-          </div>
-        )}
-        <div className="od-price-row">
-          <span>{bd.deliveryLabel} charges</span>
-          {bd.freeDelivery ? (
-            <span className="od-free">FREE</span>
-          ) : (
-            <span>+₹{bd.deliveryFee}</span>
-          )}
-        </div>
-        {bd.giftFee > 0 && (
-          <div className="od-price-row">
-            <span>Gift wrapping</span>
-            <span>+₹{bd.giftFee}</span>
-          </div>
-        )}
-        {(() => {
-          // Bookmarks: "×1 · FREE", or "×3 (free + 2 × ₹5)" when extras were added.
-          // The unit comes from the saved charge, so older ₹9 orders still read right.
-          const qty = bd.bookmarkQty || Number(order?.["Bookmark Qty"]) || 0;
-          if (!qty && !(bd.bookmarkFee > 0)) return null;
-          const charged = bd.bookmarkFee > 0 ? bd.bookmarkCharged || 0 : 0;
-          const free = Math.max(0, (bd.bookmarkFree ?? qty - charged) || 0);
-          return (
-            <div className="od-price-row">
-              <span>
-                Bookmarks ×{qty || charged + free}
-                {charged > 0 && (
-                  <small className="od-bm-split">
-                    {" "}({free > 0 ? "free + " : ""}{charged} × ₹{Math.round(bd.bookmarkFee / charged)})
-                  </small>
-                )}
-              </span>
-              {charged > 0 ? (
-                <span>+₹{bd.bookmarkFee}</span>
-              ) : (
-                <span className="od-free">FREE</span>
-              )}
-            </div>
-          );
-        })()}
-        {bd.packOn && (
-          <div className="od-price-row">
-            <span>Safe packaging</span>
-            {bd.packFee > 0 ? <span>+₹{bd.packFee}</span> : <span className="od-free">FREE</span>}
-          </div>
-        )}
-        {bd.codFee > 0 && (
-          <div className="od-price-row">
-            <span>COD handling fee</span>
-            <span>+₹{bd.codFee}</span>
-          </div>
-        )}
-        {bd.walletApplied > 0 && (
-          <div className="od-price-row od-price-save">
-            <span>Wallet applied</span>
-            <span>−₹{bd.walletApplied}</span>
-          </div>
-        )}
+        ))}
         <div className="od-price-row od-price-total">
           <span>Net bill amount</span>
           <span>₹{bd.grand}</span>
@@ -4489,21 +4176,13 @@ export default function OrderDetailPage() {
             <span>−₹{bd.advanceAmount}</span>
           </div>
         )}
-        {bd.isCOD && !delivered && bd.codCollectCharge > 0 && (
-          <>
-            {bd.advancePaid && (
-              <div className="od-price-row">
-                <span>Balance due</span>
-                <span>₹{bd.payOnDelivery}</span>
-              </div>
-            )}
-            <div className="od-price-row">
-              <span>COD collection charge (1.5%)</span>
-              <span>+₹{bd.codCollectCharge}</span>
-            </div>
-          </>
+        {toPayAtDoor && bd.doorGap !== 0 && (
+          <div className="od-price-row">
+            <span>{bd.doorGap > 0 ? "Added at delivery" : "Already adjusted"}</span>
+            <span>{bd.doorGap > 0 ? `+₹${bd.doorGap}` : `−₹${-bd.doorGap}`}</span>
+          </div>
         )}
-        {bd.isCOD && !delivered && (
+        {toPayAtDoor && (
           <div className="od-pay-due">
             <div className="od-pay-due-main">
               <span className="od-pay-due-lbl">To pay on delivery</span>
@@ -4516,10 +4195,10 @@ export default function OrderDetailPage() {
         )}
         <div className="od-paid-row">
           <span>
-            {bd.isCOD && !delivered ? "Payment mode" : "Paid by"}
+            {bd.isCOD && !delivered ? "Payment mode" : unconfirmed && !delivered ? "Paying by" : "Paid by"}
           </span>
           <span className="od-paid-mode">
-            {String(order["Payment Type"] || "").replace(/\s*[·,+(-]*\s*(₹\s*\d+\s*)?advance paid\)?/i, "") || "—"}
+            {payLabel}
           </span>
         </div>
         {/* Help is in the header, so only the bill here. */}
@@ -4857,7 +4536,7 @@ export default function OrderDetailPage() {
       <AnimatePresence>
         {resOpen && canMoveDay && (
           <RescheduleSheet
-            expected={setDate.ms || journey?.order?.eta || (orderDate ? orderDate.getTime() + etaMax * 86400000 : 0)}
+            expected={win.by || 0}
             current={newDay}
             onClose={() => setResOpen(false)}
             onSend={sendReschedule}

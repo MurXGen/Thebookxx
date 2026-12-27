@@ -182,6 +182,9 @@ export function tableToObjects(table) {
       if (formatted && typeof value === "string" && value.startsWith("Date(")) {
         value = formatted;
       }
+      // Two columns can share a header ("Timestamp"): a blank one never wipes
+      // the value of a filled one.
+      if (header in obj && (value === undefined || value === null || value === "")) return;
       obj[header] = value;
     });
     return obj;

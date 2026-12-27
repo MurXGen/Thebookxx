@@ -20,6 +20,7 @@ import {
   updateOrderRow,
 } from "@/utils/googleFormOrder";
 import { getDeliveryCharge } from "@/utils/cartOffers";
+import { splitDelivery } from "@/lib/orderBill";
 import { adminSignIn } from "@/lib/adminCode";
 import { Plane, BookPlus } from "lucide-react";
 import { books as ALL_BOOKS } from "@/utils/book";
@@ -119,6 +120,11 @@ export default function MerchantConfirmPage() {
     : order
       ? num(order["Delivery Charge"])
       : 0;
+  const fees = splitDelivery(
+    { "Delivery Type": order?.["Delivery Type"], "Handling & Care": order?.["Handling & Care"], "Delivery Charge": deliveryCharge },
+    subtotal,
+    hasOneRupee,
+  );
   const codFee = isWhatsAppOrder ? convCodFee : 0;
   const totalAmount = isWhatsAppOrder
     ? convTotal
@@ -504,8 +510,14 @@ export default function MerchantConfirmPage() {
               )}
               <div className="mc-bill-row">
                 <span>Delivery</span>
-                <span>{deliveryCharge > 0 ? `₹${deliveryCharge}` : "FREE"}</span>
+                <span>{fees.delivery > 0 ? `₹${fees.delivery}` : "FREE"}</span>
               </div>
+              {fees.care > 0 && (
+                <div className="mc-bill-row">
+                  <span>Handling &amp; Care</span>
+                  <span>₹{fees.care}</span>
+                </div>
+              )}
               {giftCharge > 0 && (
                 <div className="mc-bill-row">
                   <span>Gift wrap</span>

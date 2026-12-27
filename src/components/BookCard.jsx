@@ -3,7 +3,8 @@ import "./BookCard.styles.css";
 
 import { useStore } from "@/context/StoreContext";
 import { books, bookDisplayTitle } from "@/utils/book";
-import { Book, Minus, Plus, Share2, ShoppingCart, Bell, Heart } from "lucide-react";
+import { Book, Minus, Plus, Bell } from "lucide-react";
+import Ico from "./UI/Ico";
 import Image from "next/image";
 import { coverFallbackVars } from "@/components/BookCoverImg";
 import Link from "next/link";
@@ -288,7 +289,7 @@ function BookCardInner({ book: bookProp }) {
               }
               title="Wishlist"
             >
-              <Heart size={16} fill={inWishlist ? "currentColor" : "none"} />
+              <Ico name="heart" full={inWishlist} />
             </button>
             <button
               type="button"
@@ -297,7 +298,7 @@ function BookCardInner({ book: bookProp }) {
               aria-label={`Share ${book.name}`}
               title="Share"
             >
-              <Share2 size={15} />
+              <Ico name="share" size={15} />
             </button>
           </div>
           <h3 className="font-16 weight-500" itemProp="name">
@@ -425,7 +426,7 @@ function BookCardInner({ book: bookProp }) {
                 aria-disabled={isOneRupeeLimitReached}
               >
                 <span className="bc-add-inner">
-                  <ShoppingCart size={17} />
+                  <Ico name="cart" size={17} />
                   <span className="bc-add-label">Add to Cart</span>
                 </span>
               </LoadingButton>

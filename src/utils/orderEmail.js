@@ -5,6 +5,7 @@
 
 import { trackingUrl, isPostTrackingId } from "./trackingLink";
 import { orderPhones, safePackOf } from "./orderPhones";
+import { splitDelivery } from "@/lib/orderBill";
 import { addrFromOrder, fmtEtaDate, fmtEtaRange, orderEtaWindow, parseDeliveryDate, placedFromOrderId, toIst } from "@/lib/deliveryEta";
 
 const num = (v) => {
@@ -75,6 +76,9 @@ export function orderEmailFromRow(row, items) {
       itemDiscount: num(row["Item Discount"]),
       subtotal: num(row["Subtotal"]),
       delivery: num(row["Delivery Charge"]),
+      // The part of `delivery` that is the Handling & Care fee; the email shows
+      // it on its own line.
+      care: splitDelivery(row, num(row["Subtotal"]), (items || []).some((it) => Number(it.price) === 1)).care,
       giftWrap: num(row["Gift Wrap Charge"]),
       bookmarks: num(row["Bookmark Charge"]),
       packaging: safePackOf(row).fee,

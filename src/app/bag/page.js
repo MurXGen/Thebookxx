@@ -13,6 +13,7 @@ import CheckoutGuide from "@/components/CheckoutGuide";
 import OneRupeeUnlock from "@/components/OneRupeeUnlock";
 import GiftButton from "@/components/GiftButton";
 import WelcomeCouponPopup from "@/components/WelcomeCouponPopup";
+import ExpressOffer from "@/components/ExpressOffer";
 import { trackEvent } from "@/lib/ga";
 import { readBagCoupon, saveBagCoupon, bagCouponOff, BAG_COUPON_EVENT, WELCOME_CODE } from "@/utils/bagCoupon";
 import RecentlyViewed from "@/components/RecentlyViewed";
@@ -88,6 +89,8 @@ import {
   getMinCheckoutAmount,
   freeDeliveryAt,
   FREE_DELIVERY_OFFER_AT,
+  expressFee,
+  expressWas,
   freeDeliveryOfferOn,
   claimGiftOffer,
   GIFT_CLAIMED_EVENT,
@@ -798,6 +801,8 @@ function BagContent() {
     hasOneRupeeItem,
   );
   // ₹179–₹248 orders get free delivery as an offer; a coupon replaces it.
+  // On big and ₹1-book bags the "standard" charge is the Handling & Care fee.
+  const bagCareFee = isCareFeeBand(totalDiscounted + walletTopUp, hasOneRupeeItem) ? standardDeliveryCharge : 0;
   const couponDelFee = couponDeliveryFee(totalDiscounted + walletTopUp, hasOneRupeeItem);
   // Faster delivery is available for every order (no weight cap / contact
   // support). Its price is the express tier of getDeliveryCharge — i.e.
@@ -964,6 +969,52 @@ function BagContent() {
         : !giftsClaimed && !bagCoupon && !hasOneRupeeItem
           ? "bm"
           : null;
+  // Express at the offer price (orders up to ₹999): opens by itself once per
+  // visit, unless a quicker delivery is already picked or it's free for members.
+  const [showExpress, setShowExpress] = useState(false);
+  const expressOldPrice = expressWas(totalDiscounted + walletTopUp);
+  const expressOffer =
+    cartBooks.length > 0 && expressOldPrice > 0 && !billFaster && !(proActive && finalPayable > 400);
+  useEffect(() => {
+    if (!expressOffer) return;
+    try {
+      if (sessionStorage.getItem(EXPRESS_SEEN_KEY)) return;
+    } catch {
+      return;
+    }
+    let t;
+    const go = () => {
+      // Busy with another sheet or typing → try again shortly
+      if (document.querySelector('[aria-modal="true"], .bill-modal-overlay') || document.activeElement?.matches?.("input, textarea, select")) {
+        t = setTimeout(go, 3000);
+        return;
+      }
+      try {
+        sessionStorage.setItem(EXPRESS_SEEN_KEY, String(Date.now()));
+      } catch {
+        /* ignore */
+      }
+      setShowExpress(true);
+      trackEvent("express_offer_shown", {});
+    };
+    t = setTimeout(go, 1500);
+    return () => clearTimeout(t);
+  }, [expressOffer]);
+  const claimExpress = () => {
+    setShowExpress(false);
+    setBillFaster(true);
+    setBillThunder(false);
+    trackOfferClaim("Express delivery offer");
+    trackEvent("express_offer_claimed", { cart_value: finalPayable });
+    showToast(`Faster delivery added for ₹${expressFee(totalDiscounted + walletTopUp)}. Pay online to keep it.`, "success");
+    setTimeout(() => {
+      const el = document.querySelector(".bgt-fast");
+      if (!el) return;
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      el.classList.add("bga-flash");
+    }, 350);
+  };
+
   // It also opens by itself once, after they've had 3 seconds with their bag.
   // Skipped it before (here, on the home page or a book page)? Only the icon.
   useEffect(() => {
@@ -976,8 +1027,13 @@ function BagContent() {
     } catch {
       return;
     }
-    const t = setTimeout(() => {
-      if (document.querySelector(".bill-modal, .bill-modal-overlay")) return; // busy with another sheet
+    // One offer at a time: the Express one goes first, this one well after it.
+    let t;
+    const go = () => {
+      if (document.querySelector('.gs, [aria-modal="true"], .bill-modal, .bill-modal-overlay')) {
+        t = setTimeout(go, 20000);
+        return;
+      }
       try {
         store.setItem(key, "1");
       } catch {
@@ -985,7 +1041,8 @@ function BagContent() {
       }
       if (welcome) setShowWelcome(true);
       else setShowBmOffer(true);
-    }, 3000);
+    };
+    t = setTimeout(go, 3000);
     return () => clearTimeout(t);
   }, [giftOfferKind]);
 
@@ -1097,6 +1154,7 @@ function BagContent() {
     shortLink,
   ) => {
     const deliveryCharge = getDeliveryChargeByChoice(fasterDeliveryChoice);
+    const noteCare = Math.min(bagCareFee, deliveryCharge);
     const deliveryLabel = getDeliveryLabel(
       totalDiscounted,
       fasterDeliveryChoice,
@@ -1184,7 +1242,7 @@ ${itemsBlock}${qrBlock}
 ${
   addressData.bill
     ? billLinesFromSnapshot(addressData.bill, addressData).join("\n")
-    : `Subtotal: ₹${totalDiscounted}${offerDiscount > 0 ? `\nOffer discount: -₹${offerDiscount}` : ""}\nDelivery: ${deliveryCharge > 0 ? `+₹${deliveryCharge}` : "FREE"}${giftWrapSelected ? `\nGift wrap: +₹${GIFT_WRAP_CHARGE}` : ""}${codFee > 0 ? `\nCOD handling fee: +₹${codFee}` : ""}`
+    : `Subtotal: ₹${totalDiscounted}${offerDiscount > 0 ? `\nOffer discount: -₹${offerDiscount}` : ""}\nDelivery: ${deliveryCharge > noteCare ? `+₹${deliveryCharge - noteCare}` : "FREE"}${noteCare > 0 ? `\nHandling & Care: +₹${noteCare}` : ""}${giftWrapSelected ? `\nGift wrap: +₹${GIFT_WRAP_CHARGE}` : ""}${codFee > 0 ? `\nCOD handling fee: +₹${codFee}` : ""}`
 }
 *Total: ₹${addressData.bill ? addressData.bill.total + bundledQrTotal : totalWithDelivery}*
 Payment: ${
@@ -1212,6 +1270,7 @@ Thank you!
     opts = {},
   ) => {
     const deliveryCharge = getDeliveryChargeByChoice(fasterDeliveryChoice);
+    const noteCare = Math.min(bagCareFee, deliveryCharge);
     const deliveryLabel = getDeliveryLabel(
       totalDiscounted,
       fasterDeliveryChoice,
@@ -1269,7 +1328,8 @@ Thank you!
       : [
           `You pay for books ₹${totalDiscounted}`,
           offerDiscount > 0 && `Offer: -₹${offerDiscount}`,
-          `Delivery: ${deliveryCharge > 0 ? `+₹${deliveryCharge}` : "FREE"}`,
+          `Delivery: ${deliveryCharge > noteCare ? `+₹${deliveryCharge - noteCare}` : "FREE"}`,
+          noteCare > 0 && `Handling & Care: +₹${noteCare}`,
           giftWrapSelected && `Gift wrap: +₹${GIFT_WRAP_CHARGE}`,
           codFee > 0 && `COD fee: +₹${codFee}`,
           bundledQrTotal > 0 && `QuickReads: +₹${bundledQrTotal}`,
@@ -1702,6 +1762,15 @@ Thank you!
         onApply={availBookmark}
         onClose={() => setShowBmOffer(false)}
       />
+      <ExpressOffer
+        open={showExpress && expressOffer && !!etaWin.fastDates}
+        price={expressFee(totalDiscounted + walletTopUp)}
+        was={expressOldPrice}
+        when={etaWin.fastDates}
+        usual={etaWin.stdDates}
+        onApply={claimExpress}
+        onClose={() => setShowExpress(false)}
+      />
       <BagFrame
         title={bagCount ? "Your bag" : "Your bag is empty"}
         mark={bagCount ? "bag" : "empty"}
@@ -1782,7 +1851,8 @@ Thank you!
                 setBillThunder(false);
               }}
               fasterFee={Math.max(0, regularFasterCharge - standardDeliveryCharge)}
-              fasterEta={etaWin.fast}
+              fasterWas={expressWas(totalDiscounted + walletTopUp)}
+              fasterEta={etaWin.fastDates || etaWin.fast}
               thunder={thunderActive}
               onThunder={(on) => {
                 setBillFaster(on);
@@ -1790,6 +1860,7 @@ Thank you!
               }}
               thunderFee={Math.max(0, thunderChargeBag - standardDeliveryCharge)}
               thunderDays={bagThunderEta.days}
+              thunderDate={bagThunderEta.dateText}
               thunderAvailable={thunderOkBag}
               pincode={bagPin}
               onPincode={(pin) => {
@@ -2025,9 +2096,10 @@ Thank you!
               offerDiscount={couponWins ? 0 : offerDiscount}
               offerLabel={offerLabel}
               deliveryFee={
-                (billFaster ? fasterDeliveryCharge : standardDeliveryCharge) + (couponWins ? couponDelFee : 0)
+                (billFaster ? fasterDeliveryCharge : standardDeliveryCharge) + (couponWins ? couponDelFee : 0) - bagCareFee
               }
-              deliveryFeeWithout={baseDeliveryFee}
+              careFee={bagCareFee}
+              deliveryFeeWithout={bagCareFee > 0 ? 0 : baseDeliveryFee}
               freeAt={FREE_DELIVERY_AT}
               topUp={walletTopUp}
               quickReads={bundledQrTotal}
@@ -2467,6 +2539,8 @@ function BagFabs({ onShare }) {
 // The bag lives on the phone, so the server can't know what's in it: draw only
 // the header until the browser takes over (no flash of "Your bag is empty").
 const noSub = () => () => {};
+const EXPRESS_SEEN_KEY = "tbx_express_offer_seen"; // once per visit
+
 export default function BagPage() {
   const ready = useSyncExternalStore(noSub, () => true, () => false);
   if (!ready) return <BagFrame title="Your bag" mark="bag" />;

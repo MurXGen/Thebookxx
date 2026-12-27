@@ -114,6 +114,7 @@ export function BillCard({
   offerDiscount,
   offerLabel,
   deliveryFee,
+  careFee = 0, // Handling & Care, on its own line
   deliveryFeeWithout, // fee without the top-up (to strike through)
   freeAt,
   topUp,
@@ -128,7 +129,7 @@ export function BillCard({
 }) {
   const couponOn = coupon && coupon.off > 0;
   const shortBy = Math.max(0, freeAt - totalDiscounted - (topUp || 0));
-  const struckTotal = totalOriginal + deliveryFeeWithout + (topUp || 0) + quickReads;
+  const struckTotal = totalOriginal + careFee + deliveryFeeWithout + (topUp || 0) + quickReads;
   return (
     <section className="bg-bill" aria-labelledby="bg-bill-h">
       <h3 id="bg-bill-h" className="bg-cap">Bill details</h3>
@@ -174,6 +175,12 @@ export function BillCard({
           )}
         </span>
       </div>
+      {careFee > 0 && (
+        <div className="bg-bill-row">
+          <span>Handling &amp; Care</span>
+          <span>{inr(careFee)}</span>
+        </div>
+      )}
       {deliveryFee > 0 && shortBy > 0 && (
         <p className="bg-bill-hint">Add books worth {inr(shortBy)} to get free delivery on this order</p>
       )}

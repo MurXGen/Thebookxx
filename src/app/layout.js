@@ -2,6 +2,7 @@ import { Funnel_Display, Funnel_Sans, Poppins } from "next/font/google";
 import "./globals.css";
 import "./layout.styles.css";
 import "./marker.css"; // the "Marker" theme: colours + slide-up sheets
+import "./fold.css"; // fold phones: the very narrow outer screen, the open inner one
 import Script from "next/script";
 import { StoreProvider } from "@/context/StoreContext";
 import AnalyticsTracker from "@/components/AnalyticsTracker";
@@ -18,23 +19,23 @@ import { PwaPushAsk } from "@/components/UI/PushPrompt";
 import OfferPricing from "@/components/OfferPricing";
 import GiftOfferPrompt from "@/components/GiftOfferPrompt";
 import { Suspense } from "react";
+import { IconSprite } from "@/components/UI/Ico";
 import RainEffect from "@/components/UI/RainEffect";
 import { PLProvider } from "@/context/PLContext";
 
-/* "Marker" theme fonts. Not preloaded: a page only downloads them once a sheet opens. */
+/* "Marker" theme fonts, for every page. Declared only here: a second declaration
+   makes the browser download the same files twice. */
 const markerDisplay = Funnel_Display({
   subsets: ["latin", "latin-ext"], // latin-ext carries the ₹ sign
   weight: ["500", "600", "700", "800"],
   variable: "--lab-display",
   display: "swap",
-  preload: false,
 });
 const markerSans = Funnel_Sans({
   subsets: ["latin", "latin-ext"],
   weight: ["400", "500", "600", "700"],
   variable: "--lab-sans",
   display: "swap",
-  preload: false,
 });
 
 /* Font */
@@ -58,12 +59,12 @@ export const metadata = {
 
   title: {
     default:
-      "TheBookX | Buy Books Online in India at the Lowest Prices | Books Starting at ₹1",
+      "Buy Books Online in India at Low Prices from ₹1 | TheBookX",
     template: "%s | TheBookX",
   },
 
   description:
-    "TheBookX is India's most trusted online bookstore offering 300+ books at the lowest prices. Shop novels, self-help, business, finance, classics with FREE shipping across India. Limited time offer, books starting at just ₹1! Delivered securely via Delhivery & Indian Post.",
+    "Buy books online in India from ₹1 at TheBookX. Shop bestsellers, novels and self-help with free delivery above ₹249, Cash on Delivery and 7-day replacement.",
 
   keywords: [
     "buy books online",
@@ -288,7 +289,7 @@ export default function RootLayout({ children }) {
             width="1"
             style={{ display: "none" }}
             src="https://www.facebook.com/tr?id=1050460933362185&ev=PageView&noscript=1"
-            alt=""
+            alt="Meta Pixel"
           />
         </noscript>
       </head>
@@ -296,6 +297,7 @@ export default function RootLayout({ children }) {
         className={`${poppins.variable} ${markerDisplay.variable} ${markerSans.variable}`}
         style={{ width: "100%", margin: "0 auto" }}
       >
+        <IconSprite />
         <ToastProvider>
           <StoreProvider>
             <PLProvider>

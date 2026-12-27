@@ -123,3 +123,8 @@ body .cdp :is(.psh-grid small, .psh-tx small, .psh-steps li, .psh-preview span, 
   .sheet-grab { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { body .bill-modal.sheet .sheet-mark { animation: none; } }
+
+/* Card icons drawn from the page's one icon sheet (components/UI/Ico) */
+.ico { flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ico.full { fill: currentColor; }
+.ico.bold { stroke-width: 3; }

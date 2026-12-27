@@ -33,13 +33,21 @@ export default function Sheet({
   const close = useRef(onClose);
   const drag = useDragControls();
   const still = useReducedMotion();
-  const [side] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 769px)").matches);
+  const [side, setSide] = useState(() => typeof window !== "undefined" && window.matchMedia("(min-width: 769px)").matches);
   const Panel = as === "form" ? motion.form : motion.div;
   const away = side ? { opacity: 0, y: 28 } : { y: "100%" };
 
   useEffect(() => {
     close.current = onClose;
   });
+
+  // A fold phone can be opened or shut while the sheet is up
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 769px)");
+    const turn = () => setSide(mq.matches);
+    mq.addEventListener("change", turn);
+    return () => mq.removeEventListener("change", turn);
+  }, []);
 
   useEffect(() => {
     const before = document.activeElement;

@@ -1,4 +1,5 @@
 "use client";
+import { billLines } from "@/lib/orderBill";
 import "./CodPayOnline.styles.css";
 import "@/components/account/AccountSheets.styles.css";
 
@@ -94,14 +95,13 @@ export default function CodPayOnline({
 
   const codFee = Number(bd.codFee) || 0;
   const grand = Number(bd.grand) || 0;
-  const sub = Number(bd.sub) || 0;
-  const deliveryFee = Number(bd.deliveryFee) || 0;
-  const discount = Number(bd.discount) || 0;
-  const freeDelivery = !!bd.freeDelivery;
-  const deliveryLabel = bd.deliveryLabel || "Delivery";
+  // Every line of the order's bill except the ones that change here.
+  const lines = billLines(bd).filter((l) => !["gift", "cod"].includes(l.k) && !(l.k === "bookmark" && l.tone === "free"));
+  // ₹99 already paid: only the rest is left to pay online.
+  const already = bd.advancePaid ? Number(bd.advanceAmount) || 0 : 0;
   // Gift-wrap charge: reuse what the order already carries, else a default.
   const giftWrapCharge = Number(order?.["Gift Wrap Charge"]) || 20;
-  const giftWasOn = order?.["Gift Wrap"] === "Yes";
+  const giftWasOn = /^\s*yes/i.test(String(order?.["Gift Wrap"] || ""));
 
   // Add-ons — pre-checked from the order's existing data (exactly like checkout).
   const [giftWrap, setGiftWrap] = useState(giftWasOn);
@@ -116,7 +116,8 @@ export default function CodPayOnline({
   );
   const advanceAmt = 99;
   const remaining = Math.max(0, onlineTotal - advanceAmt);
-  const payAmount = mode === "advance" ? advanceAmt : onlineTotal;
+  const fullNow = Math.max(0, onlineTotal - already);
+  const payAmount = mode === "advance" ? advanceAmt : fullNow;
 
   const pendingVerify = /unconfirmed/i.test(order?.["Order Status"] || "");
 
@@ -216,7 +217,11 @@ export default function CodPayOnline({
     // the payment, then moves it to "Processing". The name stays clean.
     const addonFields = {
       "Order Status": "Unconfirmed",
-      "Gift Wrap": giftWrap ? "Yes" : "No",
+      // Keep the bookmarks and gift note saved in the same cell.
+      "Gift Wrap": `${giftWrap ? "Yes" : "No"}${String(order?.["Gift Wrap"] || "").replace(/^\s*(yes|no)/i, "")}`,
+      "COD Fee": "0",
+      "Advance Amount": mode === "advance" ? String(advanceAmt) : "0",
+      "COD Collectible": mode === "advance" ? String(remaining) : "0",
       "Gift Wrap Charge": String(giftAmt),
     };
     const fields =
@@ -228,6 +233,7 @@ export default function CodPayOnline({
           }
         : {
             "Payment Type": "UPI (Online)",
+            "Advance Paid": "No",
             "Total Amount": String(onlineTotal),
             ...addonFields,
           };
@@ -285,8 +291,8 @@ export default function CodPayOnline({
         createPortal(
           <div className="cpo-bar">
             <span>
-              <b>Paying cash on delivery?</b>
-              <small>{codFee > 0 ? `Pay online, save ₹${Math.round(codFee)}` : "Pay online, get a free bookmark"}</small>
+              <b>{already ? `₹${fullNow} left to pay` : "Paying cash on delivery?"}</b>
+              <small>{codFee > 0 ? `Pay online, save ₹${Math.round(codFee)}` : already ? "Pay it online now, nothing at delivery" : "Pay online, get a free bookmark"}</small>
             </span>
             <button type="button" onClick={openModal}>
               Pay online
@@ -340,16 +346,14 @@ export default function CodPayOnline({
                 <div className="cpo-choose">
                   {/* Bill summary — same rows/labels as checkout */}
                   <div className="cpo-bill">
-                    <div className="bill-row">
-                      <span>Item total</span>
-                      <span>₹{sub}</span>
-                    </div>
-                    <div className="bill-row">
-                      <span>{deliveryLabel}</span>
-                      <span className={freeDelivery ? "cpo-free" : ""}>
-                        {freeDelivery ? "FREE" : `+₹${deliveryFee}`}
-                      </span>
-                    </div>
+                    {lines.map((l) => (
+                      <div className="bill-row" key={l.k}>
+                        <span>{l.label}</span>
+                        <span className={/save|free/.test(l.tone) ? "cpo-free" : ""} style={l.tone === "strike" ? { textDecoration: "line-through" } : undefined}>
+                          {l.text}
+                        </span>
+                      </div>
+                    ))}
                     {giftWrap && (
                       <div className="bill-row">
                         <span>Gift wrap</span>
@@ -360,21 +364,15 @@ export default function CodPayOnline({
                       <span>Bookmark</span>
                       <span className="cpo-free">FREE</span>
                     </div>
-                    {codFee > 0 && (
+                    {already > 0 && (
                       <div className="bill-row">
-                        <span>COD fee waived</span>
-                        <span className="cpo-free">−₹{Math.round(codFee)}</span>
-                      </div>
-                    )}
-                    {discount > 0 && (
-                      <div className="bill-row">
-                        <span>Discount</span>
-                        <span className="cpo-free">−₹{discount}</span>
+                        <span>Advance already paid</span>
+                        <span className="cpo-free">−₹{already}</span>
                       </div>
                     )}
                     <div className="bill-row total">
-                      <span>Total payable</span>
-                      <span>₹{onlineTotal}</span>
+                      <span>Total payable{codFee > 0 ? ` (₹${Math.round(codFee)} COD fee removed)` : ""}</span>
+                      <span>₹{fullNow}</span>
                     </div>
                   </div>
 
@@ -430,7 +428,7 @@ export default function CodPayOnline({
                         <strong>Pay online (full)</strong>
                         <small>Pay now · nothing at delivery</small>
                       </div>
-                      <span className="cpo-opt-amt">₹{onlineTotal}</span>
+                      <span className="cpo-opt-amt">₹{fullNow}</span>
                     </div>
                     <div className="cpo-opt-perks">
                       <span>
@@ -442,6 +440,7 @@ export default function CodPayOnline({
                     </div>
                   </button>
 
+                  {!already && (
                   <button
                     type="button"
                     className="cpo-opt"
@@ -468,6 +467,7 @@ export default function CodPayOnline({
                       </span>
                     </div>
                   </button>
+                  )}
                 </div>
               )}
 

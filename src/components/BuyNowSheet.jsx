@@ -13,8 +13,8 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X, Minus, Plus, Gift, Check, ArrowRight } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import BagAddons, { BAG_ADDONS_KEY, BAG_BOOKMARK_UNIT } from "@/components/BagAddons";
-import { getDeliveryCharge } from "@/utils/cartOffers";
-import { deliveryWindows, windowText, isFastRegion } from "@/lib/deliveryEta";
+import { expressWas, getDeliveryCharge } from "@/utils/cartOffers";
+import { deliveryWindows, etaRangeFor, fmtEtaRange, getDeliveryEta, windowText } from "@/lib/deliveryEta";
 import { isThunderPincode, thunderCharge, thunderEta } from "@/lib/thunderDelivery";
 import { trackEvent } from "@/lib/ga";
 
@@ -91,8 +91,9 @@ export default function BuyNowSheet({ open, book, onClose }) {
   const total = subtotal + deliveryFee + bookmarkFee + giftFee;
   const tEta = thunderEta();
   const win = deliveryWindows(pin);
-  const mh = /^4[0-4]/.test(pin.pincode) && !pin.pincode.startsWith("403");
-  const stdEta = pin.pincode.length === 6 ? (mh ? "1–5 days" : isFastRegion(pin) ? "4–9 days" : windowText(win.standard)) : "4–9 days";
+  // The same dates as the bag and checkout
+  const fastEta = getDeliveryEta({ range: etaRangeFor({ ...pin, faster: true }) });
+  const stdEta = windowText(win.standard);
 
   const go = () => {
     if (belowMin) return;
@@ -190,8 +191,9 @@ export default function BuyNowSheet({ open, book, onClose }) {
                 thunderDate={tEta.days === 1 ? `tomorrow, ${tEta.dateText}` : tEta.dateText}
                 standardFee={stdFee}
                 fasterFee={fasterFee}
+                fasterWas={expressWas(subtotal)}
                 standardEta={stdEta}
-                fasterEta={windowText(win.faster)}
+                fasterEta={fmtEtaRange(fastEta.from, fastEta.to)}
               />
               <button
                 type="button"

@@ -331,10 +331,12 @@ function Tracking({ d }) {
               <span>{inr(o.subtotal)}</span>
             </div>
           )}
-          <div>
-            <span>Delivery</span>
-            <span>{o.delivery > 0 ? inr(o.delivery) : "FREE"}</span>
-          </div>
+          {(o.lines || []).map((l) => (
+            <div key={l.k}>
+              <span>{l.label}</span>
+              <span>{l.text}</span>
+            </div>
+          ))}
           <div className="tot">
             <span>Order total</span>
             <span>{inr(o.total)}</span>
@@ -348,8 +350,8 @@ function Tracking({ d }) {
             )
           ) : (
             <div className={`pay${o.payment === "COD" ? " cod" : ""}`}>
-              <span>{o.payment === "COD" ? "Pay at delivery" : "Payment"}</span>
-              <span>{o.payment === "COD" ? inr(o.codDue) : "Paid online ✓"}</span>
+              <span>{o.payment === "COD" && o.stage !== "delivered" ? "Pay at delivery" : "Payment"}</span>
+              <span>{o.payment !== "COD" ? "Paid online ✓" : o.stage === "delivered" ? "Paid ✓" : inr(o.codDue)}</span>
             </div>
           )}
         </div>

@@ -5,12 +5,15 @@ const STAR = "M12 1.8l3.1 6.5 7.1.9-5.2 4.9 1.3 7.1L12 17.8l-6.3 3.4L7 14.1 1.8 
 export function Stars({ value, label }) {
   return (
     <span className="rt-stars" {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}>
-      {[0, 1, 2, 3, 4].map((i) => (
-        <svg key={i} viewBox="0 0 24 24" style={{ "--i": i }}>
-          <path d={STAR} className="off" />
-          <path d={STAR} style={{ clipPath: `inset(0 ${100 - Math.max(0, Math.min(1, value - i)) * 100}% 0 0)` }} />
-        </svg>
-      ))}
+      {[0, 1, 2, 3, 4].map((i) => {
+        const lit = Math.max(0, Math.min(1, value - i));
+        return (
+          <svg key={i} viewBox="0 0 24 24" style={{ "--i": i }}>
+            {lit < 1 && <path d={STAR} className="off" />}
+            {lit > 0 && <path d={STAR} style={lit < 1 ? { clipPath: `inset(0 ${100 - lit * 100}% 0 0)` } : undefined} />}
+          </svg>
+        );
+      })}
     </span>
   );
 }

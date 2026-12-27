@@ -8,8 +8,9 @@
 import { gvizQuery, tableToObjects, findColumn } from "@/lib/serverSheets";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
 import { ORIGIN, buildRealRoute, buildRoute, curve, findHub, stateFallback } from "@/lib/trackRoute";
+import { orderBill, billLines } from "@/lib/orderBill";
 import { readPlaceParams } from "@/lib/parcelPlace";
-import { orderEtaWindow, addrFromOrder, placedFromOrderId, parseDeliveryDate } from "@/lib/deliveryEta";
+import { orderEtaWindow, addrFromOrder, placedFromOrderId, parseDeliveryDate, thunderBy } from "@/lib/deliveryEta";
 
 const geoCache = new Map(); // "pin|city|state" -> {lat,lng} | null
 const CONTACT = process.env.NOMINATIM_CONTACT || "orders@thebookx.in";
@@ -167,7 +168,7 @@ export async function GET(request) {
     // end date ("Reaches you … – Thu 3 Dec") is the same on both.
     // A date set in Manage Orders replaces the estimate.
     const setDate = parseDeliveryDate(o);
-    const win = orderEtaWindow({ placedMs: placed ? start : 0, addr: addrFromOrder(o), express, setMs: setDate.ms });
+    const win = orderEtaWindow({ placedMs: placed ? start : 0, addr: addrFromOrder(o), express, setMs: setDate.ms || thunderBy(o, placed ? start : 0) });
     const etaMs = win.by;
     const eta = etaMs;
     const late = !!etaMs && nowMs > etaMs + DAY;
@@ -190,6 +191,8 @@ export async function GET(request) {
             : Number.isFinite(cv.daysFor(s.t))
               ? start + cv.daysFor(s.t) * DAY
               : prevAt + 6 * HR;
+      // We don't know when it was handed over, so no date for that stop.
+      if (s.kind === "dest" && !real) return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: null, expect: null, kind: s.kind, real: false, ...pt(s) };
       if (when < prevAt) when = prevAt + HR;
       if (s.real && real.when) when = real.when;
       else if (real?.when) when = Math.min(when, real.when - HR);
@@ -207,22 +210,20 @@ export async function GET(request) {
       }
       const rest = pending.filter((r) => r !== route[0]);
       rest.forEach((r, k) => {
-        r.expect = r.kind === "dest" ? etaMs : base + ((etaMs - base) * (k + 1)) / rest.length;
+        r.expect = r.kind === "dest" ? (stage === "out" ? null : etaMs) : base + ((etaMs - base) * (k + 1)) / rest.length;
       });
     }
     // Dates for the 5 steps (simulated from the order time, never in the future).
     const now = Date.now();
     const H = 3600000;
-    const firstHub = route.find((s, i) => i > 0 && s.at);
-    const lastAt = [...route].reverse().find((s) => s.at)?.at || null;
     const order5 = ["placed", "packed", "transit", "out", "delivered"];
     const idx = { placed: 0, packed: 1, booked: 1, transit: 2, out: 3, delivered: 4, hold: 2, cancelled: 0 }[stage] ?? 0;
     const stepAt = [
       placed ? start : null,
       placed ? start + 5 * H : null,
       placed ? start + 18 * H : null,
-      stage === "out" || stage === "delivered" ? lastAt || (firstHub ? firstHub.at : null) : null,
-      stage === "delivered" ? lastAt : null,
+      null, // the sheet doesn't record these two days
+      null,
     ];
     const steps = order5.map((k, i) => ({
       k,
@@ -232,9 +233,10 @@ export async function GET(request) {
     // Green fill ends at the last city actually reached.
     const achieved = stage === "delivered" ? 1 : Math.max(0, ...route.filter((s) => s.reached).map((s) => s.t));
 
-    const isCOD = /cash|cod/i.test(o["Payment Type"] || "");
+    const books = parseBooks(o["Books List"]);
+    const bill = orderBill(o, books);
+    const { isCOD } = bill;
     const total = num(o["Total Amount"]);
-    const cod = isCOD ? num(o["COD Collectible"]) || Math.max(0, total - (/^\s*yes/i.test(String(o["Advance Paid"] || "")) ? num(o["Advance Amount"]) : 0)) : 0;
 
     return Response.json(
       {
@@ -258,12 +260,13 @@ export async function GET(request) {
           // The shop moved the date: say so, with its note.
           etaUpdated: !!setDate.ms,
           etaNote: setDate.note,
-          books: parseBooks(o["Books List"]),
-          subtotal: num(o["Subtotal"]),
-          delivery: num(o["Delivery Charge"]),
+          books,
+          subtotal: bill.sub,
+          // Every other line of the bill, as on the order page.
+          lines: billLines(bill).filter((l) => !["mrp", "mrpoff", "sub"].includes(l.k)),
           total,
           payment: isCOD ? "COD" : "Prepaid",
-          codDue: Math.round(cod),
+          codDue: stage === "delivered" || stage === "cancelled" ? 0 : bill.payAtDoor,
           shippingId: String(o["Shipping ID"] || "").trim(),
           closed: stage === "cancelled" ? closedOf(o, status) : null,
         },

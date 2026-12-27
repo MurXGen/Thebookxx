@@ -64,8 +64,9 @@ export default function BagAddons({
   onFaster,
   standardFee = 0,
   fasterFee = 0,
+  fasterWas = 0, // regular price, struck through beside the offer
   standardEta = "4–9 days",
-  fasterEta = "1–6 days",
+  fasterEta = "in 1–6 days",
   // Thunder (India Post 24/48 Speed Post) — metro pincodes only.
   thunderAvailable = false,
   thunder = false,
@@ -176,7 +177,7 @@ export default function BagAddons({
           <b>
             Faster delivery {!inline && <Zap size={15} aria-hidden="true" />}
           </b>
-          <small>Arrives in {fasterEta} · +₹{fasterExtra}</small>
+          <small>Arrives {fasterEta} · {fasterWas > 0 && <s>₹{fasterWas}</s>} +₹{fasterExtra}</small>
         </span>
         <span className="bga-check" aria-hidden="true">
           {faster && <Check size={13} strokeWidth={3.5} />}

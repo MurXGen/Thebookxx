@@ -3,7 +3,7 @@ import "./AddressModal.styles.css";
 import "@/components/checkout/Checkout.styles.css";
 
 import PlacingOrder from "@/components/UI/PlacingOrder";
-import { isCareFeeBand } from "@/utils/cartOffers";
+import { expressWas, isCareFeeBand } from "@/utils/cartOffers";
 import GiftCardPay from "@/components/UI/GiftCardPay";
 import CheckoutAddMore from "@/components/UI/CheckoutAddMore";
 import CheckoutHelp from "@/components/UI/CheckoutHelp";
@@ -113,7 +113,7 @@ import { askNotifyPermission, copyUpiId } from "@/utils/upiApps";
 import { savePendingUpi, clearPendingUpi } from "@/utils/pendingUpi";
 import { rewardNote } from "@/utils/orderRewards";
 import { PAYMENT_PENDING_STATUS, markPaymentPending } from "@/lib/paymentPending";
-import { deliveryWindows, isFastRegion, windowText, etaRangeFor, getDeliveryEta, fmtEtaRange, orderEtaWindow, toIst } from "@/lib/deliveryEta";
+import { deliveryWindows, isFastRegion, windowText, etaRangeFor, getDeliveryEta, fmtEtaDate, fmtEtaRange, orderEtaWindow, placedFromOrderId, toIst } from "@/lib/deliveryEta";
 import { isThunderPincode, thunderCharge, thunderEta, thunderDeliveryType } from "@/lib/thunderDelivery";
 
 // WhatsApp buttons on the UPI QR screen are hidden for now; the order page
@@ -1654,7 +1654,12 @@ export default function AddressModal({
     setThunderPick(!!thunder);
     buzz(8);
   };
-  // Standard window shown on the "COD ships Standard" sheet.
+  // Faster's dates on its row
+  const fastEtaText = (() => {
+    const e = getDeliveryEta({ range: etaRangeFor({ pincode, state, city, faster: true }) });
+    return fmtEtaRange(e.from, e.to);
+  })();
+  // Standard window shown on its row and the "COD ships Standard" sheet.
   const stdEtaText = (() => {
     const e = getDeliveryEta({ range: etaRangeFor({ pincode, state, city, faster: false }) });
     return fmtEtaRange(e.from, e.to);
@@ -3690,7 +3695,7 @@ export default function AddressModal({
                       <span className="fdx-title">
                         Standard delivery <Truck size={15} className="fdx-zap std" />
                       </span>
-                      <span className="fdx-sub">Arrives in 4–9 days</span>
+                      <span className="fdx-sub">Arrives {stdEtaText}</span>
                     </span>
                     <span className="fdx-price std">FREE</span>
                   </button>
@@ -3718,10 +3723,13 @@ export default function AddressModal({
                         <span className="fdx-sub">
                           {paySel === "COD"
                             ? `Pay online or ₹${codAdvanceAmount} now · not with Cash on Delivery`
-                            : `Arrives in ${fasterDays}`}
+                            : `Arrives ${fastEtaText}`}
                         </span>
                       </span>
                       <span className="fdx-price">
+                        {regularFasterExtra > 0 && expressWas(totalDiscounted + (Number(walletTopUp) || 0)) > 0 && (
+                          <s>₹{expressWas(totalDiscounted + (Number(walletTopUp) || 0))}</s>
+                        )}{" "}
                         {regularFasterExtra > 0 ? `+₹${regularFasterExtra}` : "Free"}
                       </span>
                     </button>
@@ -3744,7 +3752,7 @@ export default function AddressModal({
                           exit={{ opacity: 0, y: -4 }}
                           transition={{ duration: 0.18 }}
                         >
-                          Packed first, sent by priority post. Arrives in {fasterDays}.
+                          Packed first, sent by priority post. Arrives {fastEtaText}.
                         </motion.p>
                       )}
                     </AnimatePresence>
@@ -6073,11 +6081,7 @@ export default function AddressModal({
                         <b>
                           {fasterDelivery
                             ? fasterDays
-                            : !isFastRegion({ state, city, district, pincode })
-                              ? standardDays
-                              : /^4[0-4]/.test(String(pincode)) && !String(pincode).startsWith("403")
-                                ? "1–5 days"
-                                : "4–9 days"}
+                            : standardDays}
                         </b>
                       </span>
                     </span>
@@ -7051,59 +7055,21 @@ export function CODSuccessModal({
   const [downloading, setDownloading] = useState(false);
   const rcptRef = useRef(null);
 
-  // Delivery windows by region: fast lane (Faster 1–6, Standard 5–9) or the
-  // rest of India (Faster 3–9, Standard 4–12, shown without dates).
-  const fastRegion = isFastRegion({ state: address, city: `${city || ""} ${address || ""}`, pincode });
-  const regionWin = deliveryWindows({ state: address, city: `${city || ""} ${address || ""}`, pincode });
-  const [winStart, winEnd] = localFaster ? regionWin.faster : regionWin.standard;
-  const deliveryWindow = `${winStart}-${winEnd} days`;
-
-  // Estimated arrival date (end of the delivery window).
-  const deliveryByDate = (() => {
-    const d = new Date();
-    d.setDate(d.getDate() + winEnd);
-    return d.toLocaleDateString("en-IN", {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-    });
-  })();
-
-  // Estimated delivery RANGE, e.g. "10 – 12 Aug" (or across months).
-  const deliveryRange = (() => {
-    const start = new Date();
-    start.setDate(start.getDate() + winStart);
-    const end = new Date();
-    end.setDate(end.getDate() + winEnd);
-    const sameMonth = start.getMonth() === end.getMonth();
-    const startStr = start.toLocaleDateString("en-IN", {
-      day: "numeric",
-      ...(sameMonth ? {} : { month: "short" }),
-    });
-    const endStr = end.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-    });
-    return `${startStr} – ${endStr}`;
-  })();
-
-  // Faster (1–5 day) arrival range, used in the upgrade-confirm modal.
-  const fasterRangeStr = (() => {
-    const start = new Date();
-    start.setDate(start.getDate() + regionWin.faster[0]);
-    const end = new Date();
-    end.setDate(end.getDate() + regionWin.faster[1]);
-    const sameMonth = start.getMonth() === end.getMonth();
-    const s = start.toLocaleDateString("en-IN", {
-      day: "numeric",
-      ...(sameMonth ? {} : { month: "short" }),
-    });
-    const e = end.toLocaleDateString("en-IN", {
-      day: "numeric",
-      month: "short",
-    });
-    return `${s} – ${e}`;
-  })();
+  // The same dates as the bag, checkout and the order page. An invoice opened
+  // later counts from the day the order was placed.
+  const destAddr = { state: address, city: `${city || ""} ${address || ""}`, pincode };
+  const fastRegion = isFastRegion(destAddr);
+  const [openedMs] = useState(() => Date.now());
+  const placedMs = placedFromOrderId(orderRefIn) || openedMs;
+  const etaWinOf = (express) => orderEtaWindow({ placedMs, addr: destAddr, express });
+  const rangeOf = (w) => fmtEtaRange(toIst(w.from), toIst(w.by));
+  const shownWin = etaWinOf(localFaster);
+  const { min: winStart, max: winEnd } = shownWin;
+  const deliveryWindow = `${winStart}–${winEnd} days`;
+  const deliveryByDate = fmtEtaDate(toIst(shownWin.by));
+  const deliveryRange = rangeOf(shownWin);
+  const fasterWin = etaWinOf(true);
+  const fasterRangeStr = rangeOf(fasterWin);
 
   // Stable display order ref + date for the printed receipt. When opened from
   // a shared invoice link we print the real order id/date instead.
@@ -7477,11 +7443,11 @@ export function CODSuccessModal({
                               <Zap size={13} />{" "}
                               {fastRegion ? (
                                 <>
-                                  Faster by <b>{fasterRangeStr}</b> · {windowText(regionWin.faster)}
+                                  Faster by <b>{fasterRangeStr}</b> · {windowText([fasterWin.min, fasterWin.max])}
                                 </>
                               ) : (
                                 <>
-                                  Faster · <b>{windowText(regionWin.faster)}</b>
+                                  Faster · <b>{windowText([fasterWin.min, fasterWin.max])}</b>
                                 </>
                               )}
                             </span>

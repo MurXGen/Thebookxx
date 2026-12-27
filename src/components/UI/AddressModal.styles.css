@@ -2628,6 +2628,8 @@
 
 .fdx-price { flex-shrink: 0; font-size: 14px; font-weight: 800; color: #1c1814; }
 
+.fdx-sub { text-wrap: balance; }
+.fdx-price s { font-weight: 500; opacity: .65; }
 .fdx.on .fdx-price { color: #15803d; }
 
 .fdx-info {

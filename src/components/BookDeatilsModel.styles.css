@@ -377,6 +377,11 @@ main.bp ~ .bd-ai-note code { font-size: 14.5px; }
   main.bp ~ .bd-combo-links a { width: 100%; padding-block: 10px; box-sizing: border-box; line-height: 1.35; }
   main.bp ~ .bd-combo-links li { width: 100%; }
 }
+/* Open fold phones: cover beside the details, not a phone page stretched wide */
+@media (min-width: 600px) and (max-width: 768px) {
+  .bp-hero { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 28px; align-items: start; padding-top: 18px; }
+  .bp-stand { min-height: 330px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .bp-cover, .bp-stand::before, .bp-price em::before, .bp-mini, .bp-ot-dig { animation: none; }
 }

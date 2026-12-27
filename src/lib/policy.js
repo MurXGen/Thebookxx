@@ -61,8 +61,7 @@ export const DELIVERY = {
   oneRupeeCareFrom: 409, // ₹1-book carts: Handling & Care 5% from here
   careFeeCapOneRupee: 159, // cap for ₹1-book carts
   fasterPriority: [
-    { label: "Below ₹499", fee: 49 },
-    { label: "₹499–₹999", fee: 99 },
+    { label: "Up to ₹999", fee: 39 },
     { label: "₹1,000–₹1,999", fee: 149 },
     { label: "₹2,000 and above", fee: 199 },
   ],

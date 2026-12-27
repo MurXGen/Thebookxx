@@ -9,7 +9,10 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 // The popup's code downloads only when it's about to show.
 let popupP = null;
-const loadPopup = () => (popupP ||= import("@/components/WelcomeCouponPopup").then((m) => m.default));
+const loadPopup = () => (popupP ||= import("@/components/WelcomeCouponPopup").then((m) => {
+  m.warmGifts();
+  return m.default;
+}));
 import { claimGiftOffer, freeDeliveryOfferOn, FREE_DELIVERY_OFFER_AT, GIFT_OPEN_EVENT, GIFT_SEEN_KEY } from "@/utils/cartOffers";
 import { trackOfferClaim } from "@/utils/cartEvents";
 import { showToast } from "@/context/ToastContext";
@@ -30,12 +33,45 @@ const setGiftPending = (on) => {
   if (was && !on) window.dispatchEvent(new Event("tbx:gift-done"));
 };
 
-/** Runs `fn` now, or once the first-visit gift popup has been dismissed. */
+// After the gift popup closes, the next popup leaves the shopper alone for a
+// minute. Kept for the visit, so a reload or another page doesn't skip it.
+const QUIET_MS = 60 * 1000;
+const CLOSED_KEY = "tbx_gift_closed_at";
+const quietLeft = () => {
+  try {
+    return Math.max(0, Number(sessionStorage.getItem(CLOSED_KEY) || 0) + QUIET_MS - Date.now());
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * Runs `fn` once the gift popup is out of the way: now if it wasn't shown,
+ * else 60s after it closed. Then it also waits while another popup is open or
+ * the shopper is typing. Returns a cancel function.
+ */
 export function waitForGiftPrompt(fn) {
-  if (typeof window === "undefined" || !window.__tbxGiftPending) return fn();
-  const go = () => setTimeout(fn, 700);
-  window.addEventListener("tbx:gift-done", go, { once: true });
-  return () => window.removeEventListener("tbx:gift-done", go);
+  if (typeof window === "undefined") return () => {};
+  let t;
+  const go = () => {
+    clearTimeout(t);
+    if (window.__tbxGiftPending) return; // "tbx:gift-done" calls again
+    const left = quietLeft();
+    if (left) t = setTimeout(go, left);
+    else if (document.querySelector('[aria-modal="true"], .bill-modal-overlay') || document.activeElement?.matches?.("input, textarea, select"))
+      t = setTimeout(go, 10000);
+    else {
+      stop();
+      fn();
+    }
+  };
+  const stop = () => {
+    clearTimeout(t);
+    window.removeEventListener("tbx:gift-done", go);
+  };
+  window.addEventListener("tbx:gift-done", go);
+  go();
+  return stop;
 }
 
 export default function GiftOfferPrompt() {
@@ -95,7 +131,12 @@ export default function GiftOfferPrompt() {
   useEffect(() => {
     if (open) shownRef.current = true;
     // Closed (claimed or "Maybe later") → the next popup may show.
-    else if (shownRef.current) setGiftPending(false);
+    else if (shownRef.current) {
+      try {
+        sessionStorage.setItem(CLOSED_KEY, String(Date.now()));
+      } catch {}
+      setGiftPending(false);
+    }
   }, [open]);
 
   const claim = () => {

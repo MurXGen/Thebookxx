@@ -1,5 +1,4 @@
 // The homepage. Its title, description, canonical and share tags come from the root layout.
-import { Funnel_Display, Funnel_Sans } from "next/font/google";
 import ThemeOnBody from "@/components/lab/ThemeOnBody";
 import Navbar from "@/components/Navbar";
 import LabHero from "@/components/lab/LabHero";
@@ -18,19 +17,6 @@ import Link from "next/link";
 import { unstable_cache } from "next/cache";
 import { books } from "@/utils/book";
 import { fetchSheetReviews } from "@/utils/reviewForm";
-
-const display = Funnel_Display({
-  subsets: ["latin", "latin-ext"], // latin-ext carries the ₹ sign
-  weight: ["500", "600", "700", "800"],
-  variable: "--lab-display",
-  display: "swap",
-});
-const sans = Funnel_Sans({
-  subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--lab-sans",
-  display: "swap",
-});
 
 const ORIGIN = "https://thebookx.in";
 const slugify = (t) =>
@@ -135,9 +121,9 @@ const isBefore2027 = () => Date.now() < Date.parse("2027-01-01T00:00:00+05:30");
 export default async function HomePage() {
   const rating = await readRating().catch(() => null);
   return (
-    <main className={`lab ${display.variable} ${sans.variable}`}>
+    <main className="lab">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <ThemeOnBody fonts={`${display.variable} ${sans.variable}`} />
+      <ThemeOnBody />
       {/* Receipt for ?orderID= links */}
       <InvoiceParamModal />
       <Navbar />

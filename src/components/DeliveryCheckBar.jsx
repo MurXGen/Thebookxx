@@ -171,6 +171,7 @@ export default function DeliveryCheckBar() {
                 <Zap size={14} className="delbar-msg-ic fast" />
                 <span>
                   Delivers to <b>{place}</b> in <b>1–5 days</b>
+                  <span className="delbar-msg-fast"> · 1–3 days with Faster delivery</span>
                 </span>
               </>
             ) : (

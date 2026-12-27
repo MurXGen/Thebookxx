@@ -110,12 +110,12 @@ export default function ShippingDeliveryPolicy() {
             <tr>
               <td>Standard (incl. Cash on Delivery)</td>
               <td>{DELIVERY.processingDays}</td>
-              <td>{DELIVERY.standardDays}</td>
+              <td>{DELIVERY.standardDays} (1–5 in Maharashtra)</td>
             </tr>
             <tr>
               <td>Faster</td>
               <td>Priority, usually same or next business day</td>
-              <td>{DELIVERY.fasterDays}</td>
+              <td>{DELIVERY.fasterDays} (1–3 in Maharashtra)</td>
             </tr>
             <tr>
               <td>

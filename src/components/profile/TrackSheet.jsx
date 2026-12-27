@@ -8,7 +8,7 @@ import { Check, CalendarClock, Copy, ExternalLink, Plane, TrainFront } from "luc
 import Sheet from "@/components/UI/Sheet";
 import { JourneyProgress, fmtDay } from "@/components/TrackJourney";
 import { trackingUrl } from "@/utils/trackingLink";
-import { deliveryWindows, isFastRegion, addrFromOrder, parseDeliveryDate } from "@/lib/deliveryEta";
+import { orderWindows, orderEtaWindow, isFastRegion, addrFromOrder, parseDeliveryDate } from "@/lib/deliveryEta";
 
 // ── date helpers (self-contained so the modal can be reused anywhere) ──
 function parseSheetDate(input) {
@@ -92,25 +92,26 @@ export default function TrackSheet({
     trackOrder["Delivery Type"] || trackOrder.deliveryType || "",
   );
 
-  const DAY_MS = 24 * 60 * 60 * 1000;
   const orderDate = parseSheetDate(getOrderDateValue(trackOrder));
   // Region decides the window; outside the fast-lane regions we show only the
   // day range (no calendar dates).
   const orderAddr = addrFromOrder(trackOrder);
   const fastRegion = isFastRegion(orderAddr);
-  const regionWin = deliveryWindows(orderAddr);
+  const placedMs = orderDate ? orderDate.getTime() : 0;
+  const regionWin = orderWindows(orderAddr, placedMs);
+  const estWin = orderEtaWindow({ placedMs, addr: orderAddr, express: isFaster });
   const [minDays, maxDays] = isFaster ? regionWin.faster : regionWin.standard;
   // The journey's window wins, so this matches the order page and tracking site.
   const jo = journey?.order;
   const estFrom = jo?.eta
     ? new Date(jo.etaFrom || jo.eta)
     : orderDate
-      ? new Date(orderDate.getTime() + minDays * DAY_MS)
+      ? new Date(estWin.from)
       : null;
   const estTo = jo?.eta
     ? new Date(jo.eta)
     : orderDate
-      ? new Date(orderDate.getTime() + maxDays * DAY_MS)
+      ? new Date(estWin.by)
       : null;
   // A date we set for this order replaces the estimate.
   const setDate = parseDeliveryDate(trackOrder);

@@ -1,9 +1,4 @@
-/* The free-gifts and coupon sheet. */
-.wcp-gifts { display: grid; margin: 2px 0 20px; padding: 0; list-style: none; }
-.wcp-gifts li { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 14px; padding: 14px 0; }
-.wcp-gifts li + li { box-shadow: inset 0 1.5px var(--brand-200); }
-.wcp-gifts b { font-size: 18px; font-weight: 700; color: var(--brand-900); }
-.wcp-gifts em { padding: 4px 11px 5px; background: var(--brand-500); clip-path: polygon(3% 5%, 100% 0, 97% 95%, 0 100%); font-size: 18px; font-style: normal; font-weight: 700; }
+/* The coupon sheet (the free gifts are in GiftShow). */
 .wcp-save { margin: 0 0 20px; font: 700 58px/1 var(--lab-display), var(--font-poppins), sans-serif !important; letter-spacing: -.04em; color: var(--brand-900); }
 .wcp-skip { display: block; width: 100%; min-height: 48px; margin-top: 4px; border: 0; background: none; font-size: 16px; font-weight: 600; color: var(--brand-800); cursor: pointer; }
 /* How long the sheet stays */

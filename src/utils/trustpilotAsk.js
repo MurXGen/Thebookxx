@@ -20,6 +20,16 @@ export const trustpilotText = (order) => {
     .replace(/\s*\(unconfirmed\)\s*/i, "")
     .trim()
     .split(/\s+/)[0];
+  if (!isDeliveredOrder(order)) {
+    return (
+      `⭐ *How is your TheBookX experience so far?*\n\n` +
+      `Hi ${first || "there"} 👋\n` +
+      `Thank you for ordering with us. Could you take a minute to rate us on Trustpilot and share your *honest feedback*?\n\n` +
+      `👉 ${TP_URL}\n\n` +
+      `It helps other readers, and it helps us improve. If you need anything for your order, just reply here. 🙏\n\n` +
+      `— Team *TheBookX* 📚`
+    );
+  }
   return (
     `⭐ *How was your TheBookX order?*\n\n` +
     `Hi ${first || "there"} 👋\n` +
@@ -62,8 +72,8 @@ export const splitForReview = (orders, { log = {}, returns = {}, sentNow = [], f
       ready.push(o);
       return;
     }
-    if (!isDeliveredOrder(o)) return skip("Not delivered yet");
     if (!phone) return skip("No valid phone number");
+    if (!isDeliveredOrder(o) && !force.includes(id)) return skip("Not delivered yet", true);
     if (seen.has(phone) || sentPhones.has(phone)) return skip("Same customer, already in this list");
     if (!force.includes(id)) {
       const ret = returns[String(id || "").trim()];

@@ -2,8 +2,11 @@
 
 // Manage-orders → Collections (?view=collections).
 // Money by order status for a date range (default: this month):
-//   • received — prepaid orders, ₹99 advances, COD marked "Money received"
-//   • COD cash still pending — not shipped / with India Post / delivered
+//   • total sales, split into delivered and yet to be delivered
+//   • estimated COD receivable, split in two: delivered (India Post took the
+//     cash and owes it to us; "Money received" orders are already settled) and
+//     undelivered (cash still to be collected at the door)
+//   • COD on the way — not shipped / with India Post
 //   • totals and averages per status and per payment type
 //   • cheques received from India Post (saved to the "Cheques" sheet tab)
 // Orders come from the console (already loaded); nothing here edits orders.
@@ -110,10 +113,14 @@ const money = (o) => {
   const advance = pay === "adv" ? num(o["Advance Amount"]) || 99 : 0;
   const cod = pay === "pre" ? 0 : num(o["COD Collectible"]) || Math.max(0, total - advance);
   const dead = stage === "cancel" || stage === "refund";
-  // Delivered = the agent collected the cash (same as "Money received").
-  const codIn = stage === "money" || stage === "delivered";
-  const received = dead ? 0 : pay === "pre" ? total : advance + (codIn ? cod : 0);
-  const pending = dead || codIn ? 0 : cod;
+  const delivered = stage === "money" || stage === "delivered";
+  // Paid to us before delivery: the whole order, or the ₹99 advance.
+  const paid = dead ? 0 : pay === "pre" ? total : advance;
+  // Delivered: India Post has the cash and owes it to us. "Money received"
+  // means that cash has reached us.
+  const receivable = stage === "delivered" ? cod : 0;
+  const settled = stage === "money" ? cod : 0;
+  const pending = dead || delivered ? 0 : cod; // cash not collected yet
   return {
     id: String(o["Order ID"] || ""),
     name: String(o["Customer Name"] || "").trim() || "—",
@@ -125,7 +132,10 @@ const money = (o) => {
     advance,
     cod,
     dead,
-    received,
+    delivered,
+    paid,
+    receivable,
+    settled,
     pending,
     refund: num(o["Refund Amount"]),
   };
@@ -214,7 +224,15 @@ function StatusRow({ s, open, onToggle }) {
         <span className="co-st-num">
           <b>{inr(s.value)}</b>
           <small>
-            {s.pending > 0 ? <em className="due">{inr(s.pending)} cash due</em> : s.received > 0 ? `${inr(s.received)} in` : "—"}
+            {s.receivable > 0 ? (
+              <em className="due">{inr(s.receivable)} COD to receive</em>
+            ) : s.pending > 0 ? (
+              `${inr(s.pending)} COD on delivery`
+            ) : s.paid > 0 ? (
+              `${inr(s.paid + s.settled)} paid`
+            ) : (
+              "—"
+            )}
           </small>
         </span>
         <ChevronDown size={16} className="co-chev" aria-hidden="true" />
@@ -223,10 +241,11 @@ function StatusRow({ s, open, onToggle }) {
         <div className="co-st-more">
           <div className="co-st-grid">
             <span>
-              Received<b>{inr(s.received)}</b>
+              Already paid<b>{inr(s.paid + s.settled)}</b>
             </span>
             <span>
-              Cash due<b>{inr(s.pending)}</b>
+              {s.receivable > 0 ? "COD to receive" : "COD on delivery"}
+              <b>{inr(s.receivable || s.pending)}</b>
             </span>
             <span>
               Prepaid<b>{s.byPay.pre}</b>
@@ -250,7 +269,9 @@ function StatusRow({ s, open, onToggle }) {
                 </span>
                 <span className="co-o-amt">
                   <b>{inr(m.total)}</b>
-                  {m.pending > 0 && <small className="due">{inr(m.pending)} due</small>}
+                  {m.receivable + m.pending > 0 && (
+                    <small className={m.receivable ? "due" : ""}>{inr(m.receivable || m.pending)} COD</small>
+                  )}
                 </span>
               </li>
             ))}
@@ -335,22 +356,16 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
   const stats = useMemo(() => {
     const live = list.filter((m) => !m.dead);
     const sales = sum(live, (m) => m.total);
-    const received = sum(live, (m) => m.received);
     const pending = sum(live, (m) => m.pending);
-    const prepaid = sum(live.filter((m) => m.pay === "pre"), (m) => m.total);
-    const adv = sum(live, (m) => m.advance);
-    const codIn = sum(live.filter((m) => m.stage === "money" || m.stage === "delivered"), (m) => m.cod);
-    const stageSum = (k) => {
-      const xs = live.filter((m) => m.stage === k && m.pending > 0);
-      return { n: xs.length, amt: sum(xs, (m) => m.pending) };
-    };
+    const done = live.filter((m) => m.delivered);
+    const deliveredValue = sum(done, (m) => m.total);
+    const owed = done.filter((m) => m.receivable > 0);
+    const receivable = sum(owed, (m) => m.receivable);
+    const part = (xs) => ({ n: xs.length, amt: sum(xs, (m) => m.pending) });
     const pipeline = {
-      new: stageSum("new"),
-      post: (() => {
-        const xs = live.filter((m) => (m.stage === "transit" || m.stage === "ofd") && m.pending > 0);
-        return { n: xs.length, amt: sum(xs, (m) => m.pending) };
-      })(),
-      money: { n: live.filter((m) => (m.stage === "money" || m.stage === "delivered") && m.cod > 0).length, amt: codIn },
+      money: { n: owed.length, amt: receivable },
+      post: part(live.filter((m) => (m.stage === "transit" || m.stage === "ofd") && m.pending > 0)),
+      new: part(live.filter((m) => m.stage === "new" && m.pending > 0)),
     };
     const statuses = STAGES.map((st) => {
       const items = list.filter((m) => m.stage === st.key).sort((a, b) => b.ms - a.ms);
@@ -359,7 +374,9 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
         items,
         n: items.length,
         value: sum(items, (m) => m.total),
-        received: sum(items, (m) => m.received),
+        paid: sum(items, (m) => m.paid),
+        receivable: sum(items, (m) => m.receivable),
+        settled: sum(items, (m) => m.settled),
         pending: sum(items, (m) => m.pending),
         byPay: {
           pre: items.filter((m) => m.pay === "pre").length,
@@ -374,7 +391,8 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
         key: k,
         n: xs.length,
         value: sum(xs, (m) => m.total),
-        received: sum(xs, (m) => m.received),
+        delivered: sum(xs.filter((m) => m.delivered), (m) => m.total),
+        receivable: sum(xs, (m) => m.receivable),
         pending: sum(xs, (m) => m.pending),
         advance: sum(xs, (m) => m.advance),
       };
@@ -384,11 +402,14 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
       n: list.length,
       live: live.length,
       sales,
-      received,
       pending,
-      prepaid,
-      adv,
-      codIn,
+      delivered: deliveredValue,
+      deliveredN: done.length,
+      receivable,
+      receivableN: owed.length,
+      settled: sum(done, (m) => m.settled),
+      prepaidIn: sum(done.filter((m) => m.pay === "pre"), (m) => m.total),
+      advIn: sum(done, (m) => m.advance),
       pipeline,
       statuses,
       pays,
@@ -474,6 +495,12 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
   const bulkValid = bulk.filter((c) => num(c.amount) > 0 && c.date);
 
   const p = stats.pipeline;
+  const deliveredPct = pct(stats.delivered, stats.sales);
+  const yetValue = stats.sales - stats.delivered;
+  const yetN = stats.live - stats.deliveredN;
+  const codTotal = stats.receivable + stats.pending;
+  const codPct = pct(stats.receivable, codTotal);
+  const pendingN = p.post.n + p.new.n;
   const pipeTotal = p.new.amt + p.post.amt + p.money.amt;
 
   return (
@@ -514,47 +541,71 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
 
       {/* Hero */}
       <Reveal i={1} className="pb-hero" aria-label="Money summary">
-        <div className="co-hero-top">
-          <div className="pb-hero-main">
-            <span>Received</span>
-            <b><CountUp value={stats.received} format={inr} /></b>
-            <small>
-              of {inr(stats.sales)} sales · {stats.live} live order{stats.live === 1 ? "" : "s"} · avg {inr(stats.aov)}
-            </small>
-          </div>
-          <div className="co-hero-due">
-            <span>Cash still due</span>
-            <b><CountUp value={stats.pending} format={inr} /></b>
-            <small>COD not yet received</small>
-          </div>
+        <div className="pb-hero-main co-hero-main">
+          <span>Total sales</span>
+          <b><CountUp value={stats.sales} format={inr} /></b>
+          <small>
+            {stats.live} live order{stats.live === 1 ? "" : "s"} · avg {inr(stats.aov)}
+          </small>
         </div>
-        <div className="co-split" role="img" aria-label={`${pct(stats.received, stats.sales)}% received`}>
-          <motion.span className="in" initial={{ width: 0 }} animate={{ width: `${pct(stats.received, stats.sales)}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
-          <motion.span className="due" initial={{ width: 0 }} animate={{ width: `${pct(stats.pending, stats.sales)}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.1 }} />
+        <div className="co-split" role="img" aria-label={`${inr(stats.delivered)} delivered, ${inr(yetValue)} yet to be delivered`}>
+          <motion.span className="in" initial={{ width: 0 }} animate={{ width: `${deliveredPct}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
         </div>
         <div className="co-split-l">
-          <span>
-            <i className="in" /> Received {pct(stats.received, stats.sales)}%
-          </span>
-          <span>
-            <i className="due" /> Due {pct(stats.pending, stats.sales)}%
-          </span>
+          <div>
+            <span><i className="in" /> Delivered</span>
+            <b className="in"><CountUp value={stats.delivered} format={inr} /></b>
+            <small>
+              {stats.deliveredN} order{stats.deliveredN === 1 ? "" : "s"} · {deliveredPct}%
+            </small>
+          </div>
+          <div className="yet">
+            <span><i /> Yet to be delivered</span>
+            <b><CountUp value={yetValue} format={inr} /></b>
+            <small>
+              {yetN} order{yetN === 1 ? "" : "s"} · {stats.sales > 0 ? 100 - deliveredPct : 0}%
+            </small>
+          </div>
         </div>
-        <div className="pb-tiles">
+        <div className="co-recv">
+          <div className="co-recv-h">
+            <b>Estimated COD receivable</b>
+            <b><CountUp value={codTotal} format={inr} /></b>
+          </div>
+          <div className="co-split cod" role="img" aria-label={`${inr(stats.receivable)} COD from delivered orders, ${inr(stats.pending)} from orders not delivered yet`}>
+            <motion.span className="in" initial={{ width: 0 }} animate={{ width: `${codPct}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1], delay: 0.1 }} />
+          </div>
+          <div className="co-split-l cod">
+            <div>
+              <span><i className="in" /> From delivered</span>
+              <b className="in"><CountUp value={stats.receivable} format={inr} /></b>
+              <small>
+                {stats.receivableN} order{stats.receivableN === 1 ? "" : "s"} · {codPct}%
+              </small>
+            </div>
+            <div className="yet">
+              <span><i /> From undelivered</span>
+              <b><CountUp value={stats.pending} format={inr} /></b>
+              <small>
+                {pendingN} order{pendingN === 1 ? "" : "s"} · {codTotal > 0 ? 100 - codPct : 0}%
+              </small>
+            </div>
+          </div>
+          <small className="co-recv-note">
+            Before cheques
+            {stats.settled > 0 ? ` · ${inr(stats.settled)} more already marked Money received` : ""}
+          </small>
+        </div>
+        <div className="pb-tiles co-tiles3">
           <div className="pb-tile">
             <Wallet size={15} aria-hidden="true" />
-            <b><CountUp value={stats.prepaid} format={inr} /></b>
-            <span>Prepaid (UPI)</span>
+            <b><CountUp value={stats.prepaidIn} format={inr} /></b>
+            <span>Prepaid, delivered</span>
           </div>
           <div className="pb-tile">
             <Banknote size={15} aria-hidden="true" />
-            <b><CountUp value={stats.adv} format={inr} /></b>
-            <span>₹99 advances</span>
-          </div>
-          <div className="pb-tile">
-            <CheckCircle2 size={15} aria-hidden="true" />
-            <b><CountUp value={stats.codIn} format={inr} /></b>
-            <span>COD collected (delivered)</span>
+            <b><CountUp value={stats.advIn} format={inr} /></b>
+            <span>₹99 advances, delivered</span>
           </div>
           <div className="pb-tile">
             <Banknote size={15} aria-hidden="true" />
@@ -567,12 +618,12 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
       <div className="pb-insights co-grid">
         {/* COD pipeline */}
         <Reveal i={2} className="pb-card co-wide">
-          <h3>Where the COD cash is</h3>
+          <h3>COD by stage</h3>
           <div className="co-pipe">
             {[
-              ["new", "Not shipped", Package, p.new],
+              ["money", "Delivered · to receive", CheckCircle2, p.money],
               ["post", "With India Post", Truck, p.post],
-              ["money", "Delivered · cash collected", CheckCircle2, p.money],
+              ["new", "Not shipped", Package, p.new],
             ].map(([k, label, Icon, v]) => (
               <div key={k} className={`co-pipe-i ${k}`}>
                 <span className="co-pipe-h">
@@ -588,7 +639,7 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
             ))}
           </div>
           <div className="co-pipe-bar" aria-hidden="true">
-            {["new", "post", "money"].map((k) => (
+            {["money", "post", "new"].map((k) => (
               <motion.span key={k} className={k} initial={{ width: 0 }} animate={{ width: `${pct(p[k].amt, pipeTotal)}%` }} transition={{ duration: 0.8, ease: [0.22, 1, 0.36, 1] }} />
             ))}
           </div>
@@ -606,10 +657,16 @@ export default function CollectionsPanel({ orders = [], showToast = () => {} }) 
                   {x.n} order{x.n === 1 ? "" : "s"} · avg {inr(x.n ? x.value / x.n : 0)}
                 </small>
                 <dl>
-                  <dt>Received</dt>
-                  <dd className="in">{inr(x.received)}</dd>
-                  <dt>Cash due</dt>
-                  <dd className={x.pending ? "due" : ""}>{inr(x.pending)}</dd>
+                  <dt>Delivered</dt>
+                  <dd className="in">{inr(x.delivered)}</dd>
+                  {x.key !== "pre" && (
+                    <>
+                      <dt>COD to receive</dt>
+                      <dd className={x.receivable ? "due" : ""}>{inr(x.receivable)}</dd>
+                      <dt>COD not delivered yet</dt>
+                      <dd>{inr(x.pending)}</dd>
+                    </>
+                  )}
                   {x.key === "adv" && (
                     <>
                       <dt>Advances</dt>

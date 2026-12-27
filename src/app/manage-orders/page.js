@@ -183,6 +183,7 @@ import {
   Bookmark,
   ScanLine,
   Scale,
+  Star,
 } from "lucide-react";
 import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 import { FaWhatsapp } from "react-icons/fa";
@@ -6047,10 +6048,13 @@ export default function ManageOrdersPage() {
   const [emailBody, setEmailBody] = useState("");
   // Which channel to open the picker on next (set by the card's WA/email icons).
   const pendingPickerChannel = useRef("wa");
+  // Message to have ready when the picker opens (the card's review row).
+  const pendingWaSel = useRef(null);
   // Reset the selection each time a different order's picker opens.
   useEffect(() => {
     const ch = pendingPickerChannel.current || "wa";
-    setWaSel(null);
+    setWaSel(pendingWaSel.current);
+    pendingWaSel.current = null;
     setWaPickerChannel(ch);
     if (ch === "email" && waPickerOrder) {
       const em = emailMessages(waPickerOrder);
@@ -7563,6 +7567,37 @@ export default function ManageOrdersPage() {
   // request goes only to delivered customers who weren't asked before.
   const bulkTargets = () =>
     bulkStage === TP_KEY ? tpSplit(bulkOrders(), true).ready : bulkOrders();
+  // Card row on delivered orders and parcels: opens the message list with the
+  // Trustpilot message picked.
+  const tpAskRow = (o) => {
+    const phone = phone10Of(o);
+    if (!phone || !isDeliveredOrder(o)) return null;
+    const at = tpAsked[phone];
+    return (
+      <button
+        type="button"
+        className={`dd-row tp-row${at ? " asked" : ""}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          pendingPickerChannel.current = "wa";
+          pendingWaSel.current = TP_KEY;
+          setWaCustomText("");
+          setWaPickerOrder(o);
+        }}
+      >
+        <Star size={17} aria-hidden="true" />
+        <span className="dd-row-t">
+          <b>Trustpilot review</b>
+          <small>
+            {at
+              ? `Asked on ${new Date(at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+              : "Send the review link on WhatsApp"}
+          </small>
+        </span>
+        <span className="dd-row-go">{at ? "Ask again" : "Ask"}</span>
+      </button>
+    );
+  };
   const openTrustpilotAsk = () => {
     setBulkSent([]);
     setTpForce([]);
@@ -18094,6 +18129,9 @@ export default function ManageOrdersPage() {
                               );
                             })()}
 
+                            {/* Delivered: ask this customer for a Trustpilot review. */}
+                            {tpAskRow(order)}
+
                             {/* Tracking ID added → copy it and open India Post to paste. */}
                             {hasTracking && (() => {
                               const tid = String(order.shippingId).trim().toUpperCase();
@@ -28589,6 +28627,10 @@ export default function ManageOrdersPage() {
                                     ...(full || r),
                                     "Shipping ID": r["Shipping ID"],
                                     shippingId: r["Shipping ID"],
+                                    // Status changed here but not pushed yet.
+                                    ...(trackStatusDrafts[String(r["Shipping ID"])] && {
+                                      "Order Status": trackStatusDrafts[String(r["Shipping ID"])],
+                                    }),
                                   };
                                 })
                                 .filter((o) => {
@@ -28662,6 +28704,8 @@ export default function ManageOrdersPage() {
                               {grp.rows.map((r) => {
                                 const key = String(r["Shipping ID"]);
                                 const stage = trackPicks[key] || "ofd";
+                                // The status on this card, saved to the sheet or not.
+                                const rNow = { ...r, "Order Status": r.status || r["Order Status"] };
                                 const tSel = trackSel.some(
                                   (k) => sidUp(k) === sidUp(key),
                                 );
@@ -28864,6 +28908,7 @@ export default function ManageOrdersPage() {
                                         {r.booksList}
                                       </div>
                                     ) : null}
+                                    {tpAskRow(rNow)}
                                     <span className="mo-track-share-lbl">
                                       <Send size={12} /> Share an update
                                     </span>
@@ -28898,8 +28943,9 @@ export default function ManageOrdersPage() {
                                             }))
                                           }
                                         >
+                                          {/* Trustpilot first, then the order updates */}
                                           {waMessages({})
-                                            .filter((m) => m.key !== TP_KEY || isDeliveredOrder(r))
+                                            .sort((a, b) => (b.key === TP_KEY) - (a.key === TP_KEY))
                                             .map((m) => (
                                               <option key={m.key} value={m.key}>
                                                 {m.label}
@@ -28912,9 +28958,9 @@ export default function ManageOrdersPage() {
                                           title="Send on WhatsApp"
                                           aria-label="Send on WhatsApp"
                                           onClick={() => {
-                                            const msg = waMessages(r).find(
-                                              (m) => m.key === stage,
-                                            );
+                                            const msg = waMessages(
+                                              stage === TP_KEY ? rNow : r,
+                                            ).find((m) => m.key === stage);
                                             if (msg)
                                               openWhatsApp(
                                                 r["Phone Number"],
@@ -33222,18 +33268,28 @@ export default function ManageOrdersPage() {
                 const tpAskedAt = tpAsked[phone10Of(waPickerOrder)];
                 const waAll = waMessages(waPickerOrder)
                   .filter((m) => m.key !== "askemail" || !hasMail)
-                  .filter((m) => m.key !== TP_KEY || isDeliveredOrder(waPickerOrder))
                   .map((m) =>
-                    m.key === TP_KEY && tpAskedAt
+                    m.key === TP_KEY
                       ? {
                           ...m,
-                          label: `${m.label} · asked ${new Date(tpAskedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`,
+                          label:
+                            m.label +
+                            (tpAskedAt
+                              ? ` · asked ${new Date(tpAskedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`
+                              : isDeliveredOrder(waPickerOrder)
+                                ? ""
+                                : " · not delivered yet"),
                         }
                       : m,
                   );
+                // Trustpilot sits second: in view without scrolling, while the
+                // first message stays the one picked by default.
+                const waRest = waAll.filter((m) => m.key !== "askemail" && m.key !== TP_KEY);
                 const opts = [
                   ...waAll.filter((m) => m.key === "askemail"),
-                  ...waAll.filter((m) => m.key !== "askemail"),
+                  ...waRest.slice(0, 1),
+                  ...waAll.filter((m) => m.key === TP_KEY),
+                  ...waRest.slice(1),
                 ].map((m) => ({
                   key: m.key,
                   label: m.label,

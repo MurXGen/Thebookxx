@@ -8,6 +8,7 @@
 
 import { isAdmin } from "@/lib/adminAuth";
 import { gvizQuery, tableToObjects, TIMERS_SHEET_NAME, ABANDONED_CART_SHEET_NAME } from "@/lib/serverSheets";
+import { withMissedOrders } from "@/lib/cartMatch";
 import { parseSheetTime } from "@/lib/sheetTime";
 
 export const dynamic = "force-dynamic";
@@ -20,7 +21,10 @@ export async function GET(request) {
   const days = Math.min(30, Math.max(1, parseInt(new URL(request.url).searchParams.get("days") || "1", 10) || 1));
 
   const read = (sheet) => gvizQuery({ sheet }).then(tableToObjects).catch(() => null);
-  const [rows, cartRows] = await Promise.all([read(TIMERS_SHEET_NAME), read(ABANDONED_CART_SHEET_NAME)]);
+  const [rows, cartRows] = await Promise.all([
+    read(TIMERS_SHEET_NAME),
+    read(ABANDONED_CART_SHEET_NAME).then((c) => c && withMissedOrders(c)),
+  ]);
   if (!rows) return Response.json({ ok: false, error: "Timers tab unreadable" }, { status: 502 });
 
   // Start of today in IST, then back (days − 1) days.
@@ -28,15 +32,24 @@ export async function GET(request) {
   const istMidnight = Math.floor((now + IST) / 86400000) * 86400000 - IST;
   const from = istMidnight - (days - 1) * 86400000;
 
+  // Devices whose cart became an order, for visits the browser never marked.
+  const orderedDevices = new Set(
+    (cartRows || [])
+      .filter((c) => /convert/i.test(String(c["Status"] ?? "")))
+      .map((c) => String(c["Device ID"] ?? "").trim())
+      .filter(Boolean),
+  );
+
   const hours = Array.from({ length: 24 }, () => ({ visits: 0, converted: 0 }));
   let visits = 0;
   let converted = 0;
   rows.forEach((r) => {
-    if (!String(r["Device ID"] ?? "").trim()) return;
+    const device = String(r["Device ID"] ?? "").trim();
+    if (!device) return;
     const t = parseSheetTime(r["Started At"]);
     if (!t || t < from || t > now) return;
     const h = new Date(t + IST).getUTCHours();
-    const conv = /^\s*yes/i.test(String(r["Converted"] ?? "")) || !!String(r["Order ID"] ?? "").trim();
+    const conv = /^\s*yes/i.test(String(r["Converted"] ?? "")) || !!String(r["Order ID"] ?? "").trim() || orderedDevices.has(device);
     hours[h].visits += 1;
     visits += 1;
     if (conv) {

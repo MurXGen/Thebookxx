@@ -20,6 +20,7 @@ import {
   cartRowExists,
   cartAllRows,
 } from "@/lib/serverSheets";
+import { withMissedOrders } from "@/lib/cartMatch";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
 import { isAdmin, denyAdmin } from "@/lib/adminAuth";
 
@@ -99,7 +100,7 @@ export async function GET(request) {
   if (!rl.allowed) return tooMany(rl.retryAfter);
 
   try {
-    const rows = await cartAllRows();
+    const rows = await withMissedOrders(await cartAllRows());
     const toMs = (s) => {
       // Sheet stores "DD/MM/YYYY HH:mm:ss" (IST) — parse for sorting.
       const m = String(s || "").match(

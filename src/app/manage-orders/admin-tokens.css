@@ -11433,3 +11433,8 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #1f1e1d; }
 .my-orders-page .mo-phase-notes.is-due .mo-phase-n {
   color: #dc2626;
 }
+
+/* Trustpilot row on delivered order cards: star filled once asked */
+.dd-row.tp-row > svg { color: #ea580c; }
+.dd-row.tp-row.asked > svg { fill: #fb8500; }
+.mo-track-card > .dd-row.tp-row { width: auto; margin: 12px 16px !important; border: 1px solid rgba(120, 120, 130, 0.25) !important; border-radius: 12px !important; }

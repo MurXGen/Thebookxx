@@ -3,7 +3,7 @@ import "./AddressModal.styles.css";
 import "@/components/checkout/Checkout.styles.css";
 
 import PlacingOrder from "@/components/UI/PlacingOrder";
-import { expressWas, isCareFeeBand } from "@/utils/cartOffers";
+import { expressFee, expressWas, isCareFeeBand } from "@/utils/cartOffers";
 import GiftCardPay from "@/components/UI/GiftCardPay";
 import CheckoutAddMore from "@/components/UI/CheckoutAddMore";
 import CheckoutHelp from "@/components/UI/CheckoutHelp";
@@ -409,6 +409,8 @@ export default function AddressModal({
   notifyTelegram,
   standardDeliveryCharge = 0,
   fasterDeliveryCharge = 119,
+  // Small orders: Faster is charged instead of Standard, not on top of it.
+  fasterReplacesStandard = false,
   walletTopUp = 0,
   fasterUnavailable = false,
   totalWithStandardDelivery = 0,
@@ -639,6 +641,7 @@ export default function AddressModal({
   const tEta = thunderEta();
   const thunderDeliveryCharge = thunderCharge(standardDeliveryCharge, cartBooks);
   const activeFasterCharge = thunderOn ? thunderDeliveryCharge : fasterDeliveryCharge;
+  const fasterOnly = fasterReplacesStandard && !thunderOn; // when Faster is the pick
   const standardDays = windowText(dWin.standard);
   const [showContactFields, setShowContactFields] = useState(false);
   const [showFasterDeliveryModal, setShowFasterDeliveryModal] = useState(false);
@@ -1477,7 +1480,8 @@ export default function AddressModal({
   const getDeliveryCharge = (isFaster) =>
     proFreeDelivery
       ? 0
-      : (isFaster ? activeFasterCharge : standardDeliveryCharge) + (freeDelOfferLost ? couponDeliveryFee : 0);
+      : (isFaster ? activeFasterCharge : standardDeliveryCharge) +
+        (freeDelOfferLost && !(isFaster && fasterOnly) ? couponDeliveryFee : 0);
 
   // Payment-step micro-interactions: light haptics + a bookmark that pops out
   // of (or tucks back into) the Bookmarks card on each +/−.
@@ -1551,13 +1555,18 @@ export default function AddressModal({
   }, [showPaySelect]);
 
   // What Faster costs on top of Standard (the priority fee).
-  const fasterExtra = Math.max(
-    0,
-    (activeFasterCharge || 0) - (standardDeliveryCharge || 0),
-  );
+  const fasterExtra = fasterOnly
+    ? fasterDeliveryCharge || 0
+    : Math.max(0, (activeFasterCharge || 0) - (standardDeliveryCharge || 0));
+  // Standard as this order pays it (₹69 on small orders, else free).
+  const stdPrice = proFreeDelivery || isCareFeeBand(totalDiscounted, (cartBooks || []).some((b) => Number(b.discountedPrice) === 1))
+    ? 0
+    : getDeliveryCharge(false);
   // Thunder's extra over Standard (shown on its row even while not picked).
   const thunderExtra = Math.max(0, thunderDeliveryCharge - (standardDeliveryCharge || 0));
-  const regularFasterExtra = Math.max(0, (fasterDeliveryCharge || 0) - (standardDeliveryCharge || 0));
+  const regularFasterExtra = fasterReplacesStandard
+    ? fasterDeliveryCharge || 0
+    : Math.max(0, (fasterDeliveryCharge || 0) - (standardDeliveryCharge || 0));
 
   const getTotalWithDelivery = (isFaster) =>
     netPayable + getDeliveryCharge(isFaster);
@@ -2017,7 +2026,7 @@ export default function AddressModal({
     }, 0);
     const big = isCareFeeBand(totalDiscounted, oneRupeeQty > 0);
     const handling = proFreeDelivery ? 0 : big ? standardDeliveryCharge : 0;
-    const deliveryStd = proFreeDelivery ? 0 : big ? 0 : standardDeliveryCharge;
+    const deliveryStd = proFreeDelivery || big || (isFaster && fasterOnly) ? 0 : standardDeliveryCharge;
     const priority = proFreeDelivery || !isFaster ? 0 : fasterExtra;
     const gift = giftWrap || giftWrapSelected ? giftWrapCharge : 0;
     const codFee = advance ? 0 : paymentType === "COD" ? codFeeAmount : 0;
@@ -3697,7 +3706,7 @@ export default function AddressModal({
                       </span>
                       <span className="fdx-sub">Arrives {stdEtaText}</span>
                     </span>
-                    <span className="fdx-price std">FREE</span>
+                    <span className={`fdx-price${stdPrice > 0 ? "" : " std"}`}>{stdPrice > 0 ? `₹${stdPrice}` : "FREE"}</span>
                   </button>
 
                   {/* Faster delivery — opt-in (Standard by default); ticking it
@@ -3730,7 +3739,7 @@ export default function AddressModal({
                         {regularFasterExtra > 0 && expressWas(totalDiscounted + (Number(walletTopUp) || 0)) > 0 && (
                           <s>₹{expressWas(totalDiscounted + (Number(walletTopUp) || 0))}</s>
                         )}{" "}
-                        {regularFasterExtra > 0 ? `+₹${regularFasterExtra}` : "Free"}
+                        {regularFasterExtra > 0 ? `${fasterReplacesStandard ? "" : "+"}₹${regularFasterExtra}` : "Free"}
                       </span>
                     </button>
                     <button
@@ -5467,7 +5476,7 @@ export default function AddressModal({
                     <span>
                       <Truck size={16} aria-hidden="true" /> Standard delivery
                     </span>
-                    <b>{stdEtaText}</b>
+                    <b>{stdPrice > 0 ? `+₹${stdPrice}` : stdEtaText}</b>
                   </li>
                   <li className="is-off">
                     <span>
@@ -7087,10 +7096,9 @@ export function CODSuccessModal({
 
   const firstName = String(name || "").trim().split(/\s+/)[0] || "there";
   const itemCount = (cartBooks || []).reduce((s, b) => s + (b.qty || 1), 0);
-  const fasterDelta = Math.max(
-    0,
-    (fasterDeliveryCharge || 0) - (standardDeliveryCharge || 0),
-  );
+  // An upgrade after ordering is added to what the order already pays.
+  const fasterDelta = fasterDeliveryCharge > 0 ? expressFee(totalDiscounted) : 0;
+  const upgradedDelivery = (standardDeliveryCharge || 0) + fasterDelta;
   const upgradedTotal = totalAmount + fasterDelta;
 
   // Save the optional customer note to the order's "Order Comment" column.
@@ -7115,11 +7123,11 @@ export function CODSuccessModal({
     try {
       if (!savedOk(await updateOrderRow(orderRef, {
         "Delivery Type": "Faster",
-        "Delivery Charge": String(fasterDeliveryCharge || 0),
+        "Delivery Charge": String(upgradedDelivery),
         "Total Amount": String(upgradedTotal),
       }))) return;
       setLocalFaster(true);
-      setLocalDeliveryCharge(fasterDeliveryCharge || 0);
+      setLocalDeliveryCharge(upgradedDelivery);
       setLocalTotal(upgradedTotal);
       setUpgraded(true);
       setShowFasterConfirm(false);

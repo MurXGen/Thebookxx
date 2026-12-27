@@ -19,7 +19,7 @@ import {
   savedOk,
   updateOrderRow,
 } from "@/utils/googleFormOrder";
-import { getDeliveryCharge } from "@/utils/cartOffers";
+import { getDeliveryCharge, expressFee, upgradedDeliveryCharge } from "@/utils/cartOffers";
 import { splitDelivery } from "@/lib/orderBill";
 import { adminSignIn } from "@/lib/adminCode";
 import { Plane, BookPlus } from "lucide-react";
@@ -146,9 +146,8 @@ export default function MerchantConfirmPage() {
     }
     setErr("");
     setSubmitting(true);
-    const standard = getDeliveryCharge(subtotal, false, hasOneRupee);
-    const faster = getDeliveryCharge(subtotal, true, hasOneRupee);
-    const diff = Math.max(0, faster - standard);
+    const faster = upgradedDeliveryCharge(subtotal, hasOneRupee);
+    const diff = expressFee(subtotal);
     const newTotal = num(order["Total Amount"]) + diff;
     try {
       const res = await updateOrderRow(orderId, {
@@ -337,11 +336,7 @@ export default function MerchantConfirmPage() {
               />
               <Row
                 label="Surplus to apply"
-                value={`+₹${Math.max(
-                  0,
-                  getDeliveryCharge(subtotal, true, hasOneRupee) -
-                    getDeliveryCharge(subtotal, false, hasOneRupee),
-                )}`}
+                value={`+₹${expressFee(subtotal)}`}
                 highlight
               />
             </div>

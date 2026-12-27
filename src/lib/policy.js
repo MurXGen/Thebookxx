@@ -60,6 +60,7 @@ export const DELIVERY = {
   careFeePctHigh: 10, // % above ₹2,000 (normal) / above ₹1,000 (₹1-book carts)
   oneRupeeCareFrom: 409, // ₹1-book carts: Handling & Care 5% from here
   careFeeCapOneRupee: 159, // cap for ₹1-book carts
+  fasterOnlyBelow: 200, // below this, Faster replaces the standard charge
   fasterPriority: [
     { label: "Up to ₹999", fee: 39 },
     { label: "₹1,000–₹1,999", fee: 149 },

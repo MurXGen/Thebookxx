@@ -222,6 +222,11 @@ export default function ShippingDeliveryPolicy() {
           </tbody>
         </table>
 
+        <p>
+          On orders below ₹{DELIVERY.fasterOnlyBelow} you pay only the ₹{DELIVERY.fasterPriority[0].fee} for Faster delivery; the
+          standard charge is not added (orders with a ₹1 book excluded).
+        </p>
+
         <h3>3.3 Thunder delivery</h3>
         <p>
           Thunder costs the standard charge above plus a Speed Post fee based on

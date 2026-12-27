@@ -7,13 +7,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import dynamic from "next/dynamic";
+import { AnimatePresence } from "framer-motion";
+const OffersSheet = dynamic(() => import("@/components/OffersSheet"), { ssr: false });
 // The popup's code downloads only when it's about to show.
 let popupP = null;
 const loadPopup = () => (popupP ||= import("@/components/WelcomeCouponPopup").then((m) => {
   m.warmGifts();
   return m.default;
 }));
-import { claimGiftOffer, freeDeliveryOfferOn, FREE_DELIVERY_OFFER_AT, GIFT_OPEN_EVENT, GIFT_SEEN_KEY } from "@/utils/cartOffers";
+import { claimExpressOffer, claimGiftOffer, expressFee, expressWas, freeDeliveryOfferOn, FREE_DELIVERY_OFFER_AT, GIFT_OPEN_EVENT, GIFT_SEEN_KEY } from "@/utils/cartOffers";
 import { trackOfferClaim } from "@/utils/cartEvents";
 import { showToast } from "@/context/ToastContext";
 import { trackEvent } from "@/lib/ga";
@@ -116,14 +119,23 @@ export default function GiftOfferPrompt() {
 
   // The navbar's gift icon opens it again, on any page
   const [asked, setAsked] = useState(false);
+  const [offers, setOffers] = useState(null); // { gifts, express: bag value or null }
   useEffect(() => {
-    const onAsk = () =>
+    const onAsk = (e) => {
+      // Anything but just the 2 gifts: a list instead of their own popup
+      const { gifts, express } = e.detail || {};
+      if (e.detail && (express != null || gifts !== "both")) {
+        setOffers(e.detail);
+        trackEvent("offers_navbar_tap", { page: window.location.pathname });
+        return;
+      }
       loadPopup().then((C) => {
         setPopup(() => C);
         setAsked(true);
         setOpen(true);
         trackEvent("gift_navbar_tap", { page: window.location.pathname });
       });
+    };
     window.addEventListener(GIFT_OPEN_EVENT, onAsk);
     return () => window.removeEventListener(GIFT_OPEN_EVENT, onAsk);
   }, []);
@@ -139,6 +151,24 @@ export default function GiftOfferPrompt() {
     }
   }, [open]);
 
+  const claimExpress = () => {
+    claimExpressOffer();
+    trackOfferClaim("Express delivery offer");
+    trackEvent("express_offer_claimed", { page: pathname });
+    showToast(`Faster delivery for ₹${expressFee(offers?.express)} is ticked in your bag, on orders up to ₹999.`, "success");
+  };
+
+  // One gift from the list
+  const claimOne = (k) => {
+    claimGiftOffer(k);
+    trackOfferClaim(k === "delivery" ? "Free delivery" : "Free bookmark");
+    trackEvent("gift_prompt_claimed", { page: pathname, gift: k });
+    showToast(
+      k === "delivery" ? `Free delivery on orders from ₹${FREE_DELIVERY_OFFER_AT}. It applies in your bag.` : "A free bookmark will be in your bag.",
+      "success",
+    );
+  };
+
   const claim = () => {
     setOpen(false);
     claimGiftOffer();
@@ -151,16 +181,32 @@ export default function GiftOfferPrompt() {
     );
   };
 
-  if (!Popup || (!asked && !onPromptPage(pathname))) return null;
-  const WelcomeCouponPopup = Popup;
+  const WelcomeCouponPopup = !Popup || (!asked && !onPromptPage(pathname)) ? null : Popup;
   return (
-    <WelcomeCouponPopup
-      variant="bookmark"
-      open={open}
-      onApply={claim}
-      onClose={() => setOpen(false)}
-      freeBookmarks={1}
-      deliveryFree
-    />
+    <>
+      {WelcomeCouponPopup && (
+        <WelcomeCouponPopup
+          variant="bookmark"
+          open={open}
+          onApply={claim}
+          onClose={() => setOpen(false)}
+          freeBookmarks={1}
+          deliveryFree
+        />
+      )}
+      <AnimatePresence>
+        {offers && (
+          <OffersSheet
+            offers={{
+              express: offers.express == null ? null : { price: expressFee(offers.express), was: expressWas(offers.express) },
+              delivery: offers.gifts === "both" || offers.gifts === "delivery",
+              bookmark: offers.gifts === "both" || offers.gifts === "bookmark",
+            }}
+            onClaim={(k) => (k === "express" ? claimExpress() : claimOne(k))}
+            onClose={() => setOffers(null)}
+          />
+        )}
+      </AnimatePresence>
+    </>
   );
 }

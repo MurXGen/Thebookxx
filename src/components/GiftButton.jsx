@@ -3,7 +3,8 @@
 import "./GiftButton.styles.css";
 import { useSyncExternalStore } from "react";
 import { Gift } from "lucide-react";
-import { GIFT_OPEN_EVENT, giftsWaiting, onGiftsChange } from "@/utils/cartOffers";
+import { useStore } from "@/context/StoreContext";
+import { EXPRESS_OFFER_BELOW, expressWaiting, GIFT_OPEN_EVENT, giftsWaiting, onExpressChange, onGiftsChange } from "@/utils/cartOffers";
 
 export default function GiftButton({ className = "", badge = "2", label = "Claim your 2 free gifts", onClick }) {
   return (
@@ -14,9 +15,18 @@ export default function GiftButton({ className = "", badge = "2", label = "Claim
   );
 }
 
-// Store navbar: only after the pop-up was skipped, until the gifts are claimed
+// Store navbar: offers that were shown and not claimed (the 2 gifts, Express)
 export function NavbarGift() {
-  const waiting = useSyncExternalStore(onGiftsChange, giftsWaiting, () => false);
-  if (!waiting) return null;
-  return <GiftButton className="ln-ic ln-gift" onClick={() => window.dispatchEvent(new Event(GIFT_OPEN_EVENT))} />;
+  const gifts = useSyncExternalStore(onGiftsChange, giftsWaiting, () => "");
+  const { cartTotal } = useStore();
+  const fast = useSyncExternalStore(onExpressChange, expressWaiting, () => false) && cartTotal < EXPRESS_OFFER_BELOW;
+  if (!gifts && !fast) return null;
+  return (
+    <GiftButton
+      className="ln-ic ln-gift"
+      badge={String((gifts === "both" ? 2 : gifts ? 1 : 0) + (fast ? 1 : 0))}
+      label={gifts === "both" && !fast ? undefined : "See your offers"}
+      onClick={() => window.dispatchEvent(new CustomEvent(GIFT_OPEN_EVENT, { detail: { gifts, express: fast ? cartTotal || 0 : null } }))}
+    />
+  );
 }

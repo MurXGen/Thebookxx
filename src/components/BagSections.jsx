@@ -114,6 +114,7 @@ export function BillCard({
   offerDiscount,
   offerLabel,
   deliveryFee,
+  faster = null, // { name, fee } when a faster speed is picked
   careFee = 0, // Handling & Care, on its own line
   deliveryFeeWithout, // fee without the top-up (to strike through)
   freeAt,
@@ -175,14 +176,22 @@ export function BillCard({
           )}
         </span>
       </div>
+      {deliveryFee > 0 && shortBy > 0 && (
+        <p className="bg-bill-hint">
+          Delivery is free from {inr(freeAt)}. <b>Add {inr(shortBy)} more to get it free.</b>
+        </p>
+      )}
+      {faster && (
+        <div className="bg-bill-row">
+          <span>{faster.name}</span>
+          <span>{inr(faster.fee)}</span>
+        </div>
+      )}
       {careFee > 0 && (
         <div className="bg-bill-row">
           <span>Handling &amp; Care</span>
           <span>{inr(careFee)}</span>
         </div>
-      )}
-      {deliveryFee > 0 && shortBy > 0 && (
-        <p className="bg-bill-hint">Add books worth {inr(shortBy)} to get free delivery on this order</p>
       )}
       {topUp > 0 && (
         <div className="bg-bill-row">

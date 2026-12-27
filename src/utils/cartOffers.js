@@ -41,29 +41,78 @@ export const freeDeliveryOfferOn = () => {
   }
 };
 export const GIFT_CLAIMED_EVENT = "tbx:gift-claimed";
-// Claim the "Free delivery + free bookmarks" gift on this device.
-export const claimGiftOffer = () => {
+// The free bookmark can be claimed on its own. No mark of its own: it came with
+// the free delivery (how it was before, and in the 2-gift pop-up).
+const BOOKMARK_CLAIMED_KEY = "tbx_bookmark_claimed";
+export const bookmarkClaimed = () => {
+  try {
+    const own = localStorage.getItem(BOOKMARK_CLAIMED_KEY);
+    return own ? own === "1" : freeDeliveryOfferOn();
+  } catch {
+    return false;
+  }
+};
+// Claim the gifts on this device: both, or just "delivery" / "bookmark".
+export const claimGiftOffer = (only = "") => {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(GIFTS_CLAIMED_KEY, "1");
+    const bookmark = only !== "delivery" || bookmarkClaimed();
+    localStorage.setItem(BOOKMARK_CLAIMED_KEY, bookmark ? "1" : "0");
+    if (only !== "bookmark") localStorage.setItem(GIFTS_CLAIMED_KEY, "1");
   } catch {}
   try {
     window.dispatchEvent(new Event(GIFT_CLAIMED_EVENT));
   } catch {}
 };
-// The gift pop-up was shown but the gifts are not claimed yet: the navbar
-// keeps a small gift icon (the bag has its own).
+// The gift pop-up was shown but the gifts are not claimed yet: the navbar keeps
+// a small gift icon (the bag has its own). "both", "delivery", "bookmark" or "".
 export const GIFT_SEEN_KEY = "tbx_gift_prompt_seen";
 export const GIFT_OPEN_EVENT = "tbx:gift-open"; // opens the pop-up again
 export const giftsWaiting = () => {
   try {
-    return localStorage.getItem(GIFT_SEEN_KEY) === "1" && !freeDeliveryOfferOn();
+    if (localStorage.getItem(GIFT_SEEN_KEY) !== "1") return "";
+    const delivery = !freeDeliveryOfferOn();
+    return delivery && !bookmarkClaimed() ? "both" : delivery ? "delivery" : bookmarkClaimed() ? "" : "bookmark";
   } catch {
-    return false;
+    return "";
   }
 };
 export const onGiftsChange = (cb) => {
   const on = [GIFT_CLAIMED_EVENT, "tbx:gift-done", "storage"];
+  on.forEach((e) => window.addEventListener(e, cb));
+  return () => on.forEach((e) => window.removeEventListener(e, cb));
+};
+// Express offer, for this visit: shown but not claimed → it waits under the gift
+// icon. Claimed outside the bag → the bag ticks Faster when it opens.
+export const EXPRESS_SEEN_KEY = "tbx_express_offer_seen";
+export const EXPRESS_CLAIM_KEY = "tbx_express_claimed";
+const EXPRESS_EVENT = "tbx:express-offer";
+const setExpress = (key, on) => {
+  try {
+    if (on) sessionStorage.setItem(key, "1");
+    else sessionStorage.removeItem(key);
+  } catch {}
+  window.dispatchEvent(new Event(EXPRESS_EVENT));
+};
+export const markExpressSeen = () => setExpress(EXPRESS_SEEN_KEY, true);
+export const claimExpressOffer = (on = true) => setExpress(EXPRESS_CLAIM_KEY, on);
+export const expressClaimed = () => {
+  try {
+    return sessionStorage.getItem(EXPRESS_CLAIM_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+export const expressWaiting = () => {
+  try {
+    if (!sessionStorage.getItem(EXPRESS_SEEN_KEY) || expressClaimed()) return false;
+    return !JSON.parse(localStorage.getItem("tbx_bag_addons") || "null")?.faster;
+  } catch {
+    return false;
+  }
+};
+export const onExpressChange = (cb) => {
+  const on = [EXPRESS_EVENT, "storage"];
   on.forEach((e) => window.addEventListener(e, cb));
   return () => on.forEach((e) => window.removeEventListener(e, cb));
 };
@@ -216,6 +265,16 @@ export const expressWas = (orderAmount = 0) => {
   return amt >= EXPRESS_OFFER_BELOW ? 0 : amt >= 499 ? 99 : 49;
 };
 
+// Small orders (below ₹200, no ₹1 book): picking Faster replaces the standard
+// charge, so the shopper pays only the ₹39. Thunder still adds to Standard.
+export const EXPRESS_ONLY_BELOW = 200;
+export const expressReplacesStandard = (orderAmount = 0, hasOneRupeeItem = false) =>
+  !hasOneRupeeItem && (Number(orderAmount) || 0) < EXPRESS_ONLY_BELOW;
+// Upgrading an order that's already placed: Faster is added to the delivery
+// charge the order was placed with.
+export const upgradedDeliveryCharge = (orderAmount = 0, hasOneRupeeItem = false) =>
+  getDeliveryCharge(orderAmount, false, hasOneRupeeItem) + expressFee(orderAmount);
+
 export const getDeliveryCharge = (
   orderAmount,
   isFasterDelivery = false,
@@ -241,7 +300,8 @@ export const getDeliveryCharge = (
   }
 
   // Faster / Express = the standard charge (incl. any Handling & Care) PLUS
-  // the express fee. Faster never costs less than Standard.
+  // the express fee; below ₹200 it is the express fee alone.
+  if (isFasterDelivery && expressReplacesStandard(amt, hasOneRupeeItem)) return expressFee(amt);
   if (isFasterDelivery) return standard + expressFee(amt);
   return standard;
 };

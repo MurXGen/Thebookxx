@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { useTrackView } from "@/lib/trackingHooks";
 import { EVENTS } from "@/lib/trackingEvents";
 import { trackCartEvent } from "@/utils/cartEvents";
-import { isCareFeeBand } from "@/utils/cartOffers";
+import { FREE_DELIVERY_BASE_AT, isCareFeeBand } from "@/utils/cartOffers";
 import { useStore } from "@/context/StoreContext";
 
 export default function BillModal({
@@ -59,7 +59,7 @@ export default function BillModal({
   bagCoupon = null, // { code, off, short } — coupon picked in the bag (WELCOME10)
   bagTotal = null, // bag "To pay" (after coupon)
   bagTotalBefore = null, // bag "To pay" before the coupon (struck through)
-  freeDeliveryShort = 0, // ₹ more needed for free delivery
+  freeDeliveryAt = 0, // delivery is free from this amount (without a coupon)
 }) {
   const S = snapshot;
   if (S) {
@@ -72,7 +72,6 @@ export default function BillModal({
     hideDeliveryCharges = false;
     bagCoupon = null;
     bagTotal = null;
-    freeDeliveryShort = 0;
   }
   const bagCouponOn = !!bagCoupon && bagCoupon.off > 0;
   // A coupon at checkout switches offers (incl. the combo) off.
@@ -94,10 +93,16 @@ export default function BillModal({
   );
 
   const hasTrackedClose = useRef(false);
+  // The bag's own To pay already counts delivery, so always say what it is.
+  if (bagTotal !== null) hideDeliveryCharges = false;
   const finalPayable = totalDiscounted - offerDiscount - (walletApplied || 0);
   // Handling & Care band: above ₹1000, or from ₹409 when a ₹1 book is in the bag.
   const { hasOneRupeeItem } = useStore();
   const isHandling = isCareFeeBand(totalDiscounted, hasOneRupeeItem);
+  // With a coupon on, the lower free-delivery offer doesn't apply.
+  const couponOn = bagCouponOn || S?.couponDiscount > 0;
+  const freeFrom = couponOn && !hasOneRupeeItem ? FREE_DELIVERY_BASE_AT : freeDeliveryAt;
+  const freeDeliveryShort = Math.max(0, Math.ceil(freeFrom - totalDiscounted - (Number(walletTopUp) || 0)));
   const [showHandlingInfo, setShowHandlingInfo] = useState(false);
 
   useEffect(() => {
@@ -259,11 +264,29 @@ export default function BillModal({
           </div>
         ) : (
           <>
-            {/* Only ONE delivery line — Faster (when chosen) overrides and
-                replaces the standard line; otherwise standard (free/charged).
-                Handling & Care is a separate concept, shown below for big
-                carts. */}
-            {isFasterDelivery ? (
+            {/* The delivery charge and why it is there; a faster speed is its
+                own line below, so the two are never lumped together. */}
+            {(!isFasterDelivery || stdDeliveryAmt > 0) && (
+              <div className="bill-row">
+                <span className="flex flex-col">
+                  <span>{stdDeliveryAmt > 0 ? "Delivery charge" : "Delivery"}</span>
+                  {stdDeliveryAmt > 0 && freeDeliveryShort > 0 ? (
+                    <>
+                      <span className="bm2-muted">
+                        {isFasterDelivery ? "" : `${stdEta} · `}Free on orders from ₹{freeFrom}
+                      </span>
+                      <span className="bm2-free-hint">Add ₹{freeDeliveryShort} more to get it free</span>
+                    </>
+                  ) : (
+                    <span className="bm2-muted">Standard · {stdEta}</span>
+                  )}
+                </span>
+                <span className={stdDeliveryAmt > 0 ? "" : "green"}>
+                  {stdDeliveryAmt > 0 ? `+ ₹${stdDeliveryAmt}` : "FREE"}
+                </span>
+              </div>
+            )}
+            {isFasterDelivery && (
               <div className="bill-row">
                 <span className="flex flex-col">
                   <span>{thunderDays ? "Thunder delivery" : "Faster delivery"}</span>
@@ -273,21 +296,6 @@ export default function BillModal({
                 </span>
                 <span className="orange">
                   {fasterExtra > 0 ? `+ ₹${fasterExtra}` : "FREE"}
-                </span>
-              </div>
-            ) : (
-              <div className="bill-row">
-                <span className="flex flex-col">
-                  <span>Delivery</span>
-                  <span className="bm2-muted">Standard · {stdEta}</span>
-                  {stdDeliveryAmt > 0 && freeDeliveryShort > 0 && (
-                    <span className="bm2-free-hint">
-                      Add ₹{freeDeliveryShort} more to get FREE delivery
-                    </span>
-                  )}
-                </span>
-                <span className={stdDeliveryAmt > 0 ? "" : "green"}>
-                  {stdDeliveryAmt > 0 ? `+ ₹${stdDeliveryAmt}` : "FREE"}
                 </span>
               </div>
             )}

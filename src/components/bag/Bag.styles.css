@@ -146,7 +146,8 @@
 .bagm :is(.bg-bill-row.green, .bg-bill-row .green, .bg-coupon.on, .bg-coupon.on > span:last-child, .bg-total-new) { color: var(--green); }
 .bagm .bg-bill-row.dashed { margin: 0; padding-top: 7px; border: 0; }
 .bagm .bg-dot { text-decoration: none; }
-.bagm .bg-bill-hint { font-size: 15px; color: var(--soft); }
+.bagm .bg-bill-hint { font-size: 15px; line-height: 1.4; color: var(--soft); }
+.bagm .bg-bill-hint b { font-weight: 600; color: var(--brand-700); }
 .bagm .bg-bill-total { margin-top: 12px; padding-top: 14px; border-top: 2px dashed var(--brand-300); font-size: 21px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
 .bagm .bg-bill-total s { font-size: 17px; }
 .bagm .bg-coupon .bg-coupon-tag { padding: 2px 7px; border-color: currentColor; background: none; color: inherit; font-size: 14px; font-weight: 700; letter-spacing: 0; }
@@ -172,10 +173,10 @@
 .bagm .bg-paybar-left small { font-size: 14px; font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--soft); }
 .bagm .bg-paybar-split b { font-size: 21px; font-weight: 700; color: var(--ink); }
 .bagm .bg-paybar-split b.bg-paybar-new { color: var(--green); }
-.bagm .bg-paybar-plus { font-size: 15px; color: var(--soft); }
 .bagm .bg-paybar-del { font-size: 15px; font-weight: 600; color: var(--ink); }
 .bagm .bg-paybar-del.free { color: var(--green); }
-.bagm .bg-paybar-free { display: none; }
+.bagm .bg-paybar-del i { font-style: normal; font-weight: 500; color: var(--soft); }
+.bagm .bg-paybar-free { margin: 3px 0 1px; font-size: 15px; font-weight: 600; line-height: 1.25; white-space: normal; color: var(--brand-700); }
 .bagm .bg-paybar-left em { font-size: 14.5px; font-weight: 600; color: var(--ink); text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
 .bagm :is(.bg-paybar > .bg-paybar-btn, .fixed-bill-bar .pri-big-btn) { width: auto; min-height: 54px; padding: 0 22px; border: 0; border-radius: 15px; background: var(--orange); color: var(--ink); font-size: 18px; font-weight: 700; box-shadow: none; }
 .bagm .bg-paybar > .bg-paybar-btn:hover { background: var(--brand-400); }

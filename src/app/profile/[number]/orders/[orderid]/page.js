@@ -93,7 +93,7 @@ import { isPaymentPending, isPaymentDue, pendingSince, PENDING_NUDGE_MS, PAYMENT
 import OrderPayFlow from "@/components/profile/OrderPayFlow";
 import { parseSheetTime } from "@/lib/sheetTime";
 import { isRefundInProcess, isRefundDone, REFUND_LATE_MS } from "@/lib/refundStatus";
-import { getDeliveryCharge } from "@/utils/cartOffers";
+import { getDeliveryCharge, expressFee, upgradedDeliveryCharge } from "@/utils/cartOffers";
 import { orderWindows, addrFromOrder, windowText, parseDeliveryDate, orderEtaWindow, placedFromOrderId, thunderBy } from "@/lib/deliveryEta";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { trackingUrl } from "@/utils/trackingLink";
@@ -2701,17 +2701,10 @@ export default function OrderDetailPage() {
 
   // Faster-delivery upgrade: offered only for a Standard order that hasn't been
   // dispatched yet. The extra cost is priced with the SAME tiered logic as
-  // checkout (extra = faster charge − standard charge for this order's value).
+  // checkout (the Faster fee for this order's value).
   const upgradeExtra = (() => {
     if (isFaster || !canEditAddress) return null;
-    const orderValue = bd.sub || 0;
-    const hasOneRupee = books.some(
-      (b) => Number(b.price) === 1 || Number(b.total) === 1,
-    );
-    const standard = getDeliveryCharge(orderValue, false, hasOneRupee);
-    const faster = getDeliveryCharge(orderValue, true, hasOneRupee);
-    const extra = Math.max(0, faster - standard);
-    return extra > 0 ? extra : null;
+    return expressFee(bd.sub || 0);
   })();
 
   // Apply the faster-delivery upgrade directly to the order row (adds the extra
@@ -2723,7 +2716,7 @@ export default function OrderDetailPage() {
     const hasOneRupee = books.some(
       (b) => Number(b.price) === 1 || Number(b.total) === 1,
     );
-    const fasterCharge = getDeliveryCharge(orderValue, true, hasOneRupee);
+    const fasterCharge = upgradedDeliveryCharge(orderValue, hasOneRupee);
     const newTotal =
       (parseFloat(order["Total Amount"]) || bd.grand) + upgradeExtra;
     // ₹99-advance order: the extra simply joins the balance collected at the door.
@@ -2788,7 +2781,7 @@ export default function OrderDetailPage() {
     );
     const fields = {
       "Delivery Type": "Faster Delivery",
-      "Delivery Charge": String(getDeliveryCharge(orderValue, true, hasOneRupee)),
+      "Delivery Charge": String(upgradedDeliveryCharge(orderValue, hasOneRupee)),
       "Total Amount": String(codUpgrade.newTotal),
       "COD Fee": "0",
       "Payment Type": "COD · ₹99 advance",

@@ -13,7 +13,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { X, Minus, Plus, Gift, Check, ArrowRight } from "lucide-react";
 import { useStore } from "@/context/StoreContext";
 import BagAddons, { BAG_ADDONS_KEY, BAG_BOOKMARK_UNIT } from "@/components/BagAddons";
-import { expressWas, getDeliveryCharge } from "@/utils/cartOffers";
+import { expressReplacesStandard, expressWas, getDeliveryCharge } from "@/utils/cartOffers";
 import { deliveryWindows, etaRangeFor, fmtEtaRange, getDeliveryEta, windowText } from "@/lib/deliveryEta";
 import { isThunderPincode, thunderCharge, thunderEta } from "@/lib/thunderDelivery";
 import { trackEvent } from "@/lib/ga";
@@ -189,7 +189,7 @@ export default function BuyNowSheet({ open, book, onClose }) {
                 thunderFee={Math.max(0, thunderFee - stdFee)}
                 thunderName={tEta.name}
                 thunderDate={tEta.days === 1 ? `tomorrow, ${tEta.dateText}` : tEta.dateText}
-                standardFee={stdFee}
+                standardFee={expressReplacesStandard(subtotal, oneRupee) ? 0 : stdFee}
                 fasterFee={fasterFee}
                 fasterWas={expressWas(subtotal)}
                 standardEta={stdEta}

@@ -15,11 +15,15 @@ const SHEETS = {
   parcel: { src: "/gifts/parcel.webp", w: 460, h: 460 },
   bookmark: { src: "/gifts/bookmark.webp", w: 250, h: 490 },
   box: { src: "/gifts/box.webp", w: 520, h: 520 },
-  express: { src: "/gifts/express.webp", w: 560, h: 500 },
+  // Express: the box turns in, then one large sharp picture of it; the watch is
+  // one picture too (ExpressOffer draws its hand)
+  expressBox: { src: "/gifts/express-box.webp", w: 560, h: 560 },
+  expressBoxStill: { src: "/gifts/express-box-still.webp", w: 960, h: 960 },
+  watch: { src: "/gifts/watch.webp", w: 760, h: 860 },
 };
 const COLS = 8;
 const ARRIVE = 12; // frames 0–11 turn in, 12–23 drift
-const TURN = 0.85; // seconds to arrive
+export const TURN = 0.85; // seconds to arrive
 export const FADE = 0.35;
 
 const ready = {}; // sheet → promise, so each downloads once

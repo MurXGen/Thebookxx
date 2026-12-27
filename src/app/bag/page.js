@@ -12,6 +12,7 @@ import BagFrame from "@/components/bag/BagFrame";
 import CheckoutGuide from "@/components/CheckoutGuide";
 import OneRupeeUnlock from "@/components/OneRupeeUnlock";
 import GiftButton from "@/components/GiftButton";
+import OffersSheet from "@/components/OffersSheet";
 import WelcomeCouponPopup from "@/components/WelcomeCouponPopup";
 import ExpressOffer from "@/components/ExpressOffer";
 import { trackEvent } from "@/lib/ga";
@@ -89,7 +90,17 @@ import {
   getMinCheckoutAmount,
   freeDeliveryAt,
   FREE_DELIVERY_OFFER_AT,
+  FREE_DELIVERY_BASE_AT,
   expressFee,
+  expressReplacesStandard,
+  EXPRESS_SEEN_KEY,
+  markExpressSeen,
+  claimExpressOffer,
+  expressClaimed,
+  expressWaiting,
+  onExpressChange,
+  bookmarkClaimed,
+  onGiftsChange,
   expressWas,
   freeDeliveryOfferOn,
   claimGiftOffer,
@@ -758,13 +769,16 @@ function BagContent() {
   const giftCharge = giftWrap ? (totalDiscounted > 500 ? 35 : 15) : 0;
   const baseCheckoutValue = totalDiscounted + giftCharge;
   const baseDeliveryFee = getDeliveryCharge(totalDiscounted, false, hasOneRupeeItem);
+  // Below ₹200, Faster replaces the standard charge (nothing left to waive).
+  const fasterOnlyFor = (amt) =>
+    billFaster && !(billThunder && isThunderPincode(bagPin)) && expressReplacesStandard(amt, hasOneRupeeItem);
   let topUpGap = 0;
   let topUpReason = null;
   if (cartBooks.length > 0) {
     if (baseCheckoutValue < MIN_CHECKOUT_AMOUNT) {
       topUpGap = MIN_CHECKOUT_AMOUNT - baseCheckoutValue;
       topUpReason = "minimum";
-    } else if (baseDeliveryFee > 0 && totalDiscounted < FREE_DELIVERY_AT) {
+    } else if (baseDeliveryFee > 0 && totalDiscounted < FREE_DELIVERY_AT && !fasterOnlyFor(totalDiscounted)) {
       topUpGap = FREE_DELIVERY_AT - totalDiscounted;
       topUpReason = "delivery";
     }
@@ -804,6 +818,8 @@ function BagContent() {
   // On big and ₹1-book bags the "standard" charge is the Handling & Care fee.
   const bagCareFee = isCareFeeBand(totalDiscounted + walletTopUp, hasOneRupeeItem) ? standardDeliveryCharge : 0;
   const couponDelFee = couponDeliveryFee(totalDiscounted + walletTopUp, hasOneRupeeItem);
+  const fasterOnly = fasterOnlyFor(totalDiscounted + walletTopUp);
+  const bagCouponDelFee = fasterOnly ? 0 : couponDelFee; // what the coupon adds in the bag
   // Faster delivery is available for every order (no weight cap / contact
   // support). Its price is the express tier of getDeliveryCharge — i.e.
   // standard + 50% of standard.
@@ -844,7 +860,11 @@ function BagContent() {
 
   const totalWithStandardDelivery = finalPayable + standardDeliveryCharge + walletTopUp;
   // Faster picked in the bag → the pay bar / bill card show the Faster price.
-  const fasterExtraBag = billFaster ? Math.max(0, fasterDeliveryCharge - standardDeliveryCharge) : 0;
+  const fasterExtraBag = fasterOnly
+    ? regularFasterCharge
+    : billFaster
+      ? Math.max(0, fasterDeliveryCharge - standardDeliveryCharge)
+      : 0;
   const bagFreeBookmarks = 1; // one free bookmark on every order; extras ₹5
   // Bookmarks beyond the free one are ₹5 each — same rule as checkout.
   const bagBookmarkCharge = Math.max(0, bagBookmarks - bagFreeBookmarks) * BAG_BOOKMARK_UNIT;
@@ -881,7 +901,8 @@ function BagContent() {
     return `${h} hr${h === 1 ? "" : "s"} ago`;
   };
   // Claimed the free delivery + bookmarks gifts → "Your books" gets dressed up.
-  const [giftsClaimed, setGiftsClaimed] = useState(false);
+  const [giftsClaimed, setGiftsClaimed] = useState(false); // the free delivery
+  const bmClaimed = useSyncExternalStore(onGiftsChange, bookmarkClaimed, () => false);
   // Claimed gift + cart at/over the offer threshold → delivery shows FREE.
   const giftDeliveryFree =
     giftsClaimed && !hasOneRupeeItem && totalDiscounted + walletTopUp >= FREE_DELIVERY_AT;
@@ -894,7 +915,7 @@ function BagContent() {
   }, []);
   // Claimed elsewhere (home / book page) → add the free bookmarks once here.
   useEffect(() => {
-    if (!giftsClaimed || cartBooks.length === 0) return;
+    if (!bmClaimed || cartBooks.length === 0) return;
     try {
       if (localStorage.getItem("tbx_gift_bm_applied") === "1") return;
       localStorage.setItem("tbx_gift_bm_applied", "1");
@@ -903,7 +924,7 @@ function BagContent() {
     }
     setBagBookmarks((n) => Math.max(bagFreeBookmarks, n));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [giftsClaimed, cartBooks.length]);
+  }, [bmClaimed, cartBooks.length]);
   useEffect(() => {
     const sync = () => setBagCoupon(readBagCoupon());
     sync();
@@ -933,24 +954,37 @@ function BagContent() {
   // delivery + add-ons (QuickReads excluded). It's only used when it beats the
   // offer; the min order is checked on the item value after offers.
   const toPayBeforeCoupon =
-    totalWithStandardDelivery + bundledQrTotal + fasterExtraBag + bagBookmarkCharge + giftCharge;
+    totalWithStandardDelivery -
+    (fasterOnly ? standardDeliveryCharge : 0) +
+    bundledQrTotal +
+    fasterExtraBag +
+    bagBookmarkCharge +
+    giftCharge;
   const couponBase = toPayBeforeCoupon - bundledQrTotal + offerDiscount;
   const couponCalc = bagCouponOff(bagCoupon, couponBase, finalPayable);
   // The coupon only wins if it beats the cart offer AND the free delivery it
   // would take away.
-  const couponWins = couponCalc.off - couponDelFee > offerDiscount;
+  const couponWins = couponCalc.off - bagCouponDelFee > offerDiscount;
   // Same rule as the pay bar's "+ FREE delivery".
   const deliveryReadsFree =
     isCareFeeBand(totalDiscounted + walletTopUp, hasOneRupeeItem) ||
-    (!(couponWins && couponDelFee > 0) && (giftDeliveryFree || standardDeliveryCharge === 0));
+    (!(couponWins && bagCouponDelFee > 0) && (giftDeliveryFree || standardDeliveryCharge === 0));
   const couponOff = couponWins ? couponCalc.off : 0; // shown on the coupon row
   const couponShort = couponCalc.short;
   const bagToPay = couponWins
-    ? toPayBeforeCoupon + offerDiscount - couponOff + couponDelFee
+    ? toPayBeforeCoupon + offerDiscount - couponOff + bagCouponDelFee
     : toPayBeforeCoupon;
+  // The plain delivery charge (no Handling & Care, no Faster) and how much more
+  // makes it free. With a coupon on, the ₹179 offer is off, so it is ₹249 again.
+  const bagDelivery = fasterOnly
+    ? 0
+    : standardDeliveryCharge - bagCareFee + (couponWins ? couponDelFee : 0);
+  const bagFreeAt = couponWins && !hasOneRupeeItem ? FREE_DELIVERY_BASE_AT : FREE_DELIVERY_AT;
+  const bagFreeShort =
+    bagDelivery > 0 ? Math.max(0, Math.ceil(bagFreeAt - totalDiscounted - walletTopUp)) : 0;
   const welcomeCalc = bagCouponOff(welcomeRule, couponBase, finalPayable);
   const welcomePreview = {
-    off: Math.max(0, welcomeCalc.off - offerDiscount - couponDelFee),
+    off: Math.max(0, welcomeCalc.off - offerDiscount - bagCouponDelFee),
     short: welcomeCalc.short,
   };
   // Which popup (once per visit each):
@@ -961,12 +995,13 @@ function BagContent() {
     hasBooksForWelcome && !!welcomeRule && !bagCoupon && welcomeCalc.short === 0 && welcomePreview.off > 0;
   // The offer they can still claim: WELCOME10 when it applies, else the free
   // delivery + bookmarks gift. It stays as a gift icon in the bag's header until then.
+  const bmLeft = !bmClaimed && bagBookmarks === 0;
   const giftOfferKind =
     cartBooks.length === 0
       ? null
       : welcomeEligible
         ? "welcome"
-        : !giftsClaimed && !bagCoupon && !hasOneRupeeItem
+        : (!giftsClaimed || bmLeft) && !bagCoupon && !hasOneRupeeItem
           ? "bm"
           : null;
   // Express at the offer price (orders up to ₹999): opens by itself once per
@@ -989,15 +1024,28 @@ function BagContent() {
         t = setTimeout(go, 3000);
         return;
       }
-      try {
-        sessionStorage.setItem(EXPRESS_SEEN_KEY, String(Date.now()));
-      } catch {
-        /* ignore */
-      }
+      markExpressSeen();
       setShowExpress(true);
       trackEvent("express_offer_shown", {});
     };
     t = setTimeout(go, 1500);
+    return () => clearTimeout(t);
+  }, [expressOffer]);
+  // Shown and not claimed: it waits under the gift icon in the header.
+  const expressSeen = useSyncExternalStore(onExpressChange, expressWaiting, () => false);
+  const expressLeft = expressOffer && expressSeen && !showExpress;
+  const [showOffers, setShowOffers] = useState(false);
+  const offersLeft =
+    (expressLeft ? 1 : 0) + (giftOfferKind === "welcome" ? 1 : giftOfferKind ? (giftsClaimed ? 0 : 1) + (bmLeft ? 1 : 0) : 0);
+  // Claimed on another page → tick it here, once the offer fits this bag.
+  useEffect(() => {
+    if (!expressOffer) return;
+    const t = setTimeout(() => {
+      if (!expressClaimed()) return;
+      setBillFaster(true);
+      setBillThunder(false);
+      claimExpressOffer(false);
+    }, 60); // after the saved add-ons are read
     return () => clearTimeout(t);
   }, [expressOffer]);
   const claimExpress = () => {
@@ -1089,6 +1137,27 @@ function BagContent() {
       void el.offsetWidth;
       el.classList.add("bga-flash");
     }, 250);
+  };
+
+  // One row of the offers list
+  const claimOffer = (k) => {
+    if (k === "express") return claimExpress();
+    if (k === "coupon") return applyWelcome();
+    claimGiftOffer(k);
+    trackOfferClaim(k === "delivery" ? "Free delivery" : "Free bookmark");
+    if (k === "bookmark") {
+      try {
+        localStorage.setItem("tbx_gift_bm_applied", "1");
+      } catch {
+        /* ignore */
+      }
+      setBagBookmarks((n) => Math.max(bagFreeBookmarks, n));
+      showToast("A free bookmark is in your order", "success");
+      return;
+    }
+    setGiftsClaimed(true);
+    const more = Math.ceil(FREE_DELIVERY_OFFER_AT - totalDiscounted);
+    showToast(more > 0 ? `Claimed. Add ₹${more} more to get free delivery.` : "Free delivery is on for this order", "success");
   };
 
   const applyWelcome = () => {
@@ -1771,20 +1840,35 @@ Thank you!
         onApply={claimExpress}
         onClose={() => setShowExpress(false)}
       />
+      <AnimatePresence>
+        {showOffers && (
+          <OffersSheet
+            offers={{
+              express: expressLeft ? { price: expressFee(totalDiscounted + walletTopUp), was: expressOldPrice } : null,
+              delivery: giftOfferKind === "bm" && !giftsClaimed,
+              bookmark: giftOfferKind === "bm" && bmLeft,
+              coupon: giftOfferKind === "welcome" ? { code: welcomeRule?.code || WELCOME_CODE, save: welcomePreview.off } : null,
+            }}
+            onClaim={claimOffer}
+            onClose={() => setShowOffers(false)}
+          />
+        )}
+      </AnimatePresence>
       <BagFrame
         title={bagCount ? "Your bag" : "Your bag is empty"}
         mark={bagCount ? "bag" : "empty"}
         nav={!bagCount}
         onSearch={() => setSearchOpen(true)}
         gift={
-          giftOfferKind && (
+          (giftOfferKind || expressLeft) && (
             <GiftButton
               className="bagm-ic"
-              badge={giftOfferKind === "welcome" ? "%" : "2"}
-              label={giftOfferKind === "welcome" ? "Get 10% off this order" : "Claim your 2 free gifts"}
+              badge={giftOfferKind === "welcome" && !expressLeft ? "%" : String(offersLeft)}
+              label={expressLeft || (giftOfferKind === "bm" && offersLeft < 2) ? "See your offers" : giftOfferKind === "welcome" ? "Get 10% off this order" : "Claim your 2 free gifts"}
               onClick={() => {
-                trackEvent("bag_gift_icon_tap", { offer: giftOfferKind });
-                if (giftOfferKind === "welcome") setShowWelcome(true);
+                trackEvent("bag_gift_icon_tap", { offer: expressLeft ? "express" : giftOfferKind });
+                if (expressLeft || (giftOfferKind === "bm" && offersLeft < 2)) setShowOffers(true);
+                else if (giftOfferKind === "welcome") setShowWelcome(true);
                 else setShowBmOffer(true);
               }}
             />
@@ -1850,7 +1934,7 @@ Thank you!
                 setBillFaster(on);
                 setBillThunder(false);
               }}
-              fasterFee={Math.max(0, regularFasterCharge - standardDeliveryCharge)}
+              fasterFee={expressFee(totalDiscounted + walletTopUp)}
               fasterWas={expressWas(totalDiscounted + walletTopUp)}
               fasterEta={etaWin.fastDates || etaWin.fast}
               thunder={thunderActive}
@@ -2095,12 +2179,11 @@ Thank you!
               totalDiscounted={totalDiscounted}
               offerDiscount={couponWins ? 0 : offerDiscount}
               offerLabel={offerLabel}
-              deliveryFee={
-                (billFaster ? fasterDeliveryCharge : standardDeliveryCharge) + (couponWins ? couponDelFee : 0) - bagCareFee
-              }
+              deliveryFee={bagDelivery}
+              faster={billFaster ? { name: thunderActive ? "Thunder delivery" : "Faster delivery", fee: fasterExtraBag } : null}
               careFee={bagCareFee}
               deliveryFeeWithout={bagCareFee > 0 ? 0 : baseDeliveryFee}
-              freeAt={FREE_DELIVERY_AT}
+              freeAt={bagFreeAt}
               topUp={walletTopUp}
               quickReads={bundledQrTotal}
               bookmarks={bagBookmarkCharge}
@@ -2135,54 +2218,48 @@ Thank you!
               {/* Share + WhatsApp float just above the pay bar, on the right */}
               <BagFabs onShare={handleShareBag} />
               <div className="bag-offer-dock">
-                <CartOfferStrip discountedAmount={totalDiscounted + walletTopUp} />
+                <CartOfferStrip
+                  discountedAmount={totalDiscounted + walletTopUp}
+                  freeFrom={bagFreeShort > 0 ? bagFreeAt : 0}
+                />
               </div>
               <button type="button" className="bg-paybar-left" onClick={() => setShowBill(true)} data-no-busy>
                 <small>
                   To pay{totalSaved > 0 ? ` · ₹${totalSaved} saved` : ""}
                 </small>
-                {/* Cart value + delivery (+ add-ons) instead of one total, so
-                    shoppers see what the delivery charge is. */}
+                {/* Cart value + each charge on its own (delivery, faster, add-ons)
+                    instead of one total, so shoppers see what they pay for. */}
                 {(() => {
-                  const del =
-                    (billFaster ? fasterDeliveryCharge : standardDeliveryCharge) +
-                    (couponWins ? couponDelFee : 0);
                   const extras = giftCharge + bagBookmarkCharge + walletTopUp + bundledQrTotal;
-                  // Gift claimed and the cart has reached the ₹179 offer → FREE.
-                  // Below ₹179 (the minimum order is ₹149) the ₹69 fee still shows.
-                  let shownDel = giftDeliveryFree ? Math.max(0, del - baseDeliveryFee) : del;
-                  // Big / ₹1-book carts: the "standard delivery" amount is really
-                  // the Handling & Care fee. That fee is only itemised in View
-                  // bill; here delivery reads FREE and only a Faster / Thunder
-                  // pick shows its extra fee.
-                  let items = Math.max(0, Math.round(bagToPay - del - extras));
-                  if (isCareFeeBand(totalDiscounted + walletTopUp, hasOneRupeeItem)) {
-                    shownDel = billFaster ? Math.max(0, fasterDeliveryCharge - standardDeliveryCharge) : 0;
-                    items = Math.max(0, Math.round(bagToPay - shownDel - extras));
-                  }
-                  const delName = billFaster ? (thunderActive ? "Thunder delivery" : "faster delivery") : "delivery";
+                  // Big / ₹1-book carts: the Handling & Care fee stays inside the
+                  // first number and is itemised in View bill.
+                  const items = Math.max(0, Math.round(bagToPay - bagDelivery - fasterExtraBag - extras));
+                  const fastName = thunderActive ? "Thunder" : "Faster";
                   return (
                     <span className="bg-paybar-split">
                       <b className={couponOff > 0 ? "bg-paybar-new" : undefined}>₹{items}</b>
-                      <span className="bg-paybar-plus">+</span>
-                      <span className={`bg-paybar-del${shownDel > 0 ? "" : " free"}`}>
-                        {shownDel > 0 ? `₹${shownDel} ${delName}` : "FREE delivery"}
-                      </span>
+                      {(bagDelivery > 0 || !billFaster) && (
+                        <span className={`bg-paybar-del${bagDelivery > 0 ? "" : " free"}`}>
+                          <i>+</i> {bagDelivery > 0 ? `₹${bagDelivery} delivery` : "FREE delivery"}
+                        </span>
+                      )}
+                      {billFaster && (
+                        <span className="bg-paybar-del">
+                          <i>+</i> ₹{fasterExtraBag} {fastName}
+                          {bagDelivery > 0 ? "" : " delivery"}
+                        </span>
+                      )}
                       {extras > 0 && (
-                        <>
-                          <span className="bg-paybar-plus">+</span>
-                          <span className="bg-paybar-del">₹{extras} add-ons</span>
-                        </>
+                        <span className="bg-paybar-del">
+                          <i>+</i> ₹{extras} add-ons
+                        </span>
                       )}
                     </span>
                   );
                 })()}
-                {/* How far from free delivery (₹179 with the claimed gift, else ₹249) */}
-                {!giftDeliveryFree &&
-                  baseDeliveryFee > 0 && totalDiscounted <= 1000 && FREE_DELIVERY_AT > totalDiscounted && (
-                  <span className="bg-paybar-free">
-                    Add ₹{Math.ceil(FREE_DELIVERY_AT - totalDiscounted - walletTopUp)} more for free delivery
-                  </span>
+                {/* How to get rid of the delivery charge */}
+                {bagFreeShort > 0 && (
+                  <span className="bg-paybar-free">Add ₹{bagFreeShort} for FREE delivery</span>
                 )}
                 <em>View bill</em>
               </button>
@@ -2359,6 +2436,7 @@ Thank you!
         standardDeliveryCharge={standardDeliveryCharge}
         standardDeliveryLabel={standardDeliveryLabel}
         fasterDeliveryCharge={regularFasterCharge}
+        fasterReplacesStandard={expressReplacesStandard(totalDiscounted + walletTopUp, hasOneRupeeItem)}
         fasterDeliveryLabel={fasterDeliveryLabel}
         fasterUnavailable={fasterUnavailable}
         totalWithStandardDelivery={totalWithStandardDelivery}
@@ -2407,9 +2485,9 @@ Thank you!
         comboDiscount={couponWins ? 0 : pairCombo.discount}
         unlockedOffer={couponWins ? null : unlockedOffer}
         onApplyOffer={handleApplyOffer}
-        standardDeliveryCharge={standardDeliveryCharge}
+        standardDeliveryCharge={bagDelivery + bagCareFee}
         standardDeliveryLabel={standardDeliveryLabel}
-        fasterDeliveryCharge={fasterDeliveryCharge}
+        fasterDeliveryCharge={bagDelivery + bagCareFee + fasterExtraBag}
         fasterDeliveryLabel={fasterDeliveryLabel}
         fasterUnavailable={fasterUnavailable}
         totalWithStandardDelivery={totalWithStandardDelivery}
@@ -2422,11 +2500,7 @@ Thank you!
         bagCoupon={bagCoupon ? { code: bagCoupon.code, off: couponOff, short: couponShort } : null}
         bagTotal={bagToPay}
         bagTotalBefore={toPayBeforeCoupon}
-        freeDeliveryShort={
-          standardDeliveryCharge > 0 && totalDiscounted <= 1000
-            ? Math.max(0, FREE_DELIVERY_AT - totalDiscounted - walletTopUp)
-            : 0
-        }
+        freeDeliveryAt={FREE_DELIVERY_AT}
         giftWrapCharge={giftWrapChargeEff}
         giftWrapSelected={giftWrap}
         hideDeliveryCharges={needsShippingNudge}
@@ -2539,7 +2613,6 @@ function BagFabs({ onShare }) {
 // The bag lives on the phone, so the server can't know what's in it: draw only
 // the header until the browser takes over (no flash of "Your bag is empty").
 const noSub = () => () => {};
-const EXPRESS_SEEN_KEY = "tbx_express_offer_seen"; // once per visit
 
 export default function BagPage() {
   const ready = useSyncExternalStore(noSub, () => true, () => false);

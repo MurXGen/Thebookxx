@@ -27,7 +27,7 @@ import {
 import { FaWhatsapp } from "react-icons/fa";
 import CommunityJoin from "@/components/CommunityJoin";
 import { books as ALL_BOOKS } from "@/utils/book";
-import { getDeliveryCharge } from "@/utils/cartOffers";
+import { expressFee, upgradedDeliveryCharge } from "@/utils/cartOffers";
 import { savedOk, updateOrderRow } from "@/utils/googleFormOrder";
 import { encodeAddonsField, BOOKMARK_UNIT } from "@/utils/addonsField";
 import { showToast } from "@/context/ToastContext";
@@ -140,11 +140,7 @@ export default function OrderSuccessCard({
     [orderBooks],
   );
   const hasOneRupee = orderBooks.some((b) => Number(b.price) === 1);
-  const upgradeExtra = useMemo(() => {
-    const std = getDeliveryCharge(orderValue, false, hasOneRupee);
-    const fst = getDeliveryCharge(orderValue, true, hasOneRupee);
-    return Math.max(0, fst - std);
-  }, [orderValue, hasOneRupee]);
+  const upgradeExtra = expressFee(orderValue);
 
   const inOrder = useMemo(
     () => new Set(orderBooks.map((b) => b.id)),
@@ -215,7 +211,7 @@ export default function OrderSuccessCard({
   const applyFaster = async () => {
     if (isFaster || !upgradeExtra) return;
     setSavingKey("faster");
-    const fasterCharge = getDeliveryCharge(orderValue, true, hasOneRupee);
+    const fasterCharge = upgradedDeliveryCharge(orderValue, hasOneRupee);
     const newTotal = total + upgradeExtra;
     try {
       if (!savedOk(await updateOrderRow(orderId, {

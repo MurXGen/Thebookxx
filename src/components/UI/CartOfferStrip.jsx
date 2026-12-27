@@ -47,7 +47,9 @@ const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayout
 
 // Default: the dark strip (docked on the bag page). With `checkout` it is the
 // slim one-row cart bar: covers · total · next offer · checkout button.
-export default function CartOfferStrip({ discountedAmount, payable, checkout = null }) {
+// `freeFrom` (bag): delivery is being charged, so the strip says from which
+// amount it is free; the pay bar below says how much more to add.
+export default function CartOfferStrip({ discountedAmount, payable, checkout = null, freeFrom = 0 }) {
   const { cart, appliedOfferValue, applyOffer } = useStore(); // FIX: real cart connection
   const pathname = usePathname();
 
@@ -115,7 +117,8 @@ export default function CartOfferStrip({ discountedAmount, payable, checkout = n
   );
 
   /* Progress — the glide itself is a CSS transition */
-  const progress = target ? Math.min((discountedAmount / target) * 100, 100) : 0;
+  const goal = freeFrom || target;
+  const progress = goal ? Math.min((discountedAmount / goal) * 100, 100) : 0;
 
   /* Confetti — fire ONLY when the shopper crosses into a NEW reward stage
      (free delivery or a bigger discount), not on every render or on mount. */
@@ -345,7 +348,15 @@ export default function CartOfferStrip({ discountedAmount, payable, checkout = n
       {/* LEFT */}
       <div className="offer-left">
         <div className="offer-msg-row">
-          <div className="offer-message">{message}</div>
+          <div className="offer-message">
+            {freeFrom > 0 ? (
+              <>
+                <span className="highlight-reward">FREE delivery</span> on orders from ₹{freeFrom}
+              </>
+            ) : (
+              message
+            )}
+          </div>
           {/* Achieved reward replaces "See all offers"; tapping the strip
               opens the sheet, where flat rewards are applied by hand. */}
           {canApply ? (
@@ -360,7 +371,7 @@ export default function CartOfferStrip({ discountedAmount, payable, checkout = n
             <span className="offer-see-all offer-see-done">
               <Check size={11} strokeWidth={3} /> {appliedFlat.reward} applied
             </span>
-          ) : freeShipDone ? (
+          ) : freeShipDone && !freeFrom ? (
             <span className="offer-see-all offer-see-done">
               <Check size={11} strokeWidth={3} /> Free delivery
             </span>

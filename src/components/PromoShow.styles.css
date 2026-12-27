@@ -43,7 +43,7 @@
 .gs-star:nth-of-type(4) { top: 62%; left: 4%; width: 10px; height: 10px; animation-delay: 2.1s; }
 
 /* Express: old price struck through, offer price */
-.gs-price { position: absolute; left: 0; right: 0; bottom: -4px; display: flex; align-items: baseline; justify-content: center; gap: 12px; margin: 0; }
+.gs-price { text-shadow: 0 1px 10px #1c0a02; position: absolute; left: 0; right: 0; bottom: -4px; display: flex; align-items: baseline; justify-content: center; gap: 12px; margin: 0; }
 .gs-price s { font-size: 24px; font-weight: 600; color: #ffd2a8; text-decoration: line-through 2.5px #ff7a00; }
 .gs-price b { font: 800 46px/1 var(--lab-display), var(--font-poppins), sans-serif; letter-spacing: -.02em; color: #fff3e4; }
 

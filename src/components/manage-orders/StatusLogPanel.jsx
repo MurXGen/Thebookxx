@@ -216,7 +216,6 @@ export default function StatusLogPanel({ showToast, onOpenOrder }) {
     <section className="sl-panel" aria-label="Status log">
       <div className="sl-head">
         <div>
-          <h2>Status log</h2>
           <p className="sl-sub">
             {entries.length.toLocaleString("en-IN")} change{entries.length === 1 ? "" : "s"}, saved in this browser
           </p>

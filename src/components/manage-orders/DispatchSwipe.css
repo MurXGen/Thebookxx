@@ -69,8 +69,6 @@
 .dq-cov { position: relative; height: 82%; aspect-ratio: 2 / 3; isolation: isolate; }
 .dq-cov img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; border-radius: 8px; box-shadow: 0 10px 24px -10px rgba(31, 18, 6, 0.55), 0 0 0 1px rgba(31, 18, 6, 0.06); pointer-events: none; }
 .dq-cov img:first-child { z-index: 2; }
-.dq-cov.n2 img:nth-child(2), .dq-cov.n3 img:nth-child(2) { transform: translateX(36%) rotate(7deg) scale(0.9); z-index: 1; }
-.dq-cov.n3 img:nth-child(3) { transform: translateX(-36%) rotate(-7deg) scale(0.9); z-index: 1; }
 .dq-cov-empty { width: 84px; height: 112px; border-radius: 10px; display: grid; place-items: center; color: var(--dq-ink-3); border: 1px dashed var(--dq-line); }
 .dq-hero-chips { position: absolute; left: 12px; top: 12px; display: flex; gap: 6px; flex-wrap: wrap; max-width: 72%; }
 .dq-count { position: absolute; right: 12px; top: 12px; font: 700 12px var(--lab-sans), sans-serif; color: var(--dq-ink-2); background: var(--dq-surface); border: 1px solid var(--dq-line); border-radius: 999px; padding: 4px 9px; }
@@ -159,11 +157,6 @@
 /* Smoother: let the GPU own the moving card. */
 .dq-card { backface-visibility: hidden; contain: layout paint; }
 .dq-card img { -webkit-user-drag: none; }
-.dq-finish-pill {
-  display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; padding: 6px 12px; border-radius: 999px;
-  border: 1px solid rgba(251, 133, 0, 0.35); background: rgba(251, 133, 0, 0.08); color: var(--dq-accent-ink);
-  font: 700 12.5px var(--lab-sans), sans-serif; cursor: pointer;
-}
 .dq-finish {
   position: absolute; inset: 0 0 34px 0; z-index: 30; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; text-align: center; padding: 22px 18px; border-radius: 24px; background: var(--dq-surface); border: 1px solid var(--dq-line);
@@ -172,16 +165,6 @@
 .dq-finish h3 { margin: 0; font-size: 21px; }
 .dq-finish p { margin: 0; color: var(--dq-ink-2); font-size: 14px; }
 .dq-finish-back { position: absolute; top: 12px; left: 12px; display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--dq-ink-2); font: 600 13px var(--lab-sans), sans-serif; }
-.dq-finish-files { width: 100%; display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
-.dq-finish-files button {
-  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; padding: 0 14px; text-align: left;
-  border-radius: 14px; border: 1px solid var(--dq-line); background: var(--dq-surface-2); color: var(--dq-ink-1); font: inherit; cursor: pointer;
-}
-.dq-finish-files button svg { color: var(--dq-accent); flex: none; }
-.dq-finish-files button span { flex: 1; display: flex; flex-direction: column; font: 700 14.5px var(--lab-sans), sans-serif; }
-.dq-finish-files button em { font-style: normal; font-weight: 500; font-size: 12px; color: var(--dq-ink-3); }
-.dq-finish-files button b { min-width: 30px; height: 26px; padding: 0 8px; display: grid; place-items: center; border-radius: 999px; background: var(--dq-surface); border: 1px solid var(--dq-line); font-size: 13px; }
-.dq-finish-files button:disabled { opacity: 0.45; }
 .dq-finish-mail { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--dq-ink-2); }
 .dq-finish-mail input { width: 18px; height: 18px; accent-color: var(--dq-accent); }
 .dq-finish-push {

@@ -1,18 +1,14 @@
 "use client";
 
-// Manage-orders → Visitors. Abandoned-cart analytics from the "Abandoned
-// Cart" sheet tab only (via /api/abandoned-cart). Rows are merged to ONE cart
-// per shopper — every session on the same device, and the same phone number
-// across devices — before anything is counted. Shows conversion, timing (gap
-// between new carts, time active in the bag), the latest abandoned cart, where
-// bags leak, which books get attention, what to improve, and every cart in a
-// compact table (loaded in pages as you scroll). Read-only.
-
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RefreshCw, AlertTriangle, Lightbulb, CheckCircle2, Search } from "lucide-react";
-import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
-import { FaWhatsapp } from "react-icons/fa";
-import { parseCartBooks, cartWhatsApp } from "@/utils/cartRecovery";
+// Visitors: what happens to bags that are started on the store, from the
+// "Abandoned Cart" sheet. One cart per shopper (see cartMerge.js). Read-only.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { AlertTriangle, CheckCircle2, Lightbulb, RefreshCw } from "lucide-react";
+import { parseCartBooks } from "@/utils/cartRecovery";
+import { shopperCarts } from "./cartMerge";
+import { Totals } from "./FileReview";
+import "./FileReview.css";
+import "./Pages.css";
 
 const DAY = 864e5;
 const RANGES = [
@@ -31,12 +27,6 @@ const MIN_N = 5;
 
 const inr = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
 const pct = (a, b) => (b ? Math.round((a / b) * 100) : 0);
-// Sheet time "DD/MM/YYYY HH:mm:ss" (IST) → ms.
-const toMs = (s) => {
-  const m = String(s || "").match(/(\d{1,2})\/(\d{1,2})\/(\d{4})[ ,]+(\d{1,2}):(\d{2})(?::(\d{2}))?/);
-  if (!m) return 0;
-  return new Date(+m[3], +m[2] - 1, +m[1], +m[4], +m[5], +(m[6] || 0)).getTime();
-};
 // Books snapshot → titles (catalogue-aware, so titles with commas stay whole).
 const titlesOf = (s) => parseCartBooks(s).map((b) => b.name);
 
@@ -51,86 +41,7 @@ const dur = (ms) => {
   const d = Math.floor(h / 24);
   return `${d} d${h % 24 ? ` ${h % 24} h` : ""}`;
 };
-const ago = (ms) => (ms ? `${dur(Date.now() - ms)} ago` : "—");
-const fmtTime = (ms) =>
-  ms
-    ? new Date(ms).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })
-    : "—";
-const dayLabel = (ms) => {
-  const d = new Date(ms);
-  d.setHours(0, 0, 0, 0);
-  const t = new Date();
-  t.setHours(0, 0, 0, 0);
-  const diff = Math.round((t - d) / DAY);
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Yesterday";
-  return d.toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
-};
 
-// One cart per shopper: union rows that share a device id (several sessions /
-// duplicate rows on one device) or a phone number (same person, two devices).
-// The newest row is the live bag; first-added is the earliest; converted if
-// any row converted; click counters take the highest.
-function mergeCarts(rows) {
-  const parent = new Map();
-  const find = (k) => {
-    while (parent.get(k) !== k) {
-      parent.set(k, parent.get(parent.get(k)));
-      k = parent.get(k);
-    }
-    return k;
-  };
-  const union = (a, b) => {
-    if (!parent.has(a)) parent.set(a, a);
-    if (!parent.has(b)) parent.set(b, b);
-    const ra = find(a);
-    const rb = find(b);
-    if (ra !== rb) parent.set(ra, rb);
-  };
-  const keysOf = (r) => {
-    const ks = [`d:${r.deviceId || r.cartKey}`];
-    if (/^\d{10}$/.test(r.phone || "")) ks.push(`p:${r.phone}`);
-    return ks;
-  };
-  rows.forEach((r) => {
-    const ks = keysOf(r);
-    ks.forEach((k) => union(ks[0], k));
-  });
-  const groups = new Map();
-  rows.forEach((r) => {
-    const g = find(keysOf(r)[0]);
-    if (!groups.has(g)) groups.set(g, []);
-    groups.get(g).push(r);
-  });
-  return [...groups.values()].map((list) => {
-    const byNew = [...list].sort((a, b) => b.upd - a.upd);
-    const live = byNew[0];
-    const pick = (f) => byNew.map((r) => r[f]).find((v) => v) || "";
-    const conv = byNew.find((r) => r.done);
-    return {
-      ...live,
-      name: pick("name"),
-      phone: pick("phone"),
-      orderId: conv?.orderId || pick("orderId"),
-      status: conv ? conv.status || "Converted" : live.status,
-      done: !!conv,
-      at: Math.min(...list.map((r) => r.at || Infinity).filter(Number.isFinite)) || live.at,
-      upd: live.upd,
-      suggestClicks: Math.max(...list.map((r) => r.suggestClicks || 0)),
-      viewBillClicks: Math.max(...list.map((r) => r.viewBillClicks || 0)),
-      handlingInfoClicks: Math.max(...list.map((r) => r.handlingInfoClicks || 0)),
-      rowsMerged: list.length,
-      devices: new Set(list.map((r) => r.deviceId || r.cartKey)).size,
-    };
-  });
-}
-const PAGE = 40;
-const REC_FILTERS = [
-  ["open", "Open"],
-  ["all", "All"],
-  ["done", "Ordered"],
-  ["empty", "Emptied"],
-];
 const sourceOf = (src) => {
   const s = String(src || "").trim();
   if (!s || s === "/") return "Home page";
@@ -156,27 +67,24 @@ function bucket(carts, defs) {
   });
 }
 
-export default function InsightsPanel() {
+export default function InsightsPanel({ onOpenCarts }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState("");
   const [range, setRange] = useState("30");
   const [bookSort, setBookSort] = useState("left");
   const [showAll, setShowAll] = useState(false);
-  const [recFilter, setRecFilter] = useState("open");
-  const [recQuery, setRecQuery] = useState("");
-  const [recShown, setRecShown] = useState(PAGE);
-  const sentinel = useRef(null);
 
   const load = useCallback(async () => {
     setLoading(true);
     setErr("");
     try {
       const r = await fetch("/api/abandoned-cart", { cache: "no-store" });
+      if (!r.ok) throw new Error();
       const d = await r.json();
       setRows(Array.isArray(d.carts) ? d.carts : []);
     } catch {
-      setErr("Could not read the Abandoned Cart tab");
+      setErr("Couldn't load the bags. Tap Refresh to try again.");
     } finally {
       setLoading(false);
     }
@@ -191,14 +99,7 @@ export default function InsightsPanel() {
     const now = Date.now();
     const days = RANGES.find((r) => r[0] === range)?.[2];
     const since = days ? now - days * DAY : 0;
-    const merged = mergeCarts(
-      rows.map((c) => ({
-        ...c,
-        at: toMs(c.firstAdded) || toMs(c.lastUpdated),
-        upd: toMs(c.lastUpdated) || toMs(c.firstAdded),
-        done: /convert/i.test(c.status) || !!c.orderId,
-      })),
-    );
+    const merged = shopperCarts(rows);
     const dupRows = rows.length - merged.length;
     const all = merged.filter((c) => !since || c.at >= since);
     const emptied = all.filter((c) => c.itemCount <= 0 && !c.done);
@@ -315,7 +216,7 @@ export default function InsightsPanel() {
     const hot = recover[0].value + recover[1].value;
     const hotN = recover[0].reach + recover[1].reach;
     if (hotN > 0)
-      add("act", `Recover ${inr(hot)} in the last 3 days`, `${hotN} open bag${hotN === 1 ? "" : "s"} from the last 3 days have a phone number. Send the WhatsApp nudge from the table below today — fresh bags convert best.`);
+      add("act", `Recover ${inr(hot)} in the last 3 days`, `${hotN} open bag${hotN === 1 ? "" : "s"} from the last 3 days have a phone number. Message them on WhatsApp today, while they still remember the books.`);
     if (kpi.carts >= MIN_N && kpi.phoneShare < 50)
       add("warn", `Only ${kpi.phoneShare}% of bags have a phone number`, `The rest can't be followed up. Ask for a WhatsApp number earlier — when a book is added or with the offer timer — not only at checkout.`);
     const billY = byAction[0], billN = byAction[1];
@@ -350,48 +251,6 @@ export default function InsightsPanel() {
     return { kpi, recover, bySize, byValue, bySource, byAction, bookList, daily, tips, timing, lastOpen, all, dupRows, merged: merged.length };
   }, [rows, range]);
 
-  // Every cart (merged) for the records table: filter + search, newest first.
-  const records = useMemo(() => {
-    const q = recQuery.trim().toLowerCase();
-    const isEmpty = (c) => c.itemCount <= 0 && !c.done;
-    return a.all
-      .filter((c) =>
-        recFilter === "open"
-          ? !c.done && !isEmpty(c)
-          : recFilter === "done"
-            ? c.done
-            : recFilter === "empty"
-              ? isEmpty(c)
-              : true,
-      )
-      .filter(
-        (c) =>
-          !q ||
-          `${c.name} ${c.phone} ${c.books} ${c.orderId}`.toLowerCase().includes(q),
-      )
-      .sort((x, y) => y.upd - x.upd);
-  }, [a.all, recFilter, recQuery]);
-
-  useEffect(() => {
-    const t = setTimeout(() => setRecShown(PAGE), 0);
-    return () => clearTimeout(t);
-  }, [recFilter, recQuery, range]);
-
-  // Lazy-render the table: next page when the sentinel scrolls into view.
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const io = new IntersectionObserver(
-      (es) => {
-        if (es.some((e) => e.isIntersecting))
-          setRecShown((n) => (n < records.length ? n + PAGE : n));
-      },
-      { rootMargin: "400px 0px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [records.length, recShown]);
-
   const books = useMemo(() => {
     const by = {
       left: (x, y) => y.left - x.left || y.carts - x.carts,
@@ -405,364 +264,126 @@ export default function InsightsPanel() {
   const maxDay = Math.max(1, ...a.daily.map((d) => d.n));
   const k = a.kpi;
 
-  const Rates = ({ title, sub, list }) => {
+  // Bar length = bags, darker part = the share that ordered.
+  const rates = (title, sub, list) => {
     const max = Math.max(1, ...list.map((r) => r.n));
     return (
-      <section className="vzi-card">
-        <h3 className="vzi-h">{title}</h3>
-        <p className="vzi-sub">{sub}</p>
-        <div className="vzi-rates">
+      <section className="fr-sec pg-card">
+        <h2>{title}</h2>
+        <p>{sub}</p>
+        <ul className="pg-bars vs-bars">
           {list.map((r) => (
-            <div className="vzi-rate" key={r.label} title={`${r.n} bags · ${r.conv} ordered · ${inr(r.lost)} left`}>
-              <span className="vzi-rate-l">{r.label}</span>
-              <span className="vzi-bar">
-                <i className="s0" style={{ width: `${(r.n / max) * 100}%` }}>
-                  <i className="s3" style={{ width: `${r.rate}%` }} />
-                </i>
-              </span>
-              <span className="vzi-rate-n">{r.n}</span>
-              <span className={`vzi-rate-p${r.n < MIN_N ? " low" : r.rate >= k.rate + 5 ? " good" : r.rate + 5 < k.rate ? " bad" : ""}`}>
-                {r.n ? `${r.rate}%` : "—"}
-              </span>
-            </div>
+            <li key={r.label}>
+              <span>{r.label}</span>
+              <i title={`${r.n} bags, ${r.conv} ordered, ${inr(r.lost)} left`}><u style={{ width: `${(r.n / max) * 100}%` }}><s style={{ width: `${r.rate}%` }} /></u></i>
+              <b>{r.n}</b>
+              <small className={r.n < MIN_N ? "" : r.rate >= k.rate + 5 ? "is-good" : r.rate + 5 < k.rate ? "is-bad" : ""}>{r.n ? `${r.rate}% ordered` : "none"}</small>
+            </li>
           ))}
-        </div>
+        </ul>
       </section>
     );
   };
+  const t = a.timing;
+  const hour = t.peak == null ? "" : `${((t.peak + 11) % 12) + 1} ${t.peak < 12 ? "am" : "pm"}`;
+  const reach = a.recover.reduce((s, r) => s + r.reach, 0);
+  const waiting = loading && !rows.length;
 
   return (
-    <div className="vz vzi">
-      <div className="vz-tools">
-        <div className="vz-filters" role="tablist" aria-label="Date range">
-          {RANGES.map(([key, label]) => (
-            <button key={key} type="button" className={range === key ? "on" : ""} onClick={() => setRange(key)}>
-              {label}
-            </button>
-          ))}
+    <div className="fr">
+      <div className="pg-bar">
+        <div className="pg-seg" role="group" aria-label="Date range">
+          {RANGES.map(([key, label]) => <button key={key} type="button" aria-pressed={range === key} onClick={() => setRange(key)}>{label}</button>)}
         </div>
-        <button type="button" className="vz-refresh" onClick={load} disabled={loading} data-no-busy>
-          {loading ? <Loader2 size={15} className="vz-spin" /> : <RefreshCw size={15} />} Refresh
-        </button>
+        <button type="button" className="fr-btn" onClick={load} disabled={loading} data-no-busy><RefreshCw size={16} className={loading ? "mo-spin" : ""} /> Refresh</button>
       </div>
-      {err && <p className="vz-note err">{err}</p>}
+      {err && <p className="pg-empty is-bad">{err}</p>}
+      {waiting ? (
+        <div className="fr-sec pg-skel" aria-label="Loading visitors">{[0, 1, 2, 3, 4].map((i) => <i key={i} />)}</div>
+      ) : !k.carts ? (
+        !err && <p className="pg-empty">No bags in this range.</p>
+      ) : (
+        <>
+          <Totals items={[
+            { l: "Bags that became orders", v: `${k.rate}% · ${k.conv} of ${k.carts}` },
+            { l: "Left in open bags", v: inr(k.lost) },
+            { l: "Ordered from bags", v: inr(k.won) },
+            { l: "Gave a phone number", v: `${k.phoneShare}%` },
+          ]} />
 
-      <div className="vz-stats">
-        <div className="vz-stat hot">
-          <b>{k.rate}%</b>
-          <span>Bags → orders ({k.conv} of {k.carts})</span>
-        </div>
-        <div className="vz-stat">
-          <b>{inr(k.lost)}</b>
-          <span>Left in open bags · avg {inr(k.avgOpen)}</span>
-        </div>
-        <div className="vz-stat">
-          <b>{inr(k.won)}</b>
-          <span>Ordered from bags · avg {inr(k.avgDone)}</span>
-        </div>
-        <div className="vz-stat">
-          <b>{k.phoneShare}%</b>
-          <span>Bags with a phone number</span>
-        </div>
-      </div>
+          <section className="fr-sec pg-card">
+            <h2>What to improve</h2>
+            <ol className="vs-tips">
+              {a.tips.map((x) => {
+                const Icon = x.tone === "good" ? CheckCircle2 : x.tone === "warn" ? AlertTriangle : Lightbulb;
+                return <li key={x.title} className={`is-${x.tone}`}><Icon size={19} /><span><b>{x.title}</b><small>{x.body}</small></span></li>;
+              })}
+            </ol>
+          </section>
 
-      {a.dupRows > 0 && (
-        <p className="vzi-dedupe">
-          One cart per shopper: {a.dupRows} duplicate row{a.dupRows === 1 ? "" : "s"} (same device or same phone) merged — {a.merged} unique carts in the sheet.
-        </p>
+          <div className="pg-two is-even">
+            <section className="fr-sec pg-card">
+              <h2>Message them now</h2>
+              <p>Open bags with a phone number, by when the shopper was last here.</p>
+              <ul className="vs-list">{a.recover.map((r) => <li key={r.label}><span>{r.label}<small>{r.reach} of {r.n} have a number</small></span><b>{inr(r.value)}</b></li>)}</ul>
+              {reach > 0 && <button type="button" className="fr-btn is-main" onClick={onOpenCarts}>Open Abandoned carts</button>}
+            </section>
+            <section className="fr-sec pg-card">
+              <h2>When they shop</h2>
+              <p>How often a new bag is started, and how long people stay.</p>
+              <ul className="vs-list">
+                <li><span>Busiest hour<small>{t.perDay.toFixed(1)} new bags a day</small></span><b>{hour}</b></li>
+                <li><span>Usual gap between new bags</span><b>{dur(t.medGap)}</b></li>
+                <li><span>Last new bag</span><b>{dur(t.sinceLast)} ago</b></li>
+                <li><span>Usual time in a bag before leaving</span><b>{dur(t.avgActive)}</b></li>
+              </ul>
+            </section>
+          </div>
+
+          <section className="fr-sec pg-card">
+            <h2>New bags each day</h2>
+            <p>The darker part became an order.</p>
+            <div className="vs-days">
+              {a.daily.map((d) => {
+                const day = new Date(d.t);
+                return (
+                  <div key={d.t} title={`${day.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: ${d.n} bags, ${d.c} ordered`}>
+                    <i style={{ height: `${(d.n / maxDay) * 100}%` }}><u style={{ height: `${pct(d.c, d.n)}%` }} /></i>
+                    <span>{day.getDate()}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
+          <div className="pg-two is-even">
+            {rates("Where bags start", "The page the first book was added on.", a.bySource)}
+            {rates("What shoppers did", "And how many of them ordered.", a.byAction)}
+            {rates("Books in the bag", "Do bigger bags order more?", a.bySize)}
+            {rates("Bag value", "Which totals make people stop?", a.byValue)}
+          </div>
+
+          <section className="fr-sec pg-card">
+            <div className="pg-bar">
+              <h2>Books in bags</h2>
+              <div className="pg-seg" role="group" aria-label="Sort books">
+                {BOOK_SORTS.map(([key, label]) => <button key={key} type="button" aria-pressed={bookSort === key} onClick={() => setBookSort(key)}>{label}</button>)}
+              </div>
+            </div>
+            <ul className="pg-bars vs-bars is-books">
+              {shown.map((b) => (
+                <li key={b.name}>
+                  <span title={b.name}>{b.name}</span>
+                  <i title={`In ${b.carts} bags, ${b.conv} ordered`}><u style={{ width: `${(b.carts / maxCarts) * 100}%` }}><s style={{ width: `${b.rate}%` }} /></u></i>
+                  <b>{b.left} left</b>
+                  <small className={b.carts < MIN_N ? "" : b.rate >= k.rate + 5 ? "is-good" : b.rate + 5 < k.rate ? "is-bad" : ""}>{b.rate}% ordered</small>
+                </li>
+              ))}
+            </ul>
+            {books.length > 12 && <button type="button" className="fr-btn vs-more" onClick={() => setShowAll((x) => !x)}>{showAll ? "Show the top 12" : `Show all ${books.length} books`}</button>}
+          </section>
+        </>
       )}
-
-      <div className="vzi-grid">
-        <section className="vzi-card">
-          <h3 className="vzi-h">Timing</h3>
-          <p className="vzi-sub">How often a new shopper starts a bag, and how long they stay</p>
-          <div className="vzi-kv vzi-kv3">
-            <div>
-              <b>{dur(a.timing.avgGap)}</b>
-              <span>Avg gap between new carts</span>
-            </div>
-            <div>
-              <b>{dur(a.timing.medGap)}</b>
-              <span>Typical gap (median)</span>
-            </div>
-            <div>
-              <b>{dur(a.timing.sinceLast)}</b>
-              <span>Since the last new cart</span>
-            </div>
-            <div>
-              <b>{dur(a.timing.longest.ms)}</b>
-              <span>Longest idle · from {fmtTime(a.timing.longest.from)}</span>
-            </div>
-            <div>
-              <b>{dur(a.timing.avgActive)}</b>
-              <span>Typical time in bag before leaving</span>
-            </div>
-            <div>
-              <b>{a.timing.peak == null ? "—" : `${((a.timing.peak + 11) % 12) + 1} ${a.timing.peak < 12 ? "am" : "pm"}`}</b>
-              <span>Busiest hour · {a.timing.perDay.toFixed(1)} carts/day</span>
-            </div>
-          </div>
-        </section>
-
-        <section className="vzi-card vzi-last">
-          <h3 className="vzi-h">Last abandoned cart</h3>
-          <p className="vzi-sub">The most recent open bag</p>
-          {a.lastOpen ? (
-            (() => {
-              const c = a.lastOpen;
-              const wa = cartWhatsApp(c);
-              const bks = parseCartBooks(c.books);
-              return (
-                <div className="vzi-last-b">
-                  <div className="vzi-last-top">
-                    <div>
-                      <b>{c.name || (c.phone ? `+91 ${c.phone}` : "Guest shopper")}</b>
-                      <small>
-                        {ago(c.upd)} · {inr(c.cartValue)} · {c.itemCount} book{c.itemCount === 1 ? "" : "s"}
-                      </small>
-                    </div>
-                    {wa ? (
-                      <a className="vzi-wa" href={wa.url} target="_blank" rel="noopener noreferrer">
-                        <FaWhatsapp size={15} /> Nudge
-                      </a>
-                    ) : (
-                      <span className="vzi-nowa">No phone</span>
-                    )}
-                  </div>
-                  <ul className="vzi-last-books">
-                    {bks.slice(0, 4).map((b) => (
-                      <li key={b.name}>
-                        {b.name}
-                        {b.qty > 1 ? ` ×${b.qty}` : ""}
-                      </li>
-                    ))}
-                    {bks.length > 4 && <li className="more">+{bks.length - 4} more</li>}
-                  </ul>
-                </div>
-              );
-            })()
-          ) : (
-            <p className="vz-empty">{loading ? <PageLoader /> : "No open bags in this range."}</p>
-          )}
-        </section>
-      </div>
-
-      {/* What to improve */}
-      <section className="vzi-card vzi-tips">
-        <h3 className="vzi-h">What to improve</h3>
-        <p className="vzi-sub">Worked out from the bags in this range — biggest wins first</p>
-        {a.tips.length === 0 ? (
-          <p className="vz-empty">{loading ? "Reading the Abandoned Cart tab…" : "No bags in this range."}</p>
-        ) : (
-          <ol className="vzi-tip-list">
-            {a.tips.map((t) => (
-              <li key={t.title} className={`vzi-tip ${t.tone}`}>
-                <span className="vzi-tip-ic">
-                  {t.tone === "good" ? <CheckCircle2 size={16} /> : t.tone === "warn" ? <AlertTriangle size={16} /> : <Lightbulb size={16} />}
-                </span>
-                <span>
-                  <b>{t.title}</b>
-                  <small>{t.body}</small>
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
-
-      <div className="vzi-grid">
-        <section className="vzi-card">
-          <h3 className="vzi-h">Recover now</h3>
-          <p className="vzi-sub">Open bags by last activity — reachable = has a phone number</p>
-          <div className="vzi-kv">
-            {a.recover.map((r) => (
-              <div key={r.label}>
-                <b>{inr(r.value)}</b>
-                <span>
-                  {r.label} · {r.reach} of {r.n} reachable
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
-        <Rates title="Where bags start" sub="Page the bag was started on · bags and % that ordered" list={a.bySource} />
-      </div>
-
-      <div className="vzi-grid">
-        <Rates title="Bag size" sub="Books in the bag · bags and % that ordered" list={a.bySize} />
-        <Rates title="Bag value" sub="Bag total · bags and % that ordered" list={a.byValue} />
-      </div>
-
-      <Rates title="What shoppers did" sub="Bill, Suggest me and phone number vs ordering" list={a.byAction} />
-
-      <section className="vzi-card">
-        <h3 className="vzi-h">New bags per day</h3>
-        <p className="vzi-sub">Green part = bags that became an order</p>
-        <div className="vzi-days">
-          {a.daily.map((d) => {
-            const date = new Date(d.t);
-            return (
-              <div
-                className="vzi-day"
-                key={d.t}
-                title={`${date.toLocaleDateString("en-IN", { day: "numeric", month: "short" })}: ${d.n} bags · ${d.c} ordered`}
-              >
-                <span className="vzi-day-col" style={{ height: `${(d.n / maxDay) * 100}%` }}>
-                  <i style={{ height: `${pct(d.c, d.n)}%` }} />
-                </span>
-                <span className="vzi-day-x">{date.getDate()}</span>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="vzi-card">
-        <div className="vzi-head-row">
-          <div>
-            <h3 className="vzi-h">Books in bags</h3>
-            <p className="vzi-sub">How often each book is bagged, ordered and left behind. Rates rank books in {MIN_N}+ bags.</p>
-          </div>
-          <div className="vz-filters vzi-sort" role="tablist" aria-label="Sort books">
-            {BOOK_SORTS.map(([key, label]) => (
-              <button key={key} type="button" className={bookSort === key ? "on" : ""} onClick={() => setBookSort(key)}>
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-        {books.length === 0 ? (
-          <p className="vz-empty">{loading ? <PageLoader /> : "No books in bags in this range."}</p>
-        ) : (
-          <>
-            <div className="vzi-tbl" role="table">
-              <div className="vzi-tr vzi-th" role="row">
-                <span>Book</span>
-                <span>Bags → ordered</span>
-                <span className="r">Conv.</span>
-                <span className="r">Left</span>
-              </div>
-              {shown.map((b, i) => (
-                <div className="vzi-tr" role="row" key={b.name}>
-                  <span className="vzi-bk" title={b.name}>
-                    <em>{i + 1}</em>
-                    {b.name}
-                  </span>
-                  <span className="vzi-vis">
-                    <span className="vzi-bar sm">
-                      <i className="s0" style={{ width: `${(b.carts / maxCarts) * 100}%` }}>
-                        <i className="s3" style={{ width: `${b.rate}%` }} />
-                      </i>
-                    </span>
-                    <small>
-                      {b.carts} → {b.conv}
-                    </small>
-                  </span>
-                  <span className={`r vzi-conv${b.carts < MIN_N ? " low" : b.rate >= k.rate + 5 ? " good" : b.rate + 5 < k.rate ? " bad" : ""}`}>
-                    {b.rate}%
-                  </span>
-                  <span className="r">{b.left}</span>
-                </div>
-              ))}
-            </div>
-            {books.length > 12 && (
-              <button type="button" className="vzi-more" onClick={() => setShowAll((s) => !s)}>
-                {showAll ? "Show top 12" : `Show all ${books.length} books`}
-              </button>
-            )}
-          </>
-        )}
-      </section>
-
-      <section className="vzi-card vzi-recs">
-        <div className="vzi-head-row">
-          <div>
-            <h3 className="vzi-h">All carts</h3>
-            <p className="vzi-sub">
-              {records.length} cart{records.length === 1 ? "" : "s"} · one per shopper · newest activity first
-            </p>
-          </div>
-          <div className="vzi-rec-tools">
-            <label className="vzi-search">
-              <Search size={14} />
-              <input
-                value={recQuery}
-                onChange={(e) => setRecQuery(e.target.value)}
-                placeholder="Name, phone, book…"
-                aria-label="Search carts"
-              />
-            </label>
-            <div className="vz-filters" role="tablist" aria-label="Filter carts">
-              {REC_FILTERS.map(([key, label]) => (
-                <button key={key} type="button" className={recFilter === key ? "on" : ""} onClick={() => setRecFilter(key)}>
-                  {label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-        {records.length === 0 ? (
-          <p className="vz-empty">{loading ? <PageLoader /> : "No carts match."}</p>
-        ) : (
-          <div className="vzi-rec-list">
-            {records.slice(0, recShown).map((c, i, arr) => {
-              const day = dayLabel(c.upd);
-              const newDay = i === 0 || dayLabel(arr[i - 1].upd) !== day;
-              const wa = cartWhatsApp(c);
-              const bks = parseCartBooks(c.books);
-              const empty = c.itemCount <= 0 && !c.done;
-              return (
-                <div key={`${c.cartKey}-${c.at}`}>
-                  {newDay && <div className="vzi-rec-sep">{day}</div>}
-                  <div className="vzi-rec">
-                    <div className="vzi-rec-who">
-                      <b>{c.name || (c.phone ? `+91 ${c.phone}` : "Guest")}</b>
-                      <small>
-                        {c.name && c.phone ? `${c.phone} · ` : ""}
-                        {new Date(c.upd).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}
-                        {c.rowsMerged > 1 ? ` · ${c.rowsMerged} sessions` : ""}
-                      </small>
-                    </div>
-                    <div className="vzi-rec-books" title={bks.map((b) => b.name).join(", ")}>
-                      {bks.length ? (
-                        <>
-                          {bks[0].name}
-                          {bks.length > 1 && <em> +{bks.length - 1}</em>}
-                        </>
-                      ) : (
-                        <span className="muted">Bag emptied</span>
-                      )}
-                    </div>
-                    <div className="vzi-rec-v">
-                      <b>{c.cartValue ? inr(c.cartValue) : "—"}</b>
-                      <small>
-                        {c.itemCount} item{c.itemCount === 1 ? "" : "s"} · {sourceOf(c.source)}
-                      </small>
-                    </div>
-                    <span className={`vzi-pill ${c.done ? "done" : empty ? "empty" : "open"}`}>
-                      {c.done ? "Ordered" : empty ? "Emptied" : "Open"}
-                    </span>
-                    {wa ? (
-                      <a className="vzi-wa sm" href={wa.url} target="_blank" rel="noopener noreferrer" title="WhatsApp this shopper" aria-label="WhatsApp this shopper">
-                        <FaWhatsapp size={15} />
-                      </a>
-                    ) : (
-                      <span className="vzi-wa sm off" title="No phone number" aria-hidden="true">
-                        <FaWhatsapp size={15} />
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-            {recShown < records.length && (
-              <div ref={sentinel} className="vzi-rec-more">
-                <Loader2 size={14} className="vz-spin" /> Loading more…
-              </div>
-            )}
-          </div>
-        )}
-      </section>
     </div>
   );
 }

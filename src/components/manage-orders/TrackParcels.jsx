@@ -4,7 +4,7 @@
 // their own short list below, with what was done and when.
 import { useMemo, useRef, useState } from "react";
 import {
-  Check, CheckSquare, ChevronDown, Copy, ExternalLink, Mail, RefreshCw, RotateCcw, Search, Trash2, Wallet, X,
+  Check, CheckSquare, ChevronDown, Copy, ExternalLink, Mail, RefreshCw, RotateCcw, Search, Star, Trash2, Wallet, X,
 } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import BookCoverImg from "@/components/BookCoverImg";
@@ -176,10 +176,13 @@ function Parcel({ r, status, staged, live, api, checked, selecting, flash, open,
   );
 }
 
-function DoneRow({ r, status, staged, live, api, checked, selecting, flash }) {
+function DoneRow({ r, status, staged, live, api, checked, selecting, flash, reviews }) {
   const [open, setOpen] = useState(false);
   const key = String(r["Shipping ID"]);
   const acts = [...(r.acts || [])].reverse();
+  const now = { ...r, "Order Status": status };
+  // Delivered and saved: the review link is one tap away.
+  const ask = staged ? null : api.review(now);
   return (
     <li id={`trk-${up(key)}`} className={`tk-row${open ? " is-open" : ""}${checked ? " is-picked" : ""}${flash ? " is-flash" : ""}`}>
       <div className="tk-row-top">
@@ -206,6 +209,18 @@ function DoneRow({ r, status, staged, live, api, checked, selecting, flash }) {
           <span className="tk-pill" style={{ "--st": api.statusColor(status) }}><i />{status}</span>
           <ChevronDown size={17} className="tk-caret" />
         </button>
+        {ask && !open && (
+          ask.at ? (
+            <span className="tk-asked"><Check size={15} /> Asked {new Date(ask.at).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}</span>
+          ) : ask.ready ? (
+            <button type="button" className="tk-ask" title="Send the Trustpilot review link on WhatsApp" onClick={() => api.sendWa(now, "trustpilot")}>
+              <Star size={16} /> Ask for review
+            </button>
+          ) : (
+            <span className="tk-asked">{ask.why}</span>
+          )
+        )}
+        {reviews && (!ask || open) && <span className="tk-asked" />}
       </div>
       {open && (
         <>
@@ -297,6 +312,19 @@ export default function TrackParcels({ rows, orders, drafts, flash, selecting, p
   const sets = [
     ["New", fresh], ["COD", fresh.filter(isCod)], ["Prepaid", fresh.filter((r) => !isCod(r))], ["Actioned", done],
   ].map(([l, list]) => ({ l, ids: list.map(keyOf) }));
+  // Delivered and not asked for a Trustpilot review yet, one per customer.
+  const reviewKeys = (() => {
+    const seen = new Set();
+    return done.filter((r) => {
+      const p = props(r);
+      const a = p.staged ? null : api.review({ ...r, "Order Status": p.status });
+      if (!a?.ready || seen.has(a.phone)) return false;
+      seen.add(a.phone);
+      return true;
+    }).map(keyOf);
+  })();
+  // Keeps the columns of the list in line when some rows have the button.
+  const anyDelivered = done.some((r) => api.review({ ...r, "Order Status": props(r).status }));
   const same = (ids) => ids.length > 0 && ids.length === picked.length && ids.every((id) => picked.includes(id));
 
   return (
@@ -378,10 +406,19 @@ export default function TrackParcels({ rows, orders, drafts, flash, selecting, p
           </header>
           {isOpen && (
             <>
+              {reviewKeys.length > 0 && (
+                <div className="tk-review">
+                  <Star size={20} />
+                  <p><b>{plural(reviewKeys.length, "delivered customer")} not asked for a review yet</b><span>Sends your Trustpilot link on WhatsApp, one chat at a time.</span></p>
+                  <button type="button" className="tk-btn is-main" onClick={() => api.askReviews(reviewKeys)}>
+                    <FaWhatsapp size={17} /> {reviewKeys.length === 1 ? "Ask" : `Ask all ${reviewKeys.length}`}
+                  </button>
+                </div>
+              )}
               {byDay(doneShown, "doneAt").map((g, i) => (
                 <div key={g.label + i} className="tk-day">
                   <h3>{g.label}</h3>
-                  <ul className="tk-rows">{g.rows.map((r) => <DoneRow {...props(r)} key={keyOf(r)} />)}</ul>
+                  <ul className="tk-rows">{g.rows.map((r) => <DoneRow {...props(r)} reviews={anyDelivered} key={keyOf(r)} />)}</ul>
                 </div>
               ))}
               {done.length > doneShown.length && (

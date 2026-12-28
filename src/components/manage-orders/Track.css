@@ -127,3 +127,22 @@
 @media (max-width: 1023px) { .tk-done { scroll-margin-top: 72px; } }
 .tk-jump { float: right; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0; border: 0; background: none; color: var(--adm-ink-2); font-size: 14px; font-weight: 600; }
 @media (max-width: 719px) { .tk-bar { flex-wrap: nowrap; } .tk-search { flex-basis: 0; } .tk-bar .is-quiet { width: 42px; padding: 0; } .tk-bar .is-quiet span { display: none; } }
+
+/* Trustpilot review link on delivered parcels */
+.tk-review { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; border: 1px solid var(--adm-hairline); border-radius: 16px; background: color-mix(in srgb, var(--brand-500) 10%, var(--adm-surface)); }
+.tk-review > svg { color: var(--adm-accent-ink); }
+.tk-review p { flex: 1 1 220px; display: grid; gap: 2px; margin: 0; }
+.tk-review b { font-size: 15px; }
+.tk-review p span { font-size: 14px; color: var(--adm-ink-2); }
+.tk-ask { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 14px; border: 1px solid var(--brand-500); border-radius: 12px; background: none; color: var(--adm-ink-1); font-size: 14px; font-weight: 600; }
+.tk-ask svg { color: var(--adm-accent-ink); }
+@media (hover: hover) { .tk-ask:hover { background: var(--brand-500); color: var(--brand-900); } .tk-ask:hover svg { color: inherit; } }
+.tk-asked { flex: none; display: inline-flex; align-items: center; gap: 6px; font-size: 14px; color: var(--adm-ink-3); }
+.tk-asked svg { color: var(--adm-good-ink); }
+@media (min-width: 720px) { .tk-row-top > :is(.tk-ask, .tk-asked) { min-width: 148px; justify-content: center; } }
+@media (max-width: 719px) {
+  .tk-asked:empty { display: none; }
+  .tk-row-top { flex-wrap: wrap; column-gap: 12px; }
+  .tk-row-top > :is(.tk-ask, .tk-asked) { flex: 1 1 100%; margin-bottom: 12px; }
+  .tk-review .tk-btn { flex: 1 1 100%; }
+}

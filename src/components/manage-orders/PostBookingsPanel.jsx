@@ -389,11 +389,11 @@ function ParcelRow({ b, order, open, onToggle }) {
             {place ? ` · ${place}` : ""}
           </span>
           <span className="pb-chips">
-            <span className={`pb-chip ${speed ? "sp" : "bp"}`}>{speed ? "⚡ Speed Post" : "📦 Business"}</span>
-            {b.weight > 0 && <span className="pb-chip">⚖️ {kg(b.weight)}</span>}
+            <span className={`pb-chip ${speed ? "sp" : "bp"}`}>{speed ? "Speed Post" : "Business"}</span>
+            {b.weight > 0 && <span className="pb-chip">{kg(b.weight)}</span>}
             {books.length > 0 && (
               <span className="pb-chip">
-                📚 {books.length} book{books.length === 1 ? "" : "s"}
+                {books.length} book{books.length === 1 ? "" : "s"}
               </span>
             )}
             {b.cod > 0 && <span className="pb-chip cod">COD {inr(b.cod)}</span>}
@@ -734,7 +734,7 @@ function Insights({ list, totals, allList }) {
             </ul>
           </>
         ) : (
-          <p className="pb-note">No parcels just over a slab line. 👍</p>
+          <p className="pb-note">No parcels just over a slab line.</p>
         )}
       </Reveal>
       <Reveal i={4} className="pb-card">

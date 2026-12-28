@@ -84,48 +84,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   z-index: 1 !important;
 }
 
-/* ── ⋮ menu: no dim / blur overlay; the backdrop only catches outside clicks ── */
-.my-orders-page.mo-glass .mo-menu-backdrop,
-.mo-glass .mo-menu-backdrop {
-  background: transparent !important;
-}
-.my-orders-page.mo-glass .mo-menu {
-  min-width: 220px;
-  padding: 6px !important;
-  border-radius: 14px !important;
-  background: var(--adm-glass-strong) !important;
-  border: 1px solid var(--adm-glass-line) !important;
-  box-shadow: 0 18px 40px -16px rgba(31, 18, 6, 0.35), 0 2px 6px rgba(31, 18, 6, 0.06) !important;
-}
-.my-orders-page.mo-glass .mo-menu-item {
-  display: flex !important;
-  align-items: center;
-  justify-content: flex-start !important;
-  gap: 10px;
-  width: 100%;
-  height: 40px;
-  padding: 0 12px !important;
-  border-radius: 10px !important;
-  text-align: left !important;
-  white-space: nowrap;
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--adm-ink-1);
-}
-.my-orders-page.mo-glass .mo-menu-item > span {
-  text-align: left !important;
-}
-.my-orders-page.mo-glass .mo-menu-item:hover {
-  background: var(--adm-surface) !important;
-}
-.my-orders-page.mo-glass .mo-menu {
-  z-index: 1000 !important;
-  background: rgba(255, 255, 255, 0.985) !important;
-}
-.my-orders-page.mo-glass.mo-dark .mo-menu {
-  background: rgba(24, 26, 33, 0.95) !important;
-}
-
 /* ============================================================================
    Analytics · one page: sticky jump-tabs, Today section, book forecast
    ========================================================================== */
@@ -148,108 +106,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 .my-orders-page.mo-glass .an3-view + .an3-view {
   padding-top: 22px;
   border-top: 1px dashed var(--adm-hairline);
-}
-
-/* Today tiles */
-.my-orders-page.mo-glass .td-tiles {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 12px;
-}
-@media (max-width: 1100px) {
-  .my-orders-page.mo-glass .td-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-.my-orders-page.mo-glass .td-tile {
-  position: relative;
-  padding: 16px 16px 14px;
-  border-radius: 16px;
-  background: var(--adm-surface);
-  border: 1px solid var(--adm-hairline);
-  box-shadow: var(--adm-shadow-card);
-  overflow: hidden;
-}
-.my-orders-page.mo-glass .td-tile:first-child {
-  background: linear-gradient(135deg, #fff6ec 0%, #ffffff 60%);
-  border-color: rgba(251, 133, 0, 0.18);
-}
-.my-orders-page.mo-glass.mo-dark .td-tile:first-child {
-  background: linear-gradient(135deg, rgba(251, 133, 0, 0.14) 0%, var(--adm-surface) 60%);
-}
-.my-orders-page.mo-glass .td-k {
-  font-size: 12px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--adm-ink-3);
-}
-.my-orders-page.mo-glass .td-v {
-  margin-top: 4px;
-  font-size: 30px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.1;
-  color: var(--adm-ink-1);
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .td-meta { min-height: 22px; margin-top: 6px; }
-.my-orders-page.mo-glass .td-chip {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 700;
-}
-.my-orders-page.mo-glass .td-chip.up { background: #dcfce7; color: #166534; }
-.my-orders-page.mo-glass .td-chip.down { background: #fee2e2; color: #991b1b; }
-.my-orders-page.mo-glass.mo-dark .td-chip.up { background: rgba(22, 163, 74, 0.18); color: #86efac; }
-.my-orders-page.mo-glass.mo-dark .td-chip.down { background: rgba(220, 38, 38, 0.18); color: #fca5a5; }
-.my-orders-page.mo-glass .td-bar {
-  height: 6px;
-  margin: 12px 0 8px;
-  border-radius: 999px;
-  background: rgba(31, 18, 6, 0.06);
-  overflow: hidden;
-}
-.my-orders-page.mo-glass .td-bar i {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #ff9f3d, #fb8500);
-  transition: width 0.6s ease;
-}
-.my-orders-page.mo-glass .td-pred {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  font-size: 12.5px;
-  color: var(--adm-ink-2);
-}
-.my-orders-page.mo-glass .td-pred b {
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--adm-ink-1);
-}
-.my-orders-page.mo-glass .td-avg {
-  margin-top: 2px;
-  font-size: 11.5px;
-  color: var(--adm-ink-3);
-}
-
-/* Today: hourly chart + forecast card */
-.my-orders-page.mo-glass .td-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  gap: 12px;
-  margin-top: 12px;
-}
-@media (max-width: 900px) {
-  .my-orders-page.mo-glass .td-row { grid-template-columns: 1fr; }
-}
-.my-orders-page.mo-glass .td-card {
-  padding: 14px 16px;
-  border-radius: 16px;
-  background: var(--adm-surface);
-  border: 1px solid var(--adm-hairline);
-  box-shadow: var(--adm-shadow-card);
 }
 .my-orders-page.mo-glass .td-card-h {
   font-size: 13px;
@@ -282,117 +138,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   justify-content: space-between;
   margin-top: 6px;
   font-size: 11px;
-  color: var(--adm-ink-3);
-}
-.my-orders-page.mo-glass .td-fc-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 0;
-  border-top: 1px solid var(--adm-hairline);
-  font-size: 12.5px;
-  color: var(--adm-ink-2);
-}
-.my-orders-page.mo-glass .td-fc-row:first-of-type { border-top: 0; }
-.my-orders-page.mo-glass .td-fc-row b {
-  text-align: right;
-  font-weight: 800;
-  color: var(--adm-ink-1);
-}
-.my-orders-page.mo-glass .td-fc-note {
-  margin: 6px 0 0;
-  font-size: 11px;
-  color: var(--adm-ink-3);
-}
-
-/* Books likely to sell next */
-.my-orders-page.mo-glass .bf-list {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 16px;
-}
-@media (max-width: 900px) {
-  .my-orders-page.mo-glass .bf-list { grid-template-columns: 1fr; }
-}
-.my-orders-page.mo-glass .bf-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--adm-hairline);
-  background: var(--adm-surface);
-}
-.my-orders-page.mo-glass .bf-rank {
-  flex: none;
-  width: 22px;
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--adm-ink-3);
-  text-align: center;
-}
-.my-orders-page.mo-glass .bf-row:nth-child(-n + 3) .bf-rank { color: var(--adm-accent-ink, #9c4f00); }
-.my-orders-page.mo-glass .bf-cover {
-  flex: none;
-  width: 34px;
-  height: 48px;
-  border-radius: 5px;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-  background: #f9f3ee;
-  color: var(--adm-ink-3);
-  box-shadow: 0 2px 6px -2px rgba(31, 18, 6, 0.3);
-}
-.my-orders-page.mo-glass .bf-cover img { width: 100%; height: 100%; object-fit: cover; }
-.my-orders-page.mo-glass .bf-main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.my-orders-page.mo-glass .bf-main b {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--adm-ink-1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.my-orders-page.mo-glass .bf-main em {
-  font-style: normal;
-  font-size: 11.5px;
-  color: var(--adm-ink-3);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.my-orders-page.mo-glass .bf-trend {
-  flex: none;
-  font-size: 11.5px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 999px;
-}
-.my-orders-page.mo-glass .bf-trend.up { background: #dcfce7; color: #166534; }
-.my-orders-page.mo-glass .bf-trend.down { background: #fee2e2; color: #991b1b; }
-.my-orders-page.mo-glass .bf-trend.flat { background: rgba(31, 18, 6, 0.06); color: var(--adm-ink-2); }
-.my-orders-page.mo-glass .bf-next {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  min-width: 64px;
-}
-.my-orders-page.mo-glass .bf-next b {
-  font-size: 18px;
-  font-weight: 800;
-  color: var(--adm-accent-ink, #9c4f00);
-  line-height: 1.1;
-}
-.my-orders-page.mo-glass .bf-next em {
-  font-style: normal;
-  font-size: 10.5px;
   color: var(--adm-ink-3);
 }
 
@@ -428,8 +173,7 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   color: var(--adm-accent-ink);
   outline: none;
 }
-.my-orders-page.mo-glass .an-info::after,
-.my-orders-page.mo-glass .td-tile[data-info]::after {
+.my-orders-page.mo-glass .an-info::after {
   content: attr(data-info);
   position: absolute;
   left: 50%;
@@ -454,29 +198,11 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   z-index: 70;
 }
 .my-orders-page.mo-glass .an-info:hover::after,
-.my-orders-page.mo-glass .an-info:focus-visible::after,
-.my-orders-page.mo-glass .td-tile[data-info]:hover::after {
+.my-orders-page.mo-glass .an-info:focus-visible::after {
   opacity: 1;
   transform: translate(-50%, 0);
 }
-.my-orders-page.mo-glass .td-tile[data-info]::after {
-  bottom: auto;
-  top: 10px;
-  left: auto;
-  right: 10px;
-  transform: translateY(-4px);
-}
-.my-orders-page.mo-glass .td-tile[data-info]:hover::after {
-  transform: none;
-}
-.my-orders-page.mo-glass .td-tile { overflow: visible; }
 .my-orders-page.mo-glass .an3-view-head { margin-bottom: 12px; }
-.my-orders-page.mo-glass .an3-view-sub,
-.my-orders-page.mo-glass .an2-card-sub { display: none; }
-.my-orders-page.mo-glass .an-nav-inline {
-  height: 36px;
-  border-radius: 11px !important;
-}
 
 /* ============================================================================
    Analytics cards · revamp: one card style, one header style, calmer KPIs
@@ -526,87 +252,9 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   color: var(--adm-ink-1) !important;
 }
 
-/* KPI grid: separate rounded tiles instead of one ruled table */
-.my-orders-page.mo-glass .an2-stats {
-  gap: 12px !important;
-  background: transparent !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-}
-.my-orders-page.mo-glass .an2-stat {
-  border-radius: 16px !important;
-  background: var(--adm-surface) !important;
-  border: 1px solid var(--adm-hairline) !important;
-  box-shadow: var(--adm-shadow-card) !important;
-  padding: 16px !important;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
-}
-.my-orders-page.mo-glass .an2-stat:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 2px 4px rgba(31, 18, 6, 0.04), 0 14px 30px -14px rgba(31, 18, 6, 0.22) !important;
-}
-.my-orders-page.mo-glass .an2-stat-ic {
-  border-radius: 12px !important;
-  background: var(--adm-accent-soft) !important;
-  color: var(--adm-accent-ink) !important;
-  border: 0 !important;
-}
-.my-orders-page.mo-glass .an2-stat-lbl {
-  font-size: 12px !important;
-  font-weight: 700 !important;
-  color: var(--adm-ink-3) !important;
-}
-.my-orders-page.mo-glass .an2-stat-val {
-  font-size: 26px !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.02em;
-  color: var(--adm-ink-1) !important;
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .an2-stat-x {
-  font-size: 12px !important;
-  color: var(--adm-ink-3) !important;
-}
-.my-orders-page.mo-glass .an2-delta {
-  border-radius: 999px !important;
-  padding: 2px 8px !important;
-  font-size: 11.5px !important;
-  font-weight: 800 !important;
-}
-
 /* Donut cards */
 .my-orders-page.mo-glass .an2-donuts {
   gap: 12px !important;
-}
-
-/* Projection / today tiles inside cards */
-.my-orders-page.mo-glass .an2-proj-tile {
-  border-radius: 14px !important;
-  border: 1px solid var(--adm-hairline) !important;
-  background: #fff9f3 !important;
-}
-.my-orders-page.mo-glass.mo-dark .an2-proj-tile {
-  background: rgba(255, 255, 255, 0.03) !important;
-}
-.my-orders-page.mo-glass .an2-proj-val {
-  font-weight: 800 !important;
-  color: var(--adm-ink-1) !important;
-}
-
-/* Tables and lists inside analytics */
-.my-orders-page.mo-glass .an2-bp-table th {
-  font-size: 11px !important;
-  font-weight: 800 !important;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--adm-ink-3) !important;
-}
-.my-orders-page.mo-glass .an2-bp-table td {
-  border-color: var(--adm-hairline) !important;
-}
-@media (min-width: 1024px) and (max-width: 1440px) {
-  .my-orders-page.mo-glass .an-nav-inline .an-nav-label { min-width: 0 !important; padding: 0 4px; }
 }
 
 /* ============================================================================
@@ -653,18 +301,14 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 
 /* Bordered grid: flat cards, crisp 1px borders, no floating shadows */
 .my-orders-page.mo-glass .an2-card,
-.my-orders-page.mo-glass .an3-card,
-.my-orders-page.mo-glass .td-card,
-.my-orders-page.mo-glass .td-tile {
+.my-orders-page.mo-glass .an3-card {
   border-radius: 12px !important;
   box-shadow: none !important;
   border: 1px solid rgba(31, 18, 6, 0.1) !important;
   padding: 14px 16px !important;
 }
 .my-orders-page.mo-glass.mo-dark .an2-card,
-.my-orders-page.mo-glass.mo-dark .an3-card,
-.my-orders-page.mo-glass.mo-dark .td-card,
-.my-orders-page.mo-glass.mo-dark .td-tile {
+.my-orders-page.mo-glass.mo-dark .an3-card {
   border-color: rgba(255, 255, 255, 0.09) !important;
 }
 .my-orders-page.mo-glass .an3-card-head,
@@ -672,40 +316,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   padding-bottom: 10px !important;
   margin: -2px 0 12px !important;
 }
-
-/* KPI blocks become one ruled grid (shared borders) */
-.my-orders-page.mo-glass .an2-stats,
-.my-orders-page.mo-glass .td-tiles {
-  gap: 0 !important;
-  border: 1px solid rgba(31, 18, 6, 0.1) !important;
-  border-radius: 12px !important;
-  overflow: hidden;
-  background: var(--adm-surface) !important;
-}
-.my-orders-page.mo-glass.mo-dark .an2-stats,
-.my-orders-page.mo-glass.mo-dark .td-tiles {
-  border-color: rgba(255, 255, 255, 0.09) !important;
-}
-.my-orders-page.mo-glass .an2-stats > .an2-stat,
-.my-orders-page.mo-glass .td-tiles > .td-tile {
-  border: 0 !important;
-  border-radius: 0 !important;
-  border-right: 1px solid rgba(31, 18, 6, 0.08) !important;
-  border-bottom: 1px solid rgba(31, 18, 6, 0.08) !important;
-  box-shadow: none !important;
-  transform: none !important;
-  background: transparent !important;
-}
-.my-orders-page.mo-glass .an2-stats > .an2-stat:hover,
-.my-orders-page.mo-glass .td-tiles > .td-tile:hover {
-  background: rgba(31, 18, 6, 0.02) !important;
-}
-.my-orders-page.mo-glass .td-tiles > .td-tile:first-child {
-  background: linear-gradient(135deg, #fff6ec 0%, transparent 70%) !important;
-}
-.my-orders-page.mo-glass .td-v { font-size: 26px !important; }
-.my-orders-page.mo-glass .an2-stat-val { font-size: 22px !important; }
-.my-orders-page.mo-glass .td-row { margin-top: 10px !important; gap: 10px !important; }
 .my-orders-page.mo-glass .td-hours { height: 90px !important; }
 .my-orders-page.mo-glass .an3-view,
 .my-orders-page.mo-glass .an2-grp.an3-view {
@@ -724,12 +334,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   padding: 0 !important;
   margin: 0 !important;
 }
-.my-orders-page.mo-glass .an2-stats-head {
-  margin: 0 0 6px !important;
-}
-.my-orders-page.mo-glass .td-row { align-items: stretch; }
-.my-orders-page.mo-glass .td-card { display: flex; flex-direction: column; }
-.my-orders-page.mo-glass .td-card .td-hours { flex: 1; min-height: 80px; height: auto !important; }
 
 /* ============================================================================
    Live month · Projections · Pace — v2 visual
@@ -765,206 +369,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 .my-orders-page.mo-glass .an2-mrr-seg-v {
   font-size: 16px !important;
   font-weight: 800 !important;
-}
-
-/* Headline insight → banner */
-.my-orders-page.mo-glass .rr-ins-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 12px 0 10px !important;
-  padding: 10px 14px !important;
-  border-radius: 12px;
-  background: linear-gradient(90deg, rgba(22, 163, 74, 0.1), rgba(22, 163, 74, 0.02));
-  border: 1px solid rgba(22, 163, 74, 0.22);
-  color: #14532d !important;
-  font-size: 14px !important;
-  font-weight: 700 !important;
-  line-height: 1.35;
-}
-.my-orders-page.mo-glass .rr-ins-head::before {
-  content: "↗";
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: #16a34a;
-  color: #fff;
-  font-size: 15px;
-  font-weight: 800;
-}
-.my-orders-page.mo-glass.mo-dark .rr-ins-head {
-  color: #bbf7d0 !important;
-  background: rgba(22, 163, 74, 0.12);
-}
-
-/* Stat grid: ruled cells */
-.my-orders-page.mo-glass .rr-ins-grid {
-  gap: 0 !important;
-  border: 1px solid rgba(31, 18, 6, 0.1) !important;
-  border-radius: 12px !important;
-  overflow: hidden;
-  background: var(--adm-surface) !important;
-}
-.my-orders-page.mo-glass .rr-ins-tile {
-  border: 0 !important;
-  border-right: 1px solid rgba(31, 18, 6, 0.08) !important;
-  border-bottom: 1px solid rgba(31, 18, 6, 0.08) !important;
-  border-radius: 0 !important;
-  padding: 12px 14px !important;
-  background: transparent !important;
-  box-shadow: none !important;
-}
-.my-orders-page.mo-glass .rr-ins-k {
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--adm-ink-3) !important;
-}
-.my-orders-page.mo-glass .rr-ins-v {
-  margin-top: 4px;
-  font-size: 22px !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.02em;
-  color: var(--adm-ink-1) !important;
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .rr-ins-x {
-  display: inline-block;
-  margin-top: 6px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  font-size: 11.5px !important;
-  font-weight: 700 !important;
-  background: rgba(31, 18, 6, 0.05);
-  color: var(--adm-ink-2) !important;
-}
-.my-orders-page.mo-glass .rr-ins-x.up { background: #dcfce7 !important; color: #166534 !important; }
-.my-orders-page.mo-glass .rr-ins-x.down { background: #fee2e2 !important; color: #991b1b !important; }
-
-/* Projections: tiles + dark hero */
-.my-orders-page.mo-glass .an2-card-total {
-  padding: 5px 12px !important;
-  border-radius: 999px !important;
-  background: var(--adm-accent-soft) !important;
-  color: var(--adm-accent-ink) !important;
-  font-size: 14px !important;
-  font-weight: 800 !important;
-  border: 1px solid rgba(251, 133, 0, 0.2) !important;
-}
-.my-orders-page.mo-glass .an2-proj-tiles {
-  gap: 8px !important;
-}
-.my-orders-page.mo-glass .an2-proj-tile {
-  padding: 12px 14px !important;
-  border-radius: 12px !important;
-  border: 1px solid rgba(31, 18, 6, 0.09) !important;
-  background: var(--adm-surface) !important;
-  box-shadow: none !important;
-}
-.my-orders-page.mo-glass .an2-proj-tile.hot {
-  position: relative;
-  overflow: hidden;
-  border: 0 !important;
-  background: radial-gradient(120% 140% at 100% 0%, rgba(255, 159, 61, 0.45), transparent 55%),
-    linear-gradient(135deg, #211508, #332619) !important;
-  color: #fff;
-}
-.my-orders-page.mo-glass .an2-proj-tile.hot .an2-proj-lbl,
-.my-orders-page.mo-glass .an2-proj-tile.hot .an2-proj-x {
-  color: rgba(255, 255, 255, 0.72) !important;
-}
-.my-orders-page.mo-glass .an2-proj-val.hot,
-.my-orders-page.mo-glass .an2-proj-tile.hot .an2-proj-val {
-  color: #fff !important;
-  font-size: 26px !important;
-}
-.my-orders-page.mo-glass .an2-proj-lbl {
-  font-size: 11px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--adm-ink-3) !important;
-}
-.my-orders-page.mo-glass .an2-proj-val {
-  font-size: 20px !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.02em;
-}
-.my-orders-page.mo-glass .an2-proj-bar {
-  height: 8px !important;
-  border-radius: 999px !important;
-  background: rgba(31, 18, 6, 0.07) !important;
-  overflow: hidden;
-}
-.my-orders-page.mo-glass .an2-proj-fill {
-  border-radius: 999px !important;
-  background: linear-gradient(90deg, #ff9f3d, #fb8500) !important;
-}
-
-/* Pace bars */
-.my-orders-page.mo-glass .an2-pace { gap: 14px !important; }
-.my-orders-page.mo-glass .an2-pace-k {
-  font-size: 12.5px !important;
-  font-weight: 600 !important;
-  color: var(--adm-ink-2) !important;
-}
-.my-orders-page.mo-glass .an2-pace-v {
-  font-size: 12.5px !important;
-  font-weight: 800 !important;
-  color: var(--adm-ink-1) !important;
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .an2-pace-bar {
-  position: relative;
-  display: block;
-  height: 8px !important;
-  margin-top: 7px;
-  border-radius: 999px !important;
-  background: rgba(31, 18, 6, 0.07) !important;
-  overflow: visible !important;
-}
-.my-orders-page.mo-glass .an2-pace-bar i {
-  display: block;
-  height: 100%;
-  border-radius: 999px;
-}
-.my-orders-page.mo-glass .an2-pace-bar.time i { background: linear-gradient(90deg, #b39d88, #836f5a) !important; }
-.my-orders-page.mo-glass .an2-pace-bar.ahead i { background: linear-gradient(90deg, #4ade80, #16a34a) !important; }
-.my-orders-page.mo-glass .an2-pace-bar.behind i { background: linear-gradient(90deg, #ff9f3d, #dc2626) !important; }
-.my-orders-page.mo-glass .an2-pace-bar b {
-  position: absolute;
-  top: -4px;
-  width: 3px !important;
-  height: 16px !important;
-  margin-left: -1.5px;
-  border-radius: 2px;
-  background: var(--adm-ink-1) !important;
-  box-shadow: 0 0 0 2px var(--adm-surface);
-}
-
-/* Projected month: light frosted glass (no dark gradient) */
-.my-orders-page.mo-glass .an2-proj-tile.hot {
-  background: linear-gradient(135deg, rgba(255, 237, 213, 0.75), var(--adm-surface, #fff)) !important;
-  border: 1px solid rgba(251, 133, 0, 0.25) !important;
-  box-shadow: 0 8px 24px -14px rgba(251, 133, 0, 0.45) !important;
-  color: var(--adm-ink-1);
-}
-.my-orders-page.mo-glass .an2-proj-tile.hot .an2-proj-lbl {
-  color: var(--adm-accent-ink, #9c4f00) !important;
-}
-.my-orders-page.mo-glass .an2-proj-tile.hot .an2-proj-x {
-  color: var(--adm-ink-2) !important;
-}
-.my-orders-page.mo-glass .an2-proj-val.hot,
-.my-orders-page.mo-glass .an2-proj-tile.hot .an2-proj-val {
-  color: var(--adm-ink-1) !important;
-}
-.my-orders-page.mo-glass.mo-dark .an2-proj-tile.hot {
-  background: linear-gradient(135deg, rgba(251, 133, 0, 0.18), rgba(255, 255, 255, 0.04)) !important;
 }
 
 /* ============================================================================
@@ -1123,49 +527,22 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   font-size: 10.5px;
   color: var(--adm-ink-3);
 }
-
-/* ============================================================================
-   Phones & tablets (≤1023px): top bar + analytics
-   ========================================================================== */
-.my-orders-page.mo-glass .td-chip-short { display: none; }
 .my-orders-page.mo-glass .td-now.flip em { left: auto; right: 4px; }
 
 @media (max-width: 1023px) {
 
   /* Sticky offsets below the taller bar */
   .my-orders-page.mo-glass .an3-view { scroll-margin-top: 110px !important; }
-
-  /* Today */
-  .my-orders-page.mo-glass .td-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .my-orders-page.mo-glass .td-tile { padding: 12px !important; }
-  .my-orders-page.mo-glass .td-v { font-size: 22px !important; }
-  .my-orders-page.mo-glass .td-chip-long { display: none; }
-  .my-orders-page.mo-glass .td-chip-short { display: inline; }
-  .my-orders-page.mo-glass .td-pred { font-size: 11.5px; }
-  .my-orders-page.mo-glass .td-pred b { font-size: 14px; }
-  .my-orders-page.mo-glass .td-tile[data-info]::after { display: none; }
-  .my-orders-page.mo-glass .td-row { grid-template-columns: 1fr !important; }
   .my-orders-page.mo-glass .td-hours { gap: 2px !important; height: 110px !important; }
   .my-orders-page.mo-glass .td-hr s { display: none; }
   .my-orders-page.mo-glass .td-hr-n { font-size: 9.5px; }
   .my-orders-page.mo-glass .td-hh { flex-wrap: wrap; }
-  .my-orders-page.mo-glass .td-fc-row { font-size: 12px; }
-
-  /* Overview KPIs, run-rate stats, projections */
-  .my-orders-page.mo-glass .an2-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .my-orders-page.mo-glass .an2-stat { padding: 12px !important; }
-  .my-orders-page.mo-glass .an2-stat-val { font-size: 19px !important; }
-  .my-orders-page.mo-glass .rr-ins-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .my-orders-page.mo-glass .rr-ins-v { font-size: 19px !important; }
-  .my-orders-page.mo-glass .rr-ins-head { font-size: 13px !important; }
   .my-orders-page.mo-glass .an2-mrr-seg { width: 100%; }
   .my-orders-page.mo-glass .an2-mrr-seg-btn { flex: 1; }
   .my-orders-page.mo-glass .an3-main,
   .my-orders-page.mo-glass .an2-donuts { grid-template-columns: 1fr !important; display: grid !important; }
   .my-orders-page.mo-glass .an2-card,
   .my-orders-page.mo-glass .an3-card { padding: 12px !important; }
-  .my-orders-page.mo-glass .bf-next { min-width: 48px; }
-  .my-orders-page.mo-glass .bf-main em { white-space: normal; }
 }
 
 /* ============================================================================
@@ -1182,12 +559,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 }
 /* Live month card: compact rhythm */
 .my-orders-page.mo-glass .an2-mrr-seg { margin: 0 0 4px !important; }
-.my-orders-page.mo-glass .rr-ins { margin: 0 !important; }
-.my-orders-page.mo-glass .rr-ins-head { margin: 8px 0 8px !important; padding: 8px 12px !important; }
-.my-orders-page.mo-glass .rr-ins-grid { margin-bottom: 10px !important; }
-.my-orders-page.mo-glass .rr-ins-tile { padding: 10px 12px !important; }
-.my-orders-page.mo-glass .rr-ins-v { font-size: 20px !important; margin-top: 2px !important; }
-.my-orders-page.mo-glass .rr-ins-x { margin-top: 4px !important; }
 .my-orders-page.mo-glass .an2-mrr { margin-top: 4px; }
 .my-orders-page.mo-glass .an2-mrr-svg { height: 190px !important; }
 .my-orders-page.mo-glass .an2-mrr-legend { margin-top: 6px !important; }
@@ -1196,50 +567,17 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
    Phones: minimal badges (arrow + number only), secondary lines hidden
    ========================================================================== */
 @media (max-width: 1023px) {
-  .my-orders-page.mo-glass .td-chip-short,
-  .my-orders-page.mo-glass .td-chip-long { display: none !important; }
-  .my-orders-page.mo-glass .td-chip { padding: 1px 7px; font-size: 11px; }
-  .my-orders-page.mo-glass .td-meta { min-height: 0; margin-top: 4px; }
-  .my-orders-page.mo-glass .td-bar { margin: 8px 0 6px; }
-
-  .my-orders-page.mo-glass .an2-stat-x { display: none !important; }
-  .my-orders-page.mo-glass .an2-delta { font-size: 10.5px !important; padding: 1px 6px !important; }
-  .my-orders-page.mo-glass .an2-stat .an2-meter { margin-top: 6px; }
-
-  .my-orders-page.mo-glass .rr-ins-x { display: none !important; }
-  .my-orders-page.mo-glass .rr-ins-k {
-    font-size: 10px !important;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .my-orders-page.mo-glass .rr-ins-head { font-size: 12.5px !important; padding: 8px 10px !important; }
-  .my-orders-page.mo-glass .rr-ins-head::before { width: 22px; height: 22px; font-size: 13px; }
-
-  .my-orders-page.mo-glass .an2-proj-x { display: none !important; }
-  .my-orders-page.mo-glass .an2-pace-k { font-size: 11.5px !important; }
-  .my-orders-page.mo-glass .an2-pace-v { font-size: 11.5px !important; }
-
-  .my-orders-page.mo-glass .bf-main em,
-  .my-orders-page.mo-glass .bf-trend { display: none !important; }
-  .my-orders-page.mo-glass .bf-row { padding: 6px 8px; gap: 8px; }
 
   .my-orders-page.mo-glass .an2-mrr-svg { height: 160px !important; }
   .my-orders-page.mo-glass .an2-mrr-seg-v em { display: none !important; }
 }
 
 /* ── Skeleton shimmer while the date range switches ── */
-.my-orders-page.mo-glass.an-loading .td-tile,
-.my-orders-page.mo-glass.an-loading .td-card,
-.my-orders-page.mo-glass.an-loading .an2-stat,
 .my-orders-page.mo-glass.an-loading .an2-card,
 .my-orders-page.mo-glass.an-loading .an3-card {
   position: relative;
   overflow: hidden;
 }
-.my-orders-page.mo-glass.an-loading .td-tile::before,
-.my-orders-page.mo-glass.an-loading .td-card::before,
-.my-orders-page.mo-glass.an-loading .an2-stat::before,
 .my-orders-page.mo-glass.an-loading .an2-card::before,
 .my-orders-page.mo-glass.an-loading .an3-card::before {
   content: "";
@@ -1250,9 +588,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   background-size: 200% 100%;
   animation: anShimmer 0.9s linear infinite;
 }
-.my-orders-page.mo-glass.mo-dark.an-loading .td-tile::before,
-.my-orders-page.mo-glass.mo-dark.an-loading .td-card::before,
-.my-orders-page.mo-glass.mo-dark.an-loading .an2-stat::before,
 .my-orders-page.mo-glass.mo-dark.an-loading .an2-card::before,
 .my-orders-page.mo-glass.mo-dark.an-loading .an3-card::before {
   background: linear-gradient(100deg, #2b1e11 30%, #392b1e 50%, #2b1e11 70%);
@@ -1346,19 +681,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 .my-orders-page.mo-glass .an3-main .an2-card-title {
   font-size: 14px !important;
 }
-/* Projections inside the panel: compact 2-up, projected month full width */
-.my-orders-page.mo-glass .an3-side .an2-proj-tiles {
-  grid-template-columns: 1fr 1fr !important;
-  gap: 8px !important;
-}
-.my-orders-page.mo-glass .an3-side .an2-proj-tile {
-  padding: 10px 12px !important;
-  background: rgba(255, 255, 255, 0.75) !important;
-}
-.my-orders-page.mo-glass .an3-side .an2-proj-tile.hot { grid-column: 1 / -1; }
-.my-orders-page.mo-glass .an3-side .an2-proj-val { font-size: 18px !important; }
-.my-orders-page.mo-glass .an3-side .an2-proj-tile.hot .an2-proj-val { font-size: 24px !important; }
-.my-orders-page.mo-glass .an3-side .an2-pace { gap: 12px !important; }
 
 /* Tablet / phone: stack, divider on top instead of left */
 @media (max-width: 1100px) {
@@ -1386,169 +708,8 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   .my-orders-page.mo-glass .an3-side > .an2-card { padding: 12px !important; }
 }
 
-/* ============================================================================
-   Today section v3: icon tiles, joined chart + forecast panel
-   ========================================================================== */
-.my-orders-page.mo-glass .td-top {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.my-orders-page.mo-glass .td-ic {
-  flex: none;
-  width: 28px;
-  height: 28px;
-  border-radius: 9px;
-  display: grid;
-  place-items: center;
-  background: var(--adm-accent-soft);
-  color: var(--adm-accent-ink);
-}
-.my-orders-page.mo-glass .td-k {
-  font-size: 12.5px !important;
-  font-weight: 700 !important;
-  color: var(--adm-ink-2) !important;
-}
-.my-orders-page.mo-glass .td-v {
-  margin-top: 10px !important;
-  font-size: 28px !important;
-}
-.my-orders-page.mo-glass .td-meta { margin-top: 6px !important; }
-.my-orders-page.mo-glass .td-bar { height: 5px !important; margin: 12px 0 8px !important; }
-.my-orders-page.mo-glass .td-pred span { color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .td-tiles > .td-tile:first-child {
-  background: linear-gradient(160deg, rgba(255, 237, 213, 0.7) 0%, rgba(255, 255, 255, 0) 65%) !important;
-}
-
-/* Chart + forecast: one panel with a divider */
-.my-orders-page.mo-glass .td-row.td-panel {
-  display: grid;
-  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr) !important;
-  gap: 0 !important;
-  margin-top: 10px !important;
-  border: 1px solid rgba(31, 18, 6, 0.1);
-  border-radius: 12px;
-  background: var(--adm-surface);
-  overflow: hidden;
-}
-.my-orders-page.mo-glass.mo-dark .td-row.td-panel { border-color: rgba(255, 255, 255, 0.09); }
-.my-orders-page.mo-glass .td-panel > .td-card {
-  border: 0 !important;
-  border-radius: 0 !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  padding: 14px 16px !important;
-}
-.my-orders-page.mo-glass .td-panel > .td-card + .td-card {
-  border-left: 1px solid var(--adm-hairline) !important;
-  background: linear-gradient(180deg, rgba(255, 247, 237, 0.55), rgba(255, 255, 255, 0) 70%) !important;
-}
-.my-orders-page.mo-glass .td-fc-row:first-of-type { padding-top: 4px; }
-
 /* Quieter "usual" ticks */
 .my-orders-page.mo-glass .td-hr s { background: rgba(31, 18, 6, 0.18) !important; height: 1.5px !important; }
-
-/* Overview: period line sits beside the heading */
-.my-orders-page.mo-glass .an2-stats-head {
-  font-size: 12px !important;
-  color: var(--adm-ink-3) !important;
-  margin: -4px 0 8px !important;
-}
-
-@media (max-width: 900px) {
-  .my-orders-page.mo-glass .td-row.td-panel { grid-template-columns: 1fr !important; }
-  .my-orders-page.mo-glass .td-panel > .td-card + .td-card {
-    border-left: 0 !important;
-    border-top: 1px solid var(--adm-hairline) !important;
-  }
-}
-@media (max-width: 1023px) {
-  .my-orders-page.mo-glass .td-v { font-size: 22px !important; margin-top: 8px !important; }
-  .my-orders-page.mo-glass .td-ic { width: 24px; height: 24px; }
-}
-
-/* ============================================================================
-   Live month panel · declutter
-   ========================================================================== */
-/* Stat grid: quiet labels, plain coloured deltas (no pills) */
-.my-orders-page.mo-glass .an3-main .rr-ins-k {
-  text-transform: none !important;
-  letter-spacing: 0 !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-  color: var(--adm-ink-3) !important;
-}
-.my-orders-page.mo-glass .an3-main .rr-ins-x,
-.my-orders-page.mo-glass .an3-main .rr-ins-x.up,
-.my-orders-page.mo-glass .an3-main .rr-ins-x.down {
-  background: transparent !important;
-  padding: 0 !important;
-  margin-top: 2px !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-}
-.my-orders-page.mo-glass .an3-main .rr-ins-x { color: var(--adm-ink-3) !important; }
-.my-orders-page.mo-glass .an3-main .rr-ins-x.up { color: #15803d !important; }
-.my-orders-page.mo-glass .an3-main .rr-ins-x.down { color: #b91c1c !important; }
-.my-orders-page.mo-glass .an3-main .rr-ins-v { font-size: 20px !important; }
-.my-orders-page.mo-glass .an3-main .rr-ins-tile { padding: 10px 12px !important; }
-/* Banner: lighter */
-.my-orders-page.mo-glass .an3-main .rr-ins-head {
-  background: rgba(22, 163, 74, 0.06) !important;
-  border-color: rgba(22, 163, 74, 0.16) !important;
-  font-size: 13.5px !important;
-  padding: 8px 12px !important;
-}
-.my-orders-page.mo-glass .an3-main .rr-ins-head::before { width: 22px; height: 22px; font-size: 13px; border-radius: 7px; }
-
-/* Projections: no duplicate ₹/day chip; tiles become clean rows */
-.my-orders-page.mo-glass .an3-side .an2-card-total { display: none !important; }
-.my-orders-page.mo-glass .an3-side .an2-proj-tiles { gap: 0 !important; }
-.my-orders-page.mo-glass .an3-side .an2-proj-tile:not(.hot) {
-  background: transparent !important;
-  border: 0 !important;
-  border-bottom: 1px solid var(--adm-hairline) !important;
-  border-radius: 0 !important;
-  padding: 8px 2px 10px !important;
-}
-.my-orders-page.mo-glass .an3-side .an2-proj-tile:not(.hot) + .an2-proj-tile:not(.hot) {
-  border-left: 1px solid var(--adm-hairline) !important;
-  padding-left: 14px !important;
-}
-.my-orders-page.mo-glass .an3-side .an2-proj-lbl {
-  text-transform: none !important;
-  letter-spacing: 0 !important;
-  font-size: 12px !important;
-  font-weight: 600 !important;
-}
-.my-orders-page.mo-glass .an3-side .an2-proj-tile.hot {
-  margin-top: 12px;
-  padding: 12px 14px !important;
-  box-shadow: none !important;
-}
-.my-orders-page.mo-glass .an3-side .an2-proj-tile.hot .an2-proj-lbl { text-transform: none !important; }
-
-
-/* ============================================================================
-   Audit pass · one chart palette (brand orange on a light track)
-   ========================================================================== */
-.my-orders-page.mo-glass .an2-bar.an2-bar-grad,
-.my-orders-page.mo-glass .an2-bar.an2-bar-wd {
-  background: linear-gradient(180deg, #ffb972 0%, #fb8500 100%) !important;
-  border-radius: 6px 6px 3px 3px !important;
-}
-.my-orders-page.mo-glass .an2-bar.peak {
-  background: linear-gradient(180deg, #ff9f3d 0%, #c2410c 100%) !important;
-}
-.my-orders-page.mo-glass .ins-fill,
-.my-orders-page.mo-glass .an2-slab-fill {
-  background: linear-gradient(90deg, #ffb972, #fb8500) !important;
-  border-radius: 999px !important;
-}
-.my-orders-page.mo-glass.mo-dark .an2-bar.an2-bar-grad,
-.my-orders-page.mo-glass.mo-dark .ins-fill {
-  filter: saturate(0.9);
-}
 
 /* ============================================================================
    Performance: the gradient sits on a fixed layer (no repaint on scroll),
@@ -1568,16 +729,9 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 }
 
 @media (max-width: 1023px) {
-  .my-orders-page.mo-glass .mo-menu,
-  .my-orders-page.mo-glass .an3-tabs,
-  .my-orders-page.mo-glass .an2-proj-tile.hot {
+  .my-orders-page.mo-glass .an3-tabs {
   }
-  /* No hover-lift / glow work while scrolling */
-  .my-orders-page.mo-glass .an2-stat,
-  .my-orders-page.mo-glass .td-tile { transition: none !important; }
   .my-orders-page.mo-glass .td-hr.now i { animation-duration: 2s; }
-  .my-orders-page.mo-glass .td-k-suffix { display: none; }
-  .my-orders-page.mo-glass .td-k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .my-orders-page.mo-glass .an3-view-head { flex-wrap: wrap; row-gap: 6px; }
   .my-orders-page.mo-glass .td-range { margin-left: auto; }
   .my-orders-page.mo-glass .td-hours-x span:nth-child(even) { display: none; }
@@ -1764,54 +918,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   padding: 0 !important;
   overflow: hidden;
 }
-.my-orders-page.mo-glass .mo-ovcard-head {
-  display: flex !important;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 12px 16px !important;
-  border-bottom: 1px solid var(--adm-hairline) !important;
-  background: transparent !important;
-}
-.my-orders-page.mo-glass .mo-ovcard-head > b { font-size: 15px; font-weight: 800; color: var(--adm-ink-1); }
-.my-orders-page.mo-glass .mo-ovcard-sub { font-size: 12.5px; color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .mo-ovcard-toggle { margin-left: auto; }
-
-/* Metrics: 4 ruled cells */
-.my-orders-page.mo-glass .mo-ovgrid {
-  display: grid !important;
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-  gap: 0 !important;
-  margin: 0 !important;
-  padding: 0 !important;
-  border-bottom: 1px solid var(--adm-hairline);
-}
-.my-orders-page.mo-glass .mo-ovcell {
-  display: flex !important;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px 16px !important;
-  border: 0 !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  text-align: left;
-}
-.my-orders-page.mo-glass .mo-ovcell + .mo-ovcell { border-left: 1px solid var(--adm-hairline) !important; }
-.my-orders-page.mo-glass .mo-ovcell > span {
-  font-size: 11.5px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em;
-  text-transform: none !important;
-  color: var(--adm-ink-3) !important;
-}
-.my-orders-page.mo-glass .mo-ovcell > b {
-  font-size: 22px !important;
-  font-weight: 800 !important;
-  letter-spacing: -0.02em;
-  color: var(--adm-ink-1) !important;
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .mo-ovcell-btn:hover { background: rgba(251, 133, 0, 0.05) !important; }
 
 /* 14-day row: title + Speed/Gift tags only (payment counts live below) */
 .my-orders-page.mo-glass .mo-ovcard-days { padding: 10px 16px !important; margin: 0 !important; }
@@ -1825,46 +931,8 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   background: rgba(31, 18, 6, 0.05);
 }
 
-/* Payment split + map as their own rows */
-.my-orders-page.mo-glass .mo-ovcard-body { padding: 0 !important; margin: 0 !important; }
-.my-orders-page.mo-glass .mo-ovcard-body .mo-vs2 {
-  padding: 12px 16px !important;
-  margin: 0 !important;
-  border-top: 1px solid var(--adm-hairline) !important;
-}
-.my-orders-page.mo-glass .mo-vs2-paybar {
-  height: 8px !important;
-  border-radius: 999px !important;
-  overflow: hidden;
-  gap: 2px;
-}
-.my-orders-page.mo-glass .mo-vs2-paylegend {
-  margin-top: 8px !important;
-  font-size: 12.5px !important;
-  gap: 14px !important;
-}
-.my-orders-page.mo-glass .mo-ovcard-body .mo-map {
-  margin: 0 !important;
-  padding: 10px 16px !important;
-  border: 0 !important;
-  border-top: 1px solid var(--adm-hairline) !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-}
-.my-orders-page.mo-glass .mo-map-head { padding: 0 !important; }
-.my-orders-page.mo-glass .mo-map-title b { font-size: 14px; }
-.my-orders-page.mo-glass .mo-map-title small { font-size: 12px; color: var(--adm-ink-3); }
-
 @media (max-width: 1023px) {
-  .my-orders-page.mo-glass .mo-ovgrid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .my-orders-page.mo-glass .mo-ovcell:nth-child(3) { border-left: 0 !important; }
-  .my-orders-page.mo-glass .mo-ovcell:nth-child(n + 3) { border-top: 1px solid var(--adm-hairline) !important; }
-  .my-orders-page.mo-glass .mo-ovcell > b { font-size: 19px !important; }
-  .my-orders-page.mo-glass .mo-ovcell,
-  .my-orders-page.mo-glass .mo-ovcard-head,
-  .my-orders-page.mo-glass .mo-ovcard-days,
-  .my-orders-page.mo-glass .mo-ovcard-body .mo-vs2,
-  .my-orders-page.mo-glass .mo-ovcard-body .mo-map { padding-left: 12px !important; padding-right: 12px !important; }
+  .my-orders-page.mo-glass .mo-ovcard-days { padding-left: 12px !important; padding-right: 12px !important; }
 }
 
 /* ============================================================================
@@ -2086,17 +1154,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
    Loading skeleton
    ========================================================================== */
 .my-orders-page.mo-glass.mo-loader { min-height: 100vh; }
-.my-orders-page.mo-glass .sk {
-  display: block;
-  border-radius: 12px;
-  background: linear-gradient(100deg, rgba(31, 18, 6, 0.06) 30%, rgba(31, 18, 6, 0.02) 50%, rgba(31, 18, 6, 0.06) 70%);
-  background-size: 220% 100%;
-  animation: skShimmer 1.4s ease-in-out infinite;
-}
-.my-orders-page.mo-glass.mo-dark .sk {
-  background: linear-gradient(100deg, rgba(255, 255, 255, 0.06) 30%, rgba(255, 255, 255, 0.11) 50%, rgba(255, 255, 255, 0.06) 70%);
-  background-size: 220% 100%;
-}
 @keyframes skShimmer {
   from { background-position: 120% 0; }
   to { background-position: -120% 0; }
@@ -2109,17 +1166,11 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .my-orders-page.mo-glass .sk { animation: none; }
-}
 
 /* ============================================================================
    Orders · Overview + filters = one accordion. Closed → heading only.
    ========================================================================== */
-.my-orders-page.mo-glass .mo-ovcard:not(.open) .mo-ovgrid,
-.my-orders-page.mo-glass .mo-ovcard:not(.open) .mo-ovcard-days,
-.my-orders-page.mo-glass .mo-ovcard:not(.open) .mo-ovcard-body { display: none !important; }
-.my-orders-page.mo-glass .mo-ovcard:not(.open) .mo-ovcard-head { border-bottom: 0 !important; }
+.my-orders-page.mo-glass .mo-ovcard:not(.open) .mo-ovcard-days { display: none !important; }
 .my-orders-page.mo-glass .mo-pickbar.is-folded { display: none !important; }
 
 /* Joined look: the card's bottom and the filter bar's top meet */
@@ -2137,24 +1188,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   position: relative !important;
   top: auto !important;
 }
-.my-orders-page.mo-glass .mo-ovcard-head {
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .mo-ovcard-toggle {
-  display: inline-flex !important;
-  align-items: center;
-  gap: 4px;
-  height: 28px;
-  padding: 0 10px !important;
-  border-radius: 999px !important;
-  border: 1px solid var(--adm-hairline) !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
-  color: var(--adm-ink-2) !important;
-  background: var(--adm-surface) !important;
-}
-.my-orders-page.mo-glass .mo-ovacc-chev { transition: transform 0.2s ease; }
-.my-orders-page.mo-glass .mo-ovcard.open .mo-ovacc-chev { transform: rotate(180deg); }
 
 /* ── Orders pager: rows per page + page nav ── */
 .my-orders-page.mo-glass .mo-pager {
@@ -2265,39 +1298,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 .my-orders-page.mo-glass .mo-section:has(> .mo-phases) { row-gap: 8px !important; gap: 8px !important; }
 .my-orders-page.mo-glass .admin-search.mo-tools-card { padding-top: 0 !important; margin-top: 0 !important; }
 .my-orders-page.mo-glass .mo-tools-card > .mo-ovcard { margin-top: 0 !important; }
-
-/* ==========================================================================
-   Live month · day strip next to Play: a sideways scroller of day chips
-   (no squashed 31-column grid on phones)
-   ========================================================================== */
-.my-orders-page.mo-glass .mrr-daystrip {
-  position: relative;
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  gap: 4px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scrollbar-width: none;
-  padding: 3px 2px;
-  font-size: 12.5px;
-  font-variant-numeric: tabular-nums;
-  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
-  mask-image: linear-gradient(90deg, transparent 0, #000 10px, #000 calc(100% - 18px), transparent 100%);
-}
-.my-orders-page.mo-glass .mrr-daystrip::-webkit-scrollbar { display: none; }
-.my-orders-page.mo-glass .mrr-day {
-  flex: 0 0 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  scroll-snap-align: center;
-}
-@media (min-width: 1100px) {
-  /* Wide screens: all 31 days fit, so share the width evenly. */
-  .my-orders-page.mo-glass .mrr-day { flex: 1 0 22px; }
-}
 
 /* ==========================================================================
    Confirmation needed · home card (top 3) + full confirm queue page
@@ -2829,196 +1829,8 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 }
 .my-orders-page.mo-glass .cq-discard { border: 1px solid rgba(31, 18, 6, 0.15); background: var(--adm-surface); color: var(--adm-ink-1); }
 .my-orders-page.mo-glass .cq-apply { border: 0; background: #16a34a; color: #fff; }
-.my-orders-page.mo-glass .cq-apply.has-del { background: #dc2626; }
 .my-orders-page.mo-glass .cq-discard:disabled,
 .my-orders-page.mo-glass .cq-apply:disabled { opacity: 0.6; cursor: wait; }
-
-/* ==========================================================================
-   Orders · stats as a compact label row (separate from tabs + analytics)
-   ========================================================================== */
-.my-orders-page.mo-glass .mo-statstrip {
-  display: flex;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-  gap: 6px;
-  margin: 2px 0 10px;
-  padding: 1px;
-}
-.my-orders-page.mo-glass .mo-statstrip::-webkit-scrollbar { display: none; }
-.my-orders-page.mo-glass .mo-stat {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 32px;
-  padding: 0 11px;
-  border: 1px solid rgba(31, 18, 6, 0.1);
-  border-radius: 999px;
-  background: var(--adm-surface);
-  color: var(--adm-ink-2);
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.my-orders-page.mo-glass .mo-stat svg { color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .mo-stat b {
-  color: var(--adm-ink-1);
-  font-weight: 800;
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .mo-stat-btn { cursor: pointer; }
-.my-orders-page.mo-glass .mo-stat-btn:disabled { cursor: default; opacity: 0.75; }
-.my-orders-page.mo-glass .mo-stat-btn.att {
-  border-color: #ffb972;
-  background: var(--adm-accent-soft);
-  color: var(--adm-accent-ink);
-}
-.my-orders-page.mo-glass .mo-stat-btn.att svg,
-.my-orders-page.mo-glass .mo-stat-btn.att b { color: var(--adm-accent-ink); }
-.my-orders-page.mo-glass .mo-ovcard-ic { color: var(--adm-accent-ink, #9c4f00); flex: none; }
-
-/* Order map · one state at a time + state picker */
-.my-orders-page.mo-glass .mo-map-showing {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 10px;
-  padding: 9px 12px;
-  border-radius: 12px;
-  background: var(--adm-surface-2);
-  border: 1px solid rgba(31, 18, 6, 0.07);
-  font-size: 13px;
-  color: var(--adm-ink-2);
-}
-.my-orders-page.mo-glass .mo-map-showing > svg { color: var(--adm-accent-ink, #9c4f00); flex: none; }
-.my-orders-page.mo-glass .mo-map-showing > span { flex: 1; min-width: 0; }
-.my-orders-page.mo-glass .mo-map-showing b { color: var(--adm-ink-1); }
-.my-orders-page.mo-glass .mo-map-allst {
-  flex: none;
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid rgba(31, 18, 6, 0.12);
-  border-radius: 8px;
-  background: var(--adm-surface);
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--adm-ink-1);
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .mo-map-states {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
-}
-.my-orders-page.mo-glass .mo-map-sh {
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--adm-ink-3);
-  margin-top: 4px;
-}
-.my-orders-page.mo-glass .mo-map-states ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-.my-orders-page.mo-glass .mo-map-st {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border: 1px solid rgba(31, 18, 6, 0.08);
-  border-radius: 10px;
-  background: var(--adm-surface);
-  cursor: pointer;
-  text-align: left;
-}
-.my-orders-page.mo-glass .mo-map-st-n2 {
-  flex: 1;
-  min-width: 0;
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--adm-ink-1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.my-orders-page.mo-glass .mo-map-st small { font-size: 11.5px; color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .mo-map-st b {
-  min-width: 26px;
-  height: 22px;
-  padding: 0 7px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 999px;
-  background: var(--adm-surface-2);
-  color: var(--adm-ink-1);
-  font-size: 12px;
-}
-.my-orders-page.mo-glass .mo-map-st.on {
-  border-color: #ff9f3d;
-  background: var(--adm-accent-soft);
-  box-shadow: inset 3px 0 0 #fb8500;
-}
-.my-orders-page.mo-glass .mo-map-st.on b { background: #fb8500; color: var(--brand-900); }
-
-/* ==========================================================================
-   Track · sectioned UI: icon pill tabs, day-grouped history, card sections
-   ========================================================================== */
-.my-orders-page.mo-glass .mo-trk-tabs {
-  display: flex !important;
-  gap: 6px !important;
-  overflow-x: auto;
-  scrollbar-width: none;
-  border-bottom: 0 !important;
-  padding: 2px 0 10px !important;
-  margin-bottom: 4px !important;
-}
-.my-orders-page.mo-glass .mo-trk-tabs::-webkit-scrollbar { display: none; }
-.my-orders-page.mo-glass .mo-trk-tab {
-  flex: none;
-  display: inline-flex !important;
-  align-items: center;
-  gap: 6px;
-  height: 36px;
-  padding: 0 13px !important;
-  border: 1px solid rgba(31, 18, 6, 0.1) !important;
-  border-radius: 999px !important;
-  background: var(--adm-surface) !important;
-  color: var(--adm-ink-2) !important;
-  font-size: 13px !important;
-  font-weight: 700 !important;
-  white-space: nowrap;
-  box-shadow: none !important;
-}
-.my-orders-page.mo-glass .mo-trk-tab::after { display: none !important; }
-.my-orders-page.mo-glass .mo-trk-tab svg { color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .mo-trk-tab.on {
-  background: #221509 !important;
-  border-color: #221509 !important;
-  color: #fff !important;
-}
-.my-orders-page.mo-glass .mo-trk-tab.on svg { color: #ffb972; }
-.my-orders-page.mo-glass .mo-trk-tab-n {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  display: inline-grid;
-  place-items: center;
-  border-radius: 999px;
-  background: #fb8500;
-  color: var(--brand-900);
-  font-size: 11px;
-  font-weight: 800;
-}
 
 /* Paste zone: a calm, tappable card */
 .my-orders-page.mo-glass .mo-track-plain .mo-paste-dash {
@@ -3072,26 +1884,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 .my-orders-page.mo-glass .mo-phist-row.mo-phist-ok { box-shadow: inset 3px 0 0 #22c55e; }
 .my-orders-page.mo-glass .mo-phist-row.mo-phist-dup { box-shadow: inset 3px 0 0 #f59e0b; }
 .my-orders-page.mo-glass .mo-phist-row.mo-phist-fail { box-shadow: inset 3px 0 0 #ef4444; background: #fffaf5; }
-
-/* Tracked order cards: clear sections like a delivery app */
-.my-orders-page.mo-glass .mo-track-group {
-  border-radius: 16px !important;
-}
-.my-orders-page.mo-glass .mo-track-group-head {
-  border-radius: 14px !important;
-}
-.my-orders-page.mo-glass .mo-track-card {
-  border-radius: 16px !important;
-  border: 1px solid rgba(31, 18, 6, 0.08) !important;
-  box-shadow: 0 6px 18px -14px rgba(31, 18, 6, 0.35) !important;
-  overflow: hidden;
-}
-.my-orders-page.mo-glass .mo-track-card-top {
-  padding-bottom: 10px;
-}
-.my-orders-page.mo-glass .mo-track-card .mo-track-send {
-  border-radius: 12px !important;
-}
 /* The detail body was built for a sheet — give its blocks card sections. */
 .my-orders-page.mo-glass .mo-card-detail .mo-modal-status,
 .my-orders-page.mo-glass .mo-card-detail .aoc-money,
@@ -3106,20 +1898,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
 .my-orders-page.mo-glass .mo-card-detail .track-btn-small svg {
   color: #fff !important;
 }
-
-/* ==========================================================================
-   Orders · separate section containers + day tabs
-   ========================================================================== */
-.my-orders-page.mo-glass .mo-sec {
-  margin: 0 0 12px;
-  padding: 12px;
-  border: 1px solid rgba(31, 18, 6, 0.08);
-  border-radius: 16px;
-  background: var(--adm-surface);
-}
-.my-orders-page.mo-glass .mo-sec-stats .mo-statstrip { margin: 10px 0 0; }
-.my-orders-page.mo-glass .mo-sec-map { padding: 4px 12px; }
-.my-orders-page.mo-glass .mo-sec-map .mo-map { margin: 0 !important; border: 0 !important; }
 .my-orders-page.mo-glass .mo-daytabs {
   display: flex;
   gap: 4px;
@@ -3160,14 +1938,12 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   margin-top: 10px;
   cursor: default;
 }
-.my-orders-page.mo-glass .mo-statstrip::-webkit-scrollbar { display: none; }
 
 /* Orders analytics card: just the day chart + payment bar (the day tabs at
    the top pick the range). */
 .my-orders-page.mo-glass .mo-ovcard .mo-daybars-range,
 .my-orders-page.mo-glass .mo-ovcard .mo-daybars-sep,
-.my-orders-page.mo-glass .mo-ovcard .mo-daybars-tag,
-.my-orders-page.mo-glass .mo-ovcard .mo-vs2-alerts {
+.my-orders-page.mo-glass .mo-ovcard .mo-daybars-tag {
   display: none !important;
 }
 /* Day tabs bar above the phase tabs */
@@ -3303,11 +2079,6 @@ html:has(.my-orders-page.mo-glass) {
   scroll-padding-bottom: 170px;
 }
 
-/* 2.5.8 Target Size (Minimum): small inline controls reach 24px tall. */
-.my-orders-page.mo-glass .mo-map-grip {
-  min-height: 24px;
-}
-
 /* 2.3.3 / 2.2.2: honour "Reduce motion" — no looping or sliding effects. */
 @media (prefers-reduced-motion: reduce) {
   .my-orders-page.mo-glass *,
@@ -3333,282 +2104,7 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .cq-home-title b,
 .my-orders-page.mo-glass .td-now em { background: #fb8500 !important; color: var(--brand-900) !important; }
 .my-orders-page.mo-glass .an2-mrr-leg-live { background: #b91c1c !important; color: #fff !important; }
-/* 2.5.8: Visitors search field. */
-.my-orders-page.mo-glass .vzi-search input { min-height: 24px; }
-
-/* ==========================================================================
-   Users tab — Swiggy-style customer cards + WhatsApp remind panel
-   ========================================================================== */
-.my-orders-page.mo-glass .umc-chips {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding: 2px 1px 4px;
-  margin-bottom: 2px;
-}
-.my-orders-page.mo-glass .umc-chips::-webkit-scrollbar { display: none; }
-.my-orders-page.mo-glass .umc-chip {
-  flex: none;
-  min-height: 32px;
-  padding: 0 14px;
-  border-radius: 999px;
-  border: 1px solid var(--adm-hairline);
-  background: var(--adm-surface);
-  color: var(--adm-ink-2);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
-}
-.my-orders-page.mo-glass .umc-chip.on {
-  background: var(--adm-ink-1);
-  border-color: var(--adm-ink-1);
-  color: var(--adm-surface);
-}
-
-.my-orders-page.mo-glass .um-row.umc {
-  gap: 0;
-  padding: 0;
-  border-radius: 18px;
-  border: 1px solid var(--adm-hairline);
-  background: var(--adm-surface);
-  box-shadow: 0 1px 2px rgba(31, 18, 6, 0.04), 0 8px 24px -16px rgba(31, 18, 6, 0.18);
-  overflow: hidden;
-  animation: umcIn 0.32s cubic-bezier(0.22, 1, 0.36, 1) both;
-  transition: box-shadow 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
-}
-.my-orders-page.mo-glass.mo-dark .um-row.umc { box-shadow: none; }
-.my-orders-page.mo-glass .um-row.umc.has-wallet { border-color: rgba(22, 163, 74, 0.22); }
-.my-orders-page.mo-glass .um-row.umc.is-open {
-  border-color: rgba(22, 163, 74, 0.45);
-  box-shadow: 0 10px 30px -18px rgba(22, 163, 74, 0.55);
-}
 @keyframes umcIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-
-.my-orders-page.mo-glass .umc-top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 14px 10px;
-}
-.my-orders-page.mo-glass .umc-av {
-  flex: none;
-  width: 42px;
-  height: 42px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: 0.02em;
-  color: hsl(var(--umc-h) 55% 28%);
-  background: hsl(var(--umc-h) 70% 92%);
-}
-.my-orders-page.mo-glass.mo-dark .umc-av {
-  color: hsl(var(--umc-h) 70% 82%);
-  background: hsl(var(--umc-h) 30% 22%);
-}
-.my-orders-page.mo-glass .umc-id { flex: 1; min-width: 0; }
-.my-orders-page.mo-glass .umc-name {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 15px;
-  font-weight: 800;
-  color: var(--adm-ink-1);
-}
-.my-orders-page.mo-glass .umc-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.my-orders-page.mo-glass .umc-tag {
-  flex: none;
-  font-style: normal;
-  font-size: 10.5px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  padding: 2px 7px;
-  border-radius: 6px;
-  color: var(--adm-good-ink);
-  background: rgba(22, 163, 74, 0.1);
-}
-.my-orders-page.mo-glass .umc-sub {
-  margin-top: 2px;
-  font-size: 12.5px;
-  color: var(--adm-ink-3);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.my-orders-page.mo-glass .umc-wal {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  line-height: 1.15;
-}
-.my-orders-page.mo-glass .umc-wal-l {
-  font-size: 10.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--adm-ink-3);
-}
-.my-orders-page.mo-glass .umc-wal b {
-  font-size: 17px;
-  font-weight: 800;
-  color: var(--adm-good-ink);
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .umc-held {
-  margin-top: 3px;
-  font-size: 11px;
-  font-weight: 700;
-  padding: 1px 7px;
-  border-radius: 999px;
-  color: var(--adm-ink-2);
-  background: var(--adm-surface-2);
-}
-.my-orders-page.mo-glass .umc-held.warn { color: #92400e; background: #fef3c7; }
-.my-orders-page.mo-glass .umc-held.urgent { color: var(--adm-bad-ink); background: rgba(220, 38, 38, 0.1); }
-.my-orders-page.mo-glass.mo-dark .umc-held.warn { color: #fcd34d; background: rgba(245, 158, 11, 0.14); }
-
-.my-orders-page.mo-glass .umc-stats {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0 14px;
-  padding: 9px 12px;
-  border-radius: 12px;
-  background: var(--adm-surface-2);
-  font-size: 12.5px;
-  color: var(--adm-ink-3);
-  white-space: nowrap;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.my-orders-page.mo-glass .umc-stats b { color: var(--adm-ink-1); font-weight: 800; font-variant-numeric: tabular-nums; }
-.my-orders-page.mo-glass .umc-stats i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: 0.6; flex: none; }
-
-.my-orders-page.mo-glass .umc-foot {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 14px 12px;
-}
-.my-orders-page.mo-glass .umc-when {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
-  color: var(--adm-ink-3);
-}
-.my-orders-page.mo-glass .umc-when > span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.my-orders-page.mo-glass .umc-reminded { color: var(--adm-good-ink) !important; font-weight: 700; }
-.my-orders-page.mo-glass .umc-acts { display: flex; gap: 8px; flex: none; }
-.my-orders-page.mo-glass .umc-adj,
-.my-orders-page.mo-glass .umc-wa {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 0 12px;
-  border-radius: 12px;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 800;
-  cursor: pointer;
-  transition: background 0.18s ease, transform 0.12s ease, box-shadow 0.18s ease;
-}
-.my-orders-page.mo-glass .umc-adj {
-  border: 1px solid var(--adm-hairline);
-  background: var(--adm-surface);
-  color: var(--adm-ink-1);
-}
-.my-orders-page.mo-glass .umc-wa {
-  border: 0;
-  background: #15803d;
-  color: #fff;
-  box-shadow: 0 6px 16px -8px rgba(21, 128, 61, 0.7);
-}
-.my-orders-page.mo-glass .umc-adj:active,
-.my-orders-page.mo-glass .umc-wa:active,
-.my-orders-page.mo-glass .umc-send:active { transform: scale(0.96); }
-.my-orders-page.mo-glass .umc-wa-caret { transition: transform 0.22s ease; opacity: 0.85; }
-.my-orders-page.mo-glass .umc-wa.on .umc-wa-caret { transform: rotate(180deg); }
-
-.my-orders-page.mo-glass .umc-remind { overflow: hidden; }
-.my-orders-page.mo-glass .umc-remind-in {
-  margin: 0 10px 10px;
-  padding: 12px;
-  border-radius: 14px;
-  background: rgba(22, 163, 74, 0.07);
-  border: 1px dashed rgba(22, 163, 74, 0.35);
-}
-.my-orders-page.mo-glass .umc-tpls { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-.my-orders-page.mo-glass .umc-tpl {
-  flex: none;
-  min-height: 30px;
-  padding: 0 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(22, 163, 74, 0.3);
-  background: var(--adm-surface);
-  color: var(--adm-good-ink);
-  font: inherit;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .umc-tpl.on { background: #15803d; border-color: #15803d; color: #fff; }
-.my-orders-page.mo-glass .umc-preview {
-  margin: 10px 0;
-  padding: 10px 12px;
-  border-radius: 4px 12px 12px 12px;
-  background: var(--adm-surface);
-  font-size: 13px;
-  line-height: 1.45;
-  color: var(--adm-ink-1);
-  overflow-wrap: anywhere;
-  box-shadow: 0 1px 2px rgba(31, 18, 6, 0.06);
-}
-.my-orders-page.mo-glass .umc-remind-foot { display: flex; align-items: center; gap: 10px; }
-.my-orders-page.mo-glass .umc-remind-note { flex: 1; font-size: 11.5px; color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .umc-send {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 12px;
-  background: #15803d;
-  color: #fff;
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 800;
-  cursor: pointer;
-}
-@media (max-width: 360px) {
-  .my-orders-page.mo-glass .umc-adj { padding: 0 10px; }
-}
-
-/* Users card footer: buttons share the row; reminded note sits above. */
-.my-orders-page.mo-glass .umc-foot { flex-wrap: wrap; gap: 8px; }
-.my-orders-page.mo-glass .umc-reminded {
-  flex-basis: 100%;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 12px;
-}
-.my-orders-page.mo-glass .umc-acts { flex: 1; }
-.my-orders-page.mo-glass .umc-adj { flex: 1; justify-content: center; }
-.my-orders-page.mo-glass .umc-wa { flex: 1.5; justify-content: center; }
-.my-orders-page.mo-glass .umc-stats span { display: inline-flex; align-items: center; gap: 4px; }
-.my-orders-page.mo-glass .um .um-filters { margin-top: 2px; }
-.my-orders-page.mo-glass .umc-stats { gap: 7px; padding: 8px 10px; font-size: 12px; }
 
 /* Status tabs + day range share one row: tabs scroll on the left, the day
    control sits on the right (segmented on desktop, dropdown on phones). */
@@ -3721,9 +2217,6 @@ html:has(.my-orders-page.mo-glass) {
 @media (min-width: 1024px) {
   .my-orders-page.mo-glass .mo-dayctl .mo-daytab.on::after { bottom: -4px; }
 }
-.my-orders-page.mo-glass .mo-gear.on { color: var(--adm-accent-ink); background: var(--adm-accent-soft); }
-.my-orders-page.mo-glass .mo-gear svg { transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1); }
-.my-orders-page.mo-glass .mo-gear.on svg { transform: rotate(60deg); }
 
 /* Confirm orders as a page (was a full-screen pop-over). */
 .my-orders-page.mo-glass .cq-page.as-tab {
@@ -3758,194 +2251,6 @@ html:has(.my-orders-page.mo-glass) {
   position: fixed;
   z-index: 400;
 }
-
-/* Settings hub */
-.my-orders-page.mo-glass .st-page {
-  max-width: 760px;
-  margin: 0 auto;
-  padding: 4px 0 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  animation: umcIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.my-orders-page.mo-glass .st-h {
-  margin: 0 0 8px 4px;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--adm-ink-3);
-}
-.my-orders-page.mo-glass .st-list {
-  border-radius: 18px;
-  border: 1px solid var(--adm-hairline);
-  background: var(--adm-surface);
-  overflow: hidden;
-}
-.my-orders-page.mo-glass .st-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 64px;
-  padding: 10px 14px;
-  border: 0;
-  border-top: 1px solid var(--adm-hairline);
-  background: transparent;
-  color: var(--adm-ink-1);
-  font: inherit;
-  text-align: left;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-.my-orders-page.mo-glass .st-list > .st-row:first-child { border-top: 0; }
-.my-orders-page.mo-glass .st-row:hover { background: var(--adm-surface-2); }
-.my-orders-page.mo-glass .st-row:active { background: var(--adm-surface-2); }
-.my-orders-page.mo-glass .st-ic {
-  flex: none;
-  width: 38px;
-  height: 38px;
-  border-radius: 12px;
-  display: grid;
-  place-items: center;
-}
-.my-orders-page.mo-glass .st-ic.tone-or { color: var(--adm-accent-ink, #9c4f00); background: #ffe8cf; }
-.my-orders-page.mo-glass .st-ic.tone-gr { color: #15803d; background: #dcfce7; }
-.my-orders-page.mo-glass .st-ic.tone-bl { color: #1d4ed8; background: #ede7e2; }
-.my-orders-page.mo-glass .st-ic.tone-pk { color: #be185d; background: #fce7f3; }
-.my-orders-page.mo-glass .st-ic.tone-vi { color: #6d28d9; background: #f1ebe5; }
-.my-orders-page.mo-glass .st-ic.tone-ye { color: #a16207; background: #fef9c3; }
-.my-orders-page.mo-glass .st-ic.tone-sl { color: #4b3d2f; background: #f2e5d8; }
-.my-orders-page.mo-glass .st-ic.tone-rd { color: #b91c1c; background: #fee2e2; }
-.my-orders-page.mo-glass.mo-dark .st-ic { background: rgba(255, 255, 255, 0.07); filter: brightness(1.6); }
-.my-orders-page.mo-glass .st-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.my-orders-page.mo-glass .st-txt b { font-size: 14.5px; font-weight: 800; color: var(--adm-ink-1); }
-.my-orders-page.mo-glass .st-txt small { font-size: 12.5px; color: var(--adm-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.my-orders-page.mo-glass .st-count {
-  flex: none;
-  min-width: 24px;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 999px;
-  display: inline-grid;
-  place-items: center;
-  font-size: 11.5px;
-  font-weight: 800;
-  color: var(--brand-900);
-  background: #fb8500;
-}
-.my-orders-page.mo-glass .st-go { flex: none; color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .st-danger .st-txt b { color: var(--adm-bad-ink); }
-.my-orders-page.mo-glass .st-switch {
-  flex: none;
-  width: 44px;
-  height: 26px;
-  border-radius: 999px;
-  background: var(--adm-surface-2);
-  border: 1px solid var(--adm-hairline);
-  position: relative;
-  transition: background 0.2s ease;
-}
-.my-orders-page.mo-glass .st-switch i {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(31, 18, 6, 0.3);
-  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.my-orders-page.mo-glass .st-switch.on { background: #15803d; border-color: #15803d; }
-.my-orders-page.mo-glass .st-switch.on i { transform: translateX(18px); }
-@media (min-width: 1024px) {
-  .my-orders-page.mo-glass .st-page { display: grid; grid-template-columns: 1fr 1fr; align-items: start; max-width: 1100px; }
-  .my-orders-page.mo-glass .st-page > .st-group:first-child { grid-row: span 2; }
-}
-
-/* Settings v2: full width, searchable, grouped cards in a responsive grid. */
-.my-orders-page.mo-glass .st-page,
-.my-orders-page.mo-glass .st-page:is(*) {
-  display: flex !important;
-  flex-direction: column;
-  gap: 14px;
-  max-width: none !important;
-  width: 100%;
-  margin: 0;
-  padding: 2px 0 28px;
-}
-.my-orders-page.mo-glass .st-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  height: 46px;
-  padding: 0 14px;
-  border-radius: 14px;
-  border: 1px solid var(--adm-hairline);
-  background: var(--adm-surface);
-  color: var(--adm-ink-3);
-}
-.my-orders-page.mo-glass .st-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  outline: none;
-  background: transparent;
-  font: inherit;
-  font-size: 14.5px;
-  color: var(--adm-ink-1);
-}
-.my-orders-page.mo-glass .st-search:focus-within { border-color: rgba(251, 133, 0, 0.5); box-shadow: 0 0 0 3px rgba(251, 133, 0, 0.12); }
-.my-orders-page.mo-glass .st-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 14px;
-  align-items: start;
-}
-@media (min-width: 720px) {
-  .my-orders-page.mo-glass .st-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (min-width: 1280px) {
-  .my-orders-page.mo-glass .st-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-.my-orders-page.mo-glass .st-page > .st-group:first-child { grid-row: auto; }
-.my-orders-page.mo-glass .st-group {
-  border-radius: 18px;
-  border: 1px solid var(--adm-hairline);
-  background: var(--adm-surface);
-  overflow: hidden;
-  min-width: 0;
-}
-.my-orders-page.mo-glass .st-group .st-h {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin: 0;
-  padding: 12px 14px 10px;
-  border-bottom: 1px solid var(--adm-hairline);
-  background: var(--adm-surface-2);
-}
-.my-orders-page.mo-glass .st-group .st-h span {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--adm-ink-3);
-  letter-spacing: 0;
-}
-.my-orders-page.mo-glass .st-group .st-list {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-.my-orders-page.mo-glass .st-empty {
-  margin: 8px 0;
-  text-align: center;
-  font-size: 13.5px;
-  color: var(--adm-ink-3);
-}
-.my-orders-page.mo-glass .st-page { align-items: stretch !important; }
 
 /* Confirm card: set any other status (staged like Accept / Reject) */
 .my-orders-page.mo-glass .cq-status {
@@ -4267,54 +2572,6 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .cq-risk-row.k-cancelled .cq-risk-st { color: var(--adm-accent-ink, #9c4f00); }
 .my-orders-page.mo-glass .cq-risk-more { padding-top: 4px; font-size: 12px; color: var(--adm-ink-3); }
 .my-orders-page.mo-glass.mo-dark .cq-risk-row.k-cancelled .cq-risk-st { color: #fbbf24; }
-
-/* Home: Today checklist */
-.my-orders-page.mo-glass .td-card {
-  margin: 0 0 14px;
-  padding: 14px;
-  border: 1px solid var(--adm-line, rgba(31, 18, 6, 0.1));
-  border-radius: 16px;
-  background: var(--adm-surface);
-}
-.my-orders-page.mo-glass .td-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
-.my-orders-page.mo-glass .td-h b { display: block; font-size: 16px; color: var(--adm-ink-1); }
-.my-orders-page.mo-glass .td-h small { font-size: 12.5px; color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .td-prog {
-  min-width: 44px; height: 28px; padding: 0 10px;
-  display: grid; place-items: center;
-  border-radius: 99px; background: var(--adm-surface-2);
-  font-size: 12.5px; font-weight: 800; color: var(--adm-ink-2);
-}
-.my-orders-page.mo-glass .td-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.my-orders-page.mo-glass .td-list .td-row {
-  width: 100%;
-  display: flex; align-items: center; gap: 12px;
-  min-height: 56px; padding: 8px 10px;
-  border: 1px solid var(--adm-line, rgba(31, 18, 6, 0.08));
-  border-radius: 12px;
-  background: var(--adm-surface);
-  color: var(--adm-ink-1);
-  font: inherit; text-align: left; cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
-}
-.my-orders-page.mo-glass .td-list .td-row:hover { border-color: var(--adm-accent, #fb8500); }
-.my-orders-page.mo-glass .td-list .td-row.next { border-color: #ffb972; background: #fff6ec; }
-.my-orders-page.mo-glass .td-list .td-row.done { opacity: 0.62; }
-.my-orders-page.mo-glass .td-step {
-  flex: none; width: 28px; height: 28px; display: grid; place-items: center;
-  border-radius: 50%; background: var(--adm-surface-2);
-  font-size: 13px; font-weight: 800; color: var(--adm-ink-2);
-}
-.my-orders-page.mo-glass .td-row.next .td-step { background: #fb8500; color: var(--brand-900); }
-.my-orders-page.mo-glass .td-row.done .td-step { background: #dcfce7; color: #15803d; }
-.my-orders-page.mo-glass .td-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.my-orders-page.mo-glass .td-t b { font-size: 14px; }
-.my-orders-page.mo-glass .td-t small { font-size: 12px; color: var(--adm-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.my-orders-page.mo-glass .td-n { font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.my-orders-page.mo-glass .td-row.done .td-n { color: var(--adm-ink-3); }
-.my-orders-page.mo-glass .td-go { flex: none; color: var(--adm-ink-3); }
-.my-orders-page.mo-glass.mo-dark .td-row.next { background: rgb(249 115 22 / 0.12); border-color: rgb(249 115 22 / 0.45); }
-.my-orders-page.mo-glass.mo-dark .td-row.done .td-step { background: rgb(22 163 74 / 0.2); color: #4ade80; }
 .my-orders-page.mo-glass .td-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   margin: 0 0 10px; padding: 10px 12px;
@@ -4485,99 +2742,6 @@ html:has(.my-orders-page.mo-glass) {
   accent-color: var(--adm-accent-ink);
   cursor: pointer;
 }
-
-/* ============================================================================
-   Analytics timeframe bar (top of Home) + date chip on every card
-   ========================================================================== */
-.my-orders-page.mo-glass .an-tf {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px 16px;
-  margin: 0 0 16px;
-  padding: 10px 12px;
-  border-radius: 16px;
-  background: var(--adm-glass-strong);
-  border: 1px solid var(--adm-glass-line);
-  box-shadow: var(--adm-shadow-card);
-}
-.my-orders-page.mo-glass .an-tf-seg {
-  display: inline-flex;
-  padding: 3px;
-  border-radius: 11px;
-  background: rgba(31, 18, 6, 0.05);
-  border: 1px solid var(--adm-hairline);
-}
-.my-orders-page.mo-glass.mo-dark .an-tf-seg { background: rgba(255, 255, 255, 0.05); }
-.my-orders-page.mo-glass .an-tf-opt {
-  height: 32px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--adm-ink-2);
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .an-tf-opt.on {
-  background: var(--adm-surface);
-  color: var(--adm-accent-ink);
-  box-shadow: 0 1px 3px rgba(31, 18, 6, 0.12);
-}
-.my-orders-page.mo-glass .an-tf-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-.my-orders-page.mo-glass .an-tf-arrow {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  border: 1px solid var(--adm-hairline);
-  background: var(--adm-surface);
-  color: var(--adm-ink-1);
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .an-tf-arrow:disabled { opacity: 0.35; cursor: default; }
-.my-orders-page.mo-glass .an-tf-label {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.2;
-}
-.my-orders-page.mo-glass .an-tf-label b {
-  font-size: 15px;
-  color: var(--adm-ink-1);
-}
-.my-orders-page.mo-glass .an-tf-label small {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--adm-ink-2);
-  white-space: nowrap;
-}
-.my-orders-page.mo-glass .an-tf-now {
-  height: 30px;
-  padding: 0 10px;
-  border-radius: 9px;
-  border: 0;
-  background: var(--adm-accent-soft);
-  color: var(--adm-accent-ink);
-  font-size: 12px;
-  font-weight: 700;
-  cursor: pointer;
-  white-space: nowrap;
-}
 .my-orders-page.mo-glass .an-range-chip {
   display: inline-flex;
   align-items: center;
@@ -4606,50 +2770,8 @@ html:has(.my-orders-page.mo-glass) {
   .my-orders-page.mo-glass .an3-main > .an3-side { order: -1; }
 }
 @media (max-width: 720px) {
-  .my-orders-page.mo-glass .an-tf { padding: 8px; gap: 8px; border-radius: 14px; }
-  .my-orders-page.mo-glass .an-tf-seg { width: 100%; }
-  .my-orders-page.mo-glass .an-tf-opt { flex: 1; padding: 0 6px; font-size: 12.5px; }
-  .my-orders-page.mo-glass .an-tf-nav { width: 100%; }
-  .my-orders-page.mo-glass .an-tf-label { flex: 1; align-items: center; text-align: center; }
   .my-orders-page.mo-glass .an3-view-head { flex-wrap: wrap; }
   .my-orders-page.mo-glass .an3-view-head .an-range-chip { order: 3; flex-basis: auto; margin: 4px 0 0; }
-}
-
-/* ============================================================================
-   Today stats: one compact row (4 across on every screen)
-   ========================================================================== */
-.my-orders-page.mo-glass .an2 .td-tiles {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-}
-.my-orders-page.mo-glass .an2 .td-tiles > .td-tile {
-  padding: 10px 12px !important;
-  min-width: 0;
-}
-.my-orders-page.mo-glass .an2 .td-tile .td-top { gap: 6px; }
-.my-orders-page.mo-glass .an2 .td-tile .td-ic { width: 22px; height: 22px; }
-.my-orders-page.mo-glass .an2 .td-tile .td-k { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.my-orders-page.mo-glass .an2 .td-tile .td-k-suffix { display: none; }
-.my-orders-page.mo-glass .an2 .td-tile .td-v {
-  font-size: 20px !important;
-  margin-top: 4px !important;
-  line-height: 1.15;
-  white-space: nowrap;
-}
-.my-orders-page.mo-glass .an2 .td-tile .td-meta { margin-top: 4px; min-height: 0; }
-.my-orders-page.mo-glass .an2 .td-tile .td-chip { font-size: 11px; padding: 1px 6px; }
-.my-orders-page.mo-glass .an2 .td-tile .td-chip-long { display: none; }
-.my-orders-page.mo-glass .an2 .td-tile .td-chip-short { display: inline; }
-.my-orders-page.mo-glass .an2 .td-tile .td-bar { margin: 6px 0 4px; height: 3px; }
-.my-orders-page.mo-glass .an2 .td-tile .td-pred { font-size: 11.5px; gap: 4px; }
-.my-orders-page.mo-glass .an2 .td-tile .td-pred span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 720px) {
-  .my-orders-page.mo-glass .an2 .td-tiles > .td-tile { padding: 8px 7px !important; }
-  .my-orders-page.mo-glass .an2 .td-tile .td-ic { display: none; }
-  .my-orders-page.mo-glass .an2 .td-tile .td-k { font-size: 11px; }
-  .my-orders-page.mo-glass .an2 .td-tile .td-v { font-size: 15.5px !important; }
-  .my-orders-page.mo-glass .an2 .td-tile .td-chip { font-size: 10px; padding: 0 4px; }
-  .my-orders-page.mo-glass .an2 .td-tile .td-chip-short { display: none; }
-  .my-orders-page.mo-glass .an2 .td-tile .td-pred { flex-direction: column; align-items: flex-start; font-size: 10.5px; gap: 0; }
 }
 
 /* ── Visitors by hour (under Orders by hour) ── */
@@ -4708,17 +2830,6 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .vh-empty { padding: 18px 0; font-size: 12.5px; color: var(--adm-ink-3); }
 @media (max-width: 720px) {
   .my-orders-page.mo-glass .vh-bars { gap: 2px; height: 80px; }
-}
-@media (max-width: 720px) {
-  .my-orders-page.mo-glass .an2 .td-tile .td-pred { min-width: 0; }
-  .my-orders-page.mo-glass .an2 .td-tile .td-pred > span {
-    display: block !important;
-    max-width: 100% !important;
-    font-size: 9.5px !important;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
 }
 .my-orders-page.mo-glass .vh-dot.ab,
 .my-orders-page.mo-glass .vh-stack i.ab { background: #f59e0b; opacity: 0.75; }
@@ -4863,17 +2974,6 @@ html:has(.my-orders-page.mo-glass) {
   max-width: 100% !important;
   box-sizing: border-box;
 }
-.my-orders-page.mo-glass .mo-insights .mo-ovcard-head {
-  min-width: 0;
-  flex-wrap: nowrap;
-}
-.my-orders-page.mo-glass .mo-insights .mo-ovcard-sub {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.my-orders-page.mo-glass .mo-insights .mo-ovcard-toggle { flex: none; margin-left: auto; }
 .my-orders-page.mo-glass .mo-pickbar.is-folded { padding: 0 !important; border: 0 !important; margin: 0 !important; }
 .my-orders-page.mo-glass .mo-viewbar { margin: 6px 0 8px !important; }
 @media (max-width: 720px) {
@@ -4905,8 +3005,6 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .vh-col.tapped { background: rgba(251, 133, 0, 0.1); box-shadow: inset 0 0 0 1.5px rgba(251, 133, 0, 0.55); }
 .my-orders-page.mo-glass .td-hours .td-hr,
 .my-orders-page.mo-glass .vh-bars .vh-col { transition: opacity 0.15s ease; -webkit-tap-highlight-color: transparent; }
-.my-orders-page.mo-glass .td-panel,
-.my-orders-page.mo-glass .td-panel * { -webkit-tap-highlight-color: transparent; }
 
 /* Bulk WhatsApp: Auto next switch + notices */
 .bulk-wa-auto {
@@ -5221,20 +3319,6 @@ html:has(.my-orders-page.mo-glass) {
 }
 .mo-sms-auto-list li { padding: 4px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
 .mo-sms-auto-list li span { opacity: 0.75; font-family: ui-monospace, monospace; }
-
-/* ── Dark mode fixes: Today tiles, Compared panel, Confirmation card ───── */
-.my-orders-page.mo-glass.mo-dark .td-tiles > .td-tile:first-child,
-.my-orders-page.mo-glass.mo-dark .td-tile:first-child {
-  background: linear-gradient(160deg, rgba(251, 133, 0, 0.16) 0%, rgba(251, 133, 0, 0) 65%), var(--adm-surface) !important;
-  border-color: rgba(255, 159, 61, 0.22) !important;
-}
-.my-orders-page.mo-glass.mo-dark .td-tiles > .td-tile:hover { background: rgba(255, 255, 255, 0.03) !important; }
-.my-orders-page.mo-glass.mo-dark .td-panel > .td-card + .td-card {
-  border-left-color: rgba(255, 255, 255, 0.08) !important;
-  background: linear-gradient(180deg, rgba(251, 133, 0, 0.08), rgba(251, 133, 0, 0) 70%) !important;
-}
-.my-orders-page.mo-glass.mo-dark .td-fc-row { border-color: rgba(255, 255, 255, 0.07) !important; color: var(--adm-ink-2); }
-.my-orders-page.mo-glass.mo-dark .td-fc-row b { color: var(--adm-ink-1) !important; }
 .my-orders-page.mo-glass.mo-dark .cq-home {
   border-color: rgba(255, 159, 61, 0.28) !important;
   background: linear-gradient(180deg, rgba(251, 133, 0, 0.14) 0%, var(--adm-surface) 75%) !important;
@@ -5301,16 +3385,6 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass.mo-dark .vc-sum-ab, .my-orders-page.mo-glass.mo-dark .vc-badge.ab { color: #fbbf24; }
 .my-orders-page.mo-glass.mo-dark .vc-sum-ok, .my-orders-page.mo-glass.mo-dark .vc-badge.ok { color: #34d399; }
 .my-orders-page.mo-glass.mo-dark .vc-offer { color: #ffb972; background: rgba(255, 159, 61, 0.14); }
-
-/* Gross profit tile → dashed link that opens profit by book */
-.my-orders-page.mo-glass .td-k-link {
-  all: unset;
-  cursor: pointer;
-  border-bottom: 1.5px dashed currentColor;
-  line-height: 1.25;
-}
-.my-orders-page.mo-glass .td-k-link:hover { color: var(--adm-accent-ink, #9c4f00); }
-.my-orders-page.mo-glass .td-k-link:focus-visible { outline: 2px solid #fb8500; outline-offset: 2px; border-radius: 3px; }
 .gp { display: flex; flex-direction: column; gap: 12px; }
 .gp-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--pb-line, #f2e5d8); border-radius: 12px; overflow: hidden; }
 .gp-sum > div { padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
@@ -5390,7 +3464,6 @@ html:has(.my-orders-page.mo-glass) {
   pointer-events: none;
 }
 .my-orders-page.mo-glass .an3-main.an3-main .an2-card-title { font-size: 15px !important; }
-.my-orders-page.mo-glass .an3-side.an3-side .an2-proj-tile { background: #fffaf4 !important; }
 @media (max-width: 1100px) {
   .my-orders-page.mo-glass .an3-side.an3-side { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -5411,7 +3484,6 @@ html:has(.my-orders-page.mo-glass) {
   border-color: rgba(255, 159, 61, 0.25) !important;
   box-shadow: none !important;
 }
-.my-orders-page.mo-glass.mo-dark .an3-side.an3-side .an2-proj-tile { background: rgba(255, 255, 255, 0.04) !important; }
 
 /* Orders: state / city filter beside the collapse / expand toggle */
 .my-orders-page.mo-glass .mo-viewbar-r { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -5471,73 +3543,6 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .mo-bm-badge { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px; border-radius: 999px; background: rgba(225, 29, 72, 0.1); color: #be123c; font-size: 13px; }
 .my-orders-page.mo-glass .mo-bm-badge b { font-weight: 800; }
 .my-orders-page.mo-glass.mo-dark .mo-bm-badge { background: rgba(251, 113, 133, 0.14); color: #fda4af; }
-
-/* ==========================================================================
-   Live month run-rate · restructured
-   Stats: one even row on desktop, 3+2 on tablets, 2-up on phones.
-   Chart: y axis with round values + gridlines, x axis of days that always
-   fits the plot width, a "today / play" marker instead of the 1–31 strip.
-   ========================================================================== */
-.my-orders-page.mo-glass .rr-ins-grid,
-.my-orders-page.mo-glass .an3-main .rr-ins-grid {
-  display: grid !important;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) !important;
-  gap: 0 !important;
-  border: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
-  border-radius: 14px !important;
-  overflow: hidden;
-  background: var(--adm-surface) !important;
-  margin: 0 0 14px !important;
-}
-.my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile,
-.my-orders-page.mo-glass .an3-main .rr-ins-grid > .rr-ins-tile {
-  display: flex !important;
-  flex-direction: column;
-  min-width: 0;
-  padding: 12px 14px !important;
-  border: 0 !important;
-  border-left: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
-}
-@media (min-width: 1181px) {
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile { grid-column: auto !important; }
-}
-.my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:first-child { border-left: 0 !important; }
-.my-orders-page.mo-glass .rr-ins-k { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.my-orders-page.mo-glass .an3-main .rr-ins-v { font-size: 22px !important; line-height: 1.15; margin-top: 4px !important; }
-.my-orders-page.mo-glass .rr-ins-x { display: block !important; line-height: 1.35; }
-
-@media (max-width: 1180px) {
-  .my-orders-page.mo-glass .rr-ins-grid,
-  .my-orders-page.mo-glass .an3-main .rr-ins-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile { grid-column: span 2 !important; }
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(n + 4) {
-    grid-column: span 3 !important;
-    border-top: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
-  }
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(4) { border-left: 0 !important; }
-}
-@media (max-width: 640px) {
-  .my-orders-page.mo-glass .rr-ins-grid,
-  .my-orders-page.mo-glass .an3-main .rr-ins-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile,
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(n + 4) {
-    grid-column: span 1 !important;
-    padding: 10px 12px !important;
-    border-left: 0 !important;
-    border-top: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
-  }
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(even) {
-    border-left: 1px solid var(--adm-hairline, rgba(148, 163, 184, 0.2)) !important;
-  }
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:nth-child(-n + 2) { border-top: 0 !important; }
-  .my-orders-page.mo-glass .rr-ins-grid > .rr-ins-tile:last-child { grid-column: 1 / -1 !important; }
-  .my-orders-page.mo-glass .an3-main .rr-ins-v { font-size: 19px !important; }
-  .my-orders-page.mo-glass .an3-main .rr-ins-x { font-size: 11px !important; }
-}
-/* Sub-lines stay visible on phones too: they're the context for the number. */
-@media (max-width: 1023px) {
-  .my-orders-page.mo-glass .an3-main .rr-ins-x { display: block !important; }
-}
 
 /* Play row */
 .my-orders-page.mo-glass .mrr-bar {
@@ -5788,14 +3793,6 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .sx-meter.good i { background: #1b8a4a; }
 .my-orders-page.mo-glass .sx-meter.bad i { background: #d6453d; }
 .my-orders-page.mo-glass .sx-meter.c1 i { background: #fb8500; }
-.my-orders-page.mo-glass .sx-cap {
-  grid-column: 1 / -1;
-  margin: 0;
-  padding: 8px 16px 10px;
-  border-top: 1px solid var(--g-hairline, #eee8e2);
-  color: var(--g-ink-3);
-  font-size: 11.5px;
-}
 .my-orders-page.mo-glass.mo-dark .sx-card { box-shadow: none; border: 1px solid var(--g-hairline); }
 
 /* Card header (title, dates, pace, what the change compares to) */
@@ -6631,7 +4628,6 @@ html:has(.my-orders-page.mo-glass) {
     flex-direction: column;
     align-items: center;
   }
-  .my-orders-page.mo-glass .mh-mark { color: var(--adm-accent-ink, #9c4f00); margin-bottom: 14px; }
   .my-orders-page.mo-glass .mh-greet {
     margin: 0 0 6px;
     font-family: inherit;
@@ -7158,21 +5154,6 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .an3-view-head { background: none !important; border: 0 !important; box-shadow: none !important; padding-left: 2px !important; }
 .my-orders-page.mo-glass .an3-view-title { font-size: 18px !important; font-weight: 800 !important; color: var(--cs-ink) !important; }
 .my-orders-page.mo-glass .an3-view-title::before { display: none !important; }
-.my-orders-page.mo-glass .an3-view .an2-acc-head .an2-card-total {
-  background: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
-  padding: 0 !important;
-  font-size: 22px !important;
-  font-weight: 700 !important;
-  color: var(--cs-ink) !important;
-}
-.my-orders-page.mo-glass .an3-view .an2-bar-track,
-.my-orders-page.mo-glass.mo-dark .an3-view .an2-bar-track {
-  background: none !important;
-  border: 0 !important;
-  box-shadow: none !important;
-}
 
 /* ============================================================================
    No boxes inside analytics cards (Fulfilment, Products, Customers).
@@ -7555,88 +5536,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #17100a; }
   .my-orders-page.mo-glass .sx-kv-bars .sx-head { padding-left: 14px; padding-right: 14px; }
 }
 
-/* ── Team notes: badge filters, category colours, smart chips ── */
-.my-orders-page.mo-glass .mo-notes { --nt-slate: #836f5a; --nt-blue: #2563eb; --nt-violet: #7c3aed; --nt-green: #16a34a; --nt-amber: #d97706; --nt-rose: #e11d48; --nt-teal: #0d9488; }
-.my-orders-page.mo-glass .mo-notes .tone-slate { --nt: var(--nt-slate); }
-.my-orders-page.mo-glass .mo-notes .tone-blue { --nt: var(--nt-blue); }
-.my-orders-page.mo-glass .mo-notes .tone-violet { --nt: var(--nt-violet); }
-.my-orders-page.mo-glass .mo-notes .tone-green { --nt: var(--nt-green); }
-.my-orders-page.mo-glass .mo-notes .tone-amber { --nt: var(--nt-amber); }
-.my-orders-page.mo-glass .mo-notes .tone-rose { --nt: var(--nt-rose); }
-.my-orders-page.mo-glass .mo-notes .tone-teal { --nt: var(--nt-teal); }
-
-.my-orders-page.mo-glass .mo-note-tags {
-  display: flex; align-items: center; gap: 6px; overflow-x: auto; scrollbar-width: none;
-  margin: 2px 0 12px; padding: 2px 0;
-}
-.my-orders-page.mo-glass .mo-note-tags::-webkit-scrollbar { display: none; }
-.my-orders-page.mo-glass .mo-note-tag {
-  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 999px; cursor: pointer;
-  font: 600 13px/1 var(--lab-sans), sans-serif; color: var(--adm-ink-2); white-space: nowrap;
-  border: 1px solid var(--adm-hairline); background: var(--adm-surface);
-}
-.my-orders-page.mo-glass .mo-note-tag b { font-weight: 700; color: var(--adm-ink-3); font-size: 12px; }
-.my-orders-page.mo-glass .mo-note-tag i { width: 8px; height: 8px; border-radius: 50%; background: var(--nt, var(--adm-ink-3)); }
-.my-orders-page.mo-glass .mo-note-tag:hover { border-color: var(--adm-ink-4, #ded1c5); }
-.my-orders-page.mo-glass .mo-note-tag.on { background: var(--adm-ink-1); border-color: var(--adm-ink-1); color: var(--adm-surface); }
-.my-orders-page.mo-glass .mo-note-tag.on b { color: inherit; opacity: 0.75; }
-.my-orders-page.mo-glass .mo-note-tag[class*="tone-"].on {
-  background: color-mix(in srgb, var(--nt) 14%, var(--adm-surface)); border-color: var(--nt); color: var(--nt);
-}
-.my-orders-page.mo-glass .mo-note-tags-sep { flex: none; width: 1px; height: 20px; background: var(--adm-hairline); margin: 0 4px; }
-
-/* Card: category colour as a thin left rule, tidier spacing */
-.my-orders-page.mo-glass .mo-notes-list .mo-note-card[class*="tone-"] { box-shadow: inset 3px 0 0 var(--nt) !important; }
-.my-orders-page.mo-glass .mo-notes-list .mo-note-card.done { box-shadow: none !important; }
-.my-orders-page.mo-glass .mo-note-top { align-items: flex-start; gap: 10px; }
-.my-orders-page.mo-glass .mo-note-cat[class*="tone-"] {
-  cursor: pointer; flex: none; margin-left: auto; border: 0 !important;
-  background: color-mix(in srgb, var(--nt) 12%, transparent) !important; color: var(--nt) !important;
-  font-weight: 650; border-radius: 999px !important; padding: 4px 10px !important;
-}
-.my-orders-page.mo-glass .mo-note-text a { overflow-wrap: anywhere; }
-
-.my-orders-page.mo-glass .mo-note-smart { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 2px; }
-.my-orders-page.mo-glass .mo-note-pill {
-  display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 10px; cursor: pointer;
-  font: 600 13px/1.2 var(--lab-sans), sans-serif; text-decoration: none !important; color: var(--adm-ink-1);
-  border: 1px solid var(--adm-hairline); background: var(--adm-surface-2);
-}
-.my-orders-page.mo-glass .mo-note-pill b { font-variant-numeric: tabular-nums; }
-.my-orders-page.mo-glass .mo-note-pill svg { color: var(--adm-ink-3); flex: none; }
-.my-orders-page.mo-glass .mo-note-pill:hover { border-color: var(--adm-accent); }
-
-.my-orders-page.mo-glass .mo-note-tids { margin: 10px 0 2px; border: 1px solid var(--adm-hairline); border-radius: 12px; overflow: hidden; }
-.my-orders-page.mo-glass .mo-note-tids-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px;
-  background: var(--adm-surface-2); border-bottom: 1px solid var(--adm-hairline); font-size: 12.5px; color: var(--adm-ink-2);
-}
-.my-orders-page.mo-glass .mo-note-tids-head > span { display: inline-flex; align-items: center; gap: 6px; }
-.my-orders-page.mo-glass .mo-note-tids-copy {
-  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 8px; cursor: pointer;
-  font: 600 12px var(--lab-sans), sans-serif; color: var(--adm-ink-1); border: 1px solid var(--adm-hairline); background: var(--adm-surface);
-}
-.my-orders-page.mo-glass .mo-note-tids-grid {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 1px; background: var(--adm-hairline);
-}
-.my-orders-page.mo-glass .mo-note-tids-grid a {
-  display: block; padding: 7px 10px; background: var(--adm-surface); color: var(--adm-ink-1) !important; text-decoration: none !important;
-  font: 500 12.5px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: 0.2px;
-}
-.my-orders-page.mo-glass .mo-note-tids-grid a:hover { background: var(--adm-surface-2); color: var(--adm-accent) !important; }
-.my-orders-page.mo-glass .mo-note-in-cat {
-  width: 130px; height: 32px; padding: 0 10px; border-radius: 999px; font: 500 13px var(--lab-sans), sans-serif;
-  border: 1px dashed var(--adm-hairline); background: transparent; color: var(--adm-ink-1);
-}
-@media (max-width: 760px) {
-  .my-orders-page.mo-glass .mo-note-tags { margin: 0 -16px 12px; padding: 2px 16px; }
-  .my-orders-page.mo-glass .mo-note-tids-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-/* ── Expanded order card: the saved bill, line by line ── */
-/* Edit order: discount boxes read as minus */
-.my-orders-page.mo-glass .mo-editbill-inp.minus, .mo-portal-host .mo-editbill-inp.minus { color: var(--adm-good-ink, #15803d); }
-
 /* ── Orders list: "12 of 118 · Vineet · 14 Dec" pill while scrolling ── */
 .mo-scrollpos {
   position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 66px); z-index: 60;
@@ -7856,7 +5755,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #17100a; }
   box-sizing: content-box; width: 16px; height: 16px; padding: 8px; border-radius: 10px; background: var(--adm-surface-2); color: var(--adm-ink-2) !important;
 }
 .my-orders-page.mo-glass .wu-strip > button { height: 34px !important; padding: 0 12px !important; border-radius: 10px !important; font-size: 13px !important; }
-.my-orders-page.mo-glass .mo2-actions-r { gap: 6px !important; }
 @keyframes moCoverShimmer { from { background-position: 120% 0; } to { background-position: -120% 0; } }
 
 /* Phone Home: live date + time pill under the greeting (rolling digits). */
@@ -7960,296 +5858,7 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #17100a; }
     .my-orders-page.mo-glass .mh-roll-c.out { display: none; }
   }
 }
-
-/* Customers list: one focus ring on search (no inner box), tidier cards,
-   and a wallet history drawer fetched on tap. */
-.my-orders-page.mo-glass .um-search {
-  box-sizing: border-box;
-  max-width: 100%;
-  overflow: hidden;
-}
-.my-orders-page.mo-glass .um-search input,
-.my-orders-page.mo-glass .um-search input:focus,
-.my-orders-page.mo-glass .um-search input:focus-visible {
-  min-width: 0;
-  height: 100%;
-  margin: 0;
-  padding: 0 !important;
-  border: 0 !important;
-  outline: none !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  border-radius: 0 !important;
-}
-.my-orders-page.mo-glass .um-search:focus-within {
-  border-color: var(--adm-accent, #fb8500);
-  box-shadow: 0 0 0 3px rgba(251, 133, 0, 0.14);
-}
-.my-orders-page.mo-glass .umc-acts {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1.25fr;
-  gap: 8px;
-  width: 100%;
-}
-.my-orders-page.mo-glass .umc-acts > button {
-  min-width: 0;
-  justify-content: center;
-}
-.my-orders-page.mo-glass .umc-hist-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 40px;
-  padding: 0 10px;
-  border-radius: 12px;
-  border: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.22));
-  background: transparent;
-  color: var(--adm-ink-1, inherit);
-  font: inherit;
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.my-orders-page.mo-glass .umc-hist-btn.on {
-  border-color: var(--adm-accent, #fb8500);
-  color: var(--adm-accent, #fb8500);
-  background: var(--adm-accent-soft, rgba(251, 133, 0, 0.1));
-}
-.my-orders-page.mo-glass .umc-hist { overflow: hidden; }
-.my-orders-page.mo-glass .umc-hist-in {
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 14px;
-  background: var(--adm-surface-2, rgba(127, 127, 127, 0.08));
-}
-.my-orders-page.mo-glass .umc-hist-head {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.2));
-}
-.my-orders-page.mo-glass .umc-hist-head > div { display: flex; flex-direction: column; gap: 1px; }
-.my-orders-page.mo-glass .umc-hist-head small { font-size: 11px; color: var(--adm-ink-3, #99846f); font-weight: 500; }
-.my-orders-page.mo-glass .umc-hist-head b { font-size: 18px; font-weight: 700; color: var(--adm-good-ink, #15803d); font-variant-numeric: tabular-nums; }
-.my-orders-page.mo-glass .umc-hist-head em { font-style: normal; font-size: 11px; color: var(--adm-bad-ink, #b91c1c); }
-.my-orders-page.mo-glass .umc-hist-n { margin-left: auto; font-size: 12px; color: var(--adm-ink-3, #99846f); }
-.my-orders-page.mo-glass .umc-hist-ref {
-  width: 32px;
-  height: 32px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  border: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.22));
-  background: transparent;
-  color: var(--adm-ink-2, inherit);
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .umc-spin { animation: umc-spin 0.8s linear infinite; }
 @keyframes umc-spin { to { transform: rotate(360deg); } }
-.my-orders-page.mo-glass .umc-hist-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 340px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-.my-orders-page.mo-glass .umc-hist-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.14));
-}
-.my-orders-page.mo-glass .umc-hist-row:last-child { border-bottom: 0; }
-.my-orders-page.mo-glass .umc-hist-ic {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  font-weight: 700;
-  font-size: 14px;
-  background: rgba(127, 127, 127, 0.14);
-  color: var(--adm-ink-2, #76624e);
-}
-.my-orders-page.mo-glass .umc-hist-row.plus .umc-hist-ic { background: rgba(34, 197, 94, 0.14); color: var(--adm-good-ink, #15803d); }
-.my-orders-page.mo-glass .umc-hist-row.minus .umc-hist-ic { background: rgba(239, 68, 68, 0.12); color: var(--adm-bad-ink, #b91c1c); }
-.my-orders-page.mo-glass .umc-hist-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.my-orders-page.mo-glass .umc-hist-txt b {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--adm-ink-1, inherit);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.my-orders-page.mo-glass .umc-hist-txt small {
-  font-size: 11px;
-  color: var(--adm-ink-3, #99846f);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.my-orders-page.mo-glass .umc-hist-amt {
-  flex: none;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  font-size: 13.5px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .umc-hist-row.plus .umc-hist-amt { color: var(--adm-good-ink, #15803d); }
-.my-orders-page.mo-glass .umc-hist-row.minus .umc-hist-amt { color: var(--adm-bad-ink, #b91c1c); }
-.my-orders-page.mo-glass .umc-hist-amt em {
-  font-style: normal;
-  font-size: 10px;
-  font-weight: 600;
-  padding: 1px 6px;
-  border-radius: 6px;
-  background: rgba(245, 158, 11, 0.16);
-  color: var(--adm-accent-ink, #9c4f00);
-}
-.my-orders-page.mo-glass .umc-hist-empty { margin: 12px 0 4px; font-size: 13px; color: var(--adm-ink-3, #99846f); text-align: center; }
-.my-orders-page.mo-glass .umc-hist-skel { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; }
-.my-orders-page.mo-glass .umc-hist-skel i {
-  display: block;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(90deg, rgba(127, 127, 127, 0.1), rgba(127, 127, 127, 0.2), rgba(127, 127, 127, 0.1));
-  background-size: 200% 100%;
-  animation: moCoverShimmer 1.2s linear infinite;
-}
-.my-orders-page.mo-glass .umc-hist-foot { display: flex; justify-content: flex-end; padding-top: 10px; }
-.my-orders-page.mo-glass .umc-hist-add {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 10px;
-  border: 1px dashed var(--adm-hairline, rgba(127, 127, 127, 0.35));
-  background: transparent;
-  color: var(--adm-ink-1, inherit);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .mo2-contacts-h {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 2px 2px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--adm-ink-3, #9b8671);
-}
-.my-orders-page.mo-glass .mo2-ct-tag {
-  flex: none;
-  min-width: 74px;
-  text-align: center;
-  padding: 4px 8px;
-  border-radius: 8px;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  background: rgba(100, 116, 139, 0.16);
-  color: #64503c;
-}
-.my-orders-page.mo-glass .mo2-ct-n { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.my-orders-page.mo-glass .mo2-ct-n b {
-  font-size: 15px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  color: var(--adm-ink-1, #1a0e03);
-  font-variant-numeric: tabular-nums;
-}
-.my-orders-page.mo-glass .mo2-ct-n small { font-size: 11px; color: var(--adm-ink-3, #9b8671); }
-.my-orders-page.mo-glass .mo2-ct-btn {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  border: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.2));
-  background: var(--adm-surface-2, #faf4ee);
-  color: var(--adm-ink-2, #4f4133);
-  cursor: pointer;
-  text-decoration: none;
-}
-.my-orders-page.mo-glass .mo2-ct-btn.call { background: rgba(34, 197, 94, 0.14); border-color: transparent; color: #15803d; }
-.my-orders-page.mo-glass.mo-dark .mo2-ct-n b { color: #faf4ee; }
-.my-orders-page.mo-glass.mo-dark .mo2-ct-tag { background: rgba(148, 163, 184, 0.18); color: #ded1c5; }
-.my-orders-page.mo-glass.mo-dark .mo2-ct-btn { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.1); color: #f0e3d6; }
-.my-orders-page.mo-glass.mo-dark .mo2-ct-btn.call { background: rgba(34, 197, 94, 0.18); color: #86efac; }
-
-/* Wallet history: edit / delete a past entry (saved as correction rows). */
-.my-orders-page.mo-glass .umc-hist-row { flex-direction: column; align-items: stretch; gap: 8px; }
-.my-orders-page.mo-glass .umc-hist-main { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.my-orders-page.mo-glass .umc-hist-acts { display: inline-flex; gap: 4px; flex: none; }
-.my-orders-page.mo-glass .umc-hist-acts button {
-  width: 30px;
-  height: 30px;
-  display: grid;
-  place-items: center;
-  border-radius: 9px;
-  border: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.2));
-  background: transparent;
-  color: var(--adm-ink-2, #65513d);
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .umc-hist-acts button.del { color: var(--adm-bad-ink, #b91c1c); }
-.my-orders-page.mo-glass .umc-hist-row.editing { background: var(--adm-surface, #fff); border-radius: 12px; padding: 10px; margin: 4px 0; border: 1px solid var(--adm-accent, #fb8500); }
-.my-orders-page.mo-glass.mo-dark .umc-hist-row.editing { background: rgba(255, 255, 255, 0.04); }
-.my-orders-page.mo-glass .umc-hist-confirm { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--adm-ink-2, #65513d); }
-.my-orders-page.mo-glass .umc-hist-confirm > div,
-.my-orders-page.mo-glass .umc-hist-form-acts { display: flex; justify-content: flex-end; gap: 8px; }
-.my-orders-page.mo-glass .umc-hist-confirm button,
-.my-orders-page.mo-glass .umc-hist-form-acts button {
-  height: 34px;
-  padding: 0 14px;
-  border-radius: 10px;
-  border: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.25));
-  background: transparent;
-  color: var(--adm-ink-1, inherit);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.my-orders-page.mo-glass .umc-hist-confirm button.danger { background: #dc2626; border-color: #dc2626; color: #fff; }
-.my-orders-page.mo-glass .umc-hist-form-acts button.primary { background: var(--adm-accent, #fb8500); border-color: var(--adm-accent, #fb8500); color: var(--brand-900); }
-.my-orders-page.mo-glass .umc-hist-confirm button:disabled,
-.my-orders-page.mo-glass .umc-hist-form-acts button:disabled { opacity: 0.55; }
-.my-orders-page.mo-glass .umc-hist-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.my-orders-page.mo-glass .umc-hist-form .wide { grid-column: 1 / -1; }
-.my-orders-page.mo-glass .umc-hist-form label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
-.my-orders-page.mo-glass .umc-hist-form label span { font-size: 11px; font-weight: 600; color: var(--adm-ink-3, #99846f); }
-.my-orders-page.mo-glass .umc-hist-form input {
-  height: 38px;
-  min-width: 0;
-  padding: 0 10px;
-  border-radius: 10px;
-  border: 1px solid var(--adm-hairline, rgba(127, 127, 127, 0.3)) !important;
-  background: var(--adm-surface-2, #faf4ee) !important;
-  color: var(--adm-ink-1, inherit);
-  font: inherit;
-  font-size: 14px;
-  outline: none !important;
-  box-shadow: none !important;
-}
-.my-orders-page.mo-glass .umc-hist-form input:focus { border-color: var(--adm-accent, #fb8500) !important; }
 
 /* Order card: receiver / alternate numbers as one row of copy chips. */
 .my-orders-page.mo-glass .mo2-ctrow {
@@ -8311,7 +5920,6 @@ body:has(.my-orders-page.mo-glass.mo-dark) { background: #17100a; }
 /* Trustpilot row on delivered order cards: star filled once asked */
 .dd-row.tp-row > svg { color: var(--adm-accent-ink, #9c4f00); }
 .dd-row.tp-row.asked > svg { fill: #fb8500; }
-.mo-track-card > .dd-row.tp-row { width: auto; margin: 12px 16px !important; border: 1px solid rgba(120, 120, 130, 0.25) !important; border-radius: 12px !important; }
 
 /* ── "Marker" theme type (phase 1) ──
    The store's fonts for the whole console, its pop-ups included. next/font sets
@@ -8328,10 +5936,8 @@ body:has(.mo-glass) {
 .my-orders-page.mo-glass :is(.mo-batch-empty, .mo-carts-empty, .mo-carts-empty p) { color: var(--adm-ink-3); }
 /* Visitors in dark */
 .my-orders-page.mo-dark :is(.vz-stat span, .vz-empty) { color: var(--adm-ink-3); }
-.my-orders-page.mo-dark .vz-refresh { background: var(--adm-surface-2); border-color: var(--adm-hairline); color: var(--adm-ink-1); }
 .my-orders-page.mo-glass:not(.mo-dark) .mo-tools-card :is(.admin-search-input, .mo-tb-btn:not(.on, .active)) { background: var(--brand-50) !important; }
 .my-orders-page.mo-glass .mo-edit-foot-total small { color: var(--adm-ink-3); }
-.my-orders-page.mo-glass:not(.mo-dark) .umc-tag { color: #166534; }
 /* Orange buttons keep their orange in dark mode (their text is dark brown) */
 .mo-dark :is(.aoc-mini-btn.primary, .mo-dispatch-act.color) { background: var(--brand-500) !important; border-color: var(--brand-500) !important; color: var(--brand-900) !important; }
 

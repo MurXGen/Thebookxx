@@ -45,6 +45,10 @@ const CartsPanel = dynamic(
   withReload(() => import("@/components/manage-orders/CartsPanel")),
   { ssr: false, loading: () => <PageLoader /> },
 );
+const RewardsPanel = dynamic(
+  withReload(() => import("@/components/manage-orders/RewardsPanel")),
+  { ssr: false, loading: () => <PageLoader /> },
+);
 const TeamNotes = dynamic(
   withReload(() => import("@/components/manage-orders/TeamNotes")),
   { ssr: false, loading: () => <PageLoader /> },
@@ -2614,6 +2618,7 @@ const SECTION_TABS = [
   { key: "book", view: "dispatch", label: "Dispatch", short: "Dispatch", Icon: Package },
   { key: "users", view: "users", label: "Users", short: "Users", Icon: Users },
   { key: "timers", view: "visitors", label: "Visitors", short: "Visitors", Icon: Timer },
+  { key: "rewards", view: "scratch-gifts", label: "Scratch and gifts", short: "Scratch", Icon: Gift },
   { key: "batch", view: "batch", label: "Batch labels", short: "Batch", Icon: Printer },
   { key: "live", view: "live-status", label: "Live status", short: "Live", Icon: Radar },
   { key: "paid", view: "mark-paid", label: "Mark paid", short: "Paid", Icon: IndianRupee },
@@ -16265,6 +16270,8 @@ export default function ManageOrdersPage() {
                         ? "Paste tracking IDs, match and notify"
                         : activeTab === "timers"
                           ? "What people leave in their bags"
+                          : activeTab === "rewards"
+                          ? "Scratches, skips and gift claims"
                           : activeTab === "confirm"
                             ? cqSorted.length
                               ? `${cqSorted.length} waiting to confirm`
@@ -18404,6 +18411,9 @@ export default function ManageOrdersPage() {
 
         {/* ===== Visitors: devices joined across tabs + offer timers ===== */}
         {activeTab === "timers" && <VisitorsPanel onOpenCarts={() => goToTab("carts")} />}
+
+        {/* ===== Scratch and gifts: wallet card answers + gift claims ===== */}
+        {activeTab === "rewards" && <RewardsPanel orders={orders} orderDate={getOrderDate} onOpenOrder={showOrder} onOpenCustomer={openCustomerLookup} />}
 
         {/* ===== Post bookings: India Post charges per parcel ===== */}
         {activeTab === "postbook" && <PostBookingsPanel orders={orders} showToast={showToast} />}

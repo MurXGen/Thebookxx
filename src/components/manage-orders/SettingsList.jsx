@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import {
   BarChart3, Bell, BellRing, Calculator, CheckCircle, ChevronRight, ExternalLink, Gift, History, IndianRupee, Layers, LogOut, MapPin, Moon,
-  Package, Printer, Radar, ScanLine, Search, ShoppingBag, StickyNote, Sun, Tag, Timer, Truck, Users, Wallet,
+  Package, Printer, Radar, ScanLine, Search, ShoppingBag, Sparkles, StickyNote, Sun, Tag, Timer, Truck, Users, Wallet,
 } from "lucide-react";
 import "./FileReview.css";
 import "./Pages.css";
@@ -33,6 +33,7 @@ const GROUPS = [
     ["ustats", BarChart3, "Customer numbers", "Repeat buyers and wallet money owed", "users", "stats"],
     ["reviews", Gift, "Review rewards", "Approve and credit review posts", "users", "reviews"],
     ["visitors", Timer, "Visitors", "What people leave in their bags", "timers"],
+    ["rewards", Sparkles, "Scratch and gifts", "Who scratched, skipped or claimed gifts", "rewards"],
   ]],
   ["Store and money", [
     ["product", Tag, "Create product", "A price link for one customer", "product"],

@@ -15,6 +15,7 @@ const ALSO = {
   book: "queue pack labels scan",
   users: "customers wallets reviews",
   timers: "live online shoppers analytics",
+  rewards: "scratch card skipped source gift claimed wallet popup",
   batch: "print pdf",
   live: "india post tracking",
   paid: "cod cash money",

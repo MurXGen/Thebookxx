@@ -23,6 +23,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { ask } from "./AdminSheet";
 import "./NotesPanel.css";
 
 const LS_KEY = "mo_notes_v1";
@@ -457,8 +458,8 @@ function NoteEditor({ note, orders, now, onSave, onDelete, onClose, showToast })
           <button
             type="button"
             className="nt-icon-btn"
-            onClick={() => {
-              if (window.confirm("Delete this note and its attachments?")) onDelete(note);
+            onClick={async () => {
+              if (await ask({ title: "Delete this note?", body: "Its photos and files go with it. This can't be undone.", yes: "Delete note", danger: true })) onDelete(note);
             }}
             aria-label="Delete note"
           >

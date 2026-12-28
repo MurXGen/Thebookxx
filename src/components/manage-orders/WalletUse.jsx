@@ -4,12 +4,12 @@
 // strip; the balance is read only when "Fetch wallet balance" is clicked.
 // The sheet picks the amount and previews the new bill.
 import { useState } from "react";
-import { createPortal } from "react-dom";
-import { MessageCircle, Wallet, X, RefreshCw } from "lucide-react";
+import { MessageCircle, Wallet, RefreshCw } from "lucide-react";
 import { computeWalletLedger } from "@/utils/walletLedger";
 import { codOf } from "./ParcelInsights";
 
 import { goWallet } from "@/lib/goLinks";
+import AdminSheet from "./AdminSheet";
 const num = (v) => Math.round(parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0);
 const inr = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const phoneOf = (o) => String(o?.["Phone Number"] || "").replace(/\D/g, "").slice(-10);
@@ -94,7 +94,7 @@ export function WalletStrip({ order, onOpen }) {
   );
 }
 
-export default function WalletUseSheet({ order, balance, busy, onClose, onApply, openWhatsApp, portalTarget }) {
+export default function WalletUseSheet({ order, balance, busy, onClose, onApply, openWhatsApp }) {
   const bill = walletBill(order) || { total: num(order["Total Amount"]), cod: false, advance: 0, toPay: 0, used: 0 };
   const oid = String(order["Order ID"]);
   const name = String(order["Customer Name"] || "").replace(/\(unconfirmed\)/i, "").trim();
@@ -121,25 +121,12 @@ export default function WalletUseSheet({ order, balance, busy, onClose, onApply,
         `\n\nSee your wallet here:\n${goWallet()}`
       : "");
 
-  const close = () => !busy && onClose();
   const save = async () => {
     if (await onApply(order, use)) setDone({ use, toPay: after });
   };
 
-  return createPortal(
-    <div className="bill-modal-overlay wm-overlay" onClick={close}>
-      <div className="bill-modal wm-sheet wr-sheet wu-sheet" role="dialog" aria-modal="true" aria-label="Use wallet" onClick={(e) => e.stopPropagation()}>
-        <div className="wr-head">
-          <div>
-            <h3>{done ? "Wallet used" : "Use wallet on this order"}</h3>
-            <p>
-              {name || "Customer"} · {oid}
-            </p>
-          </div>
-          <button type="button" className="wr-x" onClick={close} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
+  return (
+    <AdminSheet className="wr-sheet wu-sheet" title={done ? "Wallet used" : "Use wallet on this order"} sub={`${name || "Customer"} · ${oid}`} size="s" busy={busy} onClose={onClose}>
 
         {done ? (
           <>
@@ -253,8 +240,6 @@ export default function WalletUseSheet({ order, balance, busy, onClose, onApply,
             </div>
           </>
         )}
-      </div>
-    </div>,
-    portalTarget(),
+    </AdminSheet>
   );
 }

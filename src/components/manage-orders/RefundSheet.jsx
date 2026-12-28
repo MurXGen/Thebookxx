@@ -3,13 +3,13 @@
 // Finish a refund on an order: credit the wallet (or note a UPI / bank refund
 // already sent), then message the customer and set the status.
 import { useEffect, useState } from "react";
-import { createPortal } from "react-dom";
-import { MessageCircle, X } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { computeWalletLedger } from "@/utils/walletLedger";
 import { REFUND_DONE, REFUND_IN_PROCESS, isRefundDone } from "@/lib/refundStatus";
 import { codOf } from "./ParcelInsights";
 
 import { goWallet } from "@/lib/goLinks";
+import AdminSheet from "./AdminSheet";
 const num = (v) => Math.round(parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0);
 const inr = (n) => `₹${Math.round(n).toLocaleString("en-IN")}`;
 const day = (t) => (t ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "");
@@ -39,7 +39,7 @@ export function RefundStrip({ order, onOpen }) {
   );
 }
 
-export default function RefundSheet({ order, credits = [], busy, onClose, onCredit, onStatus, openWhatsApp, portalTarget }) {
+export default function RefundSheet({ order, credits = [], busy, onClose, onCredit, onStatus, openWhatsApp }) {
   const oid = String(order["Order ID"]);
   const phone = String(order["Phone Number"] || "").replace(/\D/g, "").slice(-10);
   const name = String(order["Customer Name"] || "").replace(/\(unconfirmed\)/i, "").trim();
@@ -91,7 +91,6 @@ export default function RefundSheet({ order, credits = [], busy, onClose, onCred
     : "";
   const msg = draft ?? auto;
 
-  const close = () => !busy && onClose();
   const send = async () => {
     if (via === "bank") return setPaid({ amount: amt, via });
     if (await onCredit(order, phone, amt)) {
@@ -107,20 +106,8 @@ export default function RefundSheet({ order, credits = [], busy, onClose, onCred
     if (closed || (await onStatus(order, status, sent.amount))) onClose();
   };
 
-  return createPortal(
-    <div className="bill-modal-overlay wm-overlay" onClick={close}>
-      <div className="bill-modal wm-sheet wr-sheet" role="dialog" aria-modal="true" aria-label="Refund" onClick={(e) => e.stopPropagation()}>
-        <div className="wr-head">
-          <div>
-            <h3>{sent ? (sent.via === "wallet" ? "Refunded to wallet" : "Refund sent") : "Refund"}</h3>
-            <p>
-              {name || "Customer"} · {oid}
-            </p>
-          </div>
-          <button type="button" className="wr-x" onClick={close} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
+  return (
+    <AdminSheet className="wr-sheet" title={sent ? (sent.via === "wallet" ? "Refunded to wallet" : "Refund sent") : "Refund"} sub={`${name || "Customer"} · ${oid}`} size="s" busy={busy} onClose={onClose}>
 
         {sent ? (
           <>
@@ -223,8 +210,6 @@ export default function RefundSheet({ order, credits = [], busy, onClose, onCred
             </div>
           </>
         )}
-      </div>
-    </div>,
-    portalTarget(),
+    </AdminSheet>
   );
 }

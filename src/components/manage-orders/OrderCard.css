@@ -1,0 +1,237 @@
+/* Order card (Orders, Dispatch and swipe): who and where, what is in it, the
+   three facts (money, delivery, tracking), then the next step. Every card has
+   the same blocks, so a row of cards lines up. */
+.my-orders-page .odc {
+  --oc-soft: var(--adm-surface-2);
+  position: relative; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px;
+  border: 1px solid var(--adm-hairline); border-radius: 18px; background: var(--adm-surface); color: var(--adm-ink-1);
+  font-family: var(--lab-sans), sans-serif; cursor: pointer; transition: border-color 0.15s;
+}
+.my-orders-page .odc:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+.my-orders-page .odc.is-unsaved { border-color: var(--brand-400); }
+.my-orders-page .odc:is(.selected, .is-open) { border-color: var(--brand-500); box-shadow: 0 0 0 1px var(--brand-500); }
+.my-orders-page .odc.is-open { cursor: default; }
+.odc button { font-family: inherit; }
+@media (hover: hover) { .my-orders-page .odc:not(.selected, .is-open):hover { border-color: var(--brand-300); } }
+@media (min-width: 900px) { .admin-orders-grid > .odc.is-open { grid-column: 1 / -1; } }
+.my-orders-page.mo-glass .admin-orders-grid:not(.mo-compact-grid) { grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; align-items: stretch; grid-auto-flow: dense; }
+
+/* Who and where */
+.odc-head { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 3px 10px; }
+.odc-check { flex: none; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 2px solid var(--adm-ink-3); border-radius: 8px; background: none; color: var(--brand-900); cursor: pointer; }
+.odc-check.on { border-color: var(--brand-500); background: var(--brand-500); }
+.odc-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.odc-name { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font: 700 17px/1.3 var(--lab-display), var(--lab-sans), sans-serif; letter-spacing: -0.01em; }
+.odc-name svg { margin-right: 5px; vertical-align: -2px; color: var(--adm-accent-ink); fill: currentColor; }
+.odc-next svg { flex: none; }
+.odc-line { display: flex; align-items: center; gap: 4px 10px; min-width: 0; font-size: 14px; line-height: 1.35; color: var(--adm-ink-2); }
+.odc-place { flex: 1 0 100%; }
+.odc-place span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odc-place b { flex: none; color: var(--adm-ink-1); font-weight: 700; }
+.odc-copy { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 0; border: 0; background: none; color: var(--adm-ink-1); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
+.odc-copy svg { color: var(--adm-ink-3); }
+.odc-copy.odc-id { color: var(--adm-ink-3); font-weight: 500; }
+.odc-copy:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* Where it stands */
+.odc-state { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.odc-status { position: relative; display: flex; align-items: center; height: 34px; border-radius: 999px; background: color-mix(in srgb, var(--st) 13%, var(--adm-surface)); color: color-mix(in srgb, var(--st) 45%, var(--adm-ink-1)); }
+.odc-status > i { position: absolute; left: 12px; width: 8px; height: 8px; border-radius: 50%; background: var(--st); pointer-events: none; }
+.odc-status > svg { position: absolute; right: 9px; pointer-events: none; }
+.my-orders-page .odc-status .odc-status-sel { field-sizing: content; max-width: 168px; height: 100%; min-height: 0; padding: 0 29px 0 26px; border: 0; border-radius: inherit; background: none; box-shadow: none; appearance: none; -webkit-appearance: none; color: inherit; font: 700 13.5px var(--lab-sans), sans-serif; text-overflow: ellipsis; cursor: pointer; }
+.odc-status-sel:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 2px; }
+.odc-status-sel option { background: var(--adm-surface); color: var(--adm-ink-1); }
+.odc-age { font-size: 13px; color: var(--adm-ink-3); white-space: nowrap; }
+.odc-age.warn { color: var(--adm-accent-ink); font-weight: 600; }
+
+/* What is in it */
+.odc-what { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 12px; }
+.odc-books { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px; margin: -2px; }
+.odc-books::-webkit-scrollbar { display: none; }
+.odc-book { position: relative; flex: none; width: 54px; height: 78px; padding: 0; border: 0; border-radius: 7px; background: var(--oc-soft); cursor: pointer; }
+.odc-book > :first-child, .odc-book img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 7px; overflow: hidden; }
+.odc-book em { position: absolute; right: -2px; bottom: -2px; padding: 1px 6px; border-radius: 8px; background: var(--brand-900); color: #fff; font-size: 12.5px; font-style: normal; font-weight: 700; }
+.odc-book > i { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 7px; background: rgba(21, 128, 61, 0.72); color: #fff; }
+.odc-book.picked { box-shadow: 0 0 0 2px #15803d; }
+.odc-book:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 1px; }
+.odc-tags { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.odc-tag { display: inline-flex; align-items: center; gap: 5px; height: 25px; padding: 0 9px; border-radius: 8px; background: var(--oc-soft); color: var(--adm-ink-2); font-size: 13px; font-weight: 600; white-space: nowrap; }
+.odc-tag.thunder { background: var(--brand-500); color: var(--brand-900); font-weight: 700; }
+.odc-tag.express { background: var(--adm-accent-soft); color: var(--adm-accent-ink); }
+.odc-tag.gift { background: #fde8ee; color: #9d1743; }
+.mo-dark .odc-tag.gift { background: rgba(244, 114, 182, 0.16); color: #f9b4d0; }
+.odc-titles { grid-column: 1 / -1; margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; font-size: 14px; line-height: 1.4; color: var(--adm-ink-2); }
+.odc-titles b { margin-right: 4px; color: var(--adm-ink-1); }
+
+/* Money, delivery, tracking */
+.odc-facts { display: grid; grid-template-columns: 1fr 1fr 1.25fr; margin-top: auto; border-block: 1px solid var(--adm-hairline); }
+.odc-facts button { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 11px 6px 11px 11px; border: 0; border-left: 1px solid var(--adm-hairline); background: none; color: inherit; text-align: left; cursor: pointer; }
+.odc-facts button:first-child { padding-left: 0; border-left: 0; }
+.my-orders-page .odc-facts button:disabled { cursor: inherit; color: inherit; opacity: 1 !important; }
+.odc-facts :is(small, b, em) { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odc-facts small { font-size: 13px; color: var(--adm-ink-3); }
+.odc-facts b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.odc-facts b.cod { color: var(--adm-accent-ink); }
+.odc-facts b.paid { color: var(--adm-good-ink); }
+.odc-facts b.tid { font-size: 13.5px; letter-spacing: -0.01em; line-height: 1.45; }
+.odc-facts em { font-size: 12.5px; font-style: normal; color: var(--adm-ink-3); }
+.odc-facts em.bad { color: var(--adm-bad-ink); font-weight: 600; }
+@media (hover: hover) { .odc-facts button:not(:disabled):hover b { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; } }
+
+/* Next step and everyday actions */
+.odc-foot { display: flex; gap: 8px; }
+.odc-next { flex: 1 0 auto; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: 0; border-radius: 13px; background: var(--brand-500); color: var(--brand-900); font-size: 14.5px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.odc-next:hover { background: var(--brand-400); }
+.odc-ic { flex: 0 1 44px; min-width: 38px; display: grid; place-items: center; height: 44px; padding: 0; border: 1px solid var(--adm-hairline); border-radius: 13px; background: none; color: var(--adm-ink-2); cursor: pointer; }
+.odc-ic:hover, .odc-ic.on { background: var(--oc-soft); color: var(--adm-ink-1); }
+.odc-ic.wa { color: #15803d; }
+.mo-dark .odc-ic.wa { color: #6ee7a0; }
+.odc-ic.done { border-color: transparent; background: var(--adm-accent-soft); color: var(--adm-accent-ink); }
+.odc-foot:not(:has(.odc-next)) .odc-ic { flex: 1; }
+.odc :is(.odc-next, .odc-ic):active { transform: scale(0.97); }
+@media (max-width: 359px) { .odc { padding: 13px; } .odc-foot { gap: 5px; } .odc-next svg, .odc-ic.pk { display: none; } }
+
+/* Extras that only some orders have */
+.odc-more { display: flex; flex-direction: column; gap: 8px; }
+.odc-more:empty { display: none; }
+.my-orders-page .odc .mo2-shipline { margin: 0; font-size: 13.5px; font-weight: 500; }
+.my-orders-page .odc .mo2-note { margin: 0; font-size: 14px; font-style: normal; }
+.my-orders-page .odc .mo2-parcel { margin: 0; padding: 12px; border: 0; border-radius: 14px; background: var(--oc-soft); cursor: default; }
+.my-orders-page .odc .mo2-parcel-t { font-size: 14px; letter-spacing: 0; text-transform: none; color: var(--adm-ink-1); }
+.my-orders-page .odc .mo2-pf-l { font-size: 13px; }
+.my-orders-page .odc .mo2-pf-box { height: 44px; border-radius: 12px; }
+.my-orders-page .odc .mo2-pf-box input { font-size: 16px; }
+.my-orders-page .odc .mo2-pf-scan { flex: 0 0 36px; width: 36px; height: 36px; border-radius: 10px; }
+.my-orders-page .odc .mo2-parcel-save { height: 44px; border-radius: 12px; font-size: 14.5px; }
+.my-orders-page .odc .mo2-parcel-save:not(:disabled) { background: var(--brand-500); color: var(--brand-900); }
+.my-orders-page .odc .mo2-return { margin: 0; border-radius: 14px; }
+.my-orders-page .odc .mo2-return-btn { min-height: 42px; background: var(--brand-500); color: var(--brand-900); font-size: 14px; border-radius: 12px; }
+
+/* More: every other action, grouped */
+.odc-menu section { padding: 10px 0; }
+.odc-menu section + section { border-top: 1px solid var(--adm-hairline); }
+.odc-menu h4 { margin: 0 0 4px; font: 700 15px var(--lab-display), var(--lab-sans), sans-serif; color: var(--adm-ink-1); }
+.odc-menu .odc-mi { width: 100%; min-height: 46px; display: flex; align-items: center; gap: 12px; padding: 0 10px; margin-inline: -10px; box-sizing: content-box; border: 0; border-radius: 12px; background: none; color: var(--adm-ink-1); font: 500 15px var(--lab-sans), sans-serif; text-align: left; text-decoration: none; cursor: pointer; }
+.odc-menu .odc-mi svg { flex: none; color: var(--adm-ink-3); }
+.odc-menu .odc-mi:hover { background: var(--adm-surface-2); }
+.odc-menu .odc-mi.danger, .odc-menu .odc-mi.danger svg { color: var(--adm-bad-ink); }
+
+/* Opened card: on a wide screen the address and bill sit beside it */
+.odc .mo-card-inline { overflow: hidden; cursor: default; }
+.odc .mo-card-inline-in { padding-top: 14px; border-top: 1px solid var(--adm-hairline); }
+.odc .mo-card-detail-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.odc .mo-card-detail-h b { font: 700 16px var(--lab-display), var(--lab-sans), sans-serif; }
+.odc .mo-card-detail-x { display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 12px; border: 1px solid var(--adm-hairline); border-radius: 11px; background: none; color: var(--adm-ink-1); font-size: 14px; font-weight: 600; cursor: pointer; }
+.moq { display: flex; flex-direction: column; gap: 12px; }
+.moq-row { display: flex; align-items: flex-start; gap: 10px; }
+.moq-ic { flex: none; padding-top: 2px; color: var(--adm-ink-3); }
+.moq-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.moq-addr { font-size: 14.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.moq-mini { flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin-top: -6px; border: 0; border-radius: 10px; background: none; color: var(--adm-ink-2); cursor: pointer; }
+.moq-mini:hover { background: var(--adm-surface-2); }
+.moq-books { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.moq-books li, .moq-bill-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+.moq-books li span { min-width: 0; }
+.moq-books li em { flex: none; font-style: normal; color: var(--adm-ink-2); font-variant-numeric: tabular-nums; }
+.moq-bill { display: flex; flex-direction: column; gap: 7px; padding: 14px; border-radius: 14px; background: var(--adm-surface-2); }
+.moq-bill-h { display: flex; align-items: center; justify-content: space-between; }
+.moq-bill-h b { font: 700 15px var(--lab-display), var(--lab-sans), sans-serif; }
+.moq-bill-edit { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px; border: 1px solid var(--adm-hairline); border-radius: 10px; background: var(--adm-surface); color: var(--adm-ink-1); font-size: 13.5px; font-weight: 600; cursor: pointer; }
+.moq-bill-row span { color: var(--adm-ink-2); }
+.moq-bill-row b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.moq-bill-row:is(.minus, .free, .paid) b { color: var(--adm-good-ink); }
+.moq-bill-row.total { padding-top: 9px; border-top: 1px solid var(--adm-hairline); }
+.moq-bill-row:is(.total, .collect, .paid) :is(span, b) { font-weight: 700; }
+.moq-bill-row:is(.total) span { color: var(--adm-ink-1); }
+.moq-bill-row.collect :is(span, b) { color: var(--adm-accent-ink); }
+.moq-money { display: grid; grid-template-columns: repeat(3, 1fr); }
+.moq-money span { display: flex; flex-direction: column; gap: 1px; }
+.moq-money span + span { padding-left: 12px; border-left: 1px solid var(--adm-hairline); }
+.moq-money small, .moq-meta { font-size: 13px; color: var(--adm-ink-3); }
+.moq-money b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.moq-money .pos b { color: var(--adm-good-ink); }
+.moq-money .neg b { color: var(--adm-bad-ink); }
+.moq-acts { display: grid; grid-template-columns: repeat(auto-fit, minmax(68px, 1fr)); gap: 8px; }
+.moq-act { min-height: 44px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 3px 7px; padding: 6px; border: 1px solid var(--adm-hairline); border-radius: 12px; background: none; color: var(--adm-ink-1); text-decoration: none; cursor: pointer; }
+.moq-act small { font-size: 13.5px; font-weight: 600; }
+.moq-act:hover { background: var(--adm-surface-2); }
+.moq-act.on { border-color: transparent; background: var(--adm-accent-soft); color: var(--adm-accent-ink); }
+@media (min-width: 900px) {
+  .admin-orders-grid > .odc.is-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-auto-rows: max-content; gap: 14px 32px; align-content: start; }
+  .admin-orders-grid > .odc.is-open > * { grid-column: 1; }
+  .admin-orders-grid > .odc.is-open > .odc-facts { margin-top: 0; }
+  .admin-orders-grid > .odc.is-open > .mo-card-inline { grid-column: 2; grid-row: 1 / span 14; }
+  .admin-orders-grid > .odc.is-open .mo-card-inline-in { padding-top: 0; border-top: 0; }
+}
+.odc-ic.out { color: var(--adm-bad-ink); font-size: 14px; font-weight: 600; }
+
+/* Above the list */
+.my-orders-page.mo-glass .mo-phases .mo-phase.empty:not(.on) { display: none !important; }
+.ov-repeat { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 10px; border: 1px solid var(--adm-hairline); border-radius: 999px; background: none; color: var(--adm-ink-1); font: 600 13px var(--lab-sans), sans-serif; cursor: pointer; }
+.ov-repeat.on { border-color: transparent; background: var(--adm-accent-soft); color: var(--adm-accent-ink); }
+.ov-merge p { margin: 0 0 8px; font-size: 14px; color: var(--adm-ink-2); }
+.ov-merge > div { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+.ov-merge button { flex: none; height: 38px; padding: 0 13px; border: 1px solid var(--adm-hairline); border-radius: 12px; background: var(--adm-surface); color: var(--adm-ink-1); font: 500 14px var(--lab-sans), sans-serif; cursor: pointer; }
+.ov-merge b { margin-left: 5px; color: var(--adm-accent-ink); }
+
+/* Confirm orders: covers, number and full address, to check before accepting */
+.cfo-what { display: flex; align-items: center; gap: 12px; margin: 10px 0 0 34px; }
+.cfo-covers { flex: none; display: flex; gap: 5px; }
+.cfo-covers > * { flex: none; width: 34px !important; height: 49px !important; border-radius: 5px; object-fit: cover; overflow: hidden; }
+.my-orders-page .cfo-what .cfo-books { margin: 0; font-size: 14.5px; line-height: 1.4; }
+.cfo-addr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 8px 0 0 34px; font-size: 14px; line-height: 1.45; color: var(--adm-ink-2); }
+.cfo-addr button { min-height: 28px; padding: 0; border: 0; background: none; color: var(--adm-ink-1); font: 600 14px var(--lab-sans), sans-serif; font-variant-numeric: tabular-nums; cursor: pointer; }
+.cfo-addr button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cfo-addr span { min-width: 0; overflow-wrap: anywhere; }
+.my-orders-page .cfo-pick input { width: 20px; height: 20px; accent-color: var(--brand-500); }
+.my-orders-page.mo-glass .cq-day .cq-swipe > .cq-card.is-sel { border-color: var(--brand-500); box-shadow: 0 0 0 1px var(--brand-500); }
+
+/* The store leaves 200px under every page for its cart bar: the admin has none,
+   and it made the sidebar scroll away on short pages. */
+body:has(.mo-shell) { padding-bottom: 0; }
+
+/* "7 of 1600" sits below the cards, not over them */
+@media (min-width: 900px) { .mo-scrollpos { top: auto; bottom: 20px; } }
+.odc-none { margin: 0; font-size: 14px; color: var(--adm-bad-ink); }
+@media (max-width: 420px) { .my-orders-page .odc-status .odc-status-sel { max-width: 150px; } }
+
+/* Compact list: one line per order on a computer, two on a phone */
+.my-orders-page.mo-glass .admin-orders-grid.mo-compact-grid { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.odr { min-width: 0; display: grid; grid-template-columns: 40px minmax(150px, 1.1fr) minmax(120px, 1.3fr) 150px 180px 74px 40px; align-items: center; gap: 14px; padding: 8px 8px 8px 12px; border: 1px solid var(--adm-hairline); border-radius: 14px; background: var(--adm-surface); color: var(--adm-ink-1); font-family: var(--lab-sans), sans-serif; font-size: 14px; cursor: pointer; }
+.odr:focus-visible { outline: 2px solid var(--brand-500); outline-offset: 1px; }
+.odr > span { min-width: 0; }
+.odr :is(b, small), .odr-books { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.odr small { font-size: 13px; color: var(--adm-ink-3); }
+.odr-cover { position: relative; width: 38px; height: 54px; }
+.odr-cover > :first-child:not(em), .odr-cover img { display: block; width: 100%; height: 100%; object-fit: cover; border-radius: 6px; overflow: hidden; }
+.odr-cover em { position: absolute; right: -6px; bottom: -4px; min-width: 20px; padding: 1px 5px; border-radius: 8px; background: var(--brand-900); color: #fff; font-size: 12px; font-style: normal; font-weight: 700; text-align: center; }
+.mo-dark .odr-cover em, .mo-dark .odc-book em { background: #faf4ee; color: #1f1206; }
+.odr-who, .odr-ship, .odr-amt { display: flex; flex-direction: column; gap: 2px; }
+.odr-who b { font-size: 15px; font-weight: 700; }
+.odr-who svg { margin-right: 4px; vertical-align: -1px; color: var(--adm-accent-ink); fill: currentColor; }
+.odr-books { color: var(--adm-ink-2); }
+.odr-ship b { font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.odr-ship b.none { color: var(--adm-ink-3); font-weight: 500; }
+.odr-ship .bad { color: var(--adm-bad-ink); }
+.odr-st { justify-self: start; max-width: 100%; display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border-radius: 999px; background: color-mix(in srgb, var(--st) 13%, var(--adm-surface)); color: color-mix(in srgb, var(--st) 45%, var(--adm-ink-1)); font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+.odr-st i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--st); }
+.odr-amt { text-align: right; }
+.odr-amt b { font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.odr-amt small.cod { color: var(--adm-accent-ink); }
+.odr-amt small:not(.cod) { color: var(--adm-good-ink); }
+.odr-more { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 11px; background: none; color: var(--adm-ink-2); cursor: pointer; }
+.odr-more:hover { background: var(--adm-surface-2); }
+@media (hover: hover) { .odr:hover { border-color: var(--brand-300); } }
+@media (max-width: 1179px) { .odr { grid-template-columns: 40px minmax(140px, 1fr) 150px 170px 74px 40px; } .odr-books { display: none; } }
+@media (max-width: 899px) {
+  .odr { grid-template-columns: 38px minmax(0, 1fr) auto 40px; gap: 6px 12px; padding: 10px 4px 10px 12px; }
+  .odr-cover { grid-row: 1 / 3; }
+  .odr-ship { display: none; }
+  .odr-amt { grid-column: 3; grid-row: 1 / 3; }
+  .odr-more { grid-column: 4; grid-row: 1 / 3; }
+  .odr-who { grid-column: 2; grid-row: 1; }
+  .odr-st { grid-column: 2; grid-row: 2; height: 24px; padding: 0 9px; }
+}
+
+/* Dispatch: same card, same height across a row */
+.mo-dispatch-card-wrap > .odc { flex: 1; }

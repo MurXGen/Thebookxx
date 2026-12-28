@@ -4,6 +4,8 @@ import "./AdminLock.styles.css";
 
 import { useState, useEffect } from "react";
 import { Eye, EyeOff } from "lucide-react";
+import { AdminLogo } from "@/components/manage-orders/AdminFrame";
+import { PageLoader } from "@/components/manage-orders/LineLoader";
 import { adminSignIn, adminSignedIn, adminSignOut } from "@/lib/adminCode";
 
 // The sign-in page. The code is checked on the server, which answers with a
@@ -26,9 +28,18 @@ export default function AdminLock({ children, pageName = "Admin" }) {
   const [busy, setBusy] = useState(false);
   const [attempts, setAttempts] = useState(0);
   const [shake, setShake] = useState(0); // bumps on a wrong code to replay the shake
+  // Same light / dark choice as the pages behind it (set there, kept on the device).
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
     let live = true;
+    const isDark = () => {
+      try {
+        return localStorage.getItem("mo_dark") === "1";
+      } catch {
+        return false;
+      }
+    };
     OLD_KEYS.forEach((k) => {
       try {
         localStorage.removeItem(k);
@@ -38,7 +49,11 @@ export default function AdminLock({ children, pageName = "Admin" }) {
     adminSignedIn()
       .then((ok) => live && setIsUnlocked(ok))
       .catch(() => live && setError("Couldn't reach the server. Reload the page"))
-      .finally(() => live && setChecking(false));
+      .finally(() => {
+        if (!live) return;
+        setDark(isDark());
+        setChecking(false);
+      });
 
     // noindex belt-and-suspenders (primary noindex is the page metadata export)
     const meta = document.createElement("meta");
@@ -75,6 +90,9 @@ export default function AdminLock({ children, pageName = "Admin" }) {
   useEffect(() => {
     if (!isUnlocked) return;
     const onOut = () => {
+      try {
+        setDark(localStorage.getItem("mo_dark") === "1");
+      } catch {}
       setError("Your sign-in ran out. Enter the code to carry on");
       setExpired(true);
     };
@@ -90,22 +108,11 @@ export default function AdminLock({ children, pageName = "Admin" }) {
     };
   }, [isUnlocked]);
 
-  if (checking) return null;
+  if (checking) return <PageLoader full label="Checking your sign-in" />;
   const lock = (
-    <main className={`admin-lock-page${expired ? " over" : ""}`}>
-      <aside className="admin-lock-side" aria-hidden="true">
-        <div className="admin-lock-brand">
-          <img src="/icon-192.png" alt="" width={28} height={28} />
-          <span>TheBookX</span>
-        </div>
-        <p className="admin-lock-side-name">{pageName}</p>
-      </aside>
-
+    <main className={`admin-lock-page${expired ? " over" : ""}${dark ? " dark" : ""}`}>
       <section className="admin-lock-main">
-        <div className="admin-lock-brand admin-lock-brand--top">
-          <img src="/icon-192.png" alt="" width={28} height={28} />
-          <span>TheBookX</span>
-        </div>
+        <AdminLogo />
 
         <div key={shake} className={`admin-lock-form-wrap${shake ? " shake" : ""}`}>
           <h1 className="admin-lock-title">Sign in</h1>

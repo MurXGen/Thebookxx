@@ -62,24 +62,6 @@
 .mo-dark .bulk-wa-select {
     color: hsl(142 77% 68%)
 }
-.mo-glass .mo-merge-strip {
-    background: rgb(var(--g-accent-rgb) / 0.04);
-    border: 1px solid rgb(var(--g-accent-rgb) / 0.1)
-}
-.mo-glass .mo-merge-strip-head {
-    color: var(--g-accent)
-}
-.mo-glass .mo-merge-chip {
-    border: 1px solid rgb(var(--g-accent-rgb) / 0.1);
-    color: var(--g-accent)
-}
-.mo-dark .mo-merge-chip {
-    background: var(--g-surface-solid)
-}
-.mo-glass .mo-merge-chip-count {
-    background: var(--g-accent);
-    color: var(--g-on-accent)
-}
 .mo-dark .merge-oc {
     border: 1px solid var(--g-hairline);
     background: var(--g-sunken)
@@ -253,39 +235,8 @@
     background: rgb(var(--g-accent-rgb) / 0.08);
     border-color: rgb(var(--g-accent-rgb) / 0.45)
 }
-.mo-dark .mo-batch-sub {
-    color: var(--g-ink-2)
-}
-.mo-dark .mo-batch-input {
-    background: var(--g-surface-solid)
-}
-.mo-dark .mo-batch-meta {
-    color: var(--g-ink-2)
-}
-.mo-glass .mo-batch-bulk {
-    border: 1px solid rgb(var(--g-accent-rgb) / 0.1);
-    background: rgb(var(--g-accent-rgb) / 0.04)
-}
-.mo-glass .mo-batch-bulk-lbl {
-    color: var(--g-accent)
-}
-.mo-dark .mo-batch-card {
-    background: var(--g-surface-solid)
-}
-.mo-dark .mo-batch-cb {
-    border: 2px solid var(--g-hairline)
-}
-.mo-dark .mo-batch-covers img {
-    border: 2px solid var(--g-hairline)
-}
 .mo-dark .mo-batch-cover-ph {
     background: var(--g-sunken)
-}
-.mo-dark .mo-batch-name {
-    color: var(--g-ink)
-}
-.mo-dark .mo-batch-meta2 {
-    color: var(--g-ink-2)
 }
 .mo-dark .mo-bb-cod {
     color: hsl(224 76% 68%)
@@ -299,20 +250,6 @@
 }
 .mo-dark .mo-batch-status {
     color: var(--g-ink-2)
-}
-.mo-dark .mo-batch-amt {
-    color: var(--g-ink)
-}
-.mo-dark .mo-batch-notfound {
-    color: hsl(4 76% 68%);
-    background: var(--g-sunken);
-    border: 1px solid hsl(0 60% 55% / 0.35)
-}
-.mo-dark .mo-batch-cb {
-    background: var(--g-surface-solid)
-}
-.mo-dark .mo-bd-sheet {
-    background: var(--g-surface-solid)
 }
 .mo-dark .mo-bd-oid {
     color: var(--g-ink-2)
@@ -352,51 +289,14 @@
 .mo-dark .calc-key.op {
     background: rgb(var(--g-accent-rgb) / 0.16)
 }
-.mo-dark .mo-cb-total {
-    color: hsl(142 72% 68%)
-}
 .mo-glass .mo-tid-copy {
     color: var(--g-on-accent)
 }
 .mo-glass .mo-tid-row.on {
     background: rgb(var(--g-accent-rgb) / 0.05)
 }
-.mo-dark .mo-deliv-title svg {
-    color: hsl(142 76% 68%)
-}
-.mo-glass .mo-deliv-upload {
-    color: var(--g-on-accent)
-}
-.mo-dark .mo-deliv-row input[type="checkbox"] {
-    accent-color: hsl(142 76% 68%)
-}
-.mo-glass .mo-deliv-new.revert {
-    background: rgb(var(--g-accent-rgb) / 0.14);
-    color: var(--g-accent)
-}
-.mo-dark .mo-deliv-new.revert {
-    background: rgb(var(--g-accent-rgb) / 0.2);
-    color: var(--g-accent)
-}
-.mo-glass .mo-deliv-bar-revert {
-    border-top: 1px dashed rgb(var(--g-accent-rgb) / 0.5)
-}
-.mo-glass .mo-deliv-revert-push {
-    background: var(--g-accent);
-    color: var(--g-on-accent)
-}
 .mo-glass .mo-track-add {
     color: var(--g-on-accent)
-}
-.mo-dark .mo-track-send-email:disabled {
-    background: var(--g-sunken)
-}
-.mo-glass .mo-track-emailall {
-    border: 1px solid var(--g-hairline);
-    background: var(--g-sunken)
-}
-.mo-dark .mo-track-emailall-head b {
-    color: var(--g-ink-2)
 }
 .mo-glass .mo-paste-dash:hover {
     background: rgb(var(--g-accent-rgb) / 0.04)
@@ -422,9 +322,6 @@
 }
 .mo-dark .mo-tp-status-select {
     background: var(--g-surface-solid)
-}
-.mo-glass .mo-select-btn.active {
-    color: var(--g-on-accent)
 }
 .mo-glass .mo-cardbulk-bar {
     border: 1px solid rgb(var(--g-accent-rgb) / 0.1);
@@ -540,37 +437,6 @@
 .mo-dark .mo-track-pay.upi {
     color: hsl(142 72% 68%)
 }
-.mo-dark .mo-track-cover {
-    background: var(--g-sunken)
-}
-.mo-dark .mo-track-cover.more {
-    color: var(--g-ink-2)
-}
-.mo-dark .mo-track-paid-line.online {
-    color: hsl(142 72% 68%)
-}
-.mo-dark .mo-track-paid-adv {
-    color: var(--g-ink-2)
-}
-.mo-glass .mo-track-paid-due {
-    color: var(--g-accent)
-}
-.mo-dark .mo-track-card-email {
-    color: var(--g-ink-2)
-}
-.mo-glass .mo-track-refund-btn {
-    border: 1px solid rgb(var(--g-accent-rgb) / 0.3);
-    background: rgb(var(--g-accent-rgb) / 0.04);
-    color: var(--g-accent)
-}
-.mo-glass .mo-track-refund-btn:hover {
-    background: rgb(var(--g-accent-rgb) / 0.1)
-}
-.mo-dark .mo-track-refund-btn {
-    background: rgb(var(--g-accent-rgb) / 0.1);
-    border-color: rgb(var(--g-accent-rgb) / 0.4);
-    color: rgb(var(--g-accent-rgb) / 0.3)
-}
 .mo-dark .mo-refund-sub {
     color: var(--g-ink-2)
 }
@@ -604,12 +470,6 @@
 }
 .mo-dark .mo-refund-amt {
     background: var(--g-surface-3)
-}
-.mo-dark .mo-track-share-lbl {
-    color: var(--g-ink-2)
-}
-.mo-dark .admin-order-card {
-    border: 1.5px solid var(--g-hairline)
 }
 .mo-dark .aoc-rev-pill {
     background: var(--g-surface-solid)
@@ -702,22 +562,11 @@
 .mo-dark .mo-unavail-email {
     color: var(--g-ink-2)
 }
-.mo-glass .mo-compact-card.cod {
-    background: var(--g-sunken);
-    border-color: var(--g-hairline)
-}
-.mo-dark .mo-compact-card.online {
-    background: var(--g-sunken);
-    border-color: hsl(142 60% 55% / 0.35)
-}
 .mo-dark .mo-compact-status {
     color: var(--g-ink-2)
 }
 .mo-dark .mo-compact-cover {
     background: var(--g-sunken)
-}
-.mo-dark .mo-compact-card {
-    background: var(--g-surface-3)
 }
 .mo-dark .mo-compact-cover-ph, .mo-dark .mo-compact-more {
     background: var(--g-surface-3)
@@ -911,9 +760,6 @@
 .mo-dark .pick-badge.done {
     color: hsl(121 80% 68%)
 }
-.mo-glass .mo-card.mo-card-pending-push {
-    border-color: var(--g-accent)
-}
 .mo-glass .mo-track-selall {
     background: rgb(var(--g-accent-rgb) / 0.04);
     border: 1px solid rgb(var(--g-accent-rgb) / 0.1)
@@ -927,19 +773,6 @@
     color: var(--g-accent);
     background: rgb(var(--g-accent-rgb) / 0.04);
     border-color: rgb(var(--g-accent-rgb) / 0.1)
-}
-.mo-glass .mo-track-pushbar {
-    background: var(--g-sunken);
-    border: 1px solid var(--g-hairline)
-}
-.mo-dark .mo-track-pushbar-txt {
-    color: hsl(244 55% 68%)
-}
-.mo-dark .mo-track-pushbar-discard {
-    color: var(--g-ink-2)
-}
-.mo-dark .mo-track-check {
-    background: var(--g-surface-solid)
 }
 .mo-glass .mo-status-pushbar {
     background: rgb(var(--g-accent-rgb) / 0.04)
@@ -1006,9 +839,6 @@
 .mo-glass .mo-form-btn:hover {
     background: rgb(var(--g-accent-rgb) / 0.16)
 }
-.mo-glass .mo-bell.has-new {
-    border-color: rgb(var(--g-accent-rgb) / 0.6)
-}
 .mo-glass .mo-menu-count {
     color: var(--g-on-accent)
 }
@@ -1061,16 +891,6 @@
 }
 .mo-glass .mo-book-weights:hover {
     background: rgb(var(--g-accent-rgb) / 0.16)
-}
-.mo-glass .an2-bp-more {
-    background: rgb(var(--g-accent-rgb) / 0.08);
-    border: 1px solid rgb(var(--g-accent-rgb) / 0.24)
-}
-.mo-glass .an2-bp-more:hover {
-    background: rgb(var(--g-accent-rgb) / 0.14)
-}
-.mo-dark .lead-kpi-val.pos {
-    color: hsl(142 72% 68%)
 }
 .mo-glass .mo-ws-btn.filled {
     border-color: rgb(var(--g-accent-rgb) / 0.35);
@@ -1150,50 +970,11 @@
 .mo-dark .mo-terminal-status.cancelled {
     color: hsl(0 74% 68%)
 }
-.mo-dark .mo-frame-ic {
-    background: var(--g-surface-solid)
-}
-.mo-dark .mo-frame-wa {
-    color: hsl(142 70% 68%)
-}
-.mo-dark .mo2-select-box {
-    background: var(--g-surface-solid)
-}
-.mo-dark .mo2-status-wrap {
-    background: color-mix(in srgb, var(--st-color, #16a34a) 13%, var(--g-surface-solid));
-    border: 1px solid color-mix(in srgb, var(--st-color, #16a34a) 32%, var(--g-hairline))
-}
-.mo-dark .mo2-cover {
-    background: var(--g-sunken)
-}
-.mo-dark .mo2-badge {
-    background: var(--g-surface-solid)
-}
-.mo-glass .mo2-badge-deliv {
-    background: rgb(var(--g-accent-rgb) / 0.1);
-    border-color: rgb(var(--g-accent-rgb) / 0.28);
-    color: var(--g-accent)
-}
-.mo-dark .mo2-badge-gift {
-    color: hsl(349 71% 68%)
-}
-.mo-dark .mo2-badge-track {
-    color: hsl(121 80% 68%)
-}
 .mo-dark .mo-book-subtab.on {
     background: var(--g-surface-solid)
 }
 .mo-dark .mo-dispatch {
     background: var(--g-surface-solid)
-}
-.mo-glass .mo-dispatch-title b {
-    color: var(--g-on-accent)
-}
-.mo-dark .mo-dispatch-mini {
-    background: var(--g-surface-solid)
-}
-.mo-dark .mo-dispatch-mini.danger {
-    color: hsl(0 74% 68%)
 }
 .mo-glass .mo-dispatch-selbar {
     background: rgb(var(--g-accent-rgb) / 0.08);
@@ -1224,15 +1005,6 @@
 .mo-dark .mo-note-copy {
     background: var(--g-surface-solid)
 }
-.mo-dark .mo-frame-emailsend.mo-frame-ic {
-    color: hsl(121 80% 68%)
-}
-.mo-dark .mo-emailtpl-modal .support-sheet-x {
-    background: var(--g-surface-solid)
-}
-.mo-dark .mo-emailtpl-modal .support-sheet-x:hover {
-    background: var(--g-sunken)
-}
 .mo-dark .mo-emailtpl-row {
     background: var(--g-surface-solid)
 }
@@ -1248,11 +1020,6 @@
 }
 .mo-dark .mo-dispatch-btn.covers {
     background: var(--g-surface-solid)
-}
-.mo-glass .mo-live-upload {
-    border: 1px solid rgb(var(--g-accent-rgb) / 0.3);
-    background: rgb(var(--g-accent-rgb) / 0.1);
-    color: var(--g-accent)
 }
 .mo-glass .mo-dispatch-ip-btn.speed {
     background: rgb(var(--g-accent-rgb) / 0.12);
@@ -1278,12 +1045,6 @@
 }
 .mo-dark .mo2-note-postman .mo2-note-k {
     color: hsl(6 63% 68%)
-}
-.mo-dark .mo2-actions .mo-frame-ic, .mo-dark .mo2-actions .mo-kebab-btn {
-    background: var(--g-surface-solid)
-}
-.mo-dark .mo2-actions .mo-frame-ic.mo-frame-wa {
-    color: hsl(142 70% 68%)
 }
 .mo-dark .mo-ws-scan {
     background: var(--g-surface-solid)
@@ -1571,19 +1332,6 @@
 .mo-glass .an2-card-total {
     background: rgb(var(--g-accent-rgb) / 0.12)
 }
-.mo-dark .an2-today-badge {
-    color: hsl(142 72% 68%)
-}
-.mo-glass .an2-today-row {
-    background: rgb(var(--g-accent-rgb) / 0.07);
-    border: 1px solid rgb(var(--g-accent-rgb) / 0.18)
-}
-.mo-dark .an2-today-k {
-    color: hsl(142 72% 68%)
-}
-.mo-dark .an2-today-dot {
-    background: var(--g-sunken)
-}
 .mo-glass .an2-bar-grad {
     background: var(--g-accent)
 }
@@ -1597,7 +1345,7 @@
     background: var(--g-accent)
 }
 .mo-glass .an2-pnl-bar.b-cost {
-    background: #94a3b8
+    background: #b39d88
 }
 .mo-glass .an2-pnl-bar.b-profit {
     background: #4ade80
@@ -1626,24 +1374,6 @@
 }
 .mo-glass .an2-mix-seg.seg-adv {
     background: var(--g-accent)
-}
-.mo-dark .an2-fn-chip-v.v-pos {
-    color: hsl(142 76% 68%)
-}
-.mo-dark .an2-pay2-mv.v-pos {
-    color: hsl(142 76% 68%)
-}
-.mo-glass .an2-bk-fill {
-    background: var(--g-accent)
-}
-.mo-dark .an2-bk-aov {
-    color: hsl(142 76% 68%)
-}
-.mo-glass .an2-pair-plus {
-    color: var(--g-accent)
-}
-.mo-dark .an2-fn-track, .mo-dark .an2-bk-track, .mo-dark .an2-fn-chip, .mo-dark .an2-pay2-card, .mo-dark .an2-pair {
-    background: var(--g-surface-3)
 }
 .mo-dark .an2-btn, .mo-dark .an2-stat, .mo-dark .an2-card {
     background: var(--g-surface-3)
@@ -1734,13 +1464,13 @@
     background: var(--g-surface-solid)
 }
 .mo-glass .mo-skel-dot, .mo-glass .mo-skel-line, .mo-glass .mo-skel-pill, .mo-glass .mo-skel-status, .mo-glass .mo-skel-cover {
-    background: #eef0f2
+    background: #f5efe9
 }
 .mo-dark .mo-skel-dot, .mo-dark .mo-skel-line, .mo-dark .mo-skel-pill, .mo-dark .mo-skel-status, .mo-dark .mo-skel-cover {
     background: var(--g-sunken)
 }
 .mo-glass .an2-skel-line, .mo-glass .an2-skel-card, .mo-glass .an2-skel-chart {
-    background: #eef0f2
+    background: #f5efe9
 }
 .mo-dark .an2-skel-line, .mo-dark .an2-skel-card, .mo-dark .an2-skel-chart {
     background: var(--g-surface-3)

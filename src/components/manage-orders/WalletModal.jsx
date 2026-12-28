@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { createPortal } from "react-dom";
-import { MessageCircle, Minus, Plus, X } from "lucide-react";
+import { MessageCircle, Minus, Plus } from "lucide-react";
 
 // Wallet modal for the Customers tab. Admin picks what the credit is for (a
 // book refund picks books from one of the customer's orders), saves it to the
 // Wallet sheet, then can tell the customer on WhatsApp.
 import { goWallet } from "@/lib/goLinks";
+import AdminSheet from "./AdminSheet";
 const WALLET_PURPOSES = [
   { k: "book", label: "Refund for a book" },
   { k: "cancel", label: "Order cancelled", reason: "Refund for cancelled order", why: "for your cancelled order" },
@@ -61,7 +61,7 @@ export async function postWalletRow(phone, { amount, reason, orderId = "", at = 
 const walletLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 const WALLET_EXPIRY_DAYS = 60; // same as WALLET_TTL_DAYS on the store
 
-export default function WalletModal({ user, orders = [], credits = [], busy, onClose, onApply, getOrderDate, openWhatsApp, portalTarget }) {
+export default function WalletModal({ user, orders = [], credits = [], busy, onClose, onApply, getOrderDate, openWhatsApp }) {
   const [purpose, setPurpose] = useState(orders.length ? "book" : "goodwill");
   const [orderId, setOrderId] = useState(orders[0]?.["Order ID"] || "");
   const [picks, setPicks] = useState({}); // book index -> copies refunded
@@ -128,30 +128,9 @@ export default function WalletModal({ user, orders = [], credits = [], busy, onC
     setMsg(text);
     setDone({ amount: delta, balance: cur + delta });
   };
-  const close = () => {
-    if (!busy) onClose();
-  };
 
-  return createPortal(
-    <div className="bill-modal-overlay wm-overlay" onClick={close}>
-      <div
-        className="bill-modal wm-sheet wr-sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-label={done ? "Wallet credited" : "Adjust wallet"}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="wr-head">
-          <div>
-            <h3>{done ? "Wallet credited" : "Adjust wallet"}</h3>
-            <p>
-              {user.name || "Customer"} · +91 {user.phone}
-            </p>
-          </div>
-          <button type="button" className="wr-x" onClick={close} aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
+  return (
+    <AdminSheet className="wr-sheet" title={done ? "Wallet credited" : "Adjust wallet"} sub={`${user.name || "Customer"} · +91 ${user.phone}`} size="s" busy={busy} onClose={onClose}>
 
         {done ? (
           <>
@@ -348,8 +327,6 @@ export default function WalletModal({ user, orders = [], credits = [], busy, onC
             )}
           </>
         )}
-      </div>
-    </div>,
-    portalTarget(),
+    </AdminSheet>
   );
 }

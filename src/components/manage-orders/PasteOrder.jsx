@@ -5,10 +5,10 @@
 // as a normal order row. Duplicate Order IDs are blocked.
 
 import { useEffect, useMemo, useState } from "react";
-import { createPortal } from "react-dom";
-import { X, ClipboardPaste, Check, Loader2, AlertTriangle, Plus, Trash2 } from "lucide-react";
+import { ClipboardPaste, Check, Loader2, AlertTriangle, Plus, Trash2 } from "lucide-react";
 import { deliveryTypeValue } from "@/utils/googleFormOrder";
 import "./PasteOrder.css";
+import AdminSheet from "./AdminSheet";
 
 const STATES = [
   "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chandigarh",
@@ -175,19 +175,13 @@ export function rowFromParsed(p, status) {
 
 const STATUSES = ["Processing", "Unconfirmed", "Packed", "Shipped"];
 
-export default function PasteOrder({ open, onClose, existingIds, onAdd, portalTarget }) {
+export default function PasteOrder({ open, onClose, existingIds, onAdd }) {
   const [text, setText] = useState("");
   const [p, setP] = useState(null);
   const [status, setStatus] = useState("Processing");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => e.key === "Escape" && !busy && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
 
   const read = (t) => {
     setText(t);
@@ -237,18 +231,8 @@ export default function PasteOrder({ open, onClose, existingIds, onAdd, portalTa
     }
   };
 
-  return createPortal(
-    <div className="po-back" onClick={() => !busy && onClose()}>
-      <div className="po-sheet" role="dialog" aria-modal="true" aria-label="Paste order" onClick={(e) => e.stopPropagation()}>
-        <header className="po-head">
-          <div>
-            <b>Paste order</b>
-            <span>Paste the “New order · TheBookX” message to add it to the sheet</span>
-          </div>
-          <button type="button" className="po-x" onClick={onClose} disabled={busy} aria-label="Close">
-            <X size={18} />
-          </button>
-        </header>
+  return (
+    <AdminSheet className="po-sheet" title="Paste order" sub="Paste the “New order · TheBookX” message to add it to the sheet" size="l" fill guard busy={busy} onClose={onClose}>
 
         <div className="po-body">
           {!p ? (
@@ -375,8 +359,6 @@ export default function PasteOrder({ open, onClose, existingIds, onAdd, portalTa
             {busy ? "Adding…" : "Add order"}
           </button>
         </footer>
-      </div>
-    </div>,
-    portalTarget ? portalTarget() : document.body,
+    </AdminSheet>
   );
 }

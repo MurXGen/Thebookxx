@@ -1,10 +1,10 @@
 /* Orders → Notes. Uses the admin theme tokens, with light fallbacks. */
 .nt-panel {
-  --nt-ink: var(--g-ink, #0a0a0a);
-  --nt-ink-2: var(--cs-ink-3, #6b7280);
+  --nt-ink: var(--g-ink, #120700);
+  --nt-ink-2: var(--cs-ink-3, #826e59);
   --nt-surface: var(--g-surface-solid, #ffffff);
   --nt-card: var(--g-surface-3, #ffffff);
-  --nt-line: var(--g-hairline, #e7e7ea);
+  --nt-line: var(--g-hairline, #f2e5d9);
   --nt-soft: rgba(128, 128, 128, 0.1);
   --nt-brand: #fb8500;
   --nt-brand-soft: rgba(251, 133, 0, 0.14);
@@ -46,7 +46,7 @@
   border: 0;
   border-radius: 999px;
   background: var(--nt-brand);
-  color: #fff;
+  color: var(--brand-900);
   font: inherit;
   font-size: 14px;
   font-weight: 700;
@@ -167,7 +167,7 @@
 .nt-check.on {
   border-color: var(--nt-brand);
   background: var(--nt-brand);
-  color: #fff;
+  color: var(--brand-900);
 }
 .nt-card-main {
   display: flex;
@@ -286,7 +286,7 @@
   border: 0;
   border-radius: 18px;
   background: var(--nt-brand);
-  color: #fff;
+  color: var(--brand-900);
   box-shadow: 0 10px 24px rgba(251, 133, 0, 0.4);
   cursor: pointer;
 }
@@ -446,7 +446,7 @@
   height: 22px;
   border: 0;
   border-radius: 50%;
-  background: rgba(10, 10, 10, 0.7);
+  background: rgba(31, 18, 6, 0.7);
   color: #fff;
   cursor: pointer;
 }

@@ -2,7 +2,7 @@
 // Set or move an order's delivery date, with a note for the customer.
 // Used by the order cards (one order) and Orders → Actions (many orders).
 import { useMemo, useState } from "react";
-import { CalendarClock, Loader2, X } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   addrFromOrder,
   deliveryDateCell,
@@ -47,11 +47,11 @@ export const currentDelivery = (order, placedMs, express) => {
   const set = parseDeliveryDate(order);
   const win = orderEtaWindow({ placedMs, addr: addrFromOrder(order), express, setMs: set.ms });
   const by = set.ms || thunderBy(order, placedMs) || win.by;
-  return { by, isSet: !!set.ms, note: set.note, late: !!by && Date.now() > by + DAY };
+  return { by, isSet: !!set.ms, note: set.note, late: !!by && istYmd(Date.now()) > istYmd(by) };
 };
 
 // items: [{ order, now: currentDelivery(...) }]
-export default function DeliveryDateSheet({ items, busy, onSave, onClose }) {
+export default function DeliveryDateSheet({ items, busy, onSave }) {
   const one = items.length === 1 ? items[0] : null;
   const [today] = useState(() => istYmd(Date.now()));
   // Quick picks count from the date shown now, or from today once it's past.
@@ -64,24 +64,10 @@ export default function DeliveryDateSheet({ items, busy, onSave, onClose }) {
     .filter((q, i, all) => !i || q.ms !== all[i - 1].ms);
   const valid = !!deliveryDateCell(date) && date >= today;
   const unchanged = !!one?.now.isSet && date === istYmd(one.now.by) && note.trim() === one.now.note;
-  const name = String(one?.order["Customer Name"] || "").replace(/\s*\(unconfirmed\)\s*/i, "").trim();
   const setCount = items.filter((i) => i.now.isSet).length;
 
   return (
     <div className="dd-sheet">
-      <div className="dd-head">
-        <span className="dd-head-ic" aria-hidden="true">
-          <CalendarClock size={18} />
-        </span>
-        <div>
-          <h3>{one?.now.isSet ? "Change delivery date" : "Extend delivery date"}</h3>
-          <p>{one ? `${name || "Customer"} · ${one.order["Order ID"]}` : `${items.length} orders`}</p>
-        </div>
-        <button type="button" className="dd-x" onClick={onClose} disabled={busy} aria-label="Close">
-          <X size={18} />
-        </button>
-      </div>
-
       <div className="dd-body">
         {one && (
           <div className="dd-now">

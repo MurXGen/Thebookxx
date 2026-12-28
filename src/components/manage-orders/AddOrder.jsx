@@ -6,11 +6,7 @@
 // "🛒 New order · TheBookX" alert and fills this same form for a check.
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import {
-  X, ClipboardPaste, Check, Loader2, AlertTriangle, Plus, Minus, Trash2, Search, PenLine, Gift,
-  Bookmark, Zap, Truck, ShieldCheck, RotateCcw, History, MapPin, User, BookOpen, Wallet,
-} from "lucide-react";
+import { X, ClipboardPaste, Check, Loader2, AlertTriangle, Plus, Minus, Trash2, Search, PenLine, Gift, Bookmark, Zap, Truck, ShieldCheck, RotateCcw, History, MapPin, User, BookOpen, Wallet } from "lucide-react";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { getDeliveryCharge, isCareFeeBand } from "@/utils/cartOffers";
 import { encodeAddonsField } from "@/utils/addonsField";
@@ -20,6 +16,7 @@ import BookCoverImg from "@/components/BookCoverImg";
 import { parseOrderMessage } from "./PasteOrder";
 import "./PasteOrder.css";
 import "./AddOrder.css";
+import AdminSheet from "./AdminSheet";
 
 const DRAFT = "mo_add_order_draft";
 const STATUSES = ["Processing", "Unconfirmed", "Packed", "Shipped"];
@@ -167,7 +164,7 @@ const lineFromBook = (b, qty = 1) => ({
   stock: Number(b.stock) || 0,
 });
 
-export default function AddOrder({ open, onClose, orders = [], existingIds, onAdd, portalTarget }) {
+export default function AddOrder({ open, onClose, orders = [], existingIds, onAdd }) {
   const [tab, setTab] = useState("form"); // form | paste
   const [f, setF] = useState(blank);
   const [restored, setRestored] = useState(false);
@@ -204,12 +201,6 @@ export default function AddOrder({ open, onClose, orders = [], existingIds, onAd
     return () => clearTimeout(t);
   }, [f, open]);
 
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => e.key === "Escape" && !busy && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, busy, onClose]);
 
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }));
   const patch = (p) => setF((x) => ({ ...x, ...p }));
@@ -391,20 +382,8 @@ export default function AddOrder({ open, onClose, orders = [], existingIds, onAd
   const bad = (k) => tried && missing.some(([m]) => m === k);
   const pinOk = pinInfo && pinInfo !== "busy" && pinInfo.ok;
 
-  return createPortal(
-    <div className="po-back" onClick={() => !busy && onClose()}>
-      <div className="po-sheet ao-sheet" role="dialog" aria-modal="true" aria-label="Add order" onClick={(e) => e.stopPropagation()}>
-        <header className="po-head ao-head">
-          <div>
-            <b>Add order</b>
-            <span>
-              {f.orderId} · {f.fromPaste ? "from a pasted message" : "typed in"}
-            </span>
-          </div>
-          <button type="button" className="po-x" onClick={onClose} disabled={busy} aria-label="Close">
-            <X size={18} />
-          </button>
-        </header>
+  return (
+    <AdminSheet className="po-sheet ao-sheet" title="Add order" sub={`${f.orderId} · ${f.fromPaste ? "from a pasted message" : "typed in"}`} size="l" fill busy={busy} onClose={onClose}>
         <div className="ao-tabs" role="tablist" aria-label="How to add">
           <button type="button" role="tab" aria-selected={tab === "form"} className={tab === "form" ? "on" : ""} onClick={() => setTab("form")}>
             <PenLine size={14} /> Fill in
@@ -693,8 +672,6 @@ export default function AddOrder({ open, onClose, orders = [], existingIds, onAd
             {busy ? "Adding…" : tab === "paste" ? "Fill in instead" : "Add order"}
           </button>
         </footer>
-      </div>
-    </div>,
-    portalTarget ? portalTarget() : document.body,
+    </AdminSheet>
   );
 }

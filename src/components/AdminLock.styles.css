@@ -1,72 +1,50 @@
-/* Admin lock: a full-screen sign-in page, not a floating card. */
+/* Admin lock: a full-screen sign-in page in the store's Marker theme.
+   Follows the admin's light / dark choice. */
 
 .admin-lock-page {
+  --lk-bg: #fffaf4;
+  --lk-card: #fff;
+  --lk-ink: var(--brand-900);
+  --lk-soft: var(--brand-800);
+  --lk-line: rgba(31, 18, 6, 0.16);
+  --lk-bad: #b3261e;
   position: fixed;
   inset: 0;
   z-index: 50;
-  display: flex;
-  background: #fff;
-  color: #1c1917;
+  overflow-y: auto;
+  background: var(--lk-bg);
+  color: var(--lk-ink);
   color-scheme: light;
-  font-family: inherit;
+  font-family: var(--lab-sans), system-ui, sans-serif;
+}
+.admin-lock-page.dark {
+  --lk-bg: #17100a;
+  --lk-card: #221910;
+  --lk-ink: #fff6ec;
+  --lk-soft: #dcc7b0;
+  --lk-line: rgba(255, 232, 207, 0.2);
+  --lk-bad: #ffa79f;
+  --cs-ink: #fff6ec;
+  color-scheme: dark;
+}
+/* Sign-in ran out mid-work: cover the page (and its pop-ups) without closing it. */
+.admin-lock-page.over {
+  z-index: 2147482000;
 }
 
-/* Desktop: a quiet dark panel on the left carries the brand. */
-.admin-lock-side {
-  display: none;
-}
-@media (min-width: 900px) {
-  .admin-lock-side {
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    width: 42%;
-    max-width: 560px;
-    padding: 40px 48px;
-    background: #1c1917;
-    color: #fafaf9;
-  }
-  .admin-lock-brand--top { display: none !important; }
-}
-.admin-lock-side-name {
-  margin: 0;
-  font-size: 40px;
-  line-height: 1.1;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-}
-
-.admin-lock-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-size: 15px;
-  font-weight: 700;
-}
-.admin-lock-brand img {
-  border-radius: 7px;
-  display: block;
-}
-
+/* Phone: the form sits in the upper part, where the keyboard leaves it visible. */
 .admin-lock-main {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 24px;
-  min-width: 0;
+  width: 100%;
+  max-width: 408px;
+  margin: 0 auto;
+  padding: max(48px, 13vh) 24px 32px;
 }
-@media (min-width: 900px) {
-  .admin-lock-main { padding: 40px 48px; justify-content: center; }
+.admin-lock-main .af-logo {
+  font-size: 32px;
 }
 
 .admin-lock-form-wrap {
-  width: 100%;
-  max-width: 360px;
-  margin: auto;
-}
-@media (max-width: 899px) {
-  /* Phone: form sits in the upper third, where the keyboard leaves it visible. */
-  .admin-lock-form-wrap { margin: 18vh auto 0; }
+  margin-top: 40px;
 }
 .admin-lock-form-wrap.shake {
   animation: admin-lock-shake 0.36s ease;
@@ -77,118 +55,105 @@
 }
 
 .admin-lock-title {
-  margin: 0 0 6px;
-  font-size: 26px;
-  line-height: 1.2;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  margin: 0 0 8px;
+  font: 700 28px/1.15 var(--lab-display), system-ui, sans-serif;
+  letter-spacing: -0.02em;
 }
 .admin-lock-subtitle {
   margin: 0 0 24px;
-  font-size: 15px;
-  color: #78716c;
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--lk-soft);
 }
 
 .admin-lock-form {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 14px;
 }
-
 .admin-lock-field {
   position: relative;
 }
-.admin-lock-field input {
-  width: 100%;
-  height: 48px;
-  padding: 0 44px 0 14px;
-  border: 1px solid #d6d3d1;
-  border-radius: 8px;
-  background: #fff;
-  color: inherit;
-  font: inherit;
-  font-size: 16px;
-  letter-spacing: 0.04em;
-  outline: none;
+.admin-lock-page .admin-lock-field input {
   box-sizing: border-box;
+  width: 100%;
+  height: 54px;
+  padding: 0 54px 0 16px;
+  border: 1px solid var(--lk-line);
+  border-radius: 14px;
+  outline: none;
+  background: var(--lk-card);
+  color: inherit;
+  font: 500 17px/1 var(--lab-sans), system-ui, sans-serif;
 }
-.admin-lock-field input::placeholder {
-  color: #a8a29e;
-  letter-spacing: 0;
+.admin-lock-page .admin-lock-field input::placeholder {
+  color: var(--lk-soft);
+  opacity: 0.85;
 }
-.admin-lock-page .admin-lock-field input:focus,
-.admin-lock-page .admin-lock-field input:focus-visible {
-  border-color: #1c1917 !important;
-  box-shadow: 0 0 0 1px #1c1917 !important;
+.admin-lock-page .admin-lock-field input:is(:focus, :focus-visible) {
+  border-color: var(--brand-500) !important;
+  box-shadow: 0 0 0 1px var(--brand-500) !important;
 }
 .admin-lock-page .admin-lock-field.err input,
-.admin-lock-page .admin-lock-field.err input:focus,
-.admin-lock-page .admin-lock-field.err input:focus-visible {
-  border-color: #dc2626 !important;
-  box-shadow: 0 0 0 1px #dc2626 !important;
+.admin-lock-page .admin-lock-field.err input:is(:focus, :focus-visible) {
+  border-color: var(--lk-bad) !important;
+  box-shadow: 0 0 0 1px var(--lk-bad) !important;
 }
-
 .admin-lock-eye {
   position: absolute;
-  top: 0;
-  right: 0;
-  width: 44px;
-  height: 48px;
+  inset: 0 0 0 auto;
+  width: 52px;
   display: grid;
   place-items: center;
   border: 0;
   background: none;
-  color: #78716c;
+  color: var(--lk-soft);
   cursor: pointer;
 }
-.admin-lock-eye:hover { color: #1c1917; }
+.admin-lock-eye:hover {
+  color: var(--lk-ink);
+}
 
 .admin-lock-remember {
   display: flex;
   align-items: center;
-  gap: 10px;
-  font-size: 14px;
-  color: #44403c;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--lk-soft);
   cursor: pointer;
   user-select: none;
 }
 .admin-lock-remember input {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
   margin: 0;
-  accent-color: #ea580c;
+  accent-color: var(--brand-500);
   cursor: pointer;
 }
-
 .admin-lock-error {
-  font-size: 13.5px;
-  color: #dc2626;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--lk-bad);
 }
 
 .admin-lock-btn {
-  height: 48px;
-  margin-top: 4px;
+  height: 54px;
   border: 0;
-  border-radius: 8px;
-  background: #ea580c;
-  color: #fff;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
+  border-radius: 14px;
+  background: var(--brand-500);
+  color: var(--brand-900);
+  font: 700 17px/1 var(--lab-sans), system-ui, sans-serif;
   cursor: pointer;
 }
-.admin-lock-btn:hover:not(:disabled) { background: #c2410c; }
+.admin-lock-btn:hover:not(:disabled) {
+  background: var(--brand-400);
+}
 .admin-lock-btn:disabled {
-  background: #f5f5f4;
-  color: #a8a29e;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .admin-lock-form-wrap.shake { animation: none; }
-}
-
-/* Sign-in ran out mid-work: cover the page (and its pop-ups) without closing it. */
-.admin-lock-page.over {
-  z-index: 2147482000;
 }

@@ -37,7 +37,7 @@
   justify-content: center;
   width: 100%;
   min-height: 140px;
-  color: #ea580c;
+  color: var(--adm-accent-ink, #9c4f00);
   animation: tbxFade 0.35s ease 0.15s both;
 }
 .tbx-lines-page.full { min-height: 100dvh; }

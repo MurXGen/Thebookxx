@@ -4,7 +4,7 @@
 // page; everything used here comes in through `p`.
 import AdminSheet from "@/components/manage-orders/AdminSheet";
 import {
-  CalendarClock, Gift, Images, ListPlus, MailCheck, Palette, Printer, ScanLine, Send, Truck,
+  CalendarClock, Copy, ExternalLink, Gift, Images, ListPlus, MailCheck, Palette, Printer, ScanLine, Send, Truck,
   UploadCloud, X, Zap,
 } from "lucide-react";
 import { showToast } from "@/context/ToastContext";
@@ -20,7 +20,7 @@ export default function OrdersBulkSheet({ p }) {
     openIpBulkPreview, openIpImport, openTrustpilotAsk, persistDispatch, selectedIds, setActiveTab,
     setBookSubTab, setBulkSent, setBulkSheetOpen, setBulkStage, setCardBulkStatus, setDdOrders,
     setEmailBulkOpen, setSelectedIds, setWaPick, tpSplit, trkProduct, visibleOrders, waMessages,
-    waPick,
+    waPick, INDIA_POST_TRACK, copyOrderTids, orderTidPool,
   } = p;
   return (
     (() => {
@@ -96,6 +96,33 @@ export default function OrdersBulkSheet({ p }) {
                   </button>
                 </div>
               )}
+            </section>
+
+            <section className="mo-sheet-sec">
+              <h4>Tracking IDs</h4>
+              <div className="mo-sheet-list">
+                {(() => {
+                  const ids = new Set(orderTidPool(labelScope)).size;
+                  const none = labelScope.length - orderTidPool(labelScope).length;
+                  return (
+                    <button type="button" disabled={!ids} onClick={() => { copyOrderTids(); close(); }}>
+                      <Copy size={17} />
+                      <span>
+                        Copy tracking IDs
+                        <em>{none ? `From ${scopeTxt}, ${none} without a tracking ID` : `From ${scopeTxt}`}</em>
+                      </span>
+                      <b>{ids}</b>
+                    </button>
+                  );
+                })()}
+                <button type="button" onClick={() => window.open(INDIA_POST_TRACK, "_blank", "noopener,noreferrer")}>
+                  <ExternalLink size={17} />
+                  <span>
+                    Open India Post tracking
+                    <em>Paste the copied IDs there</em>
+                  </span>
+                </button>
+              </div>
             </section>
 
             <section className="mo-sheet-sec">

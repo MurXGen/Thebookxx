@@ -2734,6 +2734,8 @@ const PILL_SPRING = { type: "spring", stiffness: 420, damping: 34, mass: 0.7 };
 // Set from the India Post tracking file when a parcel is "Item Kept on Hold".
 const HOLD_STATUS = "On hold by India Post";
 const OFD_STATUS = "Out for Delivery";
+// India Post's page for tracking many articles at once (paste the copied IDs).
+const INDIA_POST_TRACK = "https://app.indiapost.gov.in/customer-selfservice/track";
 // Cancelled orders have no parcel to follow, so Track leaves them out. Refunds
 // and returns count too: they are what a cancelled order turns into next.
 const isOffTrack = (status) => /cancel|refund|return|\brto\b/i.test(String(status || ""));
@@ -9837,6 +9839,13 @@ export default function ManageOrdersPage() {
     list
       .map((o) => String(o["Shipping ID"] || "").trim())
       .filter(Boolean);
+  const [tidsCopied, setTidsCopied] = useState(0); // shows "copied, open India Post"
+  useEffect(() => {
+    if (!tidsCopied) return undefined;
+    const t = setTimeout(() => setTidsCopied(0), 20000);
+    return () => clearTimeout(t);
+  }, [tidsCopied]);
+  useEffect(() => setTidsCopied(0), [selectedIds, statusFilter, activeTab]);
   const copyOrderTids = () => {
     const sel = selectedIds.length
       ? filteredOrders.filter((o) => selectedIds.includes(o["Order ID"]))
@@ -9848,8 +9857,8 @@ export default function ManageOrdersPage() {
     }
     navigator.clipboard
       .writeText(ids.join(" "))
-      .then(() => showToast(`${ids.length} tracking ID${ids.length === 1 ? "" : "s"} copied ✓`, "success"))
-      .catch(() => showToast("Couldn't copy — try again.", "info"));
+      .then(() => setTidsCopied(ids.length))
+      .catch(() => showToast("Couldn't copy. Try again.", "error"));
   };
 
   // Common payment buckets actually present in the orders (keeps the filter
@@ -18830,10 +18839,20 @@ export default function ManageOrdersPage() {
                                 setSelectedIds(allSel ? [] : allIds)
                               }
                             >
-                              {allSel ? "Clear" : `Select all ${allIds.length}`}
+                              {allSel ? "Clear" : <><span className="mo-selbar-w">Select </span>all {allIds.length}</>}
                             </button>
                           );
                         })()}
+                        <button
+                          type="button"
+                          className="mo-selbar-copy"
+                          title="Copy the tracking IDs of the selected orders"
+                          aria-label="Copy the tracking IDs of the selected orders"
+                          disabled={!orderTidPool(bulkOrders()).length}
+                          onClick={copyOrderTids}
+                        >
+                          <Copy size={17} /> <span>Copy<span className="mo-selbar-w"> IDs</span></span>
+                        </button>
                         {bulkOrders().some(isDeliveredOrder) && (
                           <button
                             type="button"
@@ -18857,6 +18876,21 @@ export default function ManageOrdersPage() {
                       moPortalTarget(),
                     )}
 
+                  {/* Tracking IDs copied → straight to India Post to paste them. */}
+                  {tidsCopied > 0 &&
+                    typeof document !== "undefined" &&
+                    createPortal(
+                      <div className={`mo-copied${orderView === "cards" && cardSelectMode ? " is-up" : ""}${railCollapsed ? " rail-collapsed" : ""}`} role="status">
+                        <Check size={18} />
+                        <b>{tidsCopied} <span className="mo-copied-w">tracking </span>ID{tidsCopied === 1 ? "" : "s"} copied</b>
+                        <a href={INDIA_POST_TRACK} target="_blank" rel="noopener noreferrer" onClick={() => setTidsCopied(0)}>
+                          Open India Post <ExternalLink size={15} />
+                        </a>
+                        <button type="button" aria-label="Close" onClick={() => setTidsCopied(0)}><X size={17} /></button>
+                      </div>,
+                      moPortalTarget(),
+                    )}
+
                   {typeof document !== "undefined" &&
                     createPortal(
                       <AnimatePresence>
@@ -18865,6 +18899,7 @@ export default function ManageOrdersPage() {
                           bulkSheetOpen &&
                           <OrdersBulkSheet
                             p={{
+                              INDIA_POST_TRACK, copyOrderTids, orderTidPool,
                               TRACK_STATUS_OPTIONS, applyCardBulkStatus, bulkOrders,
                               canSetDelivery, cardBulkBusy, cardBulkStatus, dispatchIds,
                               downloadBarcodeLabels, downloadCoversPNG, downloadGiftNotes,

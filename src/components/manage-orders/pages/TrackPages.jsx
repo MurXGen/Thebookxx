@@ -39,7 +39,8 @@ export default function TrackPages({ p }) {
     tpAskRow, tpAsked, tpSplit, trackBulkBusy, trackBulkStat, trackEmailBulkKey,
     trackEmailBulkProgress, trackError, trackFailed, trackFlash, trackInput, trackList,
     trackPushBusy, trackSel, trackSelectMode, trackStatusDrafts, trackSubTab, trackSummary,
-    trackWa, updateTrackStatus, waMessages,
+    trackWa, updateTrackStatus, waMessages, trackHidden, ofdDone, ofdMatches, ofdSel, setOfdSel,
+    pushOfdUpdates, OFD_STATUS, revertTo, goToTab,
   } = p;
   return (
     <div className="mo-track-notify mo-track-plain">
@@ -124,28 +125,37 @@ export default function TrackPages({ p }) {
     })()}
 
     {trackSubTab === "deliv" && (() => {
-      const any = delivMatches.length + revertMatches.length + cancelMatches.length + holdMatches.length > 0;
+      const any = delivMatches.length + ofdMatches.length + revertMatches.length + cancelMatches.length + holdMatches.length > 0;
       const common = { busy: delivBusy, days: delivDays, trackUrl: trackingUrl, onVerify: copyTrackingOnVerify };
       const line = (to, tone) => (m) => ({ ...m, to, tone, note: [delivWhenText(m), m.lastEvent || m.fileStatus].filter(Boolean).join(" · ") });
       return (
         <div className="fr">
           <FileDrop
             title="India Post tracking file"
-            text="Choose the bulk-articles-tracking .xlsx export, or drop it here. You see every change before it is saved. Delivered COD parcels become Money received, paid ones Delivered."
+            text="Choose the bulk-articles-tracking .xlsx export, or drop it here. You see every change before it is saved. Delivered COD parcels become Money received, paid ones Delivered. Parcels out for delivery also go on your Track page."
             busy={delivBusy}
             files={delivFileName ? [delivFileName] : []}
             notes={[
-              delivSkipped.notDelivered > 0 && `${delivSkipped.notDelivered} not delivered yet`,
+              delivSkipped.notDelivered > 0 && `${delivSkipped.notDelivered} still on the way`,
               delivSkipped.already > 0 && `${delivSkipped.already} already set`,
+              delivSkipped.cancelled > 0 && `${delivSkipped.cancelled} out for delivery but cancelled here, left out`,
               delivSkipped.unmatched > 0 && `${delivSkipped.unmatched} with no matching order`,
             ]}
             onFiles={(files) => handleDelivFile({ target: { files } })}
           />
+          {ofdDone > 0 && (
+            <p className="fr-done" role="status">
+              <CheckCircle size={19} />
+              <span><b>{ofdDone} out for delivery</b>, now on your Track page. No WhatsApp or email has been sent yet.</span>
+              <button type="button" className="fr-btn is-main" onClick={() => goToTab("track")}>Open Track</button>
+            </p>
+          )}
           {any && (
             <>
               <Totals
                 items={[
                   { l: "Delivered", v: delivMatches.length },
+                  { l: "Out for delivery", v: ofdMatches.length },
                   { l: "Returned to us", v: cancelMatches.length, warn: cancelMatches.length > 0 },
                   { l: "On hold", v: holdMatches.length },
                   { l: "Wrongly delivered", v: revertMatches.length, warn: revertMatches.length > 0 },
@@ -190,6 +200,22 @@ export default function TrackPages({ p }) {
               onApply={pushDelivUpdates}
             />
           )}
+          {ofdMatches.length > 0 && (
+            <Review
+              {...common}
+              title="Out for delivery"
+              hint="With the postman. Saving also adds them to Track, ready to message."
+              rows={ofdMatches.map((m) => {
+                const x = line(OFD_STATUS, "good")(m);
+                const why = m.old ? "went out on an earlier day, so check it first" : m.isSet ? "already set, only added to Track" : "";
+                return why ? { ...x, odd: m.old, note: `${x.note} · ${why}` } : x;
+              })}
+              picked={ofdSel}
+              onPick={setOfdSel}
+              action={(n) => `Save ${n}`}
+              onApply={pushOfdUpdates}
+            />
+          )}
           {holdMatches.length > 0 && (
             <Review
               {...common}
@@ -210,11 +236,12 @@ export default function TrackPages({ p }) {
               title="Wrongly delivered"
               hint="Marked delivered here, but India Post says they are not."
               tone="warn"
-              rows={revertMatches.map(line(revertStatus, "warn"))}
+              rows={revertMatches.map((m) => line(revertTo(m), "warn")(m))}
               picked={revertSel}
               onPick={setRevertSel}
               extra={
                 <select aria-label="Move them to" value={revertStatus} disabled={delivBusy} onChange={(e) => setRevertStatus(e.target.value)}>
+                  <option value="">What the file says</option>
                   {TRACK_STATUS_OPTIONS.map((x) => <option key={x} value={x}>{x}</option>)}
                 </select>
               }
@@ -378,12 +405,17 @@ export default function TrackPages({ p }) {
           .catch(() => showToast("Couldn't copy. Try again.", "info"))
       }
     />
+    {trackHidden > 0 && (
+      <p className="tk-hidden">{trackHidden === 1 ? "1 parcel is" : `${trackHidden} parcels are`} left out because the order is cancelled, returned or refunded.</p>
+    )}
     {trackList.length > 0 && (
       <>
         <TrackParcels
           rows={trackList}
           orders={orders}
-          drafts={trackStatusDrafts}
+          drafts={Object.fromEntries(
+            Object.entries(trackStatusDrafts).filter(([k]) => trackList.some((r) => sidUp(r["Shipping ID"]) === sidUp(k))),
+          )}
           flash={trackFlash}
           selecting={trackSelectMode}
           picked={trackSel}
@@ -551,7 +583,7 @@ export default function TrackPages({ p }) {
               d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
       };
       const tone = (r) =>
-        r === "Not found" ? "fail" : r === "Already listed" ? "dup" : "ok";
+        r === "Not found" ? "fail" : r === "Already listed" || r === "Cancelled" ? "dup" : "ok";
       const shown = pasteHistory.slice(0, pasteHistShow);
       const selN = pasteHistory.filter((h) => phistSel.has(h.id)).length;
       const allSel = selN > 0 && selN === pasteHistory.length;

@@ -243,6 +243,7 @@ export function PasteResult({ summary, failed, onCopy }) {
   const bits = [
     summary.attached > 0 && `${summary.attached} linked to an order and saved`,
     summary.dup > 0 && `${summary.dup} already on the list`,
+    summary.cancelled?.length > 0 && `${summary.cancelled.length} left out, order cancelled or refunded (${summary.cancelled.slice(0, 3).join(", ")}${summary.cancelled.length > 3 ? "…" : ""})`,
   ].filter(Boolean);
   return (
     <div className="tk-result" role="status">
@@ -310,7 +311,7 @@ export default function TrackParcels({ rows, orders, drafts, flash, selecting, p
   const isOpen = doneOpen || done.some(flashed) || !!q;
   const mailable = fresh.filter((r) => String(r["Email"] || "").trim() && !api.emailSentAt(r, emailKey));
   const sets = [
-    ["New", fresh], ["COD", fresh.filter(isCod)], ["Prepaid", fresh.filter((r) => !isCod(r))], ["Actioned", done],
+    ["New", fresh], ["Out for delivery", fresh.filter((r) => /out\s*for\s*deliver/i.test(props(r).status))], ["COD", fresh.filter(isCod)], ["Prepaid", fresh.filter((r) => !isCod(r))], ["Actioned", done],
   ].map(([l, list]) => ({ l, ids: list.map(keyOf) }));
   // Delivered and not asked for a Trustpilot review yet, one per customer.
   const reviewKeys = (() => {

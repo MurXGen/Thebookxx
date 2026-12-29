@@ -22,7 +22,7 @@ const GROUPS = [
     ["parcel", MapPin, "Parcel updates", "Tell customers where their parcel is", "parcel"],
     ["live", Radar, "Live status", "India Post status for shipped orders", "live"],
     ["paid", IndianRupee, "Mark paid", "Money received from a COD bill", "paid"],
-    ["deliv", CheckCircle, "Mark delivered", "Close delivered orders from a file", "deliv"],
+    ["deliv", CheckCircle, "Mark delivered", "Delivered and out for delivery, from a file", "deliv"],
     ["slog", History, "Status log", "Every status change, day by day", "slog"],
     ["carts", ShoppingBag, "Abandoned carts", "Bags left behind, message on WhatsApp", "carts"],
     ["tnotes", StickyNote, "Team notes", "Shared with everyone who signs in", "notes"],

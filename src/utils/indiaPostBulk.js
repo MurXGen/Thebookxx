@@ -898,8 +898,10 @@ export async function parseTrackingStatusFile(file) {
     "current-status",
     "event-description",
   );
+  // "Latest Event" / "Latest Event On" / "Booked On": the export since Dec 2026.
   const iEvent = idx(
     "last-event",
+    "latest-event",
     "event",
     "remarks",
     "event-description",
@@ -914,10 +916,10 @@ export async function parseTrackingStatusFile(file) {
   const findH = (test) => header.findIndex(test);
   const iEventAt = findH(
     (h) =>
-      /(event|status|deliver|update|scan).*(date|time)|^(date|date-time|event-date)$/.test(h) &&
+      /(event|status|deliver|update|scan).*(date|time)|^(date|date-time|event-date|(last|latest)-event-(on|at))$/.test(h) &&
       !/book/.test(h),
   );
-  const iBookedAt = findH((h) => /book.*(date|time)/.test(h));
+  const iBookedAt = findH((h) => /book.*(date|time)|^booked-(on|at)$/.test(h));
   if (iArt < 0 || iStat < 0)
     throw new Error(
       "File needs an article number + status column — either the India Post bulk tracking export ('Article Number' / 'Status') or the booking report export ('article-number' / 'event-description').",

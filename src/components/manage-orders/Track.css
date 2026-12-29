@@ -146,3 +146,5 @@
   .tk-row-top > :is(.tk-ask, .tk-asked) { flex: 1 1 100%; margin-bottom: 12px; }
   .tk-review .tk-btn { flex: 1 1 100%; }
 }
+
+.tk-hidden { margin: 12px 0 0; font: 14.5px/1.4 var(--lab-sans), sans-serif; color: var(--adm-ink-3); }

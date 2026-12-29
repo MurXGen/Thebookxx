@@ -19,7 +19,7 @@ const ALSO = {
   batch: "print pdf",
   live: "india post tracking",
   paid: "cod cash money",
-  deliv: "delivered complete",
+  deliv: "delivered complete out for delivery",
   carts: "bags whatsapp nudge",
   notes: "reminders",
   postbook: "india post charges weight cost",

@@ -2733,6 +2733,10 @@ const PILL_SPRING = { type: "spring", stiffness: 420, damping: 34, mass: 0.7 };
 // extra "Money received" state on top of the usual delivery stages).
 // Set from the India Post tracking file when a parcel is "Item Kept on Hold".
 const HOLD_STATUS = "On hold by India Post";
+const OFD_STATUS = "Out for Delivery";
+// Cancelled orders have no parcel to follow, so Track leaves them out. Refunds
+// and returns count too: they are what a cancelled order turns into next.
+const isOffTrack = (status) => /cancel|refund|return|\brto\b/i.test(String(status || ""));
 // Status filters that have their own tab, so they need no filter chip.
 const STATUS_TAB = /^(all|active|refunds|refunds-done|phase:.+)$/;
 
@@ -6112,6 +6116,20 @@ export default function ManageOrdersPage() {
   const [trackInput, setTrackInput] = useState("");
   const [trackError, setTrackError] = useState("");
   const [trackList, setTrackList] = useState([]);
+  // What Track shows: the list without cancelled orders. They stay in the saved
+  // list, so an order that is taken up again comes back by itself.
+  const trackShown = useMemo(() => {
+    const want = new Set(trackList.map((r) => String(r["Order ID"])));
+    const now = new Map();
+    orders.forEach((o) => {
+      const id = String(o["Order ID"]);
+      if (want.has(id)) now.set(id, o["Order Status"]);
+    });
+    return trackList.filter((r) => {
+      const id = String(r["Order ID"]);
+      return !isOffTrack(now.has(id) ? now.get(id) : r.status);
+    });
+  }, [trackList, orders]);
 // selected Order IDs
   // Per-row email template pick + bulk email template + bulk send progress for
   // the matched-tracking list (mirrors the WhatsApp picker, but actually sends
@@ -6252,8 +6270,13 @@ export default function ManageOrdersPage() {
   // Delivered / Money Received → offer to move it back to "In Transit".
   const [revertMatches, setRevertMatches] = useState([]);
   const [revertSel, setRevertSel] = useState([]);
-  // Target status for the "wrongly delivered" revert (default In Transit).
-  const [revertStatus, setRevertStatus] = useState("In Transit");
+  // Where "wrongly delivered" orders go. Empty: what the file says for each.
+  const [revertStatus, setRevertStatus] = useState("");
+  const revertTo = (m) => revertStatus || (m.ofd ? OFD_STATUS : "In Transit");
+  // Out for delivery in the file → OFD_STATUS, and onto the Track list.
+  const [ofdMatches, setOfdMatches] = useState([]);
+  const [ofdSel, setOfdSel] = useState([]);
+  const [ofdDone, setOfdDone] = useState(0); // parcels put on Track by the last save
   // Dates from the uploaded file (article → { eventAt, bookedAt }), used to
   // show each row's date and group the lists by month → day.
   const [delivDates, setDelivDates] = useState(() => new Map());
@@ -6368,7 +6391,10 @@ export default function ManageOrdersPage() {
   };
   // Push every staged status change to the sheet in one batch, then clear.
   const pushTrackStatusUpdates = async () => {
-    const entries = Object.entries(trackStatusDrafts);
+    // Orders cancelled since the change was picked are left alone.
+    const entries = Object.entries(trackStatusDrafts).filter(([key]) =>
+      trackShown.some((r) => sidUp(r["Shipping ID"]) === sidUp(key)),
+    );
     if (!entries.length) return;
     const oidOfKey = (key) =>
       trackList.find((r) => sidUp(r["Shipping ID"]) === sidUp(key))?.["Order ID"];
@@ -6438,6 +6464,76 @@ export default function ManageOrdersPage() {
     String(v || "")
       .trim()
       .toUpperCase();
+  // One Track row from an order: what the card and its messages need.
+  const trackRowOf = (match, id, at) => {
+    const d = getOrderDate(match);
+    return {
+      "Order ID": match["Order ID"] || "",
+      "Customer Name": match["Customer Name"] || "",
+      "Phone Number": match["Phone Number"] || "",
+      Email: String(match["Email"] || "").trim(),
+      "Shipping ID": id,
+      shippingId: id,
+      booksList: String(match["Books List"] || ""),
+      city: String(match["City"] || ""),
+      amount: match.revenue || 0,
+      // Carry the billing fields so the Out-for-delivery message can show the
+      // correct COD amount to collect (net payable + 1.5%).
+      "Total Amount": match["Total Amount"] || match.revenue || "",
+      revenue: match.revenue || 0,
+      "COD Collectible": match["COD Collectible"] || "",
+      "Advance Paid": match["Advance Paid"] || "",
+      "Advance Amount": match["Advance Amount"] || "",
+      "Delivery Type": String(match["Delivery Type"] || ""),
+      parsedBooks: Array.isArray(match.parsedBooks) ? match.parsedBooks : [],
+      "Payment Type": String(match["Payment Type"] || ""),
+      dateT: d ? d.getTime() : 0,
+      dateLabel: d
+        ? d.toLocaleDateString("en-IN", {
+            day: "numeric",
+            month: "short",
+            year: "numeric",
+          })
+        : "Undated",
+      status: match["Order Status"] || "Processing",
+      addedAt: at,
+    };
+  };
+  // Parcels that just went out for delivery → New on Track, so the customer can
+  // be told. One already on the list moves back up, unless it was told today.
+  const trackOutForDelivery = (list) => {
+    if (!list.length) return;
+    const at = Date.now();
+    const today = new Date(at).toDateString();
+    const told = (r) =>
+      (r.acts || []).some(
+        (a) => /^(whatsapp|email):.*out for delivery/i.test(a.l) && new Date(a.at).toDateString() === today,
+      );
+    const fresh = new Map(
+      list.map((m) => {
+        const id = sidUp(m.article || m.order["Shipping ID"]);
+        return [id, { ...trackRowOf(m.order, id, at), status: OFD_STATUS }];
+      }),
+    );
+    setTrackList((prev) => {
+      const have = new Set(prev.map((r) => sidUp(r["Shipping ID"])));
+      const next = prev.map((r) => {
+        const n = fresh.get(sidUp(r["Shipping ID"]));
+        if (!n) return r;
+        return told(r) ? { ...r, status: OFD_STATUS } : { ...r, ...n, acts: r.acts, doneAt: 0 };
+      });
+      next.push(...[...fresh.values()].filter((r) => !have.has(r["Shipping ID"])));
+      persistTrackList(next);
+      return next;
+    });
+    // An older unsaved change on Track must not undo this one.
+    const ids = new Set(list.map((m) => sidUp(m.article || m.order["Shipping ID"])));
+    setTrackStatusDrafts((prev) => {
+      const next = Object.fromEntries(Object.entries(prev).filter(([k]) => !ids.has(sidUp(k))));
+      persistStatusDrafts(next);
+      return next;
+    });
+  };
   const addTrackingBatch = (textOverride) => {
     // Parse per line so a receiver name / order id on the SAME pasted line
     // (e.g. rows copied from India Post "My Bookings") can link a brand-new
@@ -6472,7 +6568,11 @@ export default function ManageOrdersPage() {
     const dupIds = []; // already in the list → highlight their cards
     let attached = 0;
     const failed = [];
+    const cancelled = []; // the order is cancelled, so it isn't tracked
     const writes = []; // { orderId, id } — new numbers to save to the sheet
+    const live = orders.filter((o) => !isOffTrack(o["Order Status"]));
+    // A live order first, when a cancelled one has the same ID.
+    const findOrder = (test) => live.find(test) || orders.find(test);
     const newRows = [];
     const have = new Set(trackList.map((r) => sidUp(r["Shipping ID"])));
     const pastedAt = Date.now();
@@ -6490,12 +6590,12 @@ export default function ManageOrdersPage() {
 
     idCtx.forEach(({ id, ctx }) => {
       // 1) Already saved on an order (matched by its Shipping ID).
-      let match = orders.find((o) => sidUp(o["Shipping ID"]) === id);
+      let match = findOrder((o) => sidUp(o["Shipping ID"]) === id);
       let isNew = false;
       if (!match) {
         const ctxU = ctx.toUpperCase();
         // 2) An Order ID appears on the same pasted line.
-        match = orders.find((o) => {
+        match = findOrder((o) => {
           const oid = String(o["Order ID"] || "")
             .toUpperCase()
             .trim();
@@ -6504,7 +6604,7 @@ export default function ManageOrdersPage() {
         // 3) A receiver name on the line matches an order's Customer Name.
         if (!match) {
           const ctxL = ctx.toLowerCase();
-          const cands = orders.filter((o) => {
+          const cands = live.filter((o) => {
             const nm = cleanName(o["Customer Name"]);
             return nm.length >= 4 && ctxL.includes(nm.toLowerCase());
           });
@@ -6525,6 +6625,11 @@ export default function ManageOrdersPage() {
         histOf(id, null, "Not found");
         return;
       }
+      if (isOffTrack(match["Order Status"])) {
+        cancelled.push(id);
+        histOf(id, match, "Cancelled");
+        return;
+      }
       if (have.has(id)) {
         dup += 1;
         dupIds.push(id);
@@ -6536,38 +6641,7 @@ export default function ManageOrdersPage() {
         attached += 1;
       }
       histOf(id, match, isNew ? "Linked" : "Matched");
-      const d = getOrderDate(match);
-      newRows.push({
-        "Order ID": match["Order ID"] || "",
-        "Customer Name": match["Customer Name"] || "",
-        "Phone Number": match["Phone Number"] || "",
-        Email: String(match["Email"] || "").trim(),
-        "Shipping ID": id,
-        shippingId: id,
-        booksList: String(match["Books List"] || ""),
-        city: String(match["City"] || ""),
-        amount: match.revenue || 0,
-        // Carry the billing fields so the Out-for-delivery message can show the
-        // correct COD amount to collect (net payable + 1.5%).
-        "Total Amount": match["Total Amount"] || match.revenue || "",
-        revenue: match.revenue || 0,
-        "COD Collectible": match["COD Collectible"] || "",
-        "Advance Paid": match["Advance Paid"] || "",
-        "Advance Amount": match["Advance Amount"] || "",
-        "Delivery Type": String(match["Delivery Type"] || ""),
-        parsedBooks: Array.isArray(match.parsedBooks) ? match.parsedBooks : [],
-        "Payment Type": String(match["Payment Type"] || ""),
-        dateT: d ? d.getTime() : 0,
-        dateLabel: d
-          ? d.toLocaleDateString("en-IN", {
-              day: "numeric",
-              month: "short",
-              year: "numeric",
-            })
-          : "Undated",
-        status: match["Order Status"] || "Processing",
-        addedAt: pastedAt,
-      });
+      newRows.push(trackRowOf(match, id, pastedAt));
       have.add(id);
       added += 1;
     });
@@ -6596,6 +6670,7 @@ export default function ManageOrdersPage() {
       added,
       dup,
       attached,
+      cancelled,
       failed: failed.length,
       total: idCtx.length,
     });
@@ -7128,7 +7203,8 @@ export default function ManageOrdersPage() {
         const t = String(s || "")
           .trim()
           .toLowerCase();
-        if (/not\s*deliver|un\s*deliver|return/i.test(t)) return false;
+        // "Out for delivery" is not delivered yet.
+        if (/not\s*deliver|un\s*deliver|return|out\s*for/i.test(t)) return false;
         if (RETURNED_RE.test(t)) return false;
         return /deliver/i.test(t);
       };
@@ -7137,6 +7213,9 @@ export default function ManageOrdersPage() {
       const isHold = (r) =>
         /\bhold\b/i.test(String(r.lastEvent || "")) ||
         /\bhold\b/i.test(String(r.status || ""));
+      const isOfd = (r) =>
+        !isDelivered(r.status) && !isReturned(r) && !isHold(r) &&
+        /out\s*for\s*deliver/i.test(`${r.status} ${r.lastEvent}`);
       const delivered = rows.filter(
         (r) => isDelivered(r.status) && !isReturned(r),
       );
@@ -7148,16 +7227,16 @@ export default function ManageOrdersPage() {
       // (customer-bulk-reference), then fall back to the India Post article
       // number vs the order's saved Shipping ID.
       const findOrderForRow = (r) => {
+        const sid = (ord) => sidUp(ord["Shipping ID"]) === sidUp(r.article);
         if (r.orderId) {
           const byId = orders.find(
             (ord) => String(ord["Order ID"] || "").trim() === r.orderId,
           );
           if (byId) return byId;
         }
+        // A live order first, when a cancelled one has the same tracking ID.
         if (r.article)
-          return orders.find(
-            (ord) => sidUp(ord["Shipping ID"]) === sidUp(r.article),
-          );
+          return orders.find((ord) => sid(ord) && !isOffTrack(ord["Order Status"])) || orders.find(sid);
         return null;
       };
       delivered.forEach((r) => {
@@ -7209,8 +7288,49 @@ export default function ManageOrdersPage() {
             article: r.article,
             currentStatus: cur,
             fileStatus: r.status || "Not delivered",
+            ofd: isOfd(r),
           });
         });
+
+      // Out for delivery → OFD_STATUS and Track. Orders marked delivered are in
+      // "Wrongly delivered" above; cancelled ones are only counted. One that is
+      // already set is listed only while it is missing from Track.
+      const onTrack = new Set(trackList.map((r) => sidUp(r["Shipping ID"])));
+      const ofdSeen = new Set();
+      const ofds = [];
+      let ofdCancelled = 0;
+      const midnight = new Date().setHours(0, 0, 0, 0);
+      rows.filter(isOfd).forEach((r) => {
+        const o = findOrderForRow(r);
+        if (!o) {
+          unmatched += 1;
+          return;
+        }
+        const oid = o["Order ID"];
+        if (!oid || ofdSeen.has(oid)) return;
+        ofdSeen.add(oid);
+        const cur = String(o["Order Status"] || "").trim();
+        if (isOffTrack(cur)) {
+          ofdCancelled += 1;
+          return;
+        }
+        if (/^delivered|money\s*received/i.test(cur)) return;
+        const isSet = /out\s*for\s*deliver/i.test(cur);
+        if (isSet && onTrack.has(sidUp(r.article || o["Shipping ID"]))) {
+          already += 1;
+          return;
+        }
+        ofds.push({
+          order: o,
+          article: r.article,
+          currentStatus: cur || "—",
+          lastEvent: r.lastEvent || r.status,
+          isSet,
+          // Went out on an earlier day and no news since: customers would be
+          // told "arriving today", so it isn't ticked.
+          old: r.eventAt > 0 && r.eventAt < midnight,
+        });
+      });
 
       // Returned-to-sender → propose "Cancelled" (skip already-cancelled).
       const cancSeen = new Set();
@@ -7258,6 +7378,9 @@ export default function ManageOrdersPage() {
         });
 
       setDelivMatches(matches);
+      setOfdMatches(ofds);
+      setOfdSel(ofds.filter((m) => !m.old).map((m) => m.order["Order ID"]));
+      setOfdDone(0);
       setHoldMatches(holds);
       setHoldSel(holds.map((m) => m.order["Order ID"]));
       setDelivSel(matches.filter((m) => !m.paidOut).map((m) => m.order["Order ID"]));
@@ -7269,20 +7392,21 @@ export default function ManageOrdersPage() {
       setDelivSkipped({
         unmatched,
         already,
-        notDelivered:
-          rows.length - delivered.length - rows.filter((r) => isReturned(r)).length,
+        cancelled: ofdCancelled,
+        notDelivered: rows.filter((r) => !isDelivered(r.status) && !isReturned(r) && !isHold(r) && !isOfd(r)).length,
         returned: rows.filter((r) => isReturned(r)).length,
       });
-      if (!matches.length && !reverts.length && !cancels.length && !holds.length) {
+      if (!matches.length && !ofds.length && !reverts.length && !cancels.length && !holds.length) {
         showToast(
-          delivered.length
-            ? "All delivered parcels are already up to date ✓"
-            : "No delivered parcels found in the file",
+          delivered.length || ofdSeen.size
+            ? "Everything in this file is already up to date ✓"
+            : "Nothing delivered or out for delivery in this file",
           "info",
         );
       } else {
         const parts = [];
         if (matches.length) parts.push(`${matches.length} to mark delivered`);
+        if (ofds.length) parts.push(`${ofds.length} out for delivery`);
         if (cancels.length) parts.push(`${cancels.length} returned → cancel`);
         if (holds.length) parts.push(`${holds.length} on hold`);
         if (reverts.length) parts.push(`${reverts.length} to revert`);
@@ -7298,6 +7422,9 @@ export default function ManageOrdersPage() {
   const clearDeliv = () => {
     setDelivMatches([]);
     setDelivSel([]);
+    setOfdMatches([]);
+    setOfdSel([]);
+    setOfdDone(0);
     setRevertMatches([]);
     setRevertSel([]);
     setCancelMatches([]);
@@ -7338,6 +7465,57 @@ export default function ManageOrdersPage() {
       setCancelSel([]);
       showToast(`${picked.length} returned order(s) cancelled ✓`, "success");
       setTimeout(fetchOrders, 1300);
+    } finally {
+      setDelivBusy(false);
+    }
+  };
+
+  // Selected parcels → OFD_STATUS in the sheet, then onto Track to tell the
+  // customers. Ones that couldn't be saved stay in the list, still ticked.
+  const pushOfdUpdates = async () => {
+    const picked = (await guardCancelled(
+      ofdMatches
+        .filter((m) => ofdSel.includes(m.order["Order ID"]))
+        .map((m) => ({ ...m, oid: m.order["Order ID"], target: OFD_STATUS })),
+    ));
+    if (!picked.length) return;
+    setDelivBusy(true);
+    try {
+      const failed = new Set();
+      const todo = picked.filter((m) => !m.isSet);
+      for (let i = 0; i < todo.length; i += 8) {
+        // eslint-disable-next-line no-await-in-loop
+        await Promise.all(
+          todo.slice(i, i + 8).map(async ({ oid, order }) => {
+            // An older live status ("Dispatched") would hide the new one on the
+            // customer's order page, so it is cleared.
+            const fields = {
+              "Order Status": OFD_STATUS,
+              ...(String(order["Tracking detail"] || "").trim() ? { "Tracking detail": "" } : {}),
+            };
+            try {
+              await updateOrderRow(oid, fields);
+              patchLocalOrder(oid, { ...fields, status: OFD_STATUS });
+            } catch (e) {
+              failed.add(oid);
+              console.error("Out for delivery push failed:", oid, e);
+            }
+          }),
+        );
+      }
+      const ok = picked.filter((m) => !failed.has(m.oid));
+      const ids = new Set(ok.map((m) => m.oid));
+      trackOutForDelivery(ok);
+      setOfdMatches((prev) => prev.filter((m) => !ids.has(m.order["Order ID"])));
+      setOfdSel((prev) => prev.filter((id) => !ids.has(id)));
+      setOfdDone(ok.length);
+      showToast(
+        failed.size
+          ? `${ok.length} saved, ${failed.size} failed. Press Save again to retry.`
+          : `${ok.length} out for delivery, now on Track ✓`,
+        failed.size ? "error" : "success",
+      );
+      if (todo.length) setTimeout(fetchOrders, 1300);
     } finally {
       setDelivBusy(false);
     }
@@ -7490,28 +7668,26 @@ export default function ManageOrdersPage() {
       setCbBusy(false);
     }
   };
-  // Push the selected reverts → "In Transit".
+  // Push the selected reverts → the picked status, or what the file says.
   const pushRevertUpdates = async () => {
-    const target = revertStatus || "In Transit";
     const picked = (await guardCancelled(
       revertMatches
         .filter((m) => revertSel.includes(m.order["Order ID"]))
-        .map((m) => ({ ...m, oid: m.order["Order ID"], target })),
+        .map((m) => ({ ...m, oid: m.order["Order ID"], target: revertTo(m) })),
     ));
     if (!picked.length) return;
     setDelivBusy(true);
     setOrders((prev) =>
-      prev.map((o) =>
-        picked.some((x) => x.order["Order ID"] === o["Order ID"])
-          ? { ...o, "Order Status": target, status: target }
-          : o,
-      ),
+      prev.map((o) => {
+        const m = picked.find((x) => x.oid === o["Order ID"]);
+        return m ? { ...o, "Order Status": m.target, status: m.target } : o;
+      }),
     );
     try {
       await Promise.all(
         picked.map((m) =>
           updateOrderRow(m.order["Order ID"], {
-            "Order Status": target,
+            "Order Status": m.target,
           }).catch((err) =>
             console.error("Revert push failed:", m.order["Order ID"], err),
           ),
@@ -7522,7 +7698,8 @@ export default function ManageOrdersPage() {
         prev.filter((m) => !ids.has(m.order["Order ID"])),
       );
       setRevertSel([]);
-      showToast(`${picked.length} order(s) moved to ${target} ✓`, "success");
+      trackOutForDelivery(picked.filter((m) => m.target === OFD_STATUS));
+      showToast(`${picked.length} order${picked.length === 1 ? "" : "s"} moved back ✓`, "success");
       setTimeout(fetchOrders, 1300);
     } finally {
       setDelivBusy(false);
@@ -18553,7 +18730,9 @@ export default function ManageOrdersPage() {
               setTrackInput, setTrackList, setTrackSel, setTrackSelectMode, setTrackStatusDrafts,
               setViewerImg, sidUp, smsFrom, smsRange, smsStatus, smsStatusBusy, smsTo, tpAskRow,
               tpAsked, tpSplit, trackBulkBusy, trackBulkStat, trackEmailBulkKey,
-              trackEmailBulkProgress, trackError, trackFailed, trackFlash, trackInput, trackList,
+              trackEmailBulkProgress, trackError, trackFailed, trackFlash, trackInput,
+              trackList: trackShown, trackHidden: trackList.length - trackShown.length,
+              ofdDone, ofdMatches, ofdSel, setOfdSel, pushOfdUpdates, OFD_STATUS, revertTo, goToTab,
               trackPushBusy, trackSel, trackSelectMode, trackStatusDrafts, trackSubTab,
               trackSummary, trackWa, updateTrackStatus, waMessages,
             }}

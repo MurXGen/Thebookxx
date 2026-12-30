@@ -4211,6 +4211,7 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .sx-hours-key i { width: 14px; border-top: 2px solid var(--g-ink-3); opacity: 0.6; }
 .my-orders-page.mo-glass .sx-hours .vh { margin: 0; padding: 0; border: 0; }
 .my-orders-page.mo-glass .sx-hours .vh-h { margin-top: 2px; }
+.my-orders-page.mo-glass .sx-hours .vh.vh-carts { margin-top: 24px; }
 
 /* Visitors: bars grow in, one after another */
 .my-orders-page.mo-glass .sx-grow-in .vh-stack {
@@ -4399,12 +4400,32 @@ html:has(.my-orders-page.mo-glass) {
 .my-orders-page.mo-glass .sx-card.sx-list.sx-hours,
 .my-orders-page.mo-glass .sx-card.sx-list.sx-kv,
 .my-orders-page.mo-glass .sx-card.sx-list.sx-pace-card { display: block; grid-template-columns: 1fr !important; }
-/* When the card is wide (desktop), the whole day fits: all 24 hours, no
-   swiping. Narrower cards keep ~10 hours and swipe. */
+/* Today runs from yesterday's last hours into tomorrow with the current hour in
+   the middle: 11 hours on a phone, 25 on a wide card, the rest scroll. */
+.my-orders-page.mo-glass .sx-hscroll.mid .sx-hscroll-in { width: calc(var(--n) / 11 * 100%); }
+.my-orders-page.mo-glass .sx-hscroll.mid .td-hr { scroll-snap-align: center; }
+.my-orders-page.mo-glass .sx-hscroll .td-hours { display: grid !important; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.my-orders-page.mo-glass .sx-hscroll .vh-bars { grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+.my-orders-page.mo-glass .sx-hscroll :is(.td-hr, .vh-col).prev { opacity: 0.5; }
+.my-orders-page.mo-glass .sx-hscroll .vh-col.now { background: var(--adm-surface-2); }
+.my-orders-page.mo-glass .sx-hscroll .td-hr.newday::before { content: ""; position: absolute; left: -4px; top: 0; bottom: 0; border-left: 1px solid var(--adm-hairline); }
+.my-orders-page.mo-glass .sx-hscroll .td-hr s { display: block; }
+.my-orders-page.mo-glass .sx-hscroll .td-now { top: -2px; }
+.my-orders-page.mo-glass .sx-hscroll .td-now em { top: -18px; left: 0; transform: translateX(-50%); }
+.my-orders-page.mo-glass .sx-hours-x.days { height: 38px; }
+.my-orders-page.mo-glass .sx-hours-x em { position: absolute; top: 20px; font: 600 13px/1.3 var(--lab-sans), sans-serif; white-space: nowrap; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .sx-hscroll .sx-hours-x span:nth-child(even) { display: inline; }
+@media (max-width: 1023px) { .my-orders-page.mo-glass .sx-hscroll .sx-hours-x span.skip { display: none; } }
+@media (hover: hover) and (pointer: fine) {
+  .my-orders-page.mo-glass .sx-hscroll.mid { scrollbar-width: thin; scrollbar-color: var(--adm-hairline) transparent; }
+}
+/* When the card is wide (desktop), a whole day fits. Narrower cards keep ~10
+   hours and swipe. */
 .my-orders-page.mo-glass .sx-hours-body { container-type: inline-size; }
 @container (min-width: 720px) {
   .my-orders-page.mo-glass .sx-hscroll-in { width: 100%; }
-  .my-orders-page.mo-glass .sx-hscroll { -webkit-mask-image: none; mask-image: none; }
+  .my-orders-page.mo-glass .sx-hscroll.mid .sx-hscroll-in { width: calc(var(--n) / 25 * 100%); }
+  .my-orders-page.mo-glass .sx-hscroll:not(.mid) { -webkit-mask-image: none; mask-image: none; }
 }
 
 /* ==========================================================================

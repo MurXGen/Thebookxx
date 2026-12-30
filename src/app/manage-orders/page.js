@@ -6,6 +6,7 @@ import dynamic from "next/dynamic";
 import { estimatePostage, fmtRs, RATES_EFFECTIVE } from "@/utils/indiaPostRates";
 import { personAgeOf } from "@/components/manage-orders/AgeGroupsCard";
 import { LiveNum } from "@/components/manage-orders/HomeHero";
+import { hourSlots, useCenterNow } from "@/components/manage-orders/centerNow";
 import { CustomersTab, FulfilmentTab, ProductsTab, SalesTab, TodoNow } from "@/components/manage-orders/HomeTabs";
 // The "To do now" box on Home. Hidden for now (28 Dec 2026): set to true to show it.
 const SHOW_TODO_NOW = false;
@@ -279,6 +280,7 @@ import {
   Receipt,
   Star,
 } from "lucide-react";
+import { copyNow } from "@/components/manage-orders/CopyIds";
 import Loader2, { PageLoader } from "@/components/manage-orders/LineLoader";
 import { AdminBottomNav, AdminRail, FindButton, OfflineNote } from "@/components/manage-orders/AdminFrame";
 import "@/components/manage-orders/OrderCard.css";
@@ -367,7 +369,6 @@ import {
   parseTrackingStatusFile,
   parseBookedTrackingFile,
   parseBookingReportFile,
-  parseCodBillFile,
   parseWeightsFile,
   loadSender,
   saveSender,
@@ -1839,7 +1840,30 @@ function PhoneHero({ t, range }) {
 }
 
 
-function HourPanel({ hours, hoursRev, usual, isToday, hourNow, minNow, label, visitorDays }) {
+// Hour names under the bars, with the day named where it changes.
+function HourAxis({ slots, focus, isToday, className = "" }) {
+  const n = slots.length;
+  const from = slots[0];
+  return (
+    <div className={`td-hours-x sx-hours-x${isToday ? " days" : ""} ${className}`} aria-hidden="true">
+      {slots.map((h, i) => (
+        <span key={h} style={{ left: `${((i + 0.5) / n) * 100}%` }} className={`${h === focus ? "on" : ""}${(h - focus) % 2 ? " skip" : ""}`}>
+          {hourLabel((h + 24) % 24).replace(" ", "")}
+        </span>
+      ))}
+      {isToday &&
+        [["Yesterday", from <= -2 ? from : null], ["Today", 0], ["Tomorrow", n + from > 25 ? 24 : null]].map(([t, h]) =>
+          h == null ? null : (
+            <em key={t} style={{ left: `${((h - from) / n) * 100}%` }}>
+              {t}
+            </em>
+          ),
+        )}
+    </div>
+  );
+}
+
+function HourPanel({ hours, hoursRev, prevHours, prevRev, usual, isToday, hourNow, minNow, label, visitorDays }) {
   const [tab, setTab] = useState(() => {
     try {
       const v = localStorage.getItem("mo_hour_tab");
@@ -1856,23 +1880,19 @@ function HourPanel({ hours, hoursRev, usual, isToday, hourNow, minNow, label, vi
   };
   const ref = useRef(null);
   const seen = useInView(ref, { once: true, amount: 0.25 });
-  const scRef = useRef(null);
   const mode = tab === "visitors" && !visitorDays ? "orders" : tab;
   const vals = mode === "revenue" ? hoursRev : hours;
   const total = vals.reduce((a, b) => a + b, 0);
   const peak = vals.reduce((bi, v, i, arr) => (v > arr[bi] ? i : bi), 0);
-  const top = Math.max(1, ...vals, ...(mode === "orders" ? usual.map((u) => Math.ceil(u)) : []));
-  const nowPct = ((hourNow + minNow / 60) / 24) * 100;
+  const slots = hourSlots(isToday, hourNow);
+  const from = slots[0];
+  const prev = (mode === "revenue" ? prevRev : prevHours) || [];
+  const top = Math.max(1, ...vals, ...(from < 0 ? prev.slice(from) : []), ...(mode === "orders" ? usual.map((u) => Math.ceil(u)) : []));
+  const nowPct = ((hourNow + minNow / 60 - from) / slots.length) * 100;
   const nowLabel = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
-  // Ten hours fit on screen; the rest scroll. Open centred on "now" (today)
-  // or on the busiest hour.
+  // Opens with the current hour (or, for a past day, the busiest) in the middle.
   const focusHour = isToday ? hourNow : peak;
-  useEffect(() => {
-    const el = scRef.current;
-    if (!el) return;
-    const col = el.scrollWidth / 24;
-    el.scrollTo({ left: Math.max(0, col * (focusHour + 0.5) - el.clientWidth / 2), behavior: "instant" });
-  }, [mode, focusHour]);
+  const scRef = useCenterNow(`${mode}|${isToday}|${focusHour}`);
   const tabs = [
     ["orders", "Orders"],
     ["revenue", "Revenue"],
@@ -1914,31 +1934,36 @@ function HourPanel({ hours, hoursRev, usual, isToday, hourNow, minNow, label, vi
             </span>
             {total > 0 && (
               <span>
-                Peak <b>{hourLabel(peak)}</b> · {mode === "revenue" ? shortRs(vals[peak]) : `${vals[peak]} orders`}
+                Peak <b>{hourLabel(peak)}</b> · {mode === "revenue" ? shortRs(vals[peak]) : `${vals[peak]} order${vals[peak] === 1 ? "" : "s"}`}
               </span>
             )}
           </div>
-          <div className="sx-hscroll" ref={scRef}>
-          <div className="sx-hscroll-in">
+          <div className={`sx-hscroll${isToday ? " mid" : ""}`} ref={scRef}>
+          <div className="sx-hscroll-in" style={{ "--n": slots.length }}>
           <div className="td-hours sx-hour-bars" aria-label={`${mode === "revenue" ? "Revenue" : "Orders"} by hour · ${label}`}>
             {isToday && (
-              <span className={`td-now${nowPct > 70 ? " flip" : ""}`} style={{ left: `${nowPct}%` }} aria-hidden="true">
+              <span className="td-now" style={{ left: `${nowPct}%` }} aria-hidden="true">
                 <em>Now · {nowLabel}</em>
               </span>
             )}
-            {vals.map((v, i) => {
-              const isNow = isToday && i === hourNow;
-              const future = isToday && i > hourNow;
+            {slots.map((h, k) => {
+              const i = (h + 24) % 24;
+              const past = h < 0;
+              const isNow = isToday && h === hourNow;
+              const future = isToday && h > hourNow;
+              const v = past ? prev[i] || 0 : h > 23 ? 0 : vals[i];
+              const n = past ? prevHours?.[i] || 0 : hours[i];
+              const rev = past ? prevRev?.[i] || 0 : hoursRev[i];
               const pct = v > 0 ? Math.max(8, (v / top) * 100) : 3;
-              const cls = `td-hr${isNow ? (v > 0 ? " now has" : " now empty") : ""}${future ? " later" : ""}${v > 0 ? " has" : ""}`;
+              const cls = `td-hr${isNow ? (v > 0 ? " now has" : " now empty") : ""}${future ? " later" : ""}${past ? " prev" : ""}${isToday && (h === 0 || h === 24) && k ? " newday" : ""}${v > 0 ? " has" : ""}`;
               return (
-                <span key={i} className={cls}>
+                <span key={h} className={cls} data-mid={h === focusHour ? "" : undefined}>
                   {v > 0 && (
                     <motion.b
                       className="td-hr-n"
                       initial={{ opacity: 0, x: "-50%", y: 4 }}
                       animate={seen ? { opacity: 1, x: "-50%", y: -3, bottom: `${pct}%` } : { opacity: 0, x: "-50%", y: 4, bottom: "0%" }}
-                      transition={{ duration: 0.5, delay: seen ? 0.25 + i * 0.03 : 0, ease: [0.22, 1, 0.36, 1] }}
+                      transition={{ duration: 0.5, delay: seen ? 0.25 + k * 0.02 : 0, ease: [0.22, 1, 0.36, 1] }}
                     >
                       {mode === "revenue" ? shortRs(v) : v}
                     </motion.b>
@@ -1946,21 +1971,22 @@ function HourPanel({ hours, hoursRev, usual, isToday, hourNow, minNow, label, vi
                   <motion.i
                     initial={{ height: "0%" }}
                     animate={{ height: seen ? `${pct}%` : "0%" }}
-                    transition={{ duration: 0.6, delay: seen ? i * 0.03 : 0, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{ duration: 0.6, delay: seen ? k * 0.02 : 0, ease: [0.22, 1, 0.36, 1] }}
                   />
-                  {mode === "orders" && usual[i] >= 0.25 && !future && (
+                  {mode === "orders" && usual[i] >= 0.25 && (
                     <s style={{ bottom: `${(usual[i] / top) * 100}%`, opacity: seen ? 1 : 0 }} />
                   )}
                   <span className="td-tip" role="tooltip">
                     <strong>
+                      {past ? "Yesterday, " : h > 23 ? "Tomorrow, " : ""}
                       {hourLabel(i)} – {hourLabel((i + 1) % 24)}
                     </strong>
                     {future ? (
                       <>Not yet · usually {usual[i].toFixed(1)} orders</>
                     ) : (
                       <>
-                        {hours[i]} order{hours[i] === 1 ? "" : "s"}
-                        {hours[i] > 0 && ` · ₹${Math.round(hoursRev[i]).toLocaleString("en-IN")}`}
+                        {n} order{n === 1 ? "" : "s"}
+                        {n > 0 && ` · ₹${Math.round(rev).toLocaleString("en-IN")}`}
                         <br />
                         usually {usual[i].toFixed(1)} orders
                       </>
@@ -1970,13 +1996,7 @@ function HourPanel({ hours, hoursRev, usual, isToday, hourNow, minNow, label, vi
               );
             })}
           </div>
-          <div className="td-hours-x sx-hours-x">
-            {Array.from({ length: 24 }, (_, h) => (
-              <span key={h} style={{ left: `${((h + 0.5) / 24) * 100}%` }} className={h === focusHour ? "on" : ""}>
-                {hourLabel(h).replace(" ", "")}
-              </span>
-            ))}
-          </div>
+          <HourAxis slots={slots} focus={focusHour} isToday={isToday} />
           </div>
           </div>
           {mode === "orders" && (
@@ -2169,6 +2189,11 @@ function VisitorsByHour({ days = 1 }) {
   const peak = hours.reduce((bi, x, i, arr) => (x.visits > (arr[bi]?.visits || 0) ? i : bi), 0);
   const rate = data?.visits ? Math.round((data.converted / data.visits) * 1000) / 10 : 0;
   const nowH = new Date().getHours();
+  const slots = hourSlots(days === 1, nowH);
+  const prev = slots[0] < 0 ? data?.prev || [] : [];
+  const vTop = Math.max(top, ...prev.slice(slots[0]).map((x) => x.visits));
+  const focus = days === 1 ? nowH : peak;
+  const scRef = useCenterNow(`${days}|${focus}|${!!data}`);
   return (
     <div className="vh">
       <div className="td-card-h td-hh vh-h">
@@ -2194,20 +2219,23 @@ function VisitorsByHour({ days = 1 }) {
             <span><i className="vh-dot not" /> Didn’t order <b>{data.visits - data.converted}</b></span>
             {data.visits > 0 && <span className="vh-peak">Peak <b>{hl(peak)}</b></span>}
           </div>
-          <div className="sx-hscroll">
-          <div className="sx-hscroll-in">
+          <div className={`sx-hscroll${days === 1 ? " mid" : ""}`} ref={scRef}>
+          <div className="sx-hscroll-in" style={{ "--n": slots.length }}>
           <div className="vh-bars sx-grow-in" role="img" aria-label={`${data.visits} visitors, ${data.converted} ordered`}>
-            {hours.map((x, i) => {
-              const later = days === 1 && i > nowH;
+            {slots.map((h, k) => {
+              const i = (h + 24) % 24;
+              const x = (h < 0 ? prev[i] : h > 23 ? null : hours[i]) || { visits: 0, converted: 0 };
+              const later = days === 1 && h > nowH;
               const not = x.visits - x.converted;
               return (
                 <span
-                  key={i}
-                  style={{ "--i": i }}
-                  className={`vh-col${later ? " later" : ""}`}
-                  data-tip={`${hl(i)} – ${hl((i + 1) % 24)}: ${x.visits} landed · ${x.converted} ordered · ${not} didn’t`}
+                  key={h}
+                  style={{ "--i": k }}
+                  className={`vh-col${later ? " later" : ""}${h < 0 ? " prev" : ""}${days === 1 && h === nowH ? " now" : ""}`}
+                  data-mid={h === focus ? "" : undefined}
+                  data-tip={later || (h < 0 && !data.prev) ? undefined : `${h < 0 ? "Yesterday, " : ""}${hl(i)} – ${hl((i + 1) % 24)}: ${x.visits} landed · ${x.converted} ordered · ${not} didn’t`}
                 >
-                  <span className="vh-stack" style={{ height: `${x.visits ? Math.max(6, (x.visits / top) * 100) : 0}%` }}>
+                  <span className="vh-stack" style={{ height: `${x.visits ? Math.max(6, (x.visits / vTop) * 100) : 0}%` }}>
                     {not > 0 && <i className="not" style={{ flexGrow: not }} />}
                     {x.converted > 0 && <i className="conv" style={{ flexGrow: x.converted }} />}
                   </span>
@@ -2215,13 +2243,7 @@ function VisitorsByHour({ days = 1 }) {
               );
             })}
           </div>
-          <div className="td-hours-x vh-x sx-hours-x">
-            {Array.from({ length: 24 }, (_, h) => (
-              <span key={h} style={{ left: `${((h + 0.5) / 24) * 100}%` }}>
-                {hl(h).replace(" ", "")}
-              </span>
-            ))}
-          </div>
+          <HourAxis slots={slots} focus={focus} isToday={days === 1} className="vh-x" />
           </div>
           </div>
         </>
@@ -2428,6 +2450,11 @@ function CartsByHour({ carts, days, hl, nowH }) {
   const peak = hours.reduce((bi, x, i, arr) => (x.carts > (arr[bi]?.carts || 0) ? i : bi), 0);
   const open = carts.total - carts.converted;
   const rate = carts.total ? Math.round((carts.converted / carts.total) * 1000) / 10 : 0;
+  const slots = hourSlots(days === 1, nowH);
+  const prev = slots[0] < 0 ? carts.prev || [] : [];
+  const vTop = Math.max(top, ...prev.slice(slots[0]).map((x) => x.carts));
+  const focus = days === 1 ? nowH : peak;
+  const scRef = useCenterNow(`${days}|${focus}`);
   return (
     <div className="vh vh-carts">
       <div className="td-card-h td-hh vh-h">
@@ -2444,21 +2471,27 @@ function CartsByHour({ carts, days, hl, nowH }) {
         </span>
         {carts.total > 0 && <span className="vh-peak">Peak <b>{hl(peak)}</b></span>}
       </div>
+      <div className={`sx-hscroll${days === 1 ? " mid" : ""}`} ref={scRef}>
+      <div className="sx-hscroll-in" style={{ "--n": slots.length }}>
       <div className="vh-bars" role="img" aria-label={`${carts.total} carts, ${carts.converted} ordered, ${open} abandoned`}>
-        {hours.map((x, i) => {
-          const later = days === 1 && i > nowH;
+        {slots.map((h) => {
+          const i = (h + 24) % 24;
+          const own = h >= 0 && h < 24;
+          const x = (h < 0 ? prev[i] : own ? hours[i] : null) || { carts: 0, converted: 0 };
+          const later = days === 1 && h > nowH;
           const ab = x.carts - x.converted;
           return (
             <span
-              key={i}
-              className={`vh-col${later ? " later" : ""}${selH === i ? " sel" : ""}`}
-              data-tip={`${hl(i)} – ${hl((i + 1) % 24)}: ${x.carts} carts · ${x.converted} ordered · ${ab} abandoned`}
+              key={h}
+              className={`vh-col${later ? " later" : ""}${h < 0 ? " prev" : ""}${days === 1 && h === nowH ? " now" : ""}${own && selH === i ? " sel" : ""}`}
+              data-mid={h === focus ? "" : undefined}
+              data-tip={later || (h < 0 && !carts.prev) ? undefined : `${h < 0 ? "Yesterday, " : ""}${hl(i)} – ${hl((i + 1) % 24)}: ${x.carts} carts · ${x.converted} ordered · ${ab} abandoned`}
               onMouseEnter={(e) => {
-                if (x.carts && e.nativeEvent?.pointerType !== "touch") setSelH(i);
+                if (own && x.carts && e.nativeEvent?.pointerType !== "touch") setSelH(i);
               }}
-              onClick={() => x.carts && setSelH((cur) => (cur === i ? null : i))}
+              onClick={() => own && x.carts && setSelH((cur) => (cur === i ? null : i))}
             >
-              <span className="vh-stack" style={{ height: `${x.carts ? Math.max(6, (x.carts / top) * 100) : 0}%` }}>
+              <span className="vh-stack" style={{ height: `${x.carts ? Math.max(6, (x.carts / vTop) * 100) : 0}%` }}>
                 {ab > 0 && <i className="ab" style={{ flexGrow: ab }} />}
                 {x.converted > 0 && <i className="conv" style={{ flexGrow: x.converted }} />}
               </span>
@@ -2466,12 +2499,8 @@ function CartsByHour({ carts, days, hl, nowH }) {
           );
         })}
       </div>
-      <div className="td-hours-x vh-x">
-        {[0, 3, 6, 9, 12, 15, 18, 21].map((h) => (
-          <span key={h} style={{ left: `${(h / 24) * 100}%` }}>
-            {h === 0 ? "12 am" : h === 12 ? "12 pm" : h % 12}
-          </span>
-        ))}
+      <HourAxis slots={slots} focus={focus} isToday={days === 1} className="vh-x" />
+      </div>
       </div>
       {selH !== null ? (
         <CartHourList carts={carts} h={selH} days={days} hl={hl} onClose={() => setSelH(null)} />
@@ -2739,6 +2768,14 @@ const PILL_SPRING = { type: "spring", stiffness: 420, damping: 34, mass: 0.7 };
 const HOLD_STATUS = "On hold by India Post";
 const OFD_STATUS = "Out for Delivery";
 // India Post's page for tracking many articles at once (paste the copied IDs).
+// Bills carried by a Mark paid link (#bills=…). Read before anything on the
+// page can rewrite the address.
+const BILLS_LINK = { hash: typeof window !== "undefined" && window.location.hash.startsWith("#bills=") ? window.location.hash : "" };
+const dropBillsLink = () => {
+  BILLS_LINK.hash = "";
+  if (window.location.hash.startsWith("#bills="))
+    window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+};
 const INDIA_POST_TRACK = "https://app.indiapost.gov.in/customer-selfservice/track";
 // Cancelled orders have no parcel to follow, so Track leaves them out. Refunds
 // and returns count too: they are what a cancelled order turns into next.
@@ -6358,13 +6395,9 @@ export default function ManageOrdersPage() {
   // Held by India Post (file event "Item Kept on Hold") → HOLD_STATUS.
   const [holdMatches, setHoldMatches] = useState([]);
   const [holdSel, setHoldSel] = useState([]);
-  // ── Paid COD bill(s): upload one or more Articles_Bill_COD*.xlsx and mark the
-  // matched orders Delivered / Money Received. Accumulates across files. ──
-  const [cbMatches, setCbMatches] = useState([]); // [{ order, article, newStatus, currentStatus }]
-  const [cbSel, setCbSel] = useState([]);
-  const [cbFiles, setCbFiles] = useState([]); // uploaded file names
+  // ── Mark paid: orders found in India Post's COD bills → Delivered. The bills
+  // themselves live in pages/PaidBills.jsx. ──
   const [cbBusy, setCbBusy] = useState(false);
-  const [cbSkipped, setCbSkipped] = useState({ unmatched: 0, already: 0 });
   useEffect(() => {
     try {
       const raw = localStorage.getItem("mo_track_notify");
@@ -7596,110 +7629,35 @@ export default function ManageOrdersPage() {
     }
   };
 
-  // ── Paid COD bill upload (accumulates across multiple files) ──
-  const handleCodBillFiles = async (e) => {
-    const files = Array.from(e?.target?.files || []);
-    if (!files.length) return;
-    setCbBusy(true);
-    try {
-      let unmatched = 0;
-      let already = 0;
-      const addedNames = [];
-      const nextMatches = [...cbMatches];
-      const have = new Set(nextMatches.map((m) => m.order["Order ID"]));
-      for (const file of files) {
-        let rows = [];
-        try {
-          rows = await parseCodBillFile(file);
-        } catch (err) {
-          showToast(
-            `${file.name}: ${err?.message || "unreadable file"}`,
-            "error",
-          );
-          continue;
-        }
-        addedNames.push(file.name);
-        rows.forEach((r) => {
-          const o = orders.find(
-            (ord) => sidUp(ord["Shipping ID"]) === sidUp(r.article),
-          );
-          if (!o) {
-            unmatched += 1;
-            return;
-          }
-          const oid = o["Order ID"];
-          if (!oid || have.has(oid)) return;
-          // Paid COD bill = money collected AND delivered → mark "Delivered"
-          // (this upgrades an order sitting at "Money Received" to Delivered).
-          const newStatus = "Delivered";
-          const cur = String(o["Order Status"] || "").trim();
-          if (/^delivered$/i.test(cur)) {
-            already += 1;
-            return;
-          }
-          have.add(oid);
-          nextMatches.push({
-            order: o,
-            article: r.article,
-            newStatus,
-            currentStatus: cur || "—",
-            codValue: r.codValue,
-          });
-        });
-      }
-      setCbMatches(nextMatches);
-      setCbSel(nextMatches.map((m) => m.order["Order ID"]));
-      setCbFiles((prev) => [...prev, ...addedNames]);
-      setCbSkipped((prev) => ({
-        unmatched: prev.unmatched + unmatched,
-        already: prev.already + already,
-      }));
-      showToast(
-        nextMatches.length
-          ? `${nextMatches.length} order(s) ready to mark paid`
-          : "No matching orders found in these bills",
-        nextMatches.length ? "success" : "info",
-      );
-    } finally {
-      setCbBusy(false);
-    }
-  };
-  const clearCodBill = () => {
-    setCbMatches([]);
-    setCbSel([]);
-    setCbFiles([]);
-    setCbSkipped({ unmatched: 0, already: 0 });
-  };
-  const pushCodBillUpdates = async () => {
-    const picked = (await guardCancelled(
-      cbMatches
-        .filter((m) => cbSel.includes(m.order["Order ID"]))
-        .map((m) => ({ ...m, oid: m.order["Order ID"], target: m.newStatus })),
-    ));
+  const pushCodBillUpdates = async (list) => {
+    const picked = await guardCancelled(
+      list.map((m) => ({ ...m, oid: m.order["Order ID"], target: m.newStatus })),
+    );
     if (!picked.length) return;
     setCbBusy(true);
-    setOrders((prev) =>
-      prev.map((o) => {
-        const m = picked.find((x) => x.order["Order ID"] === o["Order ID"]);
-        return m
-          ? { ...o, "Order Status": m.newStatus, status: m.newStatus }
-          : o;
-      }),
-    );
     try {
-      await Promise.all(
-        picked.map((m) =>
-          updateOrderRow(m.order["Order ID"], {
-            "Order Status": m.newStatus,
-          }).catch((err) =>
-            console.error("COD bill push failed:", m.order["Order ID"], err),
-          ),
-        ),
+      const failed = new Set();
+      for (let i = 0; i < picked.length; i += 8) {
+        // eslint-disable-next-line no-await-in-loop
+        await Promise.all(
+          picked.slice(i, i + 8).map(async ({ oid, target }) => {
+            try {
+              await updateOrderRow(oid, { "Order Status": target });
+              patchLocalOrder(oid, { "Order Status": target, status: target });
+            } catch (err) {
+              failed.add(oid);
+              console.error("COD bill push failed:", oid, err);
+            }
+          }),
+        );
+      }
+      const ok = picked.length - failed.size;
+      showToast(
+        failed.size
+          ? `${ok} saved, ${failed.size} failed. Press Mark again to retry.`
+          : `${ok} order${ok === 1 ? "" : "s"} marked Delivered ✓`,
+        failed.size ? "error" : "success",
       );
-      const ids = new Set(picked.map((m) => m.order["Order ID"]));
-      setCbMatches((prev) => prev.filter((m) => !ids.has(m.order["Order ID"])));
-      setCbSel([]);
-      showToast(`${picked.length} order(s) marked paid ✓`, "success");
       setTimeout(fetchOrders, 1300);
     } finally {
       setCbBusy(false);
@@ -10335,6 +10293,14 @@ export default function ManageOrdersPage() {
       hours[d.getHours()] += 1;
       hoursRev[d.getHours()] += Number(o.revenue) || 0;
     });
+    // The day before, by hour: today's chart shows its last hours too.
+    const prevHours = Array.from({ length: 24 }, () => 0);
+    const prevRev = Array.from({ length: 24 }, () => 0);
+    past[0].forEach((o) => {
+      const d = getOrderDate(o);
+      prevHours[d.getHours()] += 1;
+      prevRev[d.getHours()] += Number(o.revenue) || 0;
+    });
     // Usual orders per hour (14-day average) for the faint "typical" marks.
     const usual = Array.from({ length: 24 }, () => 0);
     pastAll.forEach((o) => {
@@ -10351,6 +10317,8 @@ export default function ManageOrdersPage() {
       best,
       hours,
       hoursRev,
+      prevHours,
+      prevRev,
       usual,
       share,
       hourNow: now.getHours(),
@@ -13133,6 +13101,38 @@ export default function ManageOrdersPage() {
     setTimeout(() => setCopiedId(null), 2000);
   };
 
+  // The customer's own order page, copied from beside their name.
+  const copyOrderLink = async (link, id) => {
+    try {
+      if (!copyNow(link)) await navigator.clipboard.writeText(link);
+      setCopiedId(id);
+      setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 2000);
+      showToast("Order link copied", "success");
+    } catch {
+      showToast("Could not copy the link. Try again.", "error");
+    }
+  };
+  const orderLinkButton = (order) => {
+    const phone = String(order["Phone Number"] || "").replace(/\D/g, "").slice(-10);
+    const oid = String(order["Order ID"] || "").trim();
+    if (phone.length !== 10 || !oid) return null;
+    const id = `link-${oid}`;
+    return (
+      <button
+        type="button"
+        className="odc-link"
+        title="Copy order link"
+        aria-label={`Copy order link for ${String(order["Customer Name"] || "").replace(/\s*\(unconfirmed\)/i, "").trim() || oid}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          copyOrderLink(`https://thebookx.in/profile/${phone}/orders/${encodeURIComponent(oid)}`, id);
+        }}
+      >
+        {copiedId === id ? <Check size={15} /> : <Copy size={15} />}
+      </button>
+    );
+  };
+
   const handleTrackPackage = (shippingId) => {
     const id = String(shippingId || "").trim();
     if (!id) return;
@@ -13967,10 +13967,13 @@ export default function ManageOrdersPage() {
           {nBooks > 1 && <em>{nBooks}</em>}
         </span>
         <span className="odr-who">
-          <b>
-            {pinned && <Pin size={13} aria-label="Pinned" />}
-            {name || "Customer"}
-          </b>
+          <span className="odc-nameline">
+            <b>
+              {pinned && <Pin size={13} aria-label="Pinned" />}
+              {name || "Customer"}
+            </b>
+            {orderLinkButton(order)}
+          </span>
           <small>{[place, when].filter(Boolean).join(" · ")}</small>
         </span>
         <span className="odr-books">{books.map((b) => b.name).join(", ") || "No books listed"}</span>
@@ -14398,9 +14401,12 @@ export default function ManageOrdersPage() {
                                 </button>
                               )}
                               <div className="odc-who">
+                                <span className="odc-nameline">
                                 <span className="odc-name" title={order["Customer Name"] || ""}>
                                   {pinnedIds.includes(String(orderId)) && <Pin size={14} aria-label="Pinned" />}
                                   {String(order["Customer Name"] || "").replace(/\s*\(unconfirmed\)/i, "").trim() || "—"}
+                                </span>
+                                {orderLinkButton(order)}
                                 </span>
                                 <span className="odc-line">
                                   <button
@@ -16961,6 +16967,8 @@ export default function ManageOrdersPage() {
                     <HourPanel
                       hours={t.hours}
                       hoursRev={t.hoursRev}
+                      prevHours={t.prevHours}
+                      prevRev={t.prevRev}
                       usual={t.usual}
                       isToday={t.isToday}
                       hourNow={t.hourNow}
@@ -18774,21 +18782,20 @@ export default function ManageOrdersPage() {
         {TRACK_PAGES[activeTab] && (
           <TrackPages
             p={{
-              CartsPanel, HOLD_STATUS, TRACK_STATUS_OPTIONS, TeamNotes, addTrackingBatch,
+              BILLS_LINK, dropBillsLink, CartsPanel, HOLD_STATUS, INDIA_POST_TRACK, TRACK_STATUS_OPTIONS, TeamNotes, addTrackingBatch,
               applySmsStatus, applyTrackBulkStatus, askToCollect, cancelMatches, cancelSel, cbBusy,
-              cbFiles, cbMatches, cbSel, cbSkipped, clearCodBill, clearDeliv, clearPasteHistory,
+              clearDeliv, clearPasteHistory,
               clearTracking, copyTrackingOnVerify, delivBusy, delivDays, delivFileName,
               delivForceDelivered, delivMatches, delivSel, delivSkipped, delivWhenText,
               emailSentAt, emailStatusTemplates, emailingOrder, extractArticleNumbers,
-              getBookImage, handleCodBillFiles, handleDelivFile, handleLiveStatusFile,
+              getBookImage, handleDelivFile, handleLiveStatusFile,
               handleTrackPackage, holdMatches, holdSel, inApp, liveBusy, liveResult, markTpAsked,
               messageTracked, moPortalTarget, moStatusColor, nativeFetchSms, noteTrack, openRefund,
               openWhatsApp, orders, pasteFromClipboard, pasteHistOpen, pasteHistShow, pasteHistory,
               persistStatusDrafts, persistTrackList, phistSel, pushCancelUpdates,
               pushCodBillUpdates, pushDelivUpdates, pushHoldUpdates, pushRevertUpdates,
               pushTrackStatusUpdates, railCollapsed, removeTracking, revertMatches, revertSel,
-              revertStatus, sendBulkTrackEmail, sendStatusEmailTemplate, setCancelSel, setCbSel,
-              setDelivForceDelivered, setDelivSel, setDetailOrder, setHoldSel, setPasteHistOpen,
+              revertStatus, sendBulkTrackEmail, sendStatusEmailTemplate, setCancelSel,               setDelivForceDelivered, setDelivSel, setDetailOrder, setHoldSel, setPasteHistOpen,
               setPasteHistShow, setPhistSel, setRevertSel, setRevertStatus, setSmsFrom,
               setSmsRange, setSmsStatus, setSmsTo, setTrackBulkStat, setTrackEmailBulkKey,
               setTrackInput, setTrackList, setTrackSel, setTrackSelectMode, setTrackStatusDrafts,

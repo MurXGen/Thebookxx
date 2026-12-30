@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ChevronRight, Gift, RefreshCw, Search, SkipForward, Sparkles } from "lucide-react";
 import { Totals } from "./FileReview";
+import { odd, sideSlots, useCenterNow } from "./centerNow";
 import "./FileReview.css";
 import "./Pages.css";
 import "./Rewards.css";
@@ -164,6 +165,18 @@ export default function RewardsPanel({ orders, orderDate, onOpenOrder, onOpenCus
   const top = Math.max(1, ...bars.map(size));
   const best = bars.reduce((m, x, i) => (size(x) > size(bars[m] || x) ? i : m), 0);
   const shown = bars[bar] || bars[best];
+  // The current hour, day or month sits in the middle of the chart.
+  const cur = range === "1" ? new Date(now + IST).getUTCHours() : bars.length - 1;
+  const view = range === "1" ? 25 : odd(Math.max(3, bars.length));
+  const side = sideSlots(bars.length, Math.max(0, cur), view);
+  const aheadLabel = (i) => {
+    if (range === "1") return i % 6 ? "" : hourName(i % 24);
+    const d = new Date(now + IST);
+    if (range === "all") return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + i + 1, 1)).toLocaleString("en-IN", { timeZone: "UTC", month: "short" });
+    const t = now + (i + 1) * DAY;
+    return range === "7" ? say(t, { weekday: "short" }) : (i + 1) % 7 ? "" : say(t, { day: "numeric", month: "short" });
+  };
+  const barsRef = useCenterNow(`${range}|${bars.length}|${cur}|${!!data}`);
 
   const table = (rows, of) => {
     const m = new Map();
@@ -289,15 +302,19 @@ export default function RewardsPanel({ orders, orderDate, onOpenOrder, onOpenCus
             <p aria-live="polite">
               {!shown || !size(shown) ? "Nothing in this time yet." : <>{bars[bar] ? "" : "Busiest: "}<b>{shown.long}</b>, {chart === "gift" ? `${num(shown.gift)} claimed` : `${num(shown.scratch)} scratched, ${num(shown.skip)} skipped`}</>}
             </p>
-            <div className={`rw-bars is-${range === "1" || range === "30" ? "many" : "few"}`} onPointerLeave={() => setBar(-1)}>
+            <div className="rw-scroll" ref={barsRef}>
+            <div style={{ "--n": bars.length + side.before + side.after, "--v": view, "--vs": Math.min(view, 15) }} className={`rw-bars is-${range === "1" || range === "30" ? "many" : "few"}`} onPointerLeave={() => setBar(-1)}>
+              {Array.from({ length: side.before }, (_, i) => <div key={`b${i}`} />)}
               {bars.map((x, i) => (
-                <button key={x.long} type="button" className={bar === i ? "on" : ""} aria-label={`${x.long}: ${chart === "gift" ? `${x.gift} claimed` : `${x.scratch} scratched, ${x.skip} skipped`}`} onPointerEnter={() => setBar(i)} onFocus={() => setBar(i)} onClick={() => setBar(i)}>
+                <button key={x.long} type="button" data-mid={i === cur ? "" : undefined} className={bar === i ? "on" : ""} aria-label={`${x.long}: ${chart === "gift" ? `${x.gift} claimed` : `${x.scratch} scratched, ${x.skip} skipped`}`} onPointerEnter={() => setBar(i)} onFocus={() => setBar(i)} onClick={() => setBar(i)}>
                   <i style={{ height: `${(size(x) / top) * 100}%` }}>
                     {chart === "gift" ? <u style={{ flexGrow: 1 }} /> : <>{x.skip > 0 && <s style={{ flexGrow: x.skip }} />}{x.scratch > 0 && <u style={{ flexGrow: x.scratch }} />}</>}
                   </i>
-                  <span>{x.label}</span>
+                  <span className={i === cur ? "now" : ""}>{i === cur && range !== "all" ? (range === "1" ? hourName(cur) : "Today") : range !== "7" && range !== "all" && Math.abs(i - cur) < 3 ? "" : x.label}</span>
                 </button>
               ))}
+              {Array.from({ length: side.after }, (_, i) => <div key={`a${i}`}><span>{range === "1" && i < 2 ? "" : aheadLabel(i)}</span></div>)}
+            </div>
             </div>
             {chart === "scratch" && <div className="rw-key"><span><u /> Scratched</span><span><s /> Skipped</span></div>}
           </section>

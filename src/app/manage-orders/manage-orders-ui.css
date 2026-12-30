@@ -3429,7 +3429,8 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   mask-image: linear-gradient(90deg, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
 .my-orders-page.mo-glass .mo-daybars-scroll.on .mo-daybars-plot { width: max-content; min-width: 100%; padding: 0 10px; }
-.my-orders-page.mo-glass .mo-daybars-scroll.on .mo-daybar { scroll-snap-align: end; }
+.my-orders-page.mo-glass .mo-daybars-scroll.on .mo-daybar { scroll-snap-align: center; }
+.my-orders-page.mo-glass .mo-daybar.ahead { opacity: 0.45; cursor: default; background: none; }
 .my-orders-page.mo-glass .mo-daybars-scroll.on::-webkit-scrollbar { height: 6px; }
 .my-orders-page.mo-glass .mo-daybars-scroll.on::-webkit-scrollbar-thumb { background: rgb(var(--g-ink-rgb) / 0.18); border-radius: 99px; }
 

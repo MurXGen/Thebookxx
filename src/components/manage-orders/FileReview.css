@@ -57,6 +57,19 @@
 .fr-links { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0 14px; }
 .fr-links :is(a, button) { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0; border: 0; background: none; color: var(--adm-ink-2); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; text-decoration: none; cursor: pointer; }
 
+/* Copy tracking IDs, saved bills */
+.ci > header { position: static; }
+.ci > ul { margin: 0; padding: 0; list-style: none; }
+.ci li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 11px 18px; }
+.ci li + li { border-top: 1px solid var(--adm-hairline); }
+.ci li > span { min-width: 0; }
+.ci li b { display: block; font-size: 15px; font-weight: 600; }
+.ci li small { display: block; margin-top: 1px; font-size: 13.5px; line-height: 1.4; color: var(--adm-ink-3); }
+.ci li .fr-btn { flex: none; min-width: 112px; font-variant-numeric: tabular-nums; }
+.ci li .fr-btn.is-quiet { min-width: 42px; padding: 0; }
+.ci-more { width: 100%; border-top-color: var(--adm-hairline); border-radius: 0 0 18px 18px; }
+@media (max-width: 719px) { .ci li { padding: 11px 16px; } .ci > header > .fr-btn { width: 100%; } }
+
 /* Batch labels */
 .bl-in { display: grid; gap: 10px; padding: 18px; border: 1px solid var(--adm-hairline); border-radius: 18px; background: var(--adm-surface); }
 .bl-in > p { font-size: 14.5px; color: var(--adm-ink-2); }

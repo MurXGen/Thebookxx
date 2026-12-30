@@ -7,6 +7,7 @@ import { Calendar, ChevronDown } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import { createPortal } from "react-dom";
 import AdminSheet from "@/components/manage-orders/AdminSheet";
+import { odd, sideSlots, useCenterNow } from "@/components/manage-orders/centerNow";
 
 export default function DayInsights({ p }) {
   const {
@@ -16,6 +17,8 @@ export default function DayInsights({ p }) {
     setDayRange, setDayRangeDraft, setDayRangeSheet, setOrdersPage, setPlaceFilter,
     setSelectedDate, toggleDayChart,
   } = p;
+  // Today sits in the middle, whichever range is picked.
+  const scRef = useCenterNow([dayRange.kind, dayRange.from, dayRange.to, dateFrom, dateTo, dayChartOpen].join("|"));
   return (
     <div className="mo-insights">
   <section className="mo-ovcard open mo-ovcard-lean" aria-label="Last 14 days">
@@ -63,7 +66,10 @@ export default function DayInsights({ p }) {
     // scroll sideways (opened at today) instead of squeezing.
     const dense = false;
     const labelEvery = 1;
-    const scrolls = DAYS > 14;
+    const hasToday = dayKey(rangeEnd) === dayKey(today);
+    const view = hasToday ? Math.min(15, odd(DAYS)) : DAYS;
+    const ahead = hasToday ? sideSlots(DAYS, DAYS - 1, view).after : 0;
+    const scrolls = hasToday || DAYS > 14;
     const openCustom = () => {
       const s0 = new Date(rangeEnd);
       s0.setDate(s0.getDate() - (DAYS - 1));
@@ -168,18 +174,13 @@ export default function DayInsights({ p }) {
         </div>
         <div
           className={`mo-daybars-scroll${scrolls ? " on" : ""}`}
-          ref={(el) => {
-            // Jump to today whenever the range changes.
-            if (el && el.dataset.k !== rangeLabel) {
-              el.dataset.k = rangeLabel;
-              el.scrollLeft = el.scrollWidth;
-            }
-          }}
+          ref={scRef}
         >
         <div
           className={`mo-daybars-plot${dense ? " dense" : ""}`}
           style={{
-            gridTemplateColumns: `repeat(${DAYS}, minmax(${scrolls ? 30 : 0}px, 1fr))`,
+            gridTemplateColumns: `repeat(${DAYS + ahead}, minmax(${scrolls ? 30 : 0}px, 1fr))`,
+            minWidth: hasToday ? `${((DAYS + ahead) / view) * 100}%` : undefined,
           }}
         >
           {days.map((x, i) => {
@@ -200,6 +201,7 @@ export default function DayInsights({ p }) {
               <button
                 key={x.k}
                 type="button"
+                data-mid={i === DAYS - 1 ? "" : undefined}
                 className={`mo-daybar${on ? " on" : ""}${selectedDate && !on ? " dim" : ""}${isToday ? " today" : ""}${dow === 0 || dow === 6 ? " wknd" : ""}`}
                 onClick={() => setSelectedDate(on ? "" : x.k)}
                 onMouseEnter={(e) => {
@@ -274,6 +276,21 @@ export default function DayInsights({ p }) {
                   )}
                 </span>
               </button>
+            );
+          })}
+          {Array.from({ length: ahead }, (_, i) => {
+            const d = new Date(today);
+            d.setDate(d.getDate() + i + 1);
+            return (
+              <span key={`n${i}`} className="mo-daybar ahead" aria-hidden="true">
+                <span className="mo-daybar-n" />
+                <span className="mo-daybar-track" />
+                <span className="mo-daybar-tags" />
+                <span className="mo-daybar-d">
+                  <small>{d.toLocaleDateString("en-IN", d.getDate() === 1 ? { month: "short" } : { weekday: "narrow" })}</small>
+                  {d.getDate()}
+                </span>
+              </span>
             );
           })}
         </div>

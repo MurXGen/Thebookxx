@@ -1,7 +1,7 @@
 "use client";
 // Pages that read an India Post file (Live status, Mark paid, Mark delivered):
 // drop the file, see what it will change, untick what looks wrong, save.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, ExternalLink, FileSpreadsheet, Loader2, Phone, UploadCloud } from "lucide-react";
 import { FaWhatsapp } from "react-icons/fa";
 import "./FileReview.css";
@@ -9,13 +9,27 @@ import "./FileReview.css";
 const XLSX = ".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
-export function FileDrop({ title, text, multiple, busy, files = [], notes = [], onFiles }) {
+export function FileDrop({ title, text, multiple, csv, busy, files = [], notes = [], onFiles }) {
   const input = useRef(null);
   const [over, setOver] = useState(false);
   const take = (list) => {
-    const good = Array.from(list || []).filter((f) => /\.xlsx$/i.test(f.name));
+    const good = Array.from(list || []).filter((f) => /\.xlsx$/i.test(f.name) || (csv && /\.csv$/i.test(f.name)));
     if (good.length && !busy) onFiles(multiple ? good : good.slice(0, 1));
   };
+  // Files copied in Finder or Explorer can be pasted anywhere on the page.
+  const latest = useRef(take);
+  useEffect(() => {
+    latest.current = take;
+  });
+  useEffect(() => {
+    const onPaste = (e) => {
+      if (!e.clipboardData?.files?.length) return;
+      e.preventDefault();
+      latest.current(e.clipboardData.files);
+    };
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, []);
   return (
     <div className="fr-top">
       <div
@@ -34,7 +48,7 @@ export function FileDrop({ title, text, multiple, busy, files = [], notes = [], 
         <input
           ref={input}
           type="file"
-          accept={XLSX}
+          accept={csv ? `${XLSX},.csv,text/csv` : XLSX}
           multiple={multiple}
           hidden
           onChange={(e) => {

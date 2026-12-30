@@ -9,6 +9,7 @@
 import { useMemo, useState } from "react";
 import { ArrowRight, Check, ChevronRight, Copy, Plus } from "lucide-react";
 import BookCoverImg from "@/components/BookCoverImg";
+import { odd, sideSlots, useCenterNow } from "@/components/manage-orders/centerNow";
 import AgeGroupsCard from "@/components/manage-orders/AgeGroupsCard";
 import { TabHero } from "@/components/manage-orders/HomeHero";
 import "./Home.css";
@@ -96,36 +97,64 @@ function Bars({ rows }) {
   );
 }
 
-// Upright columns that always fit the card: no sideways scrolling.
-// col: { key, label, sub, now, future, tip, cap, parts: [{ v, cls }] }
-function Columns({ cols, avg, avgLabel, label }) {
+// Upright columns. When today (or this month) is among them it sits in the
+// middle, with the days still to come after it; earlier ones scroll in from
+// the left. Without a current column they all fit the card.
+// col: { key, d, label, sub, now, today, future, tip, cap, parts: [{ v, cls }] }
+function Columns({ cols, avg, avgLabel, label, monthly }) {
   const tot = (c) => sum(c.parts, (p) => p.v);
   const max = Math.max(1, avg || 0, ...cols.map(tot));
-  const every = cols.length > 16 ? 5 : 1;
+  const cur = cols.length > 2 ? cols.findIndex((c) => c.today) : -1;
+  const view = cur < 0 ? cols.length : odd(cols.length);
+  const { before, after } = cur < 0 ? { before: 0, after: 0 } : sideSlots(cols.length, cur, view);
+  const last = cols[cols.length - 1]?.d;
+  const slots = [
+    ...Array.from({ length: before }, (_, i) => ({ key: `b${i}`, future: true, parts: [] })),
+    ...cols,
+    ...Array.from({ length: after }, (_, i) => {
+      const d = monthly
+        ? new Date(last.getFullYear(), last.getMonth() + i + 1, 1)
+        : new Date(last.getFullYear(), last.getMonth(), last.getDate() + i + 1);
+      return {
+        key: `a${i}`,
+        future: true,
+        parts: [],
+        label: monthly ? d.toLocaleDateString("en-IN", { month: "short" }) : String(d.getDate()),
+        sub: monthly ? "" : d.toLocaleDateString("en-IN", { weekday: "short" }),
+      };
+    }),
+  ];
+  const many = view > 16;
+  const mid = Math.max(0, cur) + before;
+  const ref = useCenterNow(`${cols[0]?.key}|${cols.length}|${cur}`);
   return (
     <div className="hm-chart" role="img" aria-label={label}>
-      <div className={`hm-cols${cols.length > 16 ? " many" : ""}`}>
-        {avg > 0 && (
-          <span className="hm-avg" style={{ bottom: `${(avg / max) * 100}%` }} aria-hidden="true">
-            <em>{avgLabel}</em>
-          </span>
-        )}
-        {cols.map((c) => (
-          <span key={c.key} className={`hm-col${c.now ? " now" : ""}${c.future ? " future" : ""}`} data-tip={c.future ? undefined : c.tip}>
-            {c.cap && tot(c) > 0 ? <b>{c.cap}</b> : null}
-            <span className="hm-stack" style={{ height: `${(tot(c) / max) * 100}%` }}>
-              {c.parts.map((p, i) => (p.v > 0 ? <i key={i} className={p.cls} style={{ flexGrow: p.v }} /> : null))}
-            </span>
-          </span>
-        ))}
-      </div>
-      <div className="hm-x" aria-hidden="true">
-        {cols.map((c, i) => (
-          <span key={c.key} className={`${c.now ? "now" : ""}${every > 1 && i % every && !c.now ? " skip" : ""}`}>
-            {c.label}
-            {c.sub ? <small>{c.sub}</small> : null}
-          </span>
-        ))}
+      <div className="hm-scroll" ref={ref}>
+        <div className="hm-track" style={cur < 0 ? undefined : { "--n": slots.length, "--v": view, "--vs": Math.min(view, 15) }}>
+          <div className={`hm-cols${many ? " many" : ""}`}>
+            {avg > 0 && (
+              <span className="hm-avg" style={{ bottom: `${(avg / max) * 100}%` }} aria-hidden="true">
+                <em>{avgLabel}</em>
+              </span>
+            )}
+            {slots.map((c) => (
+              <span key={c.key} className={`hm-col${c.now ? " now" : ""}${c.future ? " future" : ""}`} data-mid={c.today && cur >= 0 ? "" : undefined} data-tip={c.future ? undefined : c.tip}>
+                {c.cap && tot(c) > 0 ? <b>{c.cap}</b> : null}
+                <span className="hm-stack" style={{ height: `${(tot(c) / max) * 100}%` }}>
+                  {c.parts.map((p, i) => (p.v > 0 ? <i key={i} className={p.cls} style={{ flexGrow: p.v }} /> : null))}
+                </span>
+              </span>
+            ))}
+          </div>
+          <div className="hm-x" aria-hidden="true">
+            {slots.map((c, i) => (
+              <span key={c.key} className={`${c.now ? "now" : ""}${c.future ? " future" : ""}${many && (i - mid) % 5 && !c.now ? " skip" : ""}`}>
+                {c.label}
+                {c.sub ? <small>{c.sub}</small> : null}
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
@@ -186,6 +215,7 @@ function buildBuckets({ period, orders, counted, lib }) {
     const months = kind === "all" && start.getFullYear() !== now.getFullYear();
     at[k] = {
       key: k,
+      d: new Date(d),
       label: monthly ? lib.MONTH_LABELS[d.getMonth()] : String(d.getDate()),
       sub: monthly ? (months ? `’${String(d.getFullYear()).slice(2)}` : "") : wd,
       full: monthly
@@ -267,6 +297,7 @@ export function SalesTab({ orders, counted, period, overview, prevOverview, delt
         right={<Seg label="Show" value={metric} onChange={setMetric} options={[["n", "Orders"], ["revenue", "Revenue"]]} />}
       >
         <Columns
+          monthly={monthly}
           label={`${isRev ? "Revenue" : "Orders"} by ${unit}`}
           avg={full.length > 1 ? avg : 0}
           avgLabel={`Usual ${isRev ? shortInr(avg) : avg.toFixed(1)}`}
@@ -294,6 +325,7 @@ export function SalesTab({ orders, counted, period, overview, prevOverview, delt
           ]}
         />
         <Columns
+          monthly={monthly}
           label={`Cost and profit by ${unit}`}
           cols={buckets.map((b) => {
             const p = b.revenue - b.cost;

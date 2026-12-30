@@ -1079,6 +1079,8 @@ export async function parseCodBillFile(file) {
   const iArt = idx("article_number", "article number", "barcode no", "article");
   const iVal = idx("cod_value", "cod value");
   const iDate = idx("delivered_date", "delivered date");
+  const iBill = idx("cod_invoice_number", "cod invoice number");
+  const iBillDate = idx("bill_date", "bill date");
   if (iArt < 0)
     throw new Error(
       "File needs an 'article_number' column (India Post COD bill export).",
@@ -1094,6 +1096,8 @@ export async function parseCodBillFile(file) {
       article,
       codValue: iVal >= 0 ? Number(row[iVal]) || 0 : 0,
       deliveredDate: iDate >= 0 ? String(row[iDate] ?? "").trim() : "",
+      bill: iBill >= 0 ? String(row[iBill] ?? "").trim() : "",
+      billDate: iBillDate >= 0 ? String(row[iBillDate] ?? "").trim() : "",
     });
   }
   return out;

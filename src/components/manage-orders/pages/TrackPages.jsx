@@ -8,6 +8,9 @@ import { FileDrop, Review, Totals } from "@/components/manage-orders/FileReview"
 import {
   Calendar, Check, CheckCircle, CheckSquare, ChevronDown, Copy, MessageCircle, Search, Trash2, X,
 } from "lucide-react";
+import CopyIds from "@/components/manage-orders/CopyIds";
+import { ARTICLE, upId } from "@/components/manage-orders/codBills";
+import PaidBills from "@/components/manage-orders/pages/PaidBills";
 import Loader2 from "@/components/manage-orders/LineLoader";
 import TrackParcels, { PasteResult } from "@/components/manage-orders/TrackParcels";
 import { TP_KEY, isDeliveredOrder, phone10Of } from "@/utils/trustpilotAsk";
@@ -19,19 +22,18 @@ import { Fragment } from "react";
 
 export default function TrackPages({ p }) {
   const {
-    CartsPanel, HOLD_STATUS, TRACK_STATUS_OPTIONS, TeamNotes, addTrackingBatch, applySmsStatus,
-    applyTrackBulkStatus, askToCollect, cancelMatches, cancelSel, cbBusy, cbFiles, cbMatches,
-    cbSel, cbSkipped, clearCodBill, clearDeliv, clearPasteHistory, clearTracking,
+    BILLS_LINK, dropBillsLink, CartsPanel, HOLD_STATUS, INDIA_POST_TRACK, TRACK_STATUS_OPTIONS, TeamNotes, addTrackingBatch, applySmsStatus,
+    applyTrackBulkStatus, askToCollect, cancelMatches, cancelSel, cbBusy,     clearDeliv, clearPasteHistory, clearTracking,
     copyTrackingOnVerify, delivBusy, delivDays, delivFileName, delivForceDelivered, delivMatches,
     delivSel, delivSkipped, delivWhenText, emailSentAt, emailStatusTemplates, emailingOrder,
-    extractArticleNumbers, getBookImage, handleCodBillFiles, handleDelivFile, handleLiveStatusFile,
+    extractArticleNumbers, getBookImage, handleDelivFile, handleLiveStatusFile,
     handleTrackPackage, holdMatches, holdSel, inApp, liveBusy, liveResult, markTpAsked,
     messageTracked, moPortalTarget, moStatusColor, nativeFetchSms, noteTrack, openRefund,
     openWhatsApp, orders, pasteFromClipboard, pasteHistOpen, pasteHistShow, pasteHistory,
     persistStatusDrafts, persistTrackList, phistSel, pushCancelUpdates, pushCodBillUpdates,
     pushDelivUpdates, pushHoldUpdates, pushRevertUpdates, pushTrackStatusUpdates, railCollapsed,
     removeTracking, revertMatches, revertSel, revertStatus, sendBulkTrackEmail,
-    sendStatusEmailTemplate, setCancelSel, setCbSel, setDelivForceDelivered, setDelivSel,
+    sendStatusEmailTemplate, setCancelSel, setDelivForceDelivered, setDelivSel,
     setDetailOrder, setHoldSel, setPasteHistOpen, setPasteHistShow, setPhistSel, setRevertSel,
     setRevertStatus, setSmsFrom, setSmsRange, setSmsStatus, setSmsTo, setTrackBulkStat,
     setTrackEmailBulkKey, setTrackInput, setTrackList, setTrackSel, setTrackSelectMode,
@@ -67,69 +69,39 @@ export default function TrackPages({ p }) {
       </div>
     )}
 
-    {/* Paid COD bill(s) — upload Articles_Bill_COD*.xlsx (multiple ok) */}
-    {trackSubTab === "paid" && (() => {
-      const isMR = (m) => /money\s*received/i.test(m.currentStatus);
-      const isOdd = (m) => /cancel|return|hold/i.test(m.currentStatus);
-      const cod = (list) => `₹${list.reduce((t, m) => t + (Number(m.codValue) || 0), 0).toLocaleString("en-IN")}`;
-      const line = (m) => ({
-        ...m,
-        to: m.newStatus,
-        odd: isOdd(m),
-        note: [m.codValue ? `COD ₹${Number(m.codValue).toLocaleString("en-IN")}` : "", isOdd(m) ? "check before saving" : ""].filter(Boolean).join(" · "),
-      });
-      const odd = cbMatches.filter(isOdd);
-      const groups = [
-        { t: "Check these first", h: "India Post paid for them, but the order is cancelled, returned or on hold.", tone: "warn", rows: odd },
-        { t: "Money received", h: "Already collected, now paid out. The usual case.", rows: cbMatches.filter((m) => !isOdd(m) && isMR(m)) },
-        { t: "Other statuses", h: "Paid out before the delivery was recorded here.", rows: cbMatches.filter((m) => !isOdd(m) && !isMR(m)) },
-      ].filter((g) => g.rows.length);
-      const picked = cbMatches.filter((m) => cbSel.includes(m.order["Order ID"]));
-      return (
-        <div className="fr">
-          <FileDrop
-            title="Paid COD bills from India Post"
-            text="Choose one or more Articles_Bill_COD .xlsx files, or drop them here. You see the list first; the orders you save become Delivered."
-            multiple
-            busy={cbBusy}
-            files={cbFiles}
-            notes={[
-              cbSkipped.already > 0 && `${cbSkipped.already} already Delivered`,
-              cbSkipped.unmatched > 0 && `${cbSkipped.unmatched} with no matching order`,
-            ]}
-            onFiles={(files) => handleCodBillFiles({ target: { files } })}
-          />
-          {cbMatches.length > 0 && (
-            <>
-              <Totals
-                items={[
-                  { l: "Orders in the bills", v: cbMatches.length },
-                  { l: "COD paid out", v: cod(cbMatches) },
-                  { l: "Ticked", v: `${picked.length} · ${cod(picked)}` },
-                  { l: "To check", v: odd.length, warn: odd.length > 0 },
-                ]}
-              />
-              <div className="fr-acts">
-                <button type="button" className="fr-btn is-main" disabled={cbBusy || !picked.length} onClick={pushCodBillUpdates}>
-                  {cbBusy ? <Loader2 size={16} className="mo-spin" /> : <Check size={16} />} Mark {picked.length} Delivered
-                </button>
-                <button type="button" className="fr-btn is-quiet" disabled={cbBusy} onClick={clearCodBill}>Clear</button>
-              </div>
-              {groups.map((g) => (
-                <Review key={g.t} title={g.t} hint={g.h} tone={g.tone} rows={g.rows.map(line)} picked={cbSel} onPick={setCbSel} trackUrl={trackingUrl} onVerify={copyTrackingOnVerify} />
-              ))}
-            </>
-          )}
-        </div>
-      );
-    })()}
+    {trackSubTab === "paid" && (
+      <PaidBills
+        orders={orders}
+        busy={cbBusy}
+        onPush={pushCodBillUpdates}
+        onVerify={copyTrackingOnVerify}
+        showToast={showToast}
+        link={BILLS_LINK.hash}
+        onLinkUsed={dropBillsLink}
+      />
+    )}
 
     {trackSubTab === "deliv" && (() => {
       const any = delivMatches.length + ofdMatches.length + revertMatches.length + cancelMatches.length + holdMatches.length > 0;
       const common = { busy: delivBusy, days: delivDays, trackUrl: trackingUrl, onVerify: copyTrackingOnVerify };
       const line = (to, tone) => (m) => ({ ...m, to, tone, note: [delivWhenText(m), m.lastEvent || m.fileStatus].filter(Boolean).join(" · ") });
+      const idsAt = (re) => [...new Set(orders.filter((o) => re.test(String(o["Order Status"] || "").trim())).map((o) => upId(o["Shipping ID"])).filter((id) => ARTICLE.test(id)))];
+      const moving = idsAt(/^(in\s*transit|shipped|dispatched)$/i);
+      const ofdIds = idsAt(/^out\s*for\s*delivery$/i);
       return (
         <div className="fr">
+          <CopyIds
+            title="Check them on India Post"
+            text="Copy the tracking IDs, paste them on India Post's Track page, download the file there, then add it below."
+            url={INDIA_POST_TRACK}
+            open="Open Track page"
+            showToast={showToast}
+            groups={[
+              { k: "transit", label: "In transit", hint: "On the way", ids: moving },
+              { k: "ofd", label: "Out for delivery", hint: "With the postman", ids: ofdIds },
+              { k: "both", label: "Both together", hint: "Everything not delivered yet", ids: [...new Set([...moving, ...ofdIds])], main: true },
+            ]}
+          />
           <FileDrop
             title="India Post tracking file"
             text="Choose the bulk-articles-tracking .xlsx export, or drop it here. You see every change before it is saved. Delivered COD parcels become Money received, paid ones Delivered. Parcels out for delivery also go on your Track page."

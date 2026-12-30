@@ -41,15 +41,24 @@ export async function GET(request) {
   );
 
   const hours = Array.from({ length: 24 }, () => ({ visits: 0, converted: 0 }));
+  // Today only: yesterday by hour as well, for the start of the rolling chart.
+  // Kept apart so it never counts towards today's totals.
+  const prevFrom = days === 1 ? from - 86400000 : from;
+  const prev = days === 1 ? Array.from({ length: 24 }, () => ({ visits: 0, converted: 0 })) : null;
   let visits = 0;
   let converted = 0;
   rows.forEach((r) => {
     const device = String(r["Device ID"] ?? "").trim();
     if (!device) return;
     const t = parseSheetTime(r["Started At"]);
-    if (!t || t < from || t > now) return;
+    if (!t || t < prevFrom || t > now) return;
     const h = new Date(t + IST).getUTCHours();
     const conv = /^\s*yes/i.test(String(r["Converted"] ?? "")) || !!String(r["Order ID"] ?? "").trim() || orderedDevices.has(device);
+    if (t < from) {
+      prev[h].visits += 1;
+      if (conv) prev[h].converted += 1;
+      return;
+    }
     hours[h].visits += 1;
     visits += 1;
     if (conv) {
@@ -64,13 +73,19 @@ export async function GET(request) {
     const num = (v) => parseFloat(String(v ?? "").replace(/[^\d.]/g, "")) || 0;
     const only10 = (v) => String(v ?? "").replace(/\D/g, "").slice(-10);
     carts = { total: 0, converted: 0, openValue: 0, hours: Array.from({ length: 24 }, () => ({ carts: 0, converted: 0 })), list: [] };
+    if (days === 1) carts.prev = Array.from({ length: 24 }, () => ({ carts: 0, converted: 0 }));
     cartRows.forEach((r) => {
       if (!String(r["Cart Key"] ?? "").trim()) return;
       const t = parseSheetTime(r["First Added"]);
-      if (!t || t < from || t > now) return;
+      if (!t || t < prevFrom || t > now) return;
       const conv = /convert/i.test(String(r["Status"] ?? "")) || !!String(r["Order ID"] ?? "").trim();
       if (!conv && num(r["Item Count"]) <= 0) return; // emptied bag
       const h = new Date(t + IST).getUTCHours();
+      if (t < from) {
+        carts.prev[h].carts += 1;
+        if (conv) carts.prev[h].converted += 1;
+        return;
+      }
       carts.hours[h].carts += 1;
       carts.total += 1;
       if (conv) {
@@ -99,7 +114,7 @@ export async function GET(request) {
   }
 
   return Response.json(
-    { ok: true, days, visits, converted, hours, carts },
+    { ok: true, days, visits, converted, hours, prev, carts },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

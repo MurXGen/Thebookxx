@@ -165,6 +165,10 @@ const MergeOrdersSheet = dynamic(
   withReload(() => import("@/components/manage-orders/pages/MergeOrdersSheet")),
   { ssr: false },
 );
+const FutureOrdersSheet = dynamic(
+  withReload(() => import("@/components/manage-orders/pages/FutureOrdersSheet")),
+  { ssr: false },
+);
 const BulkMessagesSheet = dynamic(
   withReload(() => import("@/components/manage-orders/pages/BulkMessagesSheet")),
   { ssr: false },
@@ -3912,6 +3916,32 @@ function DebouncedInput({ value, onChange, delay = 220, ...rest }) {
 
 export default function ManageOrdersPage() {
   const [orders, setOrders] = useState([]);
+  // Orders dated ahead of now stay off the Orders page (list, tabs, totals)
+  // until that date and time has passed. `futureTick` moves when the next is due.
+  const [futureTick, setFutureTick] = useState(0);
+  const [futureOpen, setFutureOpen] = useState(false);
+  const [dueOrders, futureOrders] = useMemo(() => {
+    const now = Date.now();
+    const ahead = orders.filter((o) => o["Order ID"] && getOrderDate(o)?.getTime() > now);
+    if (!ahead.length) return [orders, ahead];
+    const skip = new Set(ahead);
+    return [orders.filter((o) => !skip.has(o)), sortByDate(ahead, "asc")];
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orders, futureTick]);
+  useEffect(() => {
+    if (!futureOrders.length) return undefined;
+    const next = getOrderDate(futureOrders[0]).getTime();
+    const check = () => {
+      if (Date.now() >= next) setFutureTick((n) => n + 1);
+    };
+    // Timers stop while a phone sleeps, so look again when the page is back.
+    const t = setInterval(check, 15000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, [futureOrders]);
   const [filteredOrders, setFilteredOrders] = useState([]);
   // State / city filter (Orders list). placeBase = the list before it, for counts.
   const [placeFilter, setPlaceFilter] = useState({ state: "", city: "" });
@@ -6032,6 +6062,11 @@ export default function ManageOrdersPage() {
   };
   // Orders page with just this order on it, whatever was filtered before.
   const showOrder = (oid) => {
+    // Dated ahead: it has no card yet, so show when it will appear.
+    if (futureOrders.some((o) => String(o["Order ID"]) === String(oid))) {
+      setFutureOpen(true);
+      return;
+    }
     setDateFrom("");
     setDateTo("");
     setSelectedDate("");
@@ -9618,7 +9653,7 @@ export default function ManageOrdersPage() {
 
   // Apply filters, re-sort at the end so search/filter results stay newest-first
   useEffect(() => {
-    let filtered = [...orders];
+    let filtered = [...dueOrders];
 
     if (searchQuery) {
       const qq = searchQuery.trim().toLowerCase();
@@ -9767,7 +9802,7 @@ export default function ManageOrdersPage() {
     if (fetchedRef.current) setLoading(false);
   }, [
     searchQuery,
-    orders,
+    dueOrders,
     statusFilter,
     paymentFilter,
     sortOrder,
@@ -9801,7 +9836,7 @@ export default function ManageOrdersPage() {
     // The day tabs (dateFrom / dateTo) narrow the tab counts too.
     const lo = dateFrom ? new Date(`${dateFrom}T00:00:00`).getTime() : null;
     const hi = dateTo ? new Date(`${dateTo}T23:59:59.999`).getTime() : null;
-    orders.forEach((o) => {
+    dueOrders.forEach((o) => {
       const oid = String(o["Order ID"] || "").trim();
       if (!oid) return;
       if (lo != null || hi != null) {
@@ -9817,7 +9852,7 @@ export default function ManageOrdersPage() {
       if (isRefundDone(o["Order Status"]) || req?.moneyReleased) c.refundsDone += 1;
     });
     return c;
-  }, [orders, returnsByOrder, dateFrom, dateTo]);
+  }, [dueOrders, returnsByOrder, dateFrom, dateTo]);
 
   const quickStatuses = useMemo(() => {
     const seen = new Set();
@@ -13134,7 +13169,7 @@ export default function ManageOrdersPage() {
         ? selectedIds
             .map((id) => orders.find((o) => o["Order ID"] === id))
             .filter(Boolean)
-        : orders.filter((o) =>
+        : dueOrders.filter((o) =>
             /getting shipped/i.test(o["Order Status"] || ""),
           );
     const rows = shipping.map((o, i) => [
@@ -13235,11 +13270,11 @@ export default function ManageOrdersPage() {
   const todoCounts = useMemo(() => {
     const c = {};
     TODO_STEPS.forEach((t) => {
-      if (t.test) c[t.k] = orders.filter((o) => o["Order ID"] && t.test(o)).length;
+      if (t.test) c[t.k] = dueOrders.filter((o) => o["Order ID"] && t.test(o)).length;
     });
     return c;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [orders, pendingShip, pendingTracking]);
+  }, [dueOrders, pendingShip, pendingTracking]);
   const todoStep = TODO_STEPS.find((t) => t.k === todoFilter && t.test);
   const openTodo = (k) => {
     if (k === "confirm") return goToTab("confirm");
@@ -13247,7 +13282,7 @@ export default function ManageOrdersPage() {
     goToTab("orders");
   };
   const visibleOrdersBase = todoStep
-    ? sortByDate(orders.filter((o) => o["Order ID"] && todoStep.test(o)), "asc")
+    ? sortByDate(dueOrders.filter((o) => o["Order ID"] && todoStep.test(o)), "asc")
     : packFilter
       ? listOrders.filter((o) => pickStateOf(o) === packFilter)
       : listOrders;
@@ -18493,6 +18528,26 @@ export default function ManageOrdersPage() {
                     </button>
                   </section>
 
+                  {futureOrders.length > 0 && (
+                    <button
+                      type="button"
+                      className="fo-badge"
+                      onClick={() => setFutureOpen(true)}
+                      title="Dated ahead: hidden here until their date and time"
+                    >
+                      <CalendarClock size={14} aria-hidden="true" />
+                      <b>
+                        {futureOrders.length} future order{futureOrders.length === 1 ? "" : "s"}
+                      </b>
+                      <span>
+                        next{" "}
+                        {getOrderDate(futureOrders[0]).toLocaleString("en-IN", {
+                          day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hour12: true,
+                        })}
+                      </span>
+                    </button>
+                  )}
+
                   {insightsOpen && (
                   <DayInsights
                     p={{
@@ -20412,6 +20467,11 @@ export default function ManageOrdersPage() {
         )}
 
 
+      </AnimatePresence>
+
+      {/* ===== Orders dated ahead (slide-up) ===== */}
+      <AnimatePresence>
+        {futureOpen && <FutureOrdersSheet p={{ futureOrders, getOrderDate, openEditModal, setFutureOpen }} />}
       </AnimatePresence>
 
       {/* ===== Merge customer orders (slide-up) ===== */}

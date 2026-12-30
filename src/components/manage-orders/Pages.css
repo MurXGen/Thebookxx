@@ -198,3 +198,9 @@
   .vs-days { gap: 2px; }
   .vs-days > div:nth-child(even) span { visibility: hidden; }
 }
+
+/* Future orders: the list behind the badge on the Orders page */
+.fo-list > li { display: flex; align-items: center; gap: 14px; padding-inline: 0; }
+.fo-list > li > div { flex: 1; min-width: 0; }
+.fo-list small { overflow-wrap: anywhere; }
+.pg-list .fo-when { color: var(--adm-accent-ink); font-weight: 600; }

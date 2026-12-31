@@ -1,5 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "ignoreCommand": "if git log -1 --pretty=%B | grep -qF \"[skip vercel]\"; then exit 0; else exit 1; fi",
   "rewrites": [
     { "source": "/books/:path*", "destination": "https://thebookx-media.s3.us-east-005.backblazeb2.com/books/:path*" },
     { "source": "/review/:path*", "destination": "https://thebookx-media.s3.us-east-005.backblazeb2.com/review/:path*" },

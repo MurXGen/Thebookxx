@@ -1,10 +1,16 @@
-// Delivery windows by region. Fast-lane regions (Gujarat, Maharashtra, Goa,
-// Delhi, Hyderabad, Bengaluru) keep the quick windows; everywhere else gets
-// the longer ones. Detection uses the state/city text and falls back to the
-// pincode prefix, so it works even when only one of them is known.
+// THE delivery days, by place. Every page, message and email reads them from
+// here, so change them only in this file. Days count from the order; an order
+// after 12 noon, on a Saturday, a Sunday or a holiday counts from the next day
+// (see getDeliveryEta). The pincode decides, or the state/city text without one.
+//
+//   Place                                           Faster   Standard
+//   Maharashtra                                     1–3      1–5
+//   Gujarat, Goa, Delhi, Hyderabad, Bengaluru       1–6      4–9
+//   Everywhere else                                 3–9      4–12
+//   (Thunder pincodes: 24–48 hours, see thunderWindow)
 
 // Faster must always end sooner than Standard in the same region.
-export const LOCAL_WINDOWS = { faster: [1, 3], standard: [1, 5] }; // Maharashtra
+export const LOCAL_WINDOWS = { faster: [1, 3], standard: [1, 5] };
 export const FAST_WINDOWS = { faster: [1, 6], standard: [4, 9] };
 export const SLOW_WINDOWS = { faster: [3, 9], standard: [4, 12] };
 
@@ -30,13 +36,25 @@ export function deliveryWindows(addr = {}) {
   const pin = String(pincode || "").replace(/\D/g, "");
   // No address yet → the site-wide promise.
   if (pin.length !== 6 && !state && !city && !district) return FAST_WINDOWS;
-  if (isLocalPin(pin)) return LOCAL_WINDOWS;
+  if (isLocalPin(pin) || (pin.length !== 6 && /maharashtra/i.test(String(state || "")))) return LOCAL_WINDOWS;
   return isFastRegion(addr) ? FAST_WINDOWS : SLOW_WINDOWS;
 }
 
 // Orders placed before this keep the window they were given back then.
 const NEW_WINDOWS_FROM = Date.UTC(2026, 11, 27, 18, 30); // 28 Dec 2026, India
 const isOldOrder = (placedMs) => placedMs > 0 && placedMs < NEW_WINDOWS_FROM;
+
+// Orders placed from 30 Dec 2026 (India): Thunder counts in hours, and the parcel
+// on the tracking map keeps pace with the order's own dates.
+const PACED_FROM = Date.UTC(2026, 11, 29, 18, 30);
+const isPaced = (placedMs) => placedMs >= PACED_FROM;
+
+// Thunder: 24 to 48 hours from the order, and never later than the evening of
+// the day checkout promised (promisedMs).
+export function thunderWindow(placedMs, promisedMs = 0) {
+  const end = placedMs + 2 * 86400000;
+  return { from: placedMs + 86400000, by: promisedMs ? Math.min(end, promisedMs + 8 * 3600000) : end };
+}
 
 // The windows that apply to an order placed at placedMs.
 export function orderWindows(addr, placedMs = 0) {
@@ -45,6 +63,13 @@ export function orderWindows(addr, placedMs = 0) {
 }
 
 export const windowText = ([a, b]) => `${a}–${b} days`;
+
+// The same days in words, for policy pages, FAQs and messages.
+export const ETA_WORDS = {
+  standard: "1–5 days in Maharashtra, 4–9 days in Gujarat, Goa, Delhi, Hyderabad and Bengaluru, and 4–12 days in the rest of India",
+  faster: "1–3 days in Maharashtra, 1–6 days in Gujarat, Goa, Delhi, Hyderabad and Bengaluru, and 3–9 days in the rest of India",
+  short: "Maharashtra 1–5 days, Gujarat, Goa, Delhi, Hyderabad and Bengaluru 4–9 days, rest of India 4–12 days. With Faster delivery: 1–3, 1–6 and 3–9 days",
+};
 
 // Read the order's address fields (sheet row) into the shape above.
 export function addrFromOrder(order = {}) {
@@ -154,11 +179,14 @@ export function daysFromToday(d, now = Date.now()) {
 // faster window); a date landing on a Sunday (India time) moves to Monday.
 // Returns epoch ms (from / by), or nulls when the order time is unknown.
 // setMs (a date the shop set for this order, see parseDeliveryDate) replaces
-// the estimate: no "from", just "by" that day.
-export function orderEtaWindow({ placedMs = 0, addr = {}, express = false, setMs = 0 } = {}) {
+// the estimate: no "from", just "by" that day. Thunder is 24–48 hours from the
+// order (see thunderWindow); older ones keep the day saved with them (thunderMs).
+export function orderEtaWindow({ placedMs = 0, addr = {}, express = false, setMs = 0, thunder = false, thunderMs = 0 } = {}) {
   const win = orderWindows(addr, placedMs);
   const [min, max] = express ? win.faster : win.standard;
   if (setMs) return { min, max, from: null, by: setMs };
+  if (thunder && isPaced(placedMs)) return { min: 1, max: 2, hours: true, ...thunderWindow(placedMs, thunderMs) };
+  if (thunderMs) return { min, max, from: null, by: thunderMs };
   if (!placedMs) return { min, max, from: null, by: null };
   if (!isOldOrder(placedMs)) {
     // The dates checkout showed when the order was placed (noon, India).
@@ -173,6 +201,9 @@ export function orderEtaWindow({ placedMs = 0, addr = {}, express = false, setMs
   };
   return { min, max, from: at(min), by: at(max) };
 }
+
+// How many days a parcel takes on the map (0 = an older order: the usual pace).
+export const paceDays = (placedMs, win) => (isPaced(placedMs) && win.by ? Math.max(1, (win.by - placedMs) / DAY) : 0);
 
 // Order IDs are "ORD" + the checkout time in ms: the fallback when the sheet's
 // timestamp cell is empty.
@@ -238,3 +269,28 @@ export function deliveryDateCell(ymd, note = "") {
 
 // Epoch ms → "2026-12-30" (India date), for a date input.
 export const istYmd = (ms) => key(toIst(ms));
+
+// A sheet order's arrival for messages: { by: "by Fri 8 Jan", days: "4–9 days",
+// ms }. The same date as the customer's order page; "" and 0 when the order time
+// is unknown or the date has passed.
+// The last promised day (India) has gone by and the parcel isn't there yet.
+const istDay = (ms) => Math.floor((ms + IST_OFFSET_MIN * 60000) / DAY);
+export const isLateBy = (by, now = Date.now()) => !!by && istDay(now) > istDay(by);
+// Late orders: 1–2 days counted from today, on every page.
+export function lateWindow(now = Date.now()) {
+  const today = startOfDay(toIst(now)).getTime();
+  const noon = (n) => nextWorking(new Date(today + n * DAY)).getTime() - IST_OFFSET_MIN * 60000 + DAY / 2;
+  return { min: 1, max: 2, from: noon(1), by: noon(2), late: true };
+}
+
+export function orderArrival(order = {}, { express = false, placedMs = placedFromOrderId(order["Order ID"]) } = {}) {
+  const set = parseDeliveryDate(order);
+  const thunder = /thunder/i.test(String(order["Delivery Type"] || ""));
+  const w = orderEtaWindow({ placedMs, addr: addrFromOrder(order), express, setMs: set.ms, thunder, thunderMs: thunderBy(order, placedMs) });
+  if (isLateBy(w.by)) {
+    const l = lateWindow();
+    return { ms: l.by, by: `by ${fmtEtaDate(toIst(l.by))}`, days: "1–2 days" };
+  }
+  const ok = !!w.by;
+  return { ms: ok ? w.by : 0, by: ok ? `by ${fmtEtaDate(toIst(w.by))}` : "", days: thunder ? "1–2 days" : windowText([w.min, w.max]) };
+}

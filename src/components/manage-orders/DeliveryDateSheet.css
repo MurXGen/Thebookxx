@@ -44,3 +44,12 @@
 .dd-row.set { border-color: rgba(251, 133, 0, 0.45); background: rgba(251, 133, 0, 0.07); }
 .dd-row.set > svg { color: var(--adm-accent-ink, #9c4f00); }
 .dd-row.late small { color: var(--adm-bad-ink, #b91c1c); font-weight: 600; }
+
+/* Reason a parcel is on hold: one row per order when several are held */
+.hr-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 6px 0; border-bottom: 1px solid var(--adm-hairline, rgba(31, 18, 6, 0.07)); }
+.hr-row > span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hr-row b { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hr-row small { font-size: 12px; color: var(--adm-ink-3, #7a6652); }
+.hr-row select { flex: none; width: 52%; min-height: 44px; padding: 0 10px; border: 1px solid var(--dd-line); border-radius: 12px; background: var(--adm-surface, #fff); color: inherit; font: inherit; font-size: 16px; }
+.hr-row select:focus-visible { outline: 2px solid #fb8500; outline-offset: 1px; }
+@media (max-width: 420px) { .dd-quick:has(> :nth-child(5)) { grid-auto-flow: row; grid-template-columns: repeat(3, 1fr); } }

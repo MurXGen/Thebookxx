@@ -343,7 +343,9 @@ import {
   isCareFeeBand,
 } from "@/utils/cartOffers";
 import { trackingUrl } from "@/utils/trackingLink";
-import { DELIVERY_DATE_COL, parseDeliveryDate } from "@/lib/deliveryEta";
+import { DELIVERY_DATE_COL, orderArrival, parseDeliveryDate } from "@/lib/deliveryEta";
+import HoldReasonSheet from "@/components/manage-orders/HoldReasonSheet";
+import { HOLD_REASON_COL, holdNoteOf, holdReasonOf } from "@/lib/holdReasons";
 import DeliveryDateSheet, { currentDelivery, fmtIstDay } from "@/components/manage-orders/DeliveryDateSheet";
 import {
   TP_KEY,
@@ -654,7 +656,9 @@ const waMessages = (order) => {
   const isFaster = isSpeedShip(order, tracking);
   // Realistic India Post delivery window shown in the shipping messages.
   const setDate = parseDeliveryDate(order || {}); // a date we set wins over the usual window
-  const etaWindow = setDate.ms ? `by ${fmtIstDay(setDate.ms)}` : isFaster ? "1–6 days" : "5–9 days";
+  // The same date as the customer's order page; the days for the place without one.
+  const arrival = orderArrival(order || {}, { express: isFaster });
+  const etaWindow = setDate.ms ? `by ${fmtIstDay(setDate.ms)}` : arrival.by || `in ${arrival.days}`;
 
   // Review page link (appended to the delivered/review message).
   const reviewLine = `\n⭐ *Leave a review:* ${REVIEW_URL}`;
@@ -777,14 +781,14 @@ const waMessages = (order) => {
       key: "shipped",
       label: "Shipped",
       text:
-        `🚚 *Shipped*\n\n${hi}\nOn its way! Expected ${setDate.ms ? "" : "in "}*${etaWindow}*${isFaster ? " ⚡ (Faster delivery)" : ""} (minor weather delays possible).` +
+        `🚚 *Shipped*\n\n${hi}\nOn its way! Expected *${etaWindow}*${isFaster ? " ⚡ (Faster delivery)" : ""} (minor weather delays possible).` +
         linkBlock,
     },
     {
       key: "transit",
       label: "In Transit",
       text:
-        `🛣️ *In transit*\n\n${hi}\nArriving ${setDate.ms ? "" : "in "}*${etaWindow}*${isFaster ? " ⚡ (Faster delivery)" : ""}. Thanks for your patience!` +
+        `🛣️ *In transit*\n\n${hi}\nArriving *${etaWindow}*${isFaster ? " ⚡ (Faster delivery)" : ""}. Thanks for your patience!` +
         linkBlock,
     },
     {
@@ -794,7 +798,7 @@ const waMessages = (order) => {
         `🗓️ *New delivery date*\n\n${hi}\n` +
         (setDate.ms
           ? `Your order should now reach you by *${fmtIstDay(setDate.ms)}*.${setDate.note ? ` ${setDate.note.replace(/[.\s]+$/, "")}.` : ""}`
-          : `Your order should reach you *${isFaster ? "within 1–6 days" : "within 5–9 days"}* of ordering.`) +
+          : `Your order should reach you *${etaWindow}*.`) +
         `\n\nSorry for the wait, and thank you for your patience. 🙏` +
         linkBlock,
     },
@@ -883,7 +887,9 @@ const emailMessages = (order) => {
   ).trim();
   const isFaster = isSpeedShip(order, tracking);
   const setDate = parseDeliveryDate(order || {}); // a date we set wins over the usual window
-  const etaWindow = setDate.ms ? `by ${fmtIstDay(setDate.ms)}` : isFaster ? "1–6 days" : "5–9 days";
+  // The same date as the customer's order page; the days for the place without one.
+  const arrival = orderArrival(order || {}, { express: isFaster });
+  const etaWindow = setDate.ms ? `by ${fmtIstDay(setDate.ms)}` : arrival.by || `in ${arrival.days}`;
 
   const phone10 = String(order?.["Phone Number"] || "")
     .replace(/\D/g, "")
@@ -992,7 +998,7 @@ const emailMessages = (order) => {
       subject: `It's on the way! Your TheBookX order has shipped 🚚`,
       body:
         `Hi ${first},\n\n` +
-        `Your books are officially on the move and should reach you ${setDate.ms ? "" : "in "}${etaWindow}${isFaster ? " (⚡ Faster delivery)" : ""}.` +
+        `Your books are officially on the move and should reach you ${etaWindow}${isFaster ? " (⚡ Faster delivery)" : ""}.` +
         (tracking ? `\n\nTracking ID: ${tracking}\nTrack live: ${trackingUrl(tracking)}` : "") +
         footer,
     },
@@ -1002,7 +1008,7 @@ const emailMessages = (order) => {
       subject: `Your books are in transit — arriving soon 🛣️`,
       body:
         `Hi ${first},\n\n` +
-        `Just a quick note that your order is in transit and expected ${setDate.ms ? "" : "in "}${etaWindow}${isFaster ? " (⚡ Faster delivery)" : ""}. Thanks for your patience!` +
+        `Just a quick note that your order is in transit and expected ${etaWindow}${isFaster ? " (⚡ Faster delivery)" : ""}. Thanks for your patience!` +
         footer,
     },
     {
@@ -5460,6 +5466,7 @@ export default function ManageOrdersPage() {
   // tracking IDs); null = the Orders tab selection.
   const [bulkPool, setBulkPool] = useState(null);
   const hasDeliveryDateCol = useRef(false); // the sheet has the Delivery Date column
+  const hasHoldReasonCol = useRef(false); // the sheet's Hold Reason column exists
   const bulkOrders = () =>
     bulkPool || orders.filter((o) => selectedIds.includes(o["Order ID"]));
   // Return/refund requests (Exchange Books tab), keyed by Order ID.
@@ -7610,9 +7617,7 @@ export default function ManageOrdersPage() {
     try {
       await Promise.all(
         picked.map((m) =>
-          updateOrderRow(m.order["Order ID"], {
-            "Order Status": HOLD_STATUS,
-          }).catch((err) =>
+          updateOrderRow(m.order["Order ID"], { "Order Status": HOLD_STATUS }, m.lastEvent).catch((err) =>
             console.error("Hold push failed:", m.order["Order ID"], err),
           ),
         ),
@@ -7871,6 +7876,7 @@ export default function ManageOrdersPage() {
       const headers = data.table.cols.map((col) => col.label);
       const rows = data.table.rows;
       hasDeliveryDateCol.current = headers.includes(DELIVERY_DATE_COL);
+      hasHoldReasonCol.current = headers.includes(HOLD_REASON_COL);
       // Guard: if the sheet's "Order Status" header cell gets overwritten
       // (e.g. someone typed "In Transit" into it), find the status column by
       // its values so every order doesn't fall into "Pending".
@@ -10871,7 +10877,7 @@ export default function ManageOrdersPage() {
     sheetStatusRef.current.set(oid, next);
     recordStatusChange({ oid, name: name || ord?.["Customer Name"], from: known || "", to: next });
   };
-  const updateOrderRow = async (orderId, fields) => {
+  const updateOrderRow = async (orderId, fields, holdHint = "") => {
     const body = new URLSearchParams({
       action: "update",
       orderId,
@@ -10884,6 +10890,8 @@ export default function ManageOrdersPage() {
       body,
     });
     if (fields?.["Order Status"]) {
+      // Newly held by India Post, from anywhere on this page: ask why.
+      if (fields["Order Status"] === HOLD_STATUS && sheetStatusOf(orderId) !== HOLD_STATUS) askHoldReason(orderId, holdHint || fields["Tracking detail"]);
       logStatus(orderId, fields["Order Status"]);
       noteTrack([orderId], `Status saved: ${fields["Order Status"]}`);
     }
@@ -11001,7 +11009,6 @@ export default function ManageOrdersPage() {
   const emailStatusTemplates = (order) => {
     const faster = isSpeedShip(order);
     const setDate = parseDeliveryDate(order || {}); // a date we set wins
-    const eta = faster ? "1–6 days" : "5–9 days";
     // Dates from the order's own timestamp.
     const od = (() => {
       try {
@@ -11020,7 +11027,10 @@ export default function ManageOrdersPage() {
             month: "short",
           })
         : "";
-    const expectedBy = setDate.ms ? fmtIstDay(setDate.ms) : fmt(addDays(od, faster ? 5 : 9));
+    // The same date as the customer's order page
+    const arrival = orderArrival(order || {}, { express: faster, ...(od && { placedMs: od.getTime() }) });
+    const eta = arrival.days;
+    const expectedBy = setDate.ms ? fmtIstDay(setDate.ms) : arrival.by.replace(/^by /, "");
     const soon = fmt(addDays(new Date(), 1));
     const byLine = expectedBy ? ` — by around ${expectedBy}` : "";
     // COD line (keep the amount ready).
@@ -12229,6 +12239,43 @@ export default function ManageOrdersPage() {
         ? `Delivery date saved${list.length > 1 ? ` for ${list.length} orders` : ""}. Customers will see it.`
         : "Back to the estimated date",
       "success",
+    );
+  };
+  // ── On hold by India Post: why? Saved in the "Hold Reason" column ────────
+  const [holdAsk, setHoldAsk] = useState([]); // [{ id, hint }] still to answer
+  const askHoldReason = (orderId, hint = "") =>
+    setHoldAsk((prev) => (prev.some((x) => x.id === String(orderId)) ? prev : [...prev, { id: String(orderId), hint: String(hint || "") }]));
+  const holdItems = holdAsk
+    .map((x) => ({ order: orders.find((o) => String(o["Order ID"]) === x.id), hint: x.hint }))
+    .filter((x) => x.order);
+  const saveHoldReasons = async (list) => {
+    if (!hasHoldReasonCol.current) {
+      showToast(`Add a "${HOLD_REASON_COL}" column to the orders sheet, then refresh`, "error");
+      return;
+    }
+    setDdBusy(true);
+    const failed = new Set();
+    for (let i = 0; i < list.length; i += 8) {
+      await Promise.all(
+        list.slice(i, i + 8).map(async ({ order, fields }) => {
+          const id = String(order["Order ID"]);
+          try {
+            await updateOrderRow(id, fields);
+            patchLocalOrder(id, fields);
+          } catch (e) {
+            console.error("Hold reason save failed for", id, e);
+            failed.add(id);
+          }
+        }),
+      );
+    }
+    setDdBusy(false);
+    setHoldAsk((prev) => prev.filter((x) => failed.has(x.id)));
+    showToast(
+      failed.size
+        ? `${failed.size} of ${list.length} not saved. Try again.`
+        : `Reason saved${list.length > 1 ? ` for ${list.length} orders` : ""}. Customers will see it.`,
+      failed.size ? "error" : "success",
     );
   };
   const patchLocalOrder = (orderId, patch) => {
@@ -14236,6 +14283,9 @@ export default function ManageOrdersPage() {
 
   const renderOrderCard = (order, idx, selCtx = null) => {
                         const orderId = order["Order ID"];
+                        const held = String(order["Order Status"] || "").toLowerCase() === HOLD_STATUS.toLowerCase();
+                        const heldNote = held ? holdNoteOf(order) : "";
+                        const holdWhy = holdReasonOf(heldNote)?.label || heldNote;
                         const books = order.parsedBooks || [];
                         const pnl = order.pnl;
                         const hasTracking =
@@ -14492,8 +14542,7 @@ export default function ManageOrdersPage() {
 
                             {/* Held by India Post — why it usually happens and
                                 what to do. Collapsed to one line until opened. */}
-                            {String(order["Order Status"] || "").toLowerCase() ===
-                              HOLD_STATUS.toLowerCase() && (
+                            {held && (
                               <details
                                 className="mo2-hold"
                                 onClick={(e) => e.stopPropagation()}
@@ -14502,11 +14551,14 @@ export default function ManageOrdersPage() {
                                   <AlertTriangle size={15} />
                                   <span>
                                     <b>On hold by India Post</b>
-                                    <em>Parcel is waiting at the post office</em>
+                                    <em>{holdWhy || "No reason added yet"}</em>
                                   </span>
                                   <span className="mo2-hold-why">Why?</span>
                                 </summary>
                                 <div className="mo2-hold-body">
+                                  <button type="button" className="mo2-hold-set" onClick={() => askHoldReason(orderId)}>
+                                    {holdWhy ? "Change the reason" : "Add the reason"}
+                                  </button>
                                   <p>India Post usually holds a parcel when:</p>
                                   <ul>
                                     <li>The address is incomplete, or the pincode doesn&apos;t match the area</li>
@@ -20368,6 +20420,15 @@ export default function ManageOrdersPage() {
                 </button>
               </div>
             </AdminSheet>
+        )}
+      </AnimatePresence>
+
+      {/* ===== On hold by India Post: why? ===== */}
+      <AnimatePresence>
+        {holdItems.length > 0 && !ddOrders && (
+          <AdminSheet title="Why is it on hold?" sub={holdItems.length === 1 ? `${String(holdItems[0].order["Customer Name"] || "").replace(/\s*\(unconfirmed\)/i, "").trim() || "Customer"} · ${holdItems[0].order["Order ID"]}` : `${holdItems.length} orders held by India Post`} icon={<AlertTriangle />} size="s" busy={ddBusy} fill guard onClose={() => !ddBusy && setHoldAsk([])}>
+            <HoldReasonSheet key={holdItems.map((x) => x.order["Order ID"]).join()} items={holdItems} busy={ddBusy} onSave={saveHoldReasons} onLater={() => setHoldAsk([])} />
+          </AdminSheet>
         )}
       </AnimatePresence>
 

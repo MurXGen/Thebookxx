@@ -10,7 +10,8 @@ import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
 import { ORIGIN, buildRealRoute, buildRoute, curve, findHub, stateFallback } from "@/lib/trackRoute";
 import { orderBill, billLines } from "@/lib/orderBill";
 import { readPlaceParams } from "@/lib/parcelPlace";
-import { orderEtaWindow, addrFromOrder, placedFromOrderId, parseDeliveryDate, thunderBy } from "@/lib/deliveryEta";
+import { orderEtaWindow, isLateBy, lateWindow, addrFromOrder, placedFromOrderId, parseDeliveryDate, thunderBy, paceDays } from "@/lib/deliveryEta";
+import { holdNoteOf } from "@/lib/holdReasons";
 
 const geoCache = new Map(); // "pin|city|state" -> {lat,lng} | null
 const CONTACT = process.env.NOMINATIM_CONTACT || "orders@thebookx.in";
@@ -156,7 +157,14 @@ export async function GET(request) {
       ? buildRealRoute(dest, { name: placeName.trim(), state: placeRest.join(",").trim(), lat: real.lat, lng: real.lng })
       : buildRoute(dest);
     const realStop = real ? stops.find((s) => s.real) : null;
-    const cv = curve(express);
+    // Delivery window: the exact rule the customer's order page uses, so the
+    // end date ("Reaches you … – Thu 3 Dec") is the same on both.
+    // A date set in Manage Orders replaces the estimate.
+    const placedMs = placed ? placed.getTime() : 0;
+    const setDate = parseDeliveryDate(o);
+    const win = orderEtaWindow({ placedMs: placedMs, addr: addrFromOrder(o), express, setMs: setDate.ms, thunder: /thunder/i.test(o["Delivery Type"] || ""), thunderMs: thunderBy(o, placedMs) });
+    // New orders move along their own window; older ones keep the old pace.
+    const cv = curve(express, paceDays(placedMs, win));
     const days = placed ? (Date.now() - placed.getTime()) / 86400000 : 0;
     const progress =
       real ? realStop?.t || 0 : stage === "delivered" ? 1 : stage === "out" ? 0.985 : stage === "transit" ? cv.at(days) : 0;
@@ -164,14 +172,10 @@ export async function GET(request) {
     const nowMs = Date.now();
     const DAY = 86400000;
     const HR = 3600000;
-    // Delivery window: the exact rule the customer's order page uses, so the
-    // end date ("Reaches you … – Thu 3 Dec") is the same on both.
-    // A date set in Manage Orders replaces the estimate.
-    const setDate = parseDeliveryDate(o);
-    const win = orderEtaWindow({ placedMs: placed ? start : 0, addr: addrFromOrder(o), express, setMs: setDate.ms || thunderBy(o, placed ? start : 0) });
-    const etaMs = win.by;
+    const late = isLateBy(win.by, nowMs);
+    const shown = late ? lateWindow(nowMs) : win; // late: 1–2 days from today
+    const etaMs = shown.by;
     const eta = etaMs;
-    const late = !!etaMs && nowMs > etaMs + DAY;
     // Stops already passed get their (past) time from the speed curve; the
     // rest are spread evenly from now to the window's end date, the last stop
     // landing exactly on it.
@@ -201,7 +205,7 @@ export async function GET(request) {
       return { name: s.name, state: s.state, km: s.km, t: s.t, reached, at: when, expect: null, kind: s.kind || "hub", real: !!s.real, ...pt(s) };
     });
     const pending = route.filter((r) => !r.reached);
-    if (pending.length && etaMs && !late) {
+    if (pending.length && etaMs) {
       let base = Math.max(nowMs, prevAt);
       if (!route[0].reached) {
         // Leaves Mumbai ~18h after the order (or soon, if that's past).
@@ -252,14 +256,15 @@ export async function GET(request) {
           express,
           placedAt: placed ? placed.getTime() : null,
           eta,
-          etaFrom: win.from,
+          etaFrom: shown.from,
           // "range" → "Reaches you A – B"; "by" → "Reaches you by B" (window
-          // started); "late" → a day past the end date. Same as the order page.
+          // started); "late" → past the end date, now 1–2 days from today. Same as the order page.
           etaPhase: !eta ? null : late ? "late" : nowMs >= win.from ? "by" : "range",
           etaPassed: late,
           // The shop moved the date: say so, with its note.
-          etaUpdated: !!setDate.ms,
+          etaUpdated: !!setDate.ms && !late,
           etaNote: setDate.note,
+          holdNote: stage === "hold" && /post/i.test(status) ? holdNoteOf(o) : "",
           books,
           subtotal: bill.sub,
           // Every other line of the bill, as on the order page.

@@ -235,7 +235,8 @@ function Tracking({ d }) {
     const left = d.real.kind === "left";
     title = `${left ? "Left" : "Reached"} ${d.real.place.split(",")[0]}`;
     sub = left ? `Your parcel is on its way to ${o.city}.` : `Your parcel was last scanned here and is on its way to ${o.city}.`;
-  } else if (d.real && stage === "hold") sub = `Your parcel is waiting at ${d.real.place}. Message us and we'll sort it out.`;
+  } else if (stage === "hold" && o.holdNote) sub = `${o.holdNote.replace(/\.$/, "")}. Message us and we'll sort it out.`;
+  else if (d.real && stage === "hold") sub = `Your parcel is waiting at ${d.real.place}. Message us and we'll sort it out.`;
 
   return (
     <>
@@ -262,7 +263,9 @@ function Tracking({ d }) {
           <div className="tk-eta">
             {/* Same window and wording as the customer's order page. */}
             {o.etaPhase === "late" ? (
-              <>Taking a little longer than usual · <b>arriving soon</b></>
+              <>
+                Running a little late. Reaches you in <b>1–2 days</b>, by <b>{fmtDay(o.eta)}</b>
+              </>
             ) : o.etaPhase === "range" && o.etaFrom ? (
               <>
                 Reaches you <b>{fmtDay(o.etaFrom)}</b> – <b>{fmtDay(o.eta)}</b>

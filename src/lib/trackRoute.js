@@ -221,8 +221,9 @@ export function buildRealRoute(dest, place) {
 
 // Same curve as the order page: about half way by day ~3 (standard post) or
 // ~1.3 (express), creeping on after that, never past 97% until delivered.
-export function curve(express) {
-  const win = express ? 6 : 14;
+// winDays: the order's own last day, so the parcel nears home as it comes up.
+export function curve(express, winDays = 0) {
+  const win = winDays || (express ? 6 : 14);
   const k = 0.724 / (win * 0.214);
   return {
     at: (days) => Math.max(0.05, Math.min(0.97, 0.97 * (1 - Math.exp(-k * Math.max(0, days))))),

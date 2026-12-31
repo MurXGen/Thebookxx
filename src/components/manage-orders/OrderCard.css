@@ -241,3 +241,7 @@ body:has(.mo-shell) { padding-bottom: 0; }
 
 /* Dispatch: same card, same height across a row */
 .mo-dispatch-card-wrap > .odc { flex: 1; }
+
+/* COD above the limit, waiting for our yes / no */
+.cfo-cod { margin: 10px 0 0 34px; padding: 10px 13px; border-radius: 12px; background: var(--brand-100, #ffe8cf); color: var(--brand-900, #1f1206); font: 500 15px/1.4 var(--lab-sans), sans-serif; }
+.cfo-cod b { display: block; font-size: 16px; font-weight: 700; }

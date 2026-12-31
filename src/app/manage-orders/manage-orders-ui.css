@@ -2183,6 +2183,18 @@ body:has(.my-orders-page.mo-glass.mo-dark) {
   line-height: 1.5;
   color: var(--g-ink-2);
 }
+.my-orders-page.mo-glass .mo2-hold-set {
+  min-height: 40px;
+  margin: 2px 0 10px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #fb8500;
+  color: var(--brand-900);
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
 .my-orders-page.mo-glass .mo2-hold-body p {
   margin: 0 0 4px;
 }

@@ -126,6 +126,8 @@ export default function ConfirmPage({ p }) {
                 const ph = String(o["Phone Number"] || "").replace(/\D/g, "").slice(-10);
                 const email = String(o["Email"] || "").trim();
                 const busy = !!cqBusy[oid];
+                // COD above the limit: the customer is waiting for a yes / no
+                const codAsk = pay.k === "cod" && /^(?!.*fail).*unconfirmed/i.test(String(o["Order Status"] || ""));
                 const place = [o["City"], o["State"]].filter(Boolean).join(", ") || o["Pincode"] || "";
                 return (
                   <motion.div
@@ -212,6 +214,13 @@ export default function ConfirmPage({ p }) {
                             </div>
                           </div>
 
+                          {codAsk && (
+                            <p className="cfo-cod">
+                              <b>COD approval needed</b>
+                              Collect ₹{Math.round(parseFloat(o["COD Collectible"]) || amt).toLocaleString("en-IN")} at the door
+                              {parseFloat(o["COD Fee"]) > 0 ? `, with ₹${Math.round(parseFloat(o["COD Fee"]))} COD fee` : ""}. The customer is waiting.
+                            </p>
+                          )}
                           {books.length > 0 && (
                             <div className="cfo-what">
                               <span className="cfo-covers" aria-hidden="true">
@@ -332,14 +341,14 @@ export default function ConfirmPage({ p }) {
                             </div>
                             <div className="cfo-acts">
                               <button type="button" className="is-reject" disabled={busy} title="Reject (R)" onClick={() => rejectOrder(o)}>
-                                Reject
+                                {codAsk ? "Don't allow" : "Reject"}
                               </button>
                               <button type="button" disabled={busy} title="Hold (H)" onClick={() => setQueuedStatus(o, "On hold")}>
                                 Hold
                               </button>
                               <button type="button" className="is-accept" disabled={busy} title="Accept (A)" onClick={() => acceptOrder(o)}>
                                 {busy ? <Loader2 size={16} className="mo-spin" /> : <Check size={16} />}
-                                Accept
+                                {codAsk ? "Approve COD" : "Accept"}
                               </button>
                             </div>
                           </div>

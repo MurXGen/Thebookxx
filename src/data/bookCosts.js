@@ -631,9 +631,28 @@ export const COST_BY_ID = {
   "bk-688": 90, // Ibne Batuta Ka Joota
   "bk-689": 90, // Chaurasi
   "bk-690": 100, // Think Faster, Talk Smarter
+  "bk-691": 799, // Windy City Series (5 book series)
+  "bk-692": 80, // Gunahon Ka Devta (गुनाहों का देवता)
+  "bk-693": 60, // The Art of Persuasion
   "bk-694": 200,
   "bk-695": 100,
+  "bk-696": 170, // Dog Man
+  "bk-697": 170, // Dog Man Unleashed
+  "bk-698": 170, // Dog Man: A Tale of Two Kitties
+  "bk-699": 170, // Dog Man and Cat Kid
+  "bk-700": 170, // Dog Man: Lord of the Fleas
+  "bk-701": 170, // Dog Man: Brawl of the Wild
+  "bk-702": 170, // Dog Man: For Whom the Ball Rolls
+  "bk-703": 170, // Dog Man: Fetch-22
+  "bk-704": 170, // Dog Man: Grime and Punishment
+  "bk-705": 170, // Dog Man: Mothering Heights
+  "bk-706": 170, // Dog Man: Twenty Thousand Fleas Under the Sea
+  "bk-707": 170, // Dog Man: The Scarlet Shedder
+  "bk-708": 170, // Dog Man: Big Jim Begins
+  "bk-709": 170, // Dog Man: Big Jim Believes
+  "bk-710": 170, // Dog Man: A Sprinkle in Time
   "bk-711": 2450, // Think Faster, Talk Smarter
+  "bk-712": 140, // 12 Years: My Messed-Up Love Story
   "bk-742": 110, // Happy Place — Emily Henry
   "bk-743": 110, // Funny Story — Emily Henry
   "bk-744": 90, // Fake Skating
@@ -765,6 +784,17 @@ export const COST_BY_ID = {
   "bk-840": 60, // Why I Am an Atheist and Other Works (₹1 price drop)
   "bk-841": 60, // The Art of War (₹1 price drop)
   "bk-842": 149, // Love, Mom (Iliana Xander)
+  "bk-843": 130, // Dog Man by Dav Pilkey (Paperback)
+  "bk-844": 130, // Dog Man Unleashed by Dav Pilkey (Paperback)
+  "bk-845": 130, // Dog Man: A Tale of Two Kitties by Dav Pilkey (Paperback)
+  "bk-846": 130, // Dog Man and Cat Kid by Dav Pilkey (Paperback)
+  "bk-847": 130, // Dog Man: Lord of the Fleas by Dav Pilkey (Paperback)
+  "bk-848": 130, // Dog Man: Brawl of the Wild by Dav Pilkey (Paperback)
+  "bk-849": 130, // Dog Man: For Whom the Ball Rolls by Dav Pilkey (Paperback)
+  "bk-850": 130, // Dog Man: Fetch-22 by Dav Pilkey (Paperback)
+  "bk-851": 130, // Dog Man: Grime and Punishment by Dav Pilkey (Paperback)
+  "bk-852": 130, // Dog Man: Mothering Heights by Dav Pilkey (Paperback)
+  "bk-853": 390, // Dog Man Paperback Set (Books 1–3) by Dav Pilkey
 };
 
 export const getBookCost = (id) => COST_BY_ID[id] || 0;

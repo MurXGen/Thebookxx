@@ -338,26 +338,24 @@ export const getDeliveryDescription = (
   hasOneRupeeItem = false,
 ) => {
   const amt = Number(orderAmount) || 0;
-  // Faster = priority dispatch, delivered in 1–6 days. Standard = 5–9 days.
+  // No days here: they depend on the place (lib/deliveryEta.js).
   if (isFasterDelivery) {
-    return "Priority dispatch — delivered within 1–6 days.";
+    return "Priority dispatch, delivered sooner.";
   }
-
-  const eta = " Delivered within 5–9 days.";
 
   if (isCareFeeBand(amt, hasOneRupeeItem)) {
     const pct = Math.round(careFeeRate(amt, hasOneRupeeItem) * 100);
     return hasOneRupeeItem
-      ? `Handling & care fee — ${pct}% of the order (max ₹${CARE_FEE_CAP_ONE_RUPEE}).` + eta
-      : `Handling & care fee — ${pct}% of the order value.` + eta;
+      ? `Handling & care fee — ${pct}% of the order (max ₹${CARE_FEE_CAP_ONE_RUPEE}).`
+      : `Handling & care fee — ${pct}% of the order value.`;
   }
   if (hasOneRupeeItem) {
-    if (amt < FREE_DELIVERY_AT_ONE_RUPEE) return "₹100 delivery — free from ₹399." + eta;
-    return "Free delivery on this order." + eta;
+    if (amt < FREE_DELIVERY_AT_ONE_RUPEE) return "₹100 delivery — free from ₹399.";
+    return "Free delivery on this order.";
   }
   if (amt < freeDeliveryAt())
-    return `₹69 delivery — free on orders above ₹${freeDeliveryAt()}.` + eta;
-  return "Free delivery on this order." + eta;
+    return `₹69 delivery — free on orders above ₹${freeDeliveryAt()}.`;
+  return "Free delivery on this order.";
 };
 
 // Get original charge before discount

@@ -33,7 +33,7 @@ export default function Navbar() {
   const count = inBrowser ? cart.reduce((s, i) => s + (i.qty || 1), 0) + (qrCart?.length || 0) : 0;
 
   const [search, setSearch] = useState({ open: false, q: "" });
-  const { pin, city, local: fast } = usePlace();
+  const { pin, city, local: fast, std: eta } = usePlace();
   const wallet = useWallet();
   const [hidden, setHidden] = useState(false);
   const [lifted, setLifted] = useState(false); // page scrolled under the bar
@@ -89,8 +89,6 @@ export default function Navbar() {
     trackEvent("search_opened", { source: "navbar" });
     setSearch({ open: true, q: "" });
   };
-
-  const eta = fast ? "1–5 days" : "4–9 days";
 
   return (
     <>

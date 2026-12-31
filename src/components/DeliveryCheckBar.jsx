@@ -11,15 +11,7 @@ import { AnimatePresence } from "framer-motion";
 import { Truck, Zap, MapPin, ChevronDown, Loader2 } from "lucide-react";
 import Sheet from "@/components/UI/Sheet";
 import { lookupPincode } from "@/lib/pincodeLookup";
-
-// Maharashtra pincodes start 40–44 (400xxx–444xxx), except 403xxx which is Goa.
-// Intra-state orders ship fast, so Maharashtra sees a single 1–5 day estimate.
-export function isMaharashtraPin(pin) {
-  const p = String(pin || "").replace(/\D/g, "");
-  if (p.length < 6) return false;
-  if (p.slice(0, 3) === "403") return false; // Goa
-  return ["40", "41", "42", "43", "44"].includes(p.slice(0, 2));
-}
+import usePlace from "@/components/lab/usePlace";
 
 const PIN_KEY = "delivery_pincode";
 const OPEN_EVENT = "tbx:open-pincode";
@@ -88,6 +80,7 @@ export async function savePincode(code) {
 }
 
 export default function DeliveryCheckBar() {
+  const { std, fast, local } = usePlace();
   const [pin, setPin] = useState("");
   const [city, setCity] = useState("");
   const [open, setOpen] = useState(false);
@@ -158,7 +151,6 @@ export default function DeliveryCheckBar() {
     setOpen(false);
   };
 
-  const mh = pin.length === 6 && isMaharashtraPin(pin);
   const place = city || pin;
 
   return (
@@ -166,23 +158,13 @@ export default function DeliveryCheckBar() {
       <div className="delbar-inner">
         <span className="delbar-msg">
           {pin ? (
-            mh ? (
-              <>
-                <Zap size={14} className="delbar-msg-ic fast" />
-                <span>
-                  Delivers to <b>{place}</b> in <b>1–5 days</b>
-                  <span className="delbar-msg-fast"> · 1–3 days with Faster delivery</span>
-                </span>
-              </>
-            ) : (
-              <>
-                <Truck size={14} className="delbar-msg-ic" />
-                <span>
-                  Delivers to <b>{place}</b> in <b>4–9 days</b>
-                  <span className="delbar-msg-fast"> · 1–6 days with Faster delivery</span>
-                </span>
-              </>
-            )
+            <>
+              {local ? <Zap size={14} className="delbar-msg-ic fast" /> : <Truck size={14} className="delbar-msg-ic" />}
+              <span>
+                Delivers to <b>{place}</b> in <b>{std}</b>
+                <span className="delbar-msg-fast"> · {fast} with Faster delivery</span>
+              </span>
+            </>
           ) : (
             <>
               <Truck size={14} className="delbar-msg-ic" />

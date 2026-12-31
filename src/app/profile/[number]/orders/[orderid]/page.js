@@ -22,7 +22,6 @@ import {
   Package,
   Loader2,
   MessageCircle,
-  Download,
   ChevronDown,
   Truck,
   ShieldCheck,
@@ -64,7 +63,6 @@ import {
   recordReviewSubmission,
 } from "@/utils/reviewForm";
 import TrackSheet from "@/components/profile/TrackSheet";
-import PageSkeleton from "@/components/UI/PageSkeleton";
 import { orderPhones, resellOf } from "@/utils/orderPhones";
 import SupportSheet from "@/components/profile/SupportSheet";
 import OrderScratchCard from "@/components/profile/OrderScratchCard";
@@ -87,20 +85,22 @@ import { isGiftOrder } from "@/utils/giftOrder";
 import { showToast } from "@/context/ToastContext";
 import { trackEvent } from "@/lib/ga";
 import OrderDock from "./OrderDock";
-import RouteSteps from "./RouteSteps";
+import OrderHero, { OrderHeroLoading } from "./OrderHero";
+import { holdNoteOf, holdReasonOf } from "@/lib/holdReasons";
 import RescheduleSheet, { askedDay, canReschedule, plainNote, withDay } from "./RescheduleSheet";
 import { isPaymentPending, isPaymentDue, pendingSince, PENDING_NUDGE_MS, PAYMENT_PENDING_STATUS, markPaymentPending } from "@/lib/paymentPending";
 import OrderPayFlow from "@/components/profile/OrderPayFlow";
 import { parseSheetTime } from "@/lib/sheetTime";
 import { isRefundInProcess, isRefundDone, REFUND_LATE_MS } from "@/lib/refundStatus";
 import { getDeliveryCharge, expressFee, upgradedDeliveryCharge } from "@/utils/cartOffers";
-import { orderWindows, addrFromOrder, windowText, parseDeliveryDate, orderEtaWindow, placedFromOrderId, thunderBy } from "@/lib/deliveryEta";
+import { orderWindows, addrFromOrder, windowText, parseDeliveryDate, orderEtaWindow, isLateBy, lateWindow, placedFromOrderId, thunderBy, paceDays } from "@/lib/deliveryEta";
 import { books as ALL_BOOKS } from "@/utils/book";
 import { trackingUrl } from "@/utils/trackingLink";
 import { OrderPushPrompt } from "@/components/UI/PushPrompt";
 import ContactDetailsPrompt from "@/components/UI/ContactDetailsPrompt";
 import MapPinPicker from "@/components/UI/MapPinPicker";
-import { JourneyProgress, JourneyTimeline, trackPageUrl } from "@/components/TrackJourney";
+import { JourneyProgress, trackPageUrl } from "@/components/TrackJourney";
+import { canPlan, CityUpdates, Fold, OpenBook, PaperBill, Stamp, TrackTicket } from "./OrderBits";
 import {
   AddrTypeChips,
   AreaChips,
@@ -334,11 +334,14 @@ function computeProgress(order) {
     // moves fast between hubs early, with the last mile taking longer. It keeps
     // creeping forward every day (never hard-stuck) until the status flips to
     // Delivered. (India Post often shows the same last scan for days.)
-    const win = isExpressOrder(order) ? 6 : 14;
     const od = parseSheetDate(
       order["Timestamp (D)"] || order["Timestamp"] || order["Timestamp(D)"],
     );
     const days = od ? (Date.now() - od.getTime()) / 86400000 : 0;
+    const express = isExpressOrder(order);
+    const at = od ? od.getTime() : 0;
+    const own = orderEtaWindow({ placedMs: at, addr: addrFromOrder(order), express, setMs: parseDeliveryDate(order).ms, thunder: /thunder/i.test(order["Delivery Type"] || ""), thunderMs: thunderBy(order, at) });
+    const win = paceDays(at, own) || (express ? 6 : 14);
 
     // Half-progress point: ~3 days for standard, ~1.3 days for express.
     const halfDay = win * 0.214;
@@ -1097,6 +1100,8 @@ export default function OrderDetailPage() {
   // Simulated journey from /api/track — the same data tracking.thebookx.in
   // shows, so cities, dates and progress match on both pages.
   const [journey, setJourney] = useState(null);
+  // The hero waits for it (4 s at most), so its scene is drawn once and never swaps.
+  const [journeyIn, setJourneyIn] = useState(false);
   const [journeyOpen, setJourneyOpen] = useState(false); // city-by-city: closed until tapped
   const [ctMore, setCtMore] = useState(false);
   const journeyId = String(order?.["Order ID"] || orderId || "").trim();
@@ -1106,9 +1111,12 @@ export default function OrderDetailPage() {
     fetch(`/api/track?id=${encodeURIComponent(journeyId)}`)
       .then((r) => r.json())
       .then((j) => live && setJourney(j && j.found ? j : null))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => live && setJourneyIn(true));
+    const late = setTimeout(() => live && setJourneyIn(true), 4000);
     return () => {
       live = false;
+      clearTimeout(late);
     };
     // Re-read when the status changes (e.g. after an edit).
   }, [journeyId, order?.["Order Status"]]);
@@ -1172,6 +1180,7 @@ export default function OrderDetailPage() {
   // }, [order?.["Shipping ID"]]);
   const [trackCopied, setTrackCopied] = useState(false);
   const [itemsOpen, setItemsOpen] = useState(true);
+  const [bookAt, setBookAt] = useState(-1); // the book lying open in the list
   const [payDock, setPayDock] = useState(null); // where the "pay online" bar goes
   const [resOpen, setResOpen] = useState(false); // "Pick a new day" sheet
   const [resNow, setResNow] = useState(false); // asked in this visit
@@ -2127,7 +2136,11 @@ export default function OrderDetailPage() {
   };
 
   if (loading) {
-    return <PageSkeleton label="Loading order" onBack={() => router.push(`/profile/${number}/orders`)} />;
+    return (
+      <AccountFrame title="Order details" mark="details" note={orderId} back={`/profile/${number}/orders`} className="ordp">
+        <OrderHeroLoading />
+      </AccountFrame>
+    );
   }
   if (!order) {
     return (
@@ -2263,6 +2276,8 @@ export default function OrderDetailPage() {
   const isAdvanceOrder = /advance/i.test(payType);
   const onlineOrder = /upi|online|advance/i.test(payType);
   const payFailed = /payment\s*failed/i.test(rawStatus);
+  // Cash on Delivery above the limit: waiting for our yes, or we said no.
+  const codAsk = unconfirmed && !paymentDue && !onlineOrder && /cash|cod/i.test(payType);
   const canPayNow = paymentDue || ((payPending || payFailed || verifyingPayment) && onlineOrder);
   const payNowAmount = paymentDue ? dueAmount : isAdvanceOrder ? 99 : dueTotal;
   const payItems = books.map((b) => ({ name: b.name, qty: b.qty || 1, price: b.total || (b.price || 0) * (b.qty || 1), image: b.image }));
@@ -2668,10 +2683,12 @@ export default function OrderDetailPage() {
   // Thunder's promised day; both replace the region's window.
   const thunderMs = thunderBy(order, placedMs);
   // The same rule tracking.thebookx.in uses, so both show the same dates.
-  const win = orderEtaWindow({ placedMs, addr: orderAddr, express: isFaster, setMs: setDate.ms || thunderMs });
-  const etaLate = !!win.by && nowTs > win.by + 86400000;
+  const win = orderEtaWindow({ placedMs, addr: orderAddr, express: isFaster, setMs: setDate.ms, thunder: /thunder/i.test(order?.["Delivery Type"] || ""), thunderMs });
+  const etaLate = isLateBy(win.by, nowTs);
+  const lateWin = etaLate ? lateWindow(nowTs) : null; // 1–2 days from today
+  const lateText = !lateWin ? "" : lateWin.from < lateWin.by ? winDates(lateWin) : `By ${fmtDay(new Date(lateWin.by))}`;
   const etaText = etaLate
-    ? "Taking a little longer than usual. It should reach you soon"
+    ? `Running a little late. Reaches you in 1–2 days (${lateText})`
     : !win.by
       ? `Reaches you in ${etaMin}–${etaMax} days`
       : win.from && nowTs < win.from
@@ -2680,11 +2697,43 @@ export default function OrderDetailPage() {
   // Date tile on the status card. No date once it has passed, or while the
   // order waits on a payment or a problem.
   const etaTile = (() => {
-    if (onHold || unconfirmed || (etaLate && !outForDelivery)) return null;
-    const ms = outForDelivery ? nowTs : win.by;
+    if (onHold || unconfirmed) return null;
+    const ms = outForDelivery ? nowTs : (lateWin || win).by;
     if (!ms) return null;
     const p = (o) => new Date(ms).toLocaleDateString("en-IN", { ...o, timeZone: "Asia/Kolkata" });
     return { top: outForDelivery ? "Today" : "By", day: p({ day: "numeric" }), mon: p({ month: "short" }) };
+  })();
+  // The big answer on the hero: how long until it reaches them.
+  const heroEta = (() => {
+    const ist = (ms) => Math.floor((ms + 19800000) / 86400000); // the day in India
+    if (outForDelivery) return { kicker: "Arriving", big: [["Today"]], sub: "Keep your phone handy" };
+    if (etaLate) return { kicker: "A little late, arrives in", big: [["1–2"], ["days", true]], sub: lateText, by: `By ${new Date(lateWin.by).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}` };
+    // Thunder without a date in the sheet: its own days, from the order time
+    const td = Number(String(order["Delivery Type"] || "").match(/thunder\s*(\d)\s*-?\s*day/i)?.[1]) || 0;
+    const w = td && placedMs && !win.hours && !thunderMs && !setDate.ms ? { by: placedMs + td * 86400000 } : win;
+    // Thunder counts in hours until its last day
+    if (w.hours && w.by - nowTs > 24 * 3600000) {
+      const h = (ms) => Math.max(1, Math.ceil((ms - nowTs) / 3600000));
+      const early = w.from - nowTs > 3600000;
+      return {
+        kicker: early ? "Arrives in" : "Arrives within",
+        big: [[early ? `${h(w.from)}–${h(w.by)}` : `${h(w.by)}`], ["hours", true]],
+        sub: early && ist(w.from) < ist(w.by) ? `${fmtDay(new Date(w.from))} – ${fmtDay(new Date(w.by))}` : `By ${fmtDay(new Date(w.by))}`,
+        by: `By ${new Date(w.by).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`,
+      };
+    }
+    if (!w.by) return { kicker: "Arrives in", big: [[`${etaMin}–${etaMax}`], ["days", true]], sub: "From the day you ordered" };
+    // Never more than the days promised for the place (an order after noon
+    // counts from the next day, and a Sunday can add one).
+    const lo = w.from ? Math.min(ist(w.from) - ist(nowTs), w.min) : 0;
+    const left = ist(w.by) - ist(nowTs);
+    const hi = w.from ? Math.min(left, w.max) : left;
+    const range = lo > 0 && lo < hi;
+    const sub = range ? `${fmtDay(new Date(w.from))} – ${fmtDay(new Date(w.by))}` : `By ${fmtDay(new Date(w.by))}`;
+    const short = `By ${new Date(w.by).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}`;
+    if (hi <= 0) return { kicker: "Arriving by", big: [["Today"]], sub, by: short };
+    if (hi === 1) return { kicker: "Arriving by", big: [["Tomorrow"]], sub, by: short };
+    return { kicker: range ? "Arrives in" : "Arrives within", big: [[range ? `${lo}–${hi}` : `${hi}`], ["days", true]], sub, by: short };
   })();
   // Delivered-on date, when the live India Post status recorded it.
   const deliveredOn =
@@ -2703,7 +2752,8 @@ export default function OrderDetailPage() {
   // dispatched yet. The extra cost is priced with the SAME tiered logic as
   // checkout (the Faster fee for this order's value).
   const upgradeExtra = (() => {
-    if (isFaster || !canEditAddress) return null;
+    // Thunder is already quicker than Faster.
+    if (isFaster || /thunder/i.test(order["Delivery Type"] || "") || !canEditAddress) return null;
     return expressFee(bd.sub || 0);
   })();
 
@@ -2980,14 +3030,217 @@ export default function OrderDetailPage() {
 
       {/* Loyalty confetti + celebration banner (3+ orders, recent 4). */}
       <CartConfetti trigger={celebrate} />
-      {loyalN > 2 && (
-        <div className="od-loyalty">
-          <div className="od-loyalty-txt">
-            <strong>That&apos;s {loyalN} orders with TheBookX</strong>
-            <span>You&apos;re one of our loyal readers. Thank you!</span>
-          </div>
-        </div>
+
+      {order && canPayNow && (
+        <OrderPayFlow
+          open={payOpen}
+          onClose={() => setPayOpen(false)}
+          orderId={orderId}
+          amount={payNowAmount}
+          advance={isAdvanceOrder && !paymentDue}
+          resetFailed={payFailed}
+          customer={payCustomer}
+          items={payItems}
+          onConfirmed={() => setOrder((o) => (o ? { ...o, "Order Status": "Processing" } : o))}
+          onPending={(st) => setOrder((o) => (o ? { ...o, "Order Status": st } : o))}
+        />
       )}
+
+      {order && codUpgrade && (
+        <OrderPayFlow
+          open={upgradePayOpen}
+          onClose={() => setUpgradePayOpen(false)}
+          orderId={orderId}
+          amount={99}
+          advance
+          liveCheck={false}
+          onVerify={saveCodFasterUpgrade}
+          teamTitle="⚡ *Faster delivery upgrade · ₹99 advance*"
+          teamNote={`🚚 COD → Faster (+₹${upgradeExtra}) · new total ₹${codUpgrade.newTotal} · collect ₹${codUpgrade.balance} at door`}
+          doneToast="Upgrade saved! We're confirming your ₹99 — Faster delivery kicks in once it's verified."
+          customer={payCustomer}
+          items={payItems}
+        />
+      )}
+
+      {/* Delivery estimate first — date on the right, status on the left.
+          "Track your order" opens the steps and city-by-city updates here. */}
+      {order && (() => {
+        const dt = String(order["Delivery Type"] || "");
+        const tm = dt.match(/thunder\s*(\d)\s*-?\s*day/i);
+        const thunder = tm ? { hrs: Number(tm[1]) * 24 } : null;
+        const isDone = delivered || trackStage?.idx === 4;
+        const tile = etaTile;
+        const st = String(order["Order Status"] || "");
+        const shippedNow = (/shipped/i.test(st) && !/getting/i.test(st)) || (!!shippingId && !/processing|getting/i.test(st));
+        const reached = cancelled || unconfirmed || onHold
+          ? -1
+          : isDone
+            ? 4
+            : outForDelivery
+              ? 3
+              : inTransit
+                ? 2
+                : shippedNow
+                  ? 1
+                  : 0;
+        const steps = ["Packed", "Shipped", "In transit", "Out for delivery", cancelled ? "Cancelled" : "Delivered"];
+        const kicker = thunder
+          ? `Thunder · ${win.hours ? "24–48" : thunder.hrs} hrs`
+          : isFaster
+            ? "Faster delivery"
+            : "Standard delivery";
+        const sub = refundState
+          ? stLabel.sub
+          : cancelled
+            ? isReturned ? stLabel.sub : "This order was cancelled"
+            : onHold || unconfirmed
+              ? stLabel.sub
+              : isDone
+                ? deliveredOn
+                  ? `Delivered on ${deliveredOn}, enjoy your books!`
+                  : "Your books have arrived, enjoy!"
+                : outForDelivery
+                  ? "Arriving today, keep your phone handy"
+                  : thunder && !setDate.ms && !etaLate
+                    ? `Reaches you within ${win.hours ? 48 : thunder.hrs} hours${win.hours ? `, by ${fmtDay(new Date(win.by))}` : thunderMs ? `, by ${fmtDay(new Date(thunderMs))}` : ""}`
+                    : etaText;
+        // Orders that are not moving: payment, on hold, came back, cancelled, refund.
+        const checking = payPending || (verifyingPayment && !payFailed);
+        const atPost = onHold && /post/i.test(st);
+        // Why the post office is holding it, picked in Manage Orders
+        const heldNote = holdNoteOf(order);
+        const why = atPost ? holdReasonOf(heldNote) : null;
+        const nextTry = atPost && setDate.ms + 43200000 > nowTs ? `Next try: ${fmtDay(new Date(setDate.ms))}` : "";
+        const pb = refundState
+          ? {
+              scene: "empty",
+              status: refundDone ? "Refund sent" : "Refund started",
+              tone: refundDone ? "" : "wait",
+              kicker: "Your refund is",
+              big: [[refundDone ? "Sent" : "On its way"]],
+              sub: refundDone ? "To the account you paid from" : refundLate ? "Not received yet? Message us" : "Within 48–72 hours",
+              steps: ["Order closed", "Refund started", "Refund sent"],
+              at: refundDone ? 2 : 1,
+              all: refundDone,
+            }
+          : isReturned
+            ? { scene: "wait", status: "Back with us", tone: "bad", kicker: "Your parcel was", big: [["Returned"]], sub: "We couldn't deliver it", steps: ["Shipped", "Not delivered", "Returned"], at: 2, note: stLabel.sub }
+            : cancelled
+              ? { scene: "empty", status: "Cancelled", tone: "bad", kicker: "This order is", big: [["Cancelled"]], sub: "You can order these books again", steps: ["Ordered", "Cancelled"], at: 1 }
+              : onHold
+                ? {
+                    scene: why?.scene || (atPost ? "office" : "wait"),
+                    status: atPost ? "At the post office" : "On hold",
+                    tone: "wait",
+                    kicker: why ? "Not delivered yet" : "Your order is",
+                    big: [[why?.big || "On hold"]],
+                    sub: nextTry || (why?.id === "delay" ? "It will come on a working day" : "Message us, we'll sort it out"),
+                    steps: atPost ? ["Packed", "Shipped", "On hold", "Out for delivery", "Delivered"] : ["Ordered", "On hold", "Shipped", "Out for delivery", "Delivered"],
+                    at: atPost ? 2 : 1,
+                    note: atPost && heldNote ? "" : stLabel.sub,
+                    why: atPost && heldNote ? { note: heldNote, help: why?.help || "Message us and we'll sort it out" } : null,
+                  }
+                : codAsk
+                  ? {
+                      scene: "pay",
+                      status: payFailed ? "COD not approved" : "Waiting for approval",
+                      tone: payFailed ? "bad" : "wait",
+                      kicker: "Cash on Delivery",
+                      big: [[payFailed ? "Not possible" : "Checking"]],
+                      sub: payFailed ? "Order again and pay ₹99 now" : "We place your order once we approve it",
+                      steps: ["Request sent", payFailed ? "Not approved" : "We check it", "Packed", "Shipped", "Delivered"],
+                      at: 1,
+                      note: payFailed ? "" : "We are checking your Cash on Delivery request.",
+                    }
+                : unconfirmed || payFailed
+                  ? {
+                      scene: "pay",
+                      status: paymentDue ? "Payment pending" : payFailed ? "Payment failed" : checking ? "Checking payment" : "Not confirmed yet",
+                      tone: payFailed ? "bad" : "wait",
+                      kicker: "Your order is saved",
+                      big: paymentDue ? [["Pay"], [`₹${dueAmount}`]] : [[payFailed ? "Pay again" : checking ? "Verifying" : "Confirming"]],
+                      sub: paymentDue || payFailed ? "Then we start packing" : "Usually takes a few minutes",
+                      steps: ["Order saved", paymentDue || payFailed ? "Payment" : checking ? "Verifying" : "Confirming", "Packed", "Shipped", "Delivered"],
+                      at: 1,
+                    }
+                  : null;
+        const copies = books.reduce((n, b) => n + (b.qty || 1), 0);
+        const orderedOn = orderDate ? `Ordered ${orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}` : "";
+        const action = (
+            <div className="od-eta2-act">
+                {onHold ? (
+                  <button
+                    type="button"
+                    className="od-map-eta-btn"
+                    onClick={contactSupport}
+                  >
+                    <FaWhatsapp size={12} /> Message us
+                  </button>
+                ) : delivered ? (
+                  <button
+                    type="button"
+                    className="od-map-eta-btn"
+                    onClick={() => setShowRateSheet(true)}
+                  >
+                    <Star size={12} /> Rate us · +₹10
+                  </button>
+                ) : upgradeExtra != null &&
+                  !shippingId &&
+                  /processing|getting shipped/i.test(
+                    order["Order Status"] || "",
+                  ) ? (
+                  <button
+                    type="button"
+                    className="od-map-eta-btn"
+                    onClick={() => setShowUpgradeModal(true)}
+                    disabled={upgrading}
+                  >
+                    <Zap size={12} /> Get it faster · +₹{upgradeExtra}
+                  </button>
+                ) : null}
+                </div>
+        );
+        return (
+          <>
+          {pb ? (
+            <OrderHero
+              scene={pb.scene}
+              status={pb.status}
+              tone={pb.tone}
+              kicker={pb.kicker}
+              big={pb.big}
+              sub={pb.sub}
+              from={`${copies} ${copies === 1 ? "book" : "books"}`}
+              fromSub={orderedOn}
+              to={`₹${refundState ? refundAmount || dueTotal : paymentDue ? dueAmount : dueTotal}`}
+              toSub={refundState ? "Refund" : paymentDue ? "To pay" : "Order total"}
+              steps={pb.steps}
+              reached={pb.at}
+              done={!!pb.all}
+            />
+          ) : (
+            <OrderHero
+              scene={isDone ? "door" : reached === 2 ? (thunder || isFaster ? "fly" : "train") : reached >= 1 ? "truck" : "pack"}
+              status={trackDetail || stLabel.title}
+              badge={thunder && !isDone ? <><Zap size={15} aria-hidden="true" /> Thunder</> : isFaster && !isDone ? <><Plane size={15} aria-hidden="true" /> Express</> : null}
+              {...(isDone
+                ? { kicker: deliveredOn ? "Delivered on" : "Your books are", big: [[deliveredOn ? deliveredOn.replace(/^\w+,?\s*/, "") : "Here"]], sub: "Enjoy your books!" }
+                : { kicker: heroEta.kicker, big: heroEta.big, sub: heroEta.sub })}
+              from="Mumbai"
+              fromSub={orderedOn || "TheBookX"}
+              to={String(order["City"] || "").trim() || "You"}
+              home={reached === 3 ? (isGiftOrder(order) ? "Their home" : "Your home") : ""}
+              toSub={isDone ? "Delivered" : outForDelivery ? "Today" : heroEta.by || "Your address"}
+              steps={steps}
+              reached={reached}
+              done={isDone}
+              fast={!isDone && (!!thunder || isFaster)}
+              trip={isDone ? 1 : reached === 3 ? 0.985 : reached === 2 ? progressPct / 100 : 0}
+              km={journey?.totalKm || 0}
+              ready={journeyIn}
+            />
+          )}
 
       {/* Refund — in process (48–72 h) or sent. */}
       {order && refundState && (
@@ -3073,7 +3326,7 @@ export default function OrderDetailPage() {
         </section>
       )}
 
-      {order && unconfirmed && !payPending && !paymentDue && verifyingPayment && !payFailed && (
+      {order && unconfirmed && !payPending && !paymentDue && verifyingPayment && !payFailed && canPayNow && (
           <div className="od-verify2" role="status">
             <span className="od-verify-ic" aria-hidden="true">
               <span className="od-verify-ring" />
@@ -3091,7 +3344,7 @@ export default function OrderDetailPage() {
           </div>
         )}
 
-      {order && unconfirmed && !payPending && !paymentDue && !(verifyingPayment && !payFailed) && (
+      {order && unconfirmed && !codAsk && !payPending && !paymentDue && !(verifyingPayment && !payFailed) && (
           <div className={`od-unconf-banner${verifyingPayment && !payFailed ? " od-verify" : ""}`}>
             {verifyingPayment && !payFailed ? (
               <span className="od-verify-ic" aria-hidden="true">
@@ -3140,162 +3393,24 @@ export default function OrderDetailPage() {
           </div>
         )}
 
-      {order && canPayNow && (
-        <OrderPayFlow
-          open={payOpen}
-          onClose={() => setPayOpen(false)}
-          orderId={orderId}
-          amount={payNowAmount}
-          advance={isAdvanceOrder && !paymentDue}
-          resetFailed={payFailed}
-          customer={payCustomer}
-          items={payItems}
-          onConfirmed={() => setOrder((o) => (o ? { ...o, "Order Status": "Processing" } : o))}
-          onPending={(st) => setOrder((o) => (o ? { ...o, "Order Status": st } : o))}
-        />
-      )}
-
-      {order && codUpgrade && (
-        <OrderPayFlow
-          open={upgradePayOpen}
-          onClose={() => setUpgradePayOpen(false)}
-          orderId={orderId}
-          amount={99}
-          advance
-          liveCheck={false}
-          onVerify={saveCodFasterUpgrade}
-          teamTitle="⚡ *Faster delivery upgrade · ₹99 advance*"
-          teamNote={`🚚 COD → Faster (+₹${upgradeExtra}) · new total ₹${codUpgrade.newTotal} · collect ₹${codUpgrade.balance} at door`}
-          doneToast="Upgrade saved! We're confirming your ₹99 — Faster delivery kicks in once it's verified."
-          customer={payCustomer}
-          items={payItems}
-        />
-      )}
-
-      {/* Delivery estimate first — date on the right, status on the left.
-          "Track your order" opens the steps and city-by-city updates here. */}
-      {order && (() => {
-        const dt = String(order["Delivery Type"] || "");
-        const tm = dt.match(/thunder\s*(\d)\s*-?\s*day/i);
-        const thunder = tm ? { hrs: Number(tm[1]) * 24 } : null;
-        const isDone = delivered || trackStage?.idx === 4;
-        const tile = etaTile;
-        const st = String(order["Order Status"] || "");
-        const shippedNow = (/shipped/i.test(st) && !/getting/i.test(st)) || (!!shippingId && !/processing|getting/i.test(st));
-        const reached = cancelled || unconfirmed || onHold
-          ? -1
-          : isDone
-            ? 4
-            : outForDelivery
-              ? 3
-              : inTransit
-                ? 2
-                : shippedNow
-                  ? 1
-                  : 0;
-        const steps = ["Packed", "Shipped", "In transit", "Out for delivery", cancelled ? "Cancelled" : "Delivered"];
-        const kicker = thunder
-          ? `Thunder · ${thunder.hrs} hrs`
-          : isFaster
-            ? "Faster delivery"
-            : "Standard delivery";
-        const sub = refundState
-          ? stLabel.sub
-          : cancelled
-            ? isReturned ? stLabel.sub : "This order was cancelled"
-            : onHold || unconfirmed
-              ? stLabel.sub
-              : isDone
-                ? deliveredOn
-                  ? `Delivered on ${deliveredOn}, enjoy your books!`
-                  : "Your books have arrived, enjoy!"
-                : outForDelivery
-                  ? "Arriving today, keep your phone handy"
-                  : thunder && !setDate.ms && !etaLate
-                    ? `Reaches you within ${thunder.hrs} hours${thunderMs ? `, by ${fmtDay(new Date(thunderMs))}` : ""}`
-                    : etaText;
-        return (
-          <section className={`od-eta2${thunder && !isDone && !cancelled ? " is-thunder" : ""}`}>
-            {(thunder || isFaster) && !isDone && !cancelled && (
-              <span className="od-storm" aria-hidden="true">
-                <svg viewBox="0 0 60 130">
-                  <path d="M38 0 24 40h16L20 82h15L16 130" />
-                  <path d="M40 40l14 20-6 4 8 20" />
-                </svg>
-                <svg viewBox="0 0 60 130">
-                  <path d="M34 0 22 34h14L18 74h14L24 104" />
-                </svg>
-              </span>
-            )}
-            <div className="od-eta2-row">
-              <div className="od-eta2-txt">
-                <small className="od-eta2-kick">
-                  {thunder ? <Zap size={12} className="od-bolt" /> : isFaster ? <Plane size={12} /> : <Train size={12} />}
-                  {kicker}
-                  {orderDate && (
-                    <em><i> · </i>Ordered {orderDate.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "Asia/Kolkata" })}</em>
-                  )}
-                </small>
-                <strong>{(!refundState && trackDetail) || stLabel.title}</strong>
-                <span>{sub}</span>
-            <div className="od-eta2-act">
-                {onHold ? (
-                  <button
-                    type="button"
-                    className="od-map-eta-btn"
-                    onClick={contactSupport}
-                  >
-                    <FaWhatsapp size={12} /> Message us
-                  </button>
-                ) : delivered ? (
-                  <button
-                    type="button"
-                    className="od-map-eta-btn"
-                    onClick={() => setShowRateSheet(true)}
-                  >
-                    <Star size={12} /> Rate us · +₹10
-                  </button>
-                ) : upgradeExtra != null &&
-                  !shippingId &&
-                  /processing|getting shipped/i.test(
-                    order["Order Status"] || "",
-                  ) ? (
-                  <button
-                    type="button"
-                    className="od-map-eta-btn"
-                    onClick={() => setShowUpgradeModal(true)}
-                    disabled={upgrading}
-                  >
-                    <Zap size={12} /> Faster +₹{upgradeExtra}
-                  </button>
-                ) : null}
-                </div>
+          <section className="od-eta2 od-under">
+            {pb?.note && <p className="od-under-note">{pb.note}</p>}
+            {pb?.why && (
+              <div className="od-eta2-note">
+                <AlertCircle size={20} aria-hidden="true" />
+                <p>
+                  <b>Why it wasn&apos;t delivered</b>
+                  {pb.why.note.replace(/\.$/, "")}. {pb.why.help.replace(/\.$/, "")}.
+                </p>
               </div>
-              <span
-                className={`od-eta2-tile${isDone ? " done" : cancelled ? " off" : ""}${thunder && !isDone && !cancelled ? " thunder" : ""}`}
-                aria-hidden="true"
-              >
-                {isDone ? (
-                  <Check size={20} strokeWidth={3} />
-                ) : cancelled ? (
-                  <X size={20} strokeWidth={3} />
-                ) : tile ? (
-                  <>
-                    <small>{tile.top}</small>
-                    <b>{tile.day}</b>
-                    <small>{tile.mon}</small>
-                  </>
-                ) : (
-                  <Package size={20} />
-                )}
-              </span>
-            </div>
+            )}
+            {(onHold || delivered || (!pb && upgradeExtra != null)) && action}
             {setDate.ms > 0 && !isDone && !cancelled && !onHold && !unconfirmed && !outForDelivery && (
               <div className="od-eta2-note">
                 <CalendarClock size={20} aria-hidden="true" />
                 <p>
                   <b>{etaLate ? "Running a little late" : `New delivery date: ${fmtDay(new Date(setDate.ms))}`}</b>
-                  {setDate.note || "Your parcel needs a little more time. Sorry for the wait."}
+                  {setDate.note || holdNoteOf(order) || "Your parcel needs a little more time. Sorry for the wait."}
                 </p>
               </div>
             )}
@@ -3331,51 +3446,20 @@ export default function OrderDetailPage() {
                 </span>
               </div>
             )}
-            {(reached >= 0 || cancelled) && (
-              <>
-                  <RouteSteps steps={steps} reached={reached} cancelled={cancelled} />
-                  {journey && !cancelled && (
-                    <div className="od-trk-city">
-                      <button
-                        type="button"
-                        className="od-trk-city-btn"
-                        onClick={() => setJourneyOpen((v) => !v)}
-                        aria-expanded={journeyOpen}
-                      >
-                        City-by-city updates
-                        <ChevronDown size={15} className={`od-items-chev${journeyOpen ? " open" : ""}`} />
-                      </button>
-                      {journeyOpen && <JourneyTimeline d={journey} compact />}
-                    </div>
-                  )}
-              </>
+            {!cancelled && ((reached >= 0 && journey) || shippingId) && (
+              <div className="od-trk">
+                {reached >= 0 && journey && <CityUpdates d={journey} open={journeyOpen} onToggle={() => setJourneyOpen((v) => !v)} />}
+                {shippingId && (
+                  <TrackTicket
+                    id={String(shippingId).trim()}
+                    href={/^[ce]/i.test(String(shippingId).trim()) ? trackingUrl(shippingId) : ""}
+                    onCopy={() => showToast("Tracking ID copied", "success")}
+                  />
+                )}
+              </div>
             )}
             {!cancelled && (
               <>
-                {shippingId && (
-                  <p className="od-trkline">
-                    Tracking ID:{" "}
-                    {/^[ce]/i.test(String(shippingId).trim()) ? (
-                      // Opens this parcel's tracking page; the ID is copied too.
-                      <a
-                        href={trackingUrl(shippingId)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Track parcel ${shippingId}`}
-                        onClick={() =>
-                          navigator.clipboard
-                            ?.writeText(String(shippingId))
-                            .then(() => showToast("Tracking ID copied, paste it on the India Post page", "success"))
-                            .catch(() => {})
-                        }
-                      >
-                        {shippingId}
-                      </a>
-                    ) : (
-                      shippingId
-                    )}
-                  </p>
-                )}
                 {!isDone && (
                   <div className="od-eta2-push">
                     <OrderPushPrompt auto={!contactAsk} />
@@ -3384,8 +3468,18 @@ export default function OrderDetailPage() {
               </>
             )}
           </section>
+          </>
         );
       })()}
+
+      {loyalN > 2 && (
+        <div className="od-loyalty">
+          <div className="od-loyalty-txt">
+            <strong>That&apos;s {loyalN} orders with TheBookX</strong>
+            <span>You&apos;re one of our loyal readers. Thank you!</span>
+          </div>
+        </div>
+      )}
 
       <div className="od-cols">
       <div className="od-main">
@@ -3671,13 +3765,18 @@ export default function OrderDetailPage() {
                 const meta = findBook(b.name);
                 const amt = b.total || b.price * b.qty || 0;
                 const mrp = meta?.originalPrice ? meta.originalPrice * (b.qty || 1) : 0;
+                const plan = !cancelled && !refundState && canPlan(b.name, meta);
+                const Row = plan ? "button" : "div";
                 return (
                   <motion.div
-                    className="od-bk-row"
                     key={i}
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ delay: 0.04 * i + 0.06, duration: 0.28 }}
+                  >
+                  <Row
+                    className="od-bk-row"
+                    {...(plan && { type: "button", "aria-expanded": bookAt === i, onClick: () => setBookAt((v) => (v === i ? -1 : i)) })}
                   >
                     <span className="od-bk-cover">
                       {meta?.image ? <img src={meta.image} alt="" loading="lazy" /> : <BookOpen size={18} />}
@@ -3689,11 +3788,28 @@ export default function OrderDetailPage() {
                         {meta?.author ? `${meta.author} · ` : ""}
                         {b.qty} {b.qty === 1 ? "copy" : "copies"}
                       </small>
+                      {plan && (
+                        <span className="od-bk-plan">
+                          <BookOpen aria-hidden="true" /> {bookAt === i ? "Close the book" : "Plan your read"}
+                        </span>
+                      )}
                     </span>
                     <span className="od-bk-amt">
                       {mrp > amt && <s>₹{mrp}</s>}
                       <b>₹{amt}</b>
                     </span>
+                  </Row>
+                  {plan && (
+                    <Fold open={bookAt === i}>
+                      <OpenBook
+                        meta={meta}
+                        now={nowTs}
+                        arrived={delivered}
+                        plate={isGiftOrder(order) ? "A gift from" : "This book belongs to"}
+                        owner={resellOf(order).on ? "\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0\u00a0" : String(custName || "You").trim().split(/\s+/)[0]}
+                      />
+                    </Fold>
+                  )}
                   </motion.div>
                 );
               })}
@@ -3737,6 +3853,8 @@ export default function OrderDetailPage() {
               </button>
             )}
           </div>
+          <div className="od-lbl">
+          <Stamp sent={parcelMoving || delivered} />
           <div className="od-ct-row od-ct-who">
             <span className="od-ct-ic" aria-hidden="true">
               <UserRound size={18} />
@@ -3856,6 +3974,7 @@ export default function OrderDetailPage() {
               </motion.div>
             )}
           </AnimatePresence>
+          </div>
           {canMoveDay && (
             <button type="button" className="od-resd" onClick={() => setResOpen(true)}>
               <CalendarClock size={20} aria-hidden="true" />
@@ -4152,6 +4271,7 @@ export default function OrderDetailPage() {
       <div className="od-side">
       {/* Price details (Flipkart-style breakdown) */}
       <section className="od-block od-price-block">
+        <PaperBill saved={cancelled || refundState ? 0 : Math.round((bd.itemDiscount || 0) + (bd.discount || 0) + (bd.couponDiscount || 0))} onDownload={downloadBill}>
         <h2 className="od-block-title">Price details</h2>
         {billLines(bd, itemCount).map((l) => (
           <div key={l.k} className={`od-price-row${l.tone === "save" ? " od-price-save" : l.tone === "sub" ? " od-price-sub" : ""}`}>
@@ -4194,16 +4314,7 @@ export default function OrderDetailPage() {
             {payLabel}
           </span>
         </div>
-        {/* Help is in the header, so only the bill here. */}
-        <div className="od-bill-actions">
-          <button
-            type="button"
-            className="od-bill-btn"
-            onClick={downloadBill}
-          >
-            <Download size={16} /> Download bill
-          </button>
-        </div>
+        </PaperBill>
 
         {/* Return books for a refund (money back to wallet). Delivered only. */}
         {delivered &&

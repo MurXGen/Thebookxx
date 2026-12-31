@@ -1,0 +1,137 @@
+/* Under the order page's picture (see OrderBits.jsx). Scoped to .ordp. */
+.ordp .ob-fold { overflow: hidden; }
+
+/* ── City stops and the tracking ticket, one card ── */
+.ordp .od-under:has(.obc, .obt) .od-trk { display: grid; }
+.ordp .od-trk { margin-top: 14px; border-radius: 18px; background: var(--brand-50); }
+.ordp .obc-btn { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 72px; padding: 12px 16px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.ordp .obc-btn > span { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.ordp .obc-btn b { font-size: 17px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.ordp .obc-btn small { font-size: 15px; line-height: 1.35; color: var(--soft); }
+.ordp .obc-dot { flex: none; position: relative; width: 14px; height: 14px; margin: 0 4px; border-radius: 50%; background: var(--orange); }
+.ordp .obc-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--orange); animation: obPing 2.2s ease-out infinite; }
+.ordp .obc-dot.home { background: var(--green); }
+.ordp .obc-dot.home::after { display: none; }
+@keyframes obPing { from { opacity: .55; } 70%, to { opacity: 0; transform: scale(2.6); } }
+.ordp .obc .tk-timeline { padding: 6px 16px 4px 17px; }
+.ordp .obc .tk-timeline li { gap: 15px; padding-bottom: 18px; color: var(--soft); animation: obStop .45s cubic-bezier(.22, 1, .36, 1) both; }
+.ordp .obc .tk-timeline li:nth-child(2) { animation-delay: .07s; } .ordp .obc .tk-timeline li:nth-child(3) { animation-delay: .14s; } .ordp .obc .tk-timeline li:nth-child(4) { animation-delay: .21s; } .ordp .obc .tk-timeline li:nth-child(5) { animation-delay: .28s; } .ordp .obc .tk-timeline li:nth-child(n + 6) { animation-delay: .35s; }
+@keyframes obStop { from { opacity: 0; transform: translateY(-10px); } }
+.ordp .obc .tk-timeline li:not(:last-child)::before { left: 9px; border-left: 2px dashed var(--brand-300); transform-origin: top; animation: obLine .5s .25s ease-out both; }
+.ordp .obc .tk-timeline li.on:not(:last-child)::before { border-left: 2px solid var(--orange); }
+@keyframes obLine { from { transform: scaleY(0); } }
+.ordp .obc .tk-tl-check { background: var(--orange); color: var(--ink); }
+.ordp .obc .tk-timeline li:not(.on) .tk-tl-dot { color: var(--brand-400); }
+.ordp .obc .tk-timeline li b { font-size: 16px; font-weight: 600; line-height: 1.35; color: var(--soft); }
+.ordp .obc .tk-timeline li.on b { color: var(--ink); }
+.ordp .obc .tk-timeline li.now b { font-weight: 700; }
+.ordp .obc .tk-timeline li.now b::after { padding: 2px 8px; border-radius: 7px; background: var(--orange); color: var(--ink); font-size: 14px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.ordp .obc .tk-timeline li .tk-tl-date, .ordp .obc .tk-timeline li.now .tk-tl-date.on { display: block; margin: 1px 0 0; padding: 0; border: 0; background: none; color: var(--soft); font-size: 15px; font-weight: 400; }
+.ordp .obc .tk-timeline small { font-size: 15px; line-height: 1.4; color: var(--soft); }
+
+/* A ticket: tear line and two bites between the number and "Track" */
+.ordp .obt { position: relative; display: flex; }
+.ordp .obc + .obt { border-top: 1px solid var(--brand-200); }
+.ordp .obt-id { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 70px; padding: 10px 16px; border: 0; background: none; color: var(--ink); text-align: left; cursor: pointer; }
+.ordp .obt-id span { min-width: 0; display: grid; gap: 1px; }
+.ordp .obt-id small { font-size: 15px; color: var(--soft); transition: color .2s; }
+.ordp .obt-id b { font-size: 17px; font-weight: 700; letter-spacing: .02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ordp .obt-id i { flex: none; display: grid; }
+.ordp .obt-id.ok :is(small, i) { color: var(--green); font-weight: 600; }
+.ordp .obt-id.ok i { animation: obPop .4s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes obPop { from { transform: scale(.3) rotate(-30deg); } }
+.ordp .obt-go { flex: none; position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 0 18px; border-left: 2px dashed var(--brand-300); color: var(--ink); font-size: 16px; font-weight: 700; text-decoration: none; }
+.ordp .obt-go::before, .ordp .obt-go::after { content: ""; position: absolute; left: -9px; width: 16px; height: 8px; background: #fff; }
+.ordp .obt-go::before { top: -1px; border-radius: 0 0 8px 8px; }
+.ordp .obt-go::after { bottom: 0; border-radius: 8px 8px 0 0; }
+.ordp .obt-go svg { transition: transform .25s; }
+.ordp .obt-go:hover svg { transform: translate(2px, -2px); }
+
+/* ── Books: the row's cover peeks open, the big one opens fully ── */
+.ordp .od-bk-row { width: 100%; background: none; color: var(--ink); text-align: left; }
+.ordp button.od-bk-row { font: inherit; cursor: pointer; }
+.ordp button.od-bk-row .od-bk-cover { perspective: 420px; background: linear-gradient(90deg, #e9d9c2, #fffaf2 30%); }
+.ordp button.od-bk-row .od-bk-cover img { transform-origin: 0 50%; transition: transform .5s cubic-bezier(.22, 1, .36, 1); }
+.ordp button.od-bk-row[aria-expanded="true"] .od-bk-cover img { transform: rotateY(-42deg); }
+@media (hover: hover) { .ordp button.od-bk-row:hover .od-bk-cover img { transform: rotateY(-30deg); } }
+.ordp button.od-bk-row:active .od-bk-cover img { transform: rotateY(-20deg); }
+.ordp .od-bk-info .od-bk-plan { display: inline-flex; align-items: center; gap: 5px; margin-top: 3px; font-size: 15px; font-weight: 600; color: var(--ink); }
+.ordp .od-bk-plan svg { width: 17px; height: 17px; }
+.ordp .obp { padding: 10px 2px 26px; }
+.ordp .obp-book { position: relative; perspective: 1500px; display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 440px); min-height: 262px; margin: 0 auto; animation: obCentre .9s .12s cubic-bezier(.5, 0, .2, 1) both; }
+@keyframes obCentre { from { transform: translateX(-25%); } }
+.ordp .obp-page { grid-column: 2; min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 18px 14px 14px 18px; border-radius: 0 10px 10px 0; box-shadow: 0 12px 20px -6px rgba(80, 45, 5, .28); background: linear-gradient(90deg, #ead9bf 0, #fdf6ea 9%, #fffbf4 40%); color: var(--ink); }
+.ordp .obp-page label { display: grid; font-size: 16px; line-height: 1.35; }
+.ordp .obp-page input { appearance: none; -webkit-appearance: none; width: 100%; height: 44px; margin: 0; background: linear-gradient(90deg, var(--orange) var(--at), var(--brand-200) var(--at)) 0 50% / 100% 6px no-repeat; cursor: grab; touch-action: pan-y; }
+.ordp .obp-page input::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border: 3px solid #fff; border-radius: 50%; background: var(--orange); box-shadow: 0 2px 6px rgba(80, 45, 5, .35); transition: transform .15s; }
+.ordp .obp-page input::-moz-range-thumb { width: 20px; height: 20px; border: 3px solid #fff; border-radius: 50%; background: var(--orange); box-shadow: 0 2px 6px rgba(80, 45, 5, .35); }
+.ordp .obp-page input:active { cursor: grabbing; }
+.ordp .obp-page input:active::-webkit-slider-thumb { transform: scale(1.18); }
+.ordp .obp-page input:focus-visible { outline: 3px solid var(--ink); outline-offset: -8px; border-radius: 12px; }
+.ordp .obp-page p { font-size: 15px; line-height: 1.4; color: var(--soft); }
+.ordp .obp-page strong { display: block; font-family: var(--lab-display), system-ui, sans-serif; font-size: 32px; font-weight: 700; line-height: 1.1; letter-spacing: -.03em; color: var(--ink); animation: obTick .22s ease-out; }
+@keyframes obTick { from { opacity: .3; transform: translateY(6px); } }
+.ordp .obp-page a { display: inline-flex; align-items: center; align-self: start; min-height: 44px; margin: auto 0 -8px; color: var(--ink); font-size: 16px; font-weight: 600; text-decoration: underline; text-decoration-color: var(--orange); text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.ordp .obp-cover { position: absolute; inset: 0 0 0 50%; transform-origin: 0 50%; transform-style: preserve-3d; transform: rotateY(-180deg); animation: obOpen .9s .12s cubic-bezier(.5, 0, .2, 1) backwards; pointer-events: none; }
+@keyframes obOpen { from { transform: rotateY(0); } }
+.ordp .obp-cover > * { position: absolute; inset: 0; width: 100%; height: 100%; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.ordp .obp-cover img { object-fit: cover; border-radius: 3px 10px 10px 3px; }
+.ordp .obp-plate { transform: rotateY(180deg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 16px; border-radius: 10px 0 0 10px; background: linear-gradient(270deg, #d98a35 0, var(--brand-300) 12%); color: var(--ink); text-align: center; }
+.ordp .obp-plate small { font-size: 15px; line-height: 1.35; }
+.ordp .obp-plate b { max-width: 100%; padding: 2px 8px; border-bottom: 2px solid var(--ink); font-family: var(--lab-display), system-ui, sans-serif; font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.ordp .obr-stamp .short { display: none; }
+@media (max-width: 385px) { .ordp .obr-stamp > span { display: none; } .ordp .obr-stamp .short { display: inline; } }
+@media (max-width: 339px) {
+  .ordp .obr-in { display: flex; flex-direction: column; }
+  .ordp .obr-in > h2 { order: -2; }
+  .ordp .obr-in > .obr-stamp { order: -1; position: static; align-self: flex-start; margin: -4px 0 10px; }
+}
+@media (max-width: 359px) {
+  .ordp .obs-mark { display: none; }
+  .ordp .od-ct-more { white-space: normal; }
+  .ordp .obp-book { grid-template-columns: 1fr; animation: none; }
+  .ordp .obp-page { grid-column: 1; border-radius: 4px 10px 10px 4px; }
+  .ordp .obp-cover { left: 0; visibility: hidden; transform: rotateY(-100deg); transition: visibility 0s 1s; }
+}
+
+/* ── The bill: paper out of a slot, torn at the bottom ── */
+.ordp .obr { position: relative; padding: 0 8px; overflow: hidden; }
+.ordp .obr::before { content: ""; position: relative; z-index: 1; display: block; height: 10px; margin: 0 -8px -5px; border-radius: 9px; background: var(--brand-400); box-shadow: inset 0 3px 3px rgba(80, 40, 0, .28); }
+.ordp .obr-paper { transform: translateY(-101%); }
+.ordp .obr.on .obr-paper { transform: none; transition: transform 1.25s cubic-bezier(.3, .1, .2, 1); }
+.ordp .obr-in { position: relative; padding: 24px 18px 26px; background: linear-gradient(180deg, #f3e2c8 0, var(--brand-50) 18px); --z: conic-gradient(from -45deg at 50% 100%, #000 90deg, #0000 0) 50% 100% / 16px 8px repeat-x; -webkit-mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 7.5px) no-repeat, var(--z); mask: linear-gradient(#000 0 0) 0 0 / 100% calc(100% - 7.5px) no-repeat, var(--z); }
+.ordp .obr-in.pull { animation: obPull .6s cubic-bezier(.3, 1.3, .5, 1); }
+@keyframes obPull { 35% { transform: translateY(9px); } }
+.ordp .obr .od-price-total { border-top: 2px dashed var(--brand-300); }
+.ordp .obr .od-pay-due { background: #fff; }
+.ordp .obr-stamp { position: absolute; top: 19px; right: 16px; padding: 4px 12px; white-space: nowrap; border: 2.5px solid var(--green); border-radius: 9px; color: var(--green); font-size: 16px; font-weight: 600; line-height: 1.3; transform: rotate(-4deg); }
+.ordp .obr-stamp b { font-weight: 700; }
+.ordp .obr .obr-stamp { opacity: 0; }
+.ordp .obr.on .obr-stamp { opacity: 1; animation: obThump .34s 1.15s cubic-bezier(.3, .1, .3, 1.3) backwards; }
+.ordp .obr-in.pull .obr-stamp { animation: none; }
+@keyframes obThump { from { opacity: 0; transform: rotate(-14deg) scale(1.9); } }
+.ordp .od-bill-btn:active svg { transform: translateY(3px); }
+.ordp .od-bill-btn svg { transition: transform .2s; }
+
+/* ── The address: a parcel label with a stamp ── */
+.ordp .od-lbl { position: relative; padding: 20px 16px 8px; border-radius: 14px; background: linear-gradient(90deg, var(--orange) 0 0) 0 0 / 100% 6px no-repeat, var(--brand-50); overflow: hidden; }
+.ordp .od-lbl .od-ct-who { padding-right: 74px; min-height: 66px; }
+.ordp .obs { position: absolute; top: 20px; right: 16px; width: 56px; height: 66px; }
+.ordp .obs-in { display: grid; place-items: center; width: 100%; height: 100%; border: 5px solid #fff; background: var(--brand-300); color: var(--ink); -webkit-mask: radial-gradient(circle 3px at 50% 50%, #0000 97%, #000) -5px -5px / 10.2px 10.9px; mask: linear-gradient(#000 0 0) content-box, radial-gradient(circle 3px, #0000 97%, #000) -5px -5px / 11.2px 11px; }
+.ordp .obs-mark { position: absolute; top: 12px; left: -44px; width: 92px; height: 56px; fill: none; stroke: var(--ink); stroke-width: 2; opacity: 0; transform: rotate(-10deg); }
+.ordp .obs-mark text { fill: var(--ink); stroke: none; font-size: 11px; font-weight: 700; text-anchor: middle; }
+.ordp .obs.sent .obs-mark { opacity: .5; animation: obMark .32s .35s cubic-bezier(.3, .1, .3, 1.3) backwards; }
+@keyframes obMark { from { opacity: 0; transform: rotate(-24deg) scale(1.8); } }
+
+/* ── More: icons that answer your finger ── */
+.ordp .od-more-row > svg { transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+.ordp .od-more-row:is(:hover, :active, :focus-visible) > svg:last-child { transform: translateX(4px); }
+.ordp .od-more-row:is(:hover, :active, :focus-visible) > svg:first-child { animation: obNod .5s ease; }
+.ordp .od-more-row > svg:first-child { transform-origin: 50% 80%; }
+@keyframes obNod { 25% { transform: rotate(-14deg) scale(1.1); } 60% { transform: rotate(10deg) scale(1.1); } }
+.ordp :is(.obc-btn, .obt-id, .od-bill-btn, .od-return-btn, .od-edit-btn, .od-map-eta-btn, .od-resd):active { transform: scale(.985); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ordp :is(.obc-dot::after, .obp-book, .obp-cover, .obp-page strong, .obr-in, .obr-stamp, .obs-mark, .od-more-row > svg, .obt-id i), .ordp .obc .tk-timeline li, .ordp .obc .tk-timeline li::before { animation: none !important; transition: none !important; }
+  .ordp .obr .obr-paper { transform: none; transition: none; }
+}

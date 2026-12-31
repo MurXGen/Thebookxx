@@ -5,7 +5,7 @@
 /* The tip strip ends the page */
 .rtk .acct-in, main.acct.rtk { padding-bottom: 0; }
 body:has(main.rtk) { padding-bottom: 0 !important; }
-@media (max-width: 767px) { body:has(main.rtk) { padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px)) !important; } }
+@media (max-width: 767px) { body:has(main.rtk) { padding-bottom: calc(98px + env(safe-area-inset-bottom, 0px)) !important; } }
 
 .rtk .rtk-stats { display: grid; grid-template-columns: repeat(4, 1fr); margin: 0 calc(var(--x) * -1); padding: 17px var(--x); background: var(--brand-300); }
 .rtk-stats li { padding-left: 24px; border-left: 1.5px solid var(--brand-500); font-size: 16px; line-height: 1.3; color: var(--ink); }

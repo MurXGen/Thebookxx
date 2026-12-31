@@ -1,6 +1,7 @@
 // app/combos/[slug]/page.jsx — combo detail page (server-rendered for SEO).
 // Mirrors the book-page SEO: price-led title, product Open Graph tags,
 // Product + Offer + Breadcrumb + FAQ + ItemList JSON-LD in the first HTML.
+import { ETA_WORDS } from "@/lib/deliveryEta";
 import { notFound } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import ComboDetailClient from "./ComboDetailClient";
@@ -56,7 +57,7 @@ function faqsFor(combo) {
     },
     {
       q: `How long does delivery take?`,
-      a: `Orders ship within 1–2 business days. Most metro cities receive them in 5–9 days and the rest of India in 4–12 days; Faster delivery is available at checkout.`,
+      a: `It depends on your pincode: ${ETA_WORDS.standard}. With Faster delivery: ${ETA_WORDS.faster}.`,
     },
     {
       q: `Are these original books?`,

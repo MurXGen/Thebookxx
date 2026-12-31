@@ -110,8 +110,8 @@ function buildJsonLd() {
                 },
                 transitTime: {
                   "@type": "QuantitativeValue",
-                  minValue: 5,
-                  maxValue: 9,
+                  minValue: 1,
+                  maxValue: 12,
                   unitCode: "DAY",
                 },
               },

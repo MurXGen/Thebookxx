@@ -14,7 +14,7 @@ const BOOK_H = 110 * K;
 const MAX_BOOKS = 3; // covers shown for a combo
 const TAP_FRESH_MS = 3000;
 // Pages where books are added for the shopper, or they are already in the bag.
-const SKIP_PATHS = /^\/(bag|order|p|profile|manage-orders)(\/|$)/;
+const SKIP_PATHS = /^\/(bag|order|quick-order|p|profile|manage-orders)(\/|$)/;
 
 const GLIDE_MS = 640;
 const DROP_MS = 300;

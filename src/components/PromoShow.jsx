@@ -2,19 +2,16 @@
 import "./PromoShow.styles.css";
 
 // The dark, warm offer sheet with a 3D scene that keeps playing, used by the two
-// free gifts (GiftShow) and the Express offer (ExpressOffer). It stays until the
+// free gifts (GiftShow: a filmed scene) and the Express offer (ExpressOffer: drawn). It stays until the
 // shopper claims, skips or closes it.
 //
 // The things in the scene are real 3D pictures: one sheet each in /public/gifts,
 // 24 turning frames (12 to arrive, 12 of slow drift), drawn on a canvas.
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { X } from "lucide-react";
+import { ArrowRight, X } from "lucide-react";
 
 const SHEETS = {
-  parcel: { src: "/gifts/parcel.webp", w: 460, h: 460 },
-  bookmark: { src: "/gifts/bookmark.webp", w: 250, h: 490 },
-  box: { src: "/gifts/box.webp", w: 520, h: 520 },
   // Express: the box turns in, then one large sharp picture of it; the watch is
   // one picture too (ExpressOffer draws its hand)
   expressBox: { src: "/gifts/express-box.webp", w: 560, h: 560 },
@@ -70,8 +67,10 @@ export function drawSprite(ctx, img, key, { t, length, x, y, size, alpha, rise =
 }
 
 // draw(ctx, images, seconds, width, height) paints one moment of the loop.
+// options: something to pick from, between the picture and the button.
 // sceneAt(seconds) → 1 | 2 … picks which words show (data-scene).
-export default function PromoShow({ tab, title, sheets, draw, loop, stillAt, sceneAt, words, stage, claim, onApply, onClose }) {
+// film: { still, clip } → a filmed scene behind the words, in place of the drawing.
+export default function PromoShow({ film, tab, title, sheets, draw, loop, stillAt, sceneAt, words, stage, options, claim, onApply, onClose }) {
   const still = useReducedMotion();
   const [scene, setScene] = useState(1);
   const canvas = useRef(null);
@@ -83,6 +82,7 @@ export default function PromoShow({ tab, title, sheets, draw, loop, stillAt, sce
   });
 
   useEffect(() => {
+    if (film) return;
     let raf = 0;
     let live = true;
     let ro;
@@ -166,7 +166,7 @@ export default function PromoShow({ tab, title, sheets, draw, loop, stillAt, sce
       <motion.div
         ref={card}
         tabIndex={-1}
-        className="gs"
+        className={`gs${options ? " gs-two" : ""}${film ? " gs-real" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="gs-h"
@@ -176,6 +176,12 @@ export default function PromoShow({ tab, title, sheets, draw, loop, stillAt, sce
         transition={{ type: "spring", stiffness: 300, damping: 32 }}
         onClick={(e) => e.stopPropagation()}
       >
+        {film && (
+          <div className="gs-film" aria-hidden="true">
+            <img src={film.still} alt="" width={960} height={1100} />
+            {!still && <video src={film.clip} muted autoPlay loop playsInline preload="auto" onPlaying={(e) => e.currentTarget.classList.add("on")} />}
+          </div>
+        )}
         <span className="gs-tab">{tab}</span>
         <h2 id="gs-h" className="gs-sr">
           {title}
@@ -183,17 +189,22 @@ export default function PromoShow({ tab, title, sheets, draw, loop, stillAt, sce
         <div className="gs-words" data-scene={scene} aria-hidden="true">
           {words}
         </div>
-        <div className="gs-stage" data-scene={scene} aria-hidden="true">
-          <canvas ref={canvas} />
-          {stage}
-          <i className="gs-star" />
-          <i className="gs-star" />
-          <i className="gs-star" />
-          <i className="gs-star" />
-        </div>
+        {!film && (
+          <div className="gs-stage" data-scene={scene} aria-hidden="true">
+            <canvas ref={canvas} />
+            {stage}
+            <i className="gs-star" />
+            <i className="gs-star" />
+            <i className="gs-star" />
+            <i className="gs-star" />
+          </div>
+        )}
+        {options}
         <div className="gs-foot">
           <button type="button" className="gs-claim" onClick={onApply}>
-            <span>{claim}</span>
+            <span>
+              {claim} <ArrowRight size={24} strokeWidth={2.6} aria-hidden="true" />
+            </span>
           </button>
           <button type="button" className="gs-skip" onClick={onClose}>
             Skip for now

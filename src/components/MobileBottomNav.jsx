@@ -2,11 +2,17 @@
 import "./MobileBottomNav.styles.css";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, Home, LayoutGrid, Package, ShoppingBag } from "lucide-react";
+import { FaWhatsapp } from "react-icons/fa";
+import { WA_NUMBER } from "@/lib/offerTimer";
+import { ArrowRight, BookOpen, Home, LayoutGrid, Package, ShoppingBag } from "lucide-react";
 import { readProfileCache } from "@/utils/profileCache";
 import { useStore } from "@/context/StoreContext";
 import useInBrowser from "@/lib/useInBrowser";
+
+// The quick order stripe squeezes once each time the site is opened, not on every page
+let squeezed = false;
 
 /**
  * Fixed mobile-only bottom navigation for the storefront.
@@ -62,6 +68,22 @@ export default function MobileBottomNav() {
     document.body.classList.add("has-bottom-nav");
     return () => document.body.classList.remove("has-bottom-nav");
   }, []);
+  // The quick order stripe under the menu. Not in the bag: its own button is next.
+  const quick = pathname !== "/bag";
+  useEffect(() => {
+    if (!quick) return;
+    document.body.classList.add("has-quick");
+    return () => document.body.classList.remove("has-quick");
+  }, [quick]);
+  const [squeeze, setSqueeze] = useState(false);
+  useEffect(() => {
+    if (!quick || squeezed) return;
+    const t = setTimeout(() => {
+      squeezed = true;
+      setSqueeze(true);
+    }, 1200);
+    return () => clearTimeout(t);
+  }, [quick]);
 
   const tabs = [
     { key: "home", label: "Home", Icon: Home, href: "/" },
@@ -120,6 +142,22 @@ export default function MobileBottomNav() {
         );
       })}
     </nav>
+    {quick && (
+      <div className={`tbx-quick${squeeze ? " squeeze" : ""}`}>
+        <Link href="/quick-order" className="tbx-quick-go">
+          <b>Quick order</b> <span>in 3 easy steps</span> <ArrowRight size={19} strokeWidth={2.6} aria-hidden="true" />
+        </Link>
+        <a
+          className="tbx-quick-wa"
+          href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent("Hi TheBookX, I want to place an order. Please help me.\n\nBooks I want: ")}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label="Get help to order on WhatsApp"
+        >
+          <FaWhatsapp size={19} aria-hidden="true" /> Help
+        </a>
+      </div>
+    )}
     </>
   );
 }

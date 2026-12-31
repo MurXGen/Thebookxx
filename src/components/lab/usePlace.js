@@ -1,8 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { isMaharashtraPin } from "@/components/DeliveryCheckBar";
+import { deliveryWindows, windowText } from "@/lib/deliveryEta";
 
-const NONE = { pin: "", city: "", local: false, thunder: null };
+// std / fast: the days Standard and Faster take there.
+export const daysFor = (where) => {
+  const w = deliveryWindows(where);
+  return { std: windowText(w.standard), fast: windowText(w.faster), local: w.standard[0] === 1 };
+};
+const NONE = { pin: "", city: "", ...daysFor(), thunder: null };
 
 // The shopper's saved pincode and what reaches it. Re-read when it changes.
 // local: Maharashtra, where Standard already takes 1–5 days.
@@ -15,18 +20,20 @@ export default function usePlace() {
       const mine = ++run;
       let pin = "";
       let city = "";
+      let state = "";
       try {
         pin = String(localStorage.getItem("delivery_pincode") || "").replace(/\D/g, "");
         city = localStorage.getItem("delivery_city") || "";
+        state = localStorage.getItem("delivery_state") || "";
       } catch {
         /* storage blocked */
       }
       if (pin.length !== 6) return setPlace(NONE);
-      const local = isMaharashtraPin(pin);
-      setPlace({ pin, city, local, thunder: null });
+      const days = daysFor({ pincode: pin, city, state });
+      setPlace({ pin, city, ...days, thunder: null });
       // The pincode list is large, so it loads only once there is one to check.
       import("@/lib/thunderDelivery")
-        .then((m) => mine === run && setPlace({ pin, city, local, thunder: m.isThunderPincode(pin) }))
+        .then((m) => mine === run && setPlace({ pin, city, ...days, thunder: m.isThunderPincode(pin) }))
         .catch(() => {});
     };
     read();

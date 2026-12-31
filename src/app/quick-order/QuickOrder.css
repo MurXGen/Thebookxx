@@ -1,0 +1,116 @@
+/* Quick order ("Marker" theme): big words, one thing to do at a time. */
+.qo { --x: max(16px, calc(50vw - 340px)); --green: #0f7049; min-height: 100dvh; padding-bottom: calc(110px + env(safe-area-inset-bottom)); }
+.qo, .qo :is(p, a, li, b, s, em, span, strong, button, input) { font-family: var(--lab-sans), system-ui, sans-serif; }
+.qo :is(h1, h2, p, ol, ul) { margin: 0; padding: 0; }
+.qo :is(h1, h2), .qo h1 span { font-family: var(--lab-display), system-ui, sans-serif; font-weight: 700; letter-spacing: -.035em; color: var(--ink); }
+.qo button { cursor: pointer; }
+.qo :is(a, button):focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+
+/* ── Top: what will happen ── */
+.qo-head { padding: 10px var(--x) 22px; background: var(--brand-100); }
+.qo-bar { display: flex; justify-content: space-between; align-items: center; }
+.qo-back { display: grid; place-items: center; width: 48px; height: 48px; margin-left: -12px; color: var(--ink); }
+.qo-help { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 15px; border-radius: 14px; background: #fff; color: #0c6632; font-size: 16px; font-weight: 700; text-decoration: none; }
+.qo h1 { margin-top: 8px; font-size: clamp(27px, 8.2vw, 46px); line-height: 1.1; }
+.qo-steps { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 22px !important; list-style: none; text-align: center; }
+/* the dotted road from one step to the next */
+.qo-steps::before { content: ""; position: absolute; top: 28px; left: 17%; right: 17%; border-top: 3px dotted var(--brand-400); }
+.qo-steps li { position: relative; display: grid; justify-items: center; align-content: start; }
+.qo-steps i { position: relative; display: grid; place-items: center; width: 58px; height: 58px; margin-bottom: 9px; border-radius: 19px; background: #fff; color: var(--ink); transition: background .3s, color .3s; }
+.qo-steps em { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 14px; font-style: normal; font-weight: 700; }
+.qo-steps .now i { background: var(--orange); }
+.qo-steps .done i { background: var(--green); color: #fff; }
+.qo-steps b { font-size: 17px; font-weight: 700; line-height: 1.2; }
+.qo-steps span { margin-top: 2px; font-size: 15px; line-height: 1.25; color: var(--soft); }
+
+/* ── Pick books ── */
+.qo-in { padding: 26px var(--x) 0; }
+.qo h2 { font-size: clamp(23px, 6.4vw, 32px); line-height: 1.15; }
+.qo-search { position: relative; display: flex; align-items: center; height: 60px; margin-top: 14px; border: 2.5px solid var(--orange); border-radius: 17px; background: #fff; }
+.qo-search > svg { flex: none; margin-left: 16px; }
+.qo-search input { flex: 1; min-width: 0; height: 100%; padding: 0 8px 0 11px; border: 0; outline: 0; background: none; color: var(--ink); font-size: 18px; }
+.qo .qo-search input:is(:focus, :focus-visible) { border: 0 !important; outline: 0 !important; box-shadow: none !important; }
+.qo-search:focus-within { box-shadow: 0 0 0 4px var(--brand-200); }
+.qo-search input::placeholder { color: var(--brand-800); opacity: 1; }
+.qo-search button { flex: none; display: grid; place-items: center; width: 50px; height: 50px; border: 0; background: none; color: var(--ink); }
+.qo-tabs { display: flex; gap: 8px; margin: 14px calc(-1 * var(--x)) 0; padding: 2px var(--x); overflow-x: auto; scrollbar-width: none; }
+.qo-tabs::-webkit-scrollbar { display: none; }
+.qo-tabs button { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 13px; background: var(--brand-100); color: var(--ink); font-size: 16px; font-weight: 600; }
+.qo-tabs [aria-pressed="true"] { background: var(--ink); color: #fff; }
+.qo-found { margin-top: 14px !important; font-size: 16px; color: var(--soft); }
+.qo-list { margin-top: 8px !important; list-style: none; }
+.qo-row { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.qo-list .qo-row:last-child { border-bottom: 0; }
+.qo-cover { position: relative; flex: none; width: 72px; height: 106px; }
+.qo-cover img { width: 100%; height: 100%; object-fit: cover; border-radius: 4px 8px 8px 4px; background: var(--wash); box-shadow: 0 5px 14px rgba(60, 42, 10, .18); }
+.qo-cover i { position: absolute; top: -7px; right: -7px; display: grid; place-items: center; width: 28px; height: 28px; border: 2.5px solid #fff; border-radius: 50%; background: var(--green); color: #fff; }
+.qo-tx { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.qo-tx b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 17px; font-weight: 600; line-height: 1.28; color: var(--ink); }
+.qo-tx > span { overflow: hidden; font-size: 15px; line-height: 1.3; color: var(--soft); white-space: nowrap; text-overflow: ellipsis; }
+.qo-tx .qo-price { display: flex; align-items: baseline; gap: 7px; margin-top: 2px; }
+.qo-price strong { font-size: 20px; font-weight: 700; color: var(--ink); }
+.qo-price s { font-size: 15px; }
+.qo-add, .qo-qty { flex: none; width: 104px; height: 50px; border-radius: 15px; }
+.qo-add { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 0; background: var(--orange); color: var(--ink); font-size: 18px; font-weight: 700; }
+.qo-qty { display: flex; align-items: center; justify-content: space-between; background: var(--brand-200); }
+.qo-qty button { display: grid; place-items: center; width: 40px; height: 50px; border: 0; border-radius: 15px; background: none; color: var(--ink); }
+.qo-qty b { font-size: 19px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.qo-out { flex: none; width: 104px; text-align: center; font-size: 15px; font-weight: 600; color: var(--soft); }
+.qo-more { display: block; width: 100%; min-height: 54px; margin-top: 10px; border: 2px solid var(--brand-300); border-radius: 16px; background: #fff; color: var(--ink); font-size: 17px; font-weight: 700; }
+
+/* ── WhatsApp ── */
+.qo-wa { display: flex; align-items: center; gap: 14px; margin-top: 26px; padding: 18px 16px; border-radius: 20px; background: #e2f6e9; color: #0b4b27; text-decoration: none; }
+.qo-wa > svg { flex: none; }
+.qo-wa > span { flex: 1; display: grid; gap: 3px; }
+.qo-wa b { font-size: 18px; font-weight: 700; line-height: 1.25; }
+.qo-wa span span { font-size: 16px; line-height: 1.4; }
+
+/* ── The one next thing to do ── */
+.qo-foot { position: fixed; z-index: 121; left: 0; right: 0; bottom: 0; padding: 0 var(--x) env(safe-area-inset-bottom); border-radius: 22px 22px 0 0; background: #fff; box-shadow: 0 -4px 24px rgba(60, 34, 8, .16); }
+.qo-shade { position: fixed; z-index: 120; inset: 0; background: rgba(31, 18, 6, .5); }
+.qo-go { display: flex; align-items: center; gap: 12px; padding: 13px 0; }
+.qo-sum { flex: 1; min-width: 0; min-height: 56px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; }
+.qo-sum b { display: flex; align-items: center; gap: 4px; font-size: 18px; font-weight: 700; line-height: 1.3; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.qo-sum svg { flex: none; transition: rotate .25s; }
+.qo-sum svg.down { rotate: 180deg; }
+.qo-sum span { display: block; font-size: 15px; font-weight: 500; line-height: 1.25; color: var(--soft); }
+.qo-sum .ok { font-weight: 700; color: var(--green); }
+.qo-next { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-width: 166px; min-height: 58px; padding: 0 18px; border: 0; border-radius: 17px; background: var(--orange); color: var(--ink); font-size: 18px; font-weight: 700; }
+.qo-next svg { animation: qoGo 1.6s ease-in-out infinite; }
+.qo-hint { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 66px; font-size: 18px; color: var(--ink); }
+.qo-hint span { flex: none; display: grid; place-items: center; width: 28px; height: 28px; margin-right: 3px; border-radius: 50%; background: var(--ink); color: #fff; font-size: 16px; font-weight: 700; }
+.qo-hint b { padding: 2px 11px 3px; border-radius: 9px; background: var(--orange); font-weight: 700; }
+.qo-picked { overflow: hidden; }
+.qo-picked ul { max-height: 46dvh; overflow-y: auto; padding-top: 10px !important; list-style: none; }
+.qo-row.small { gap: 12px; padding: 10px 0; }
+.small .qo-cover { width: 44px; height: 64px; }
+.small .qo-tx b { -webkit-line-clamp: 1; font-size: 16px; }
+.small .qo-price strong { font-size: 17px; }
+@keyframes qoGo { 50% { transform: translateX(6px); } }
+
+@media (max-width: 380px) {
+  .qo-row { gap: 11px; }
+  .qo-cover { width: 60px; height: 88px; }
+  .qo-add, .qo-qty, .qo-out { width: 92px; }
+  .qo-qty button { width: 34px; }
+  .qo-tx b { font-size: 16px; }
+  .qo-next { min-width: 0; padding: 0 14px; font-size: 17px; }
+  .qo-sum b { font-size: 16.5px; }
+}
+/* The narrow outer screen of a fold phone */
+@media (max-width: 340px) {
+  .qo-steps b { font-size: 15.5px; }
+  .qo-steps span { font-size: 14px; }
+  .qo-cover { width: 48px; height: 70px; }
+  .qo-add, .qo-qty, .qo-out { width: 80px; font-size: 16px; }
+  .qo-qty button { width: 29px; }
+  .qo-tx b, .qo-sum b { font-size: 15px; }
+  .qo-search input { font-size: 16px; }
+  .qo-wide { display: none; }
+  .qo-hint { gap: 5px; font-size: 15px; white-space: nowrap; }
+  .qo-hint b { padding: 2px 8px 3px; }
+  .qo-go { gap: 8px; }
+  .qo-next { gap: 5px; padding: 0 11px; font-size: 15.5px; }
+  .qo-sum span { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { .qo-next svg { animation: none; } }

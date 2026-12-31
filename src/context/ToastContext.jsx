@@ -171,8 +171,10 @@ export function ToastProvider({ children }) {
           ? crypto.randomUUID()
           : `t_${Date.now()}_${Math.random()}`);
 
+      // Long messages stay long enough to be read.
+      const chars = `${options.title || ""}${message}`.length;
       const duration =
-        typeof options.duration === "number" ? options.duration : 3000;
+        typeof options.duration === "number" ? options.duration : Math.min(7000, Math.max(3000, chars * 65));
 
       // Also adds that send a plain message (combos): the bag is playing then.
       const added =

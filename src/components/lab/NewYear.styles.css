@@ -1,11 +1,11 @@
 /* The New Year banner: first look and countdown. The scene and the blast are in
    NewYearScene.styles.css, which only loads when they play. */
 .ny { --t: 4s; position: relative; z-index: 2; background: var(--brand-100); color: var(--brand-900); text-align: center; }
-/* Edge to edge, inside the hero's column */
-.lh > .ny { margin: 14px calc(50% - 50vw) 0; }
+/* Edge to edge at the top of the page, right under the navbar */
+.lh > .ny { margin: calc(-1 * clamp(34px, 4.4vw, 60px)) calc(50% - 50vw) clamp(10px, 1.6vw, 22px); }
 .lab .ny-btn { position: absolute; inset: 0; z-index: 3; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .lab .ny-btn:focus-visible { outline-offset: -5px; }
-.ny-in { position: relative; padding: clamp(74px, 7vw, 112px) 16px clamp(56px, 5.4vw, 84px); pointer-events: none; }
+.ny-in { position: relative; padding: clamp(28px, 3vw, 44px) 16px clamp(44px, 4vw, 60px); pointer-events: none; }
 .ny-say { position: relative; display: grid; }
 .ny-say p { grid-area: 1 / 1; margin: 0; }
 .ny-say b { display: block; font: 700 clamp(23px, 2.4vw, 30px)/1.15 var(--lab-display), system-ui, sans-serif; letter-spacing: -.03em; }
@@ -24,8 +24,10 @@
 .ny-cut::after { content: ""; position: absolute; left: -.1em; top: .33em; width: calc(100% + .2em); height: .13em; background: var(--brand-500); clip-path: polygon(0 18%, 100% 0, 99.4% 84%, .4% 100%); transform: rotate(-3deg) scaleX(var(--cut)); transform-origin: 0 50%; }
 .ny-wait { position: absolute; top: 0; right: calc(50% + 50vw - clamp(.36em, 20vw - .31em, .62em)); color: var(--brand-500); transform: rotate(6deg); transform-origin: 100% 100%; }
 .ny-time { font-variant-numeric: tabular-nums; }
-.ny-time em { font-style: normal; font-weight: 600; }
-.ny-time em.near { padding: 1px 9px 2px; background: var(--brand-500); color: var(--brand-900); font-weight: 700; clip-path: polygon(1.5% 6%, 100% 0, 98.5% 94%, 0 100%); }
+.ny-say .ny-time { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
+.ny-time em { display: inline-flex; gap: 9px; padding: 5px 13px 6px; background: var(--brand-500); color: var(--brand-900); font: 700 clamp(24px, 2.4vw, 30px)/1.1 var(--lab-display), system-ui, sans-serif; clip-path: polygon(1.5% 6%, 100% 0, 98.5% 94%, 0 100%); }
+.ny-time i { min-width: 1.9em; font-style: normal; }
+.ny-time small { margin-left: 1px; font: 600 16px/1 var(--lab-sans), system-ui, sans-serif; }
 /* The last minute */
 .ny-units { position: relative; isolation: isolate; display: flex; }
 .ny-units::before { content: ""; position: absolute; z-index: -1; inset: .16em -.13em .07em; background: var(--brand-500); clip-path: polygon(1.5% 5%, 100% 0, 98.5% 94%, 0 100%); }
@@ -40,7 +42,6 @@
 
 @media (prefers-reduced-motion: no-preference) {
   .ny-cut::after { transition: transform 1.3s .3s cubic-bezier(.6, 0, .2, 1); }
-  .ny-time { animation: nyTime .5s both; }
   /* One 5.5s clock: the line runs right through the 6, 2026 shivers and 2027
      leans in to go... then the line springs back. Not yet. */
   .ny-cross.on .ny-cut { animation: nyShiver 5.5s 1.2s infinite; }
@@ -53,7 +54,6 @@
   .ny-count.three .ny-stage { animation: nyJolt .4s; }
   .ny.hot .ny-ring { animation: nyWave .8s both; }
 }
-@keyframes nyTime { from { opacity: 0; transform: translateY(5px); } }
 @keyframes nyAlmost {
   0%, 34% { transform: rotate(-3deg) scaleX(var(--cut)); animation-timing-function: ease-in-out; }
   40% { transform: rotate(-3deg) scaleX(calc(var(--cut) - .04)); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }

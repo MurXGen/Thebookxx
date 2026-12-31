@@ -9,6 +9,7 @@
 // If you change those, change this file too.
 
 import { WALLET_TTL_DAYS } from "@/utils/walletLedger";
+import { ETA_WORDS } from "@/lib/deliveryEta";
 
 export const POLICY_EFFECTIVE_DATE = "24 November 2026";
 
@@ -67,8 +68,8 @@ export const DELIVERY = {
     { label: "₹2,000 and above", fee: 199 },
   ],
   processingDays: "1–2 business days",
-  standardDays: "5–9 days",
-  fasterDays: "1–6 days",
+  standardDays: ETA_WORDS.standard,
+  fasterDays: ETA_WORDS.faster,
 };
 
 // ── Thunder delivery (mirrors lib/thunderDelivery.js) ───────────────────────

@@ -144,7 +144,6 @@
 :is(.ckm, #ckm) .pay-split2-seg small { overflow: visible; font-size: 14.5px; color: var(--ink); }
 :is(.ckm, #ckm) .pay-split2-plus { position: static; width: auto; height: auto; background: none; box-shadow: none; font-size: 17px; color: var(--soft); }
 :is(.ckm, #ckm) .pm2-blocked { opacity: 1; }
-:is(.ckm, #ckm) .pm2-cod-ask { font-size: 15.5px; color: var(--ink); }
 :is(.ckm, #ckm) .pay-zero { border: 0; border-radius: 16px; background: var(--mint); color: var(--ink); font-size: 15.5px; }
 :is(.ckm, #ckm) .pay-sel-coins { min-height: 66px; margin: 16px 0; padding: 12px 14px; border: 2px solid var(--line); border-radius: 16px; background: #fff; box-shadow: none; }
 :is(.ckm, #ckm) .wc-bal { font-size: 16px; font-weight: 600; color: var(--ink); }

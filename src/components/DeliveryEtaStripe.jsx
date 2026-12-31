@@ -98,7 +98,7 @@ export default function DeliveryEtaStripe({ faster = false, thunder = false, add
         )}
       </span>
       <span className="eta-days">
-        {eta.days[0]}–{eta.days[1]} days
+        {range[0]}–{range[1]} days
       </span>
     </div>
   );

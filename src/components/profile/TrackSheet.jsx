@@ -8,7 +8,7 @@ import { Check, CalendarClock, Copy, ExternalLink, Plane, TrainFront } from "luc
 import Sheet from "@/components/UI/Sheet";
 import { JourneyProgress, fmtDay } from "@/components/TrackJourney";
 import { trackingUrl } from "@/utils/trackingLink";
-import { orderWindows, orderEtaWindow, isFastRegion, addrFromOrder, parseDeliveryDate } from "@/lib/deliveryEta";
+import { orderWindows, orderEtaWindow, isLateBy, lateWindow, addrFromOrder, parseDeliveryDate } from "@/lib/deliveryEta";
 
 // ── date helpers (self-contained so the modal can be reused anywhere) ──
 function parseSheetDate(input) {
@@ -93,13 +93,13 @@ export default function TrackSheet({
   );
 
   const orderDate = parseSheetDate(getOrderDateValue(trackOrder));
-  // Region decides the window; outside the fast-lane regions we show only the
-  // day range (no calendar dates).
+  // The place decides the days (lib/deliveryEta.js).
   const orderAddr = addrFromOrder(trackOrder);
-  const fastRegion = isFastRegion(orderAddr);
   const placedMs = orderDate ? orderDate.getTime() : 0;
   const regionWin = orderWindows(orderAddr, placedMs);
-  const estWin = orderEtaWindow({ placedMs, addr: orderAddr, express: isFaster });
+  const planned = orderEtaWindow({ placedMs, addr: orderAddr, express: isFaster, setMs: parseDeliveryDate(trackOrder).ms });
+  const late = !delivered && isLateBy(planned.by);
+  const estWin = late ? lateWindow() : orderEtaWindow({ placedMs, addr: orderAddr, express: isFaster }); // late: 1–2 days from today
   const [minDays, maxDays] = isFaster ? regionWin.faster : regionWin.standard;
   // The journey's window wins, so this matches the order page and tracking site.
   const jo = journey?.order;
@@ -413,29 +413,18 @@ export default function TrackSheet({
             <span>
               {delivered ? (
                 <>Delivered within the estimated window — as promised.</>
-              ) : setDate.ms > 0 ? (
+              ) : setDate.ms > 0 && !late ? (
                 <>
                   New delivery date: <strong>{fmtDate(new Date(setDate.ms))}</strong>.{" "}
                   {setDate.note || "Your parcel needs a little more time."}
                 </>
               ) : (
                 <>
-                  {fastRegion ? (
-                    <>
-                      Estimated delivery{" "}
-                      <strong>
-                        {fmtDate(estFrom)} – {fmtDate(estTo)}
-                      </strong>
-                      . {isFaster ? "Express" : "Standard"} orders usually arrive
-                      within {minDays}–{maxDays} days as estimated.
-                    </>
-                  ) : (
-                    <>
-                      {isFaster ? "Express" : "Standard"} delivery · reaches you
-                      in <strong>{minDays}–{maxDays} days</strong> from your
-                      order date.
-                    </>
-                  )}
+                  Estimated delivery{" "}
+                  <strong>
+                    {fmtDate(estFrom)} – {fmtDate(estTo)}
+                  </strong>
+                  . {isFaster ? "Express" : "Standard"} delivery here takes {minDays}–{maxDays} days.
                 </>
               )}
             </span>

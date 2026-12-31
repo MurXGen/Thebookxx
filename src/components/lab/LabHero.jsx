@@ -50,6 +50,9 @@ export default function LabHero({ rating, shelves, titleCount, banner, children 
 
   return (
     <section className="lh" id="hs-top">
+      {/* New Year: the first thing on the page */}
+      {banner}
+
       <div className="lh-copy">
         <h1 className="lh-title">
           <span className="lh-line">Buy Books Online in India,</span> <span className="lab-mark">Starting at ₹1</span>
@@ -99,8 +102,6 @@ export default function LabHero({ rating, shelves, titleCount, banner, children 
           </li>
         </ul>
       </div>
-
-      {banner}
 
       {/* The shelf: pick a tab, the books on it change. */}
       <div className="ls" data-shelf={shelf.key}>

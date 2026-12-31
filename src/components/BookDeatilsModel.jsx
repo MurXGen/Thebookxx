@@ -70,7 +70,8 @@ import LiveOrdersStrip from "./LiveOrdersStrip";
 import PdpWhatsApp from "./UI/PdpWhatsApp";
 import { shareContent } from "./UI/ShareSheet";
 import { startOffer, PRICE_RISE, requestExtension } from "@/lib/offerTimer";
-import { isMaharashtraPin } from "./DeliveryCheckBar";
+import { daysFor } from "./lab/usePlace";
+import { ETA_WORDS } from "@/lib/deliveryEta";
 import PincodeBox from "./PincodeBox";
 import useInBrowser from "@/lib/useInBrowser";
 import DeliveryEtaStripe from "./DeliveryEtaStripe";
@@ -328,7 +329,7 @@ function useDeliveryPin() {
     const read = () => {
       try {
         const code = String(localStorage.getItem("delivery_pincode") || "").replace(/\D/g, "");
-        setPin(code.length === 6 ? { code, city: localStorage.getItem("delivery_city") || "" } : { code: "", city: "" });
+        setPin(code.length === 6 ? { code, city: localStorage.getItem("delivery_city") || "", state: localStorage.getItem("delivery_state") || "" } : { code: "", city: "" });
       } catch {
         /* ignore */
       }
@@ -497,7 +498,7 @@ export default function BookDetailsModal({ book: bookProp }) {
   }, [book]);
   const offerEnd = offerEndFor(book) || deviceEnd || null;
   const priceAfter = deviceEnd && price > 1 ? Math.min(price + PRICE_RISE, mrp || Infinity) : null;
-  const mh = pin.code && isMaharashtraPin(pin.code);
+  const place = daysFor({ pincode: pin.code, city: pin.city, state: pin.state });
   const freeDelivery = price >= FREE_DELIVERY_MIN;
 
   // Bundle add: skips a second ₹1 book (one per order) and anything out of stock.
@@ -776,17 +777,17 @@ export default function BookDetailsModal({ book: bookProp }) {
         <section className="bp-promise" aria-label="Delivery and payment">
           <ul>
             <li>
-              {mh ? <Zap size={24} aria-hidden="true" /> : <Truck size={24} aria-hidden="true" />}
+              {place.local ? <Zap size={24} aria-hidden="true" /> : <Truck size={24} aria-hidden="true" />}
               <span>
                 {pin.code ? (
                   <>
-                    <b>{mh ? "1–5 days" : "4–9 days"}</b>
+                    <b>{place.std}</b>
                     <small>to {pin.city || pin.code}</small>
                   </>
                 ) : (
                   <>
-                    <b>4–9 days</b>
-                    <small>delivery across India</small>
+                    <b>{place.std}</b>
+                    <small>some places 4–12 days</small>
                   </>
                 )}
               </span>
@@ -1081,7 +1082,7 @@ export default function BookDetailsModal({ book: bookProp }) {
                 <Truck size={23} />
                 <span>
                   <b>Ships within a day</b>
-                  4–9 days across India, 1–5 days in Maharashtra. Faster delivery at checkout brings it to 1–6 days, 1–3 in Maharashtra.
+                  {ETA_WORDS.short}.
                 </span>
               </li>
               <li>

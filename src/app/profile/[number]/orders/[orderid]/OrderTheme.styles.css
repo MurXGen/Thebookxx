@@ -80,13 +80,7 @@
 .ordp .od-trk-city-btn { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0; border: 0; background: none; color: var(--ink); font-size: 16px; font-weight: 700; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; cursor: pointer; }
 /* Thunder and Faster: lightning behind the card */
 .ordp .od-eta2 { isolation: isolate; }
-.ordp .od-storm { position: absolute; z-index: -1; inset: 0; pointer-events: none; animation: odFlash 5s 1s infinite; }
-.ordp .od-storm svg { position: absolute; top: -4px; right: 25%; width: 62px; height: 134px; opacity: 0; animation: odBolt 5s 1s infinite; }
-.ordp .od-storm svg + svg { right: 52%; height: 104px; animation-delay: 1.18s; }
-.ordp .od-storm path { fill: none; stroke: var(--brand-400); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 /* Two quick strikes, then quiet */
-@keyframes odBolt { 0% { opacity: 0; } 1% { opacity: 1; } 4% { opacity: .15; } 6% { opacity: 1; } 16%, 100% { opacity: 0; } }
-@keyframes odFlash { 0% { background: transparent; } 1% { background: var(--brand-50); } 4% { background: transparent; } 6% { background: var(--brand-50); } 18%, 100% { background: transparent; } }
 
 /* ── Who it is for: one list, icon | label over value ── */
 .ordp .od-ct { display: block; }
@@ -246,7 +240,6 @@
 .ordp .od-notfound-actions { display: flex; flex-direction: column; align-items: center; gap: 8px; }
 
 @media (max-width: 480px) {
-  .ordp .od-storm svg + svg { display: none; }
   .ordp .od-eta2-kick { letter-spacing: -.02em; }
   .ordp .od-eta2 { padding-inline: 14px; }
   .ordp .od-eta2-row { gap: 10px; }
@@ -273,4 +266,4 @@
   .ordp .od-eta2 { padding: 20px 22px; }
   .ordp .od-eta2-txt > strong { font-size: 24px; }
 }
-@media (prefers-reduced-motion: reduce) { .ordp :is(.od-storm, .od-storm svg, .od-verify-ring) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ordp .od-verify-ring { animation: none; } }

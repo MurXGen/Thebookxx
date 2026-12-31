@@ -2,6 +2,7 @@
 //   GET /api/agent/order-link?books=bk-005:2,atomic-habits&name=…&phone=…&pincode=…&address=…
 // → { link, items: [{id,title,qty,price}], books_total, delivery, total_estimate,
 //     ready_for_payment, missing: [...], warnings: [...] }
+import { ETA_WORDS } from "@/lib/deliveryEta";
 import { parseBooksParam, buildOrderLink, cleanPhone } from "@/lib/agentOrder";
 import { getDeliveryCharge, getMinCheckoutAmount } from "@/utils/cartOffers";
 import { rateLimit, clientIp, tooMany } from "@/lib/rateLimit";
@@ -59,7 +60,7 @@ export async function GET(request) {
       missing,
       warnings,
       note:
-        "Totals are estimates before offers/coupons. Faster delivery (1–6 days) is off by default and can be added in the bag or on the payment step. In Delhi, Mumbai, Kolkata, Chennai, Bengaluru and Hyderabad the user can pick Thunder delivery (1 day before 12 noon IST, else 2 days; delivery charges refunded if late, unless the delay is on the customer's side). Faster and Thunder are online-only; full COD uses standard delivery (5–9 days).",
+        `Totals are estimates before offers/coupons. Standard delivery takes ${ETA_WORDS.standard}. Faster delivery (${ETA_WORDS.faster}) is off by default and can be added in the bag or on the payment step. In Delhi, Mumbai, Kolkata, Chennai, Bengaluru and Hyderabad the user can pick Thunder delivery (1 day before 12 noon IST, else 2 days; delivery charges refunded if late, unless the delay is on the customer's side). Faster and Thunder are online-only; full COD uses standard delivery (5–9 days).`,
     },
     { headers: { "Access-Control-Allow-Origin": "*" } },
   );

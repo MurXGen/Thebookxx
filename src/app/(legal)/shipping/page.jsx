@@ -9,11 +9,12 @@ import {
   RETURNS,
   mailto,
 } from "@/lib/policy";
+import { FAST_WINDOWS, LOCAL_WINDOWS, SLOW_WINDOWS, windowText } from "@/lib/deliveryEta";
 import { LegalGlance, LegalHead, LegalToc, legalLinks } from "@/components/legal/LegalBits";
 
 export const metadata = {
   title: "Shipping & Delivery Policy",
-  description: `Free delivery on orders from ₹${DELIVERY.freeMin} up to ₹1,000. Thunder 1–2 day delivery in ${THUNDER.citiesText} with a delivery-charge refund if we're late. Standard delivery in ${DELIVERY.standardDays}, Faster in ${DELIVERY.fasterDays}, Cash on Delivery across India.`,
+  description: `Free delivery on orders from ₹${DELIVERY.freeMin} up to ₹1,000. Thunder 1–2 day delivery in ${THUNDER.citiesText} with a delivery-charge refund if we're late. Standard delivery in 1–12 days depending on your pincode, Faster in 1–9, Cash on Delivery across India.`,
   alternates: { canonical: "https://thebookx.in/shipping" },
 };
 
@@ -25,13 +26,13 @@ const GLANCE = [
   },
   {
     icon: Clock,
-    title: `Standard: ${DELIVERY.standardDays}`,
-    text: `Packed in ${DELIVERY.processingDays}, then ${DELIVERY.standardDays} with the courier.`,
+    title: "Standard: from 1–5 days",
+    text: `${DELIVERY.standardDays}.`,
   },
   {
     icon: Zap,
-    title: `Faster: ${DELIVERY.fasterDays}`,
-    text: `Priority dispatch for ₹${DELIVERY.fasterPriority[0].fee}–₹${DELIVERY.fasterPriority[DELIVERY.fasterPriority.length - 1].fee} extra on eligible pincodes.`,
+    title: "Faster: from 1–3 days",
+    text: `${DELIVERY.fasterDays}. ₹${DELIVERY.fasterPriority[0].fee}–₹${DELIVERY.fasterPriority[DELIVERY.fasterPriority.length - 1].fee} extra on eligible pincodes.`,
   },
   {
     icon: CloudLightning,
@@ -101,34 +102,40 @@ export default function ShippingDeliveryPolicy() {
         <table className="legal-table">
           <thead>
             <tr>
-              <th>Option</th>
-              <th>Packing</th>
-              <th>With the courier</th>
+              <th>Where</th>
+              <th>Standard (incl. Cash on Delivery)</th>
+              <th>Faster</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td>Standard (incl. Cash on Delivery)</td>
-              <td>{DELIVERY.processingDays}</td>
-              <td>{DELIVERY.standardDays} (1–5 in Maharashtra)</td>
-            </tr>
-            <tr>
-              <td>Faster</td>
-              <td>Priority, usually same or next business day</td>
-              <td>{DELIVERY.fasterDays} (1–3 in Maharashtra)</td>
-            </tr>
+            {[
+              ["Maharashtra", LOCAL_WINDOWS],
+              ["Gujarat, Goa, Delhi, Hyderabad, Bengaluru", FAST_WINDOWS],
+              ["Rest of India", SLOW_WINDOWS],
+            ].map(([where, w]) => (
+              <tr key={where}>
+                <td>{where}</td>
+                <td>{windowText(w.standard)}</td>
+                <td>{windowText(w.faster)}</td>
+              </tr>
+            ))}
             <tr>
               <td>
                 <strong>Thunder</strong> ({THUNDER.citiesText} only)
               </td>
-              <td>Packed and booked the same day</td>
-              <td>
+              <td colSpan={2}>
                 {THUNDER.oneDay} if you order before {THUNDER.cutoff};{" "}
                 {THUNDER.twoDay} after {THUNDER.cutoff}
               </td>
             </tr>
           </tbody>
         </table>
+        <p>
+          Days count from your order and include packing. If you order after 12
+          noon, on a Saturday, a Sunday or a holiday, they count from the next
+          day. We don&apos;t deliver on Sundays. The bag and checkout show the exact
+          dates for your pincode.
+        </p>
         <p>
           <strong>Thunder delivery</strong> is our exclusive 1-day and 2-day
           service, sent by India Post 24 / 48 Speed Post. It&apos;s offered only

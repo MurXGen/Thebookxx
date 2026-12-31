@@ -1,3 +1,4 @@
+import { ETA_WORDS } from "@/lib/deliveryEta";
 import BrowsePage from "@/components/browse/BrowsePage";
 import { LegalHead } from "@/components/legal/LegalBits";
 
@@ -107,8 +108,8 @@ export default function ForAI() {
           <h2>Store rules</h2>
           <ul>
             <li>One ₹1 book per order. Orders with a ₹1 book need ₹199+ in books; other orders ₹149+. With a ₹1 book, delivery is ₹100 below ₹399, free ₹399–₹408, then a Handling &amp; Care fee (5% from ₹409, 10% above ₹1,000, max ₹159).</li>
-            <li>Standard delivery: 5–9 days, free from ₹249 (₹69 below).</li>
-            <li>Faster delivery: 1–6 days for a small extra. It is off by default; the user can add it in the bag or on the payment step.</li>
+            <li>Standard delivery: {ETA_WORDS.standard}; free from ₹249 (₹69 below).</li>
+            <li>Faster delivery, for a small extra: {ETA_WORDS.faster}. It is off by default; the user can add it in the bag or on the payment step.</li>
             <li>
               Thunder delivery: 1 day if ordered before 12 noon IST, 2 days after, in Delhi, Mumbai, Kolkata, Chennai,
               Bengaluru and Hyderabad only. If it arrives after the promised date we refund the delivery charges, unless

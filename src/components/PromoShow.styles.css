@@ -47,14 +47,41 @@
 .gs-price s { font-size: 24px; font-weight: 600; color: #ffd2a8; text-decoration: line-through 2.5px #ff7a00; }
 .gs-price b { font: 800 46px/1 var(--lab-display), var(--font-poppins), sans-serif; letter-spacing: -.02em; color: #fff3e4; }
 
+/* A filmed scene (the two gifts): it fills the top of the sheet, words on the dark
+   shelves above, and melts into the sheet under the table */
+.gs-real .gs-film { position: relative; order: -1; width: 100%; height: min(114.6vw, 550px, 100dvh - 142px); margin-bottom: -20px; overflow: hidden; }
+.gs-film > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 100%; }
+.gs-film video { opacity: 0; transition: opacity .5s; }
+.gs-film video.on { opacity: 1; }
+.gs-film::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#1c0a02 2%, #1c0a02b3 20%, #1c0a0200 42% 90%, #1c0a02); }
+.gs-real .gs-tab { position: absolute; top: 0; left: calc(50% - 108px); }
+.gs-real .gs-words { position: absolute; top: 46px; left: 0; right: 0; min-height: 0; margin: 0; }
+.gs-real .gs-foot { position: relative; padding-top: 6px; }
+
+/* Two speeds to pick from (Express and Thunder) */
+.gs-two .gs-words { min-height: 0; }
+.gs-two .gs-stage { height: clamp(130px, 27dvh, 240px); }
+.gs-opts { display: grid; gap: 10px; padding: 12px 16px 0; }
+.gs .gs-opts button { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 68px; padding: 10px 14px; border: 0; border-radius: 18px; background: rgba(255, 226, 196, .1); box-shadow: inset 0 0 0 1px rgba(255, 214, 170, .24); color: #fff3e4; font: inherit; text-align: left; cursor: pointer; transition: background .2s, box-shadow .2s; }
+.gs .gs-opts [aria-checked="true"] { background: rgba(255, 138, 15, .24); box-shadow: inset 0 0 0 2.5px #ff8a0f; }
+.gs-opts svg { flex: none; color: #ff9d3f; }
+.gs-opts span { display: grid; gap: 2px; min-width: 0; }
+.gs-opts b { font-size: 17px; font-weight: 700; line-height: 1.25; }
+.gs-opts small { font-size: 15px; font-weight: 500; line-height: 1.3; color: #ffd9b8; }
+.gs-opts .gs-cost { flex: none; margin-left: auto; justify-items: end; }
+.gs-cost b { font: 800 21px/1.2 var(--lab-display), var(--font-poppins), sans-serif; white-space: nowrap; }
+.gs-cost s { margin-right: 3px; font-size: 16px; font-weight: 600; color: #e0b893; text-decoration: line-through 1.5px #ff7a00; }
+
 /* Claim big, skip small */
 .gs-foot { padding: 16px 16px calc(14px + env(safe-area-inset-bottom)); }
 .gs .gs-claim { position: relative; display: block; width: 100%; min-height: 64px; overflow: hidden; border: 0; border-radius: 18px; background: #ff8a0f; color: #1f1206; font: 700 21px/1.2 var(--lab-display), var(--font-poppins), sans-serif; cursor: pointer; animation: gsPulse 2.4s ease-in-out infinite; }
-.gs-claim span { position: relative; z-index: 1; }
+.gs-claim span { position: relative; z-index: 1; display: inline-flex; align-items: center; justify-content: center; gap: 10px; }
+.gs-claim svg { flex: none; animation: gsGo 1.6s ease-in-out infinite; }
 .gs-claim::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 34%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .55), transparent); transform: translateX(-130%); animation: gsSweep 2.4s ease-in-out infinite; }
 .gs .gs-skip { display: block; min-height: 44px; margin: 4px auto 0; padding: 0 20px; border: 0; background: none; color: #ffd9b8; font: inherit; font-size: 15px; font-weight: 500; cursor: pointer; }
 .gs button:focus-visible { outline: 3px solid #fff3e4 !important; outline-offset: -3px; }
 
+@keyframes gsGo { 0%, 100% { transform: none; } 50% { transform: translateX(7px); } }
 @keyframes gsGlow { 50% { opacity: .62; transform: scale(1.08); } }
 @keyframes gsShine { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 @keyframes gsStar { 0%, 100% { opacity: 0; transform: scale(.2) rotate(0); } 45% { opacity: 1; transform: rotate(40deg); } }
@@ -63,12 +90,18 @@
 
 @media (min-width: 600px) {
   .gs-back { place-items: center; padding: 16px; }
+  .gs-real .gs-film { height: min(493px, 100dvh - 174px); }
   .gs, .gs:focus, .gs:focus-visible { width: 430px; max-height: calc(100dvh - 32px); border-radius: 28px !important; }
 }
 /* The narrow outer screen of a fold phone */
 @media (max-width: 340px) {
   .gs-words b { font-size: 22px; }
   .gs-tab { width: 160px; }
+  .gs-real .gs-tab { left: calc(50% - 80px); }
+  .gs-real .gs-words { top: 38px; padding: 0 10px; }
+  .gs-real .gs-words b { font-size: 19px; }
+  .gs-real .gs-pill { margin-top: 4px; }
+  .gs-claim span { gap: 6px; }
   .gs-pill { padding: 8px 4px; font-size: 14px; gap: 5px; }
   .gs-when i { font-size: 15px; }
   .gs-usual { font-size: 14px; }
@@ -77,6 +110,12 @@
   .gs-l { left: 14px; }
   .gs-r { right: 12px; }
   .gs .gs-claim { font-size: 19px; }
+  .gs-opts { padding: 10px 12px 0; }
+  .gs .gs-opts button { gap: 8px; padding: 10px; }
+  .gs-opts button > svg { display: none; }
+  .gs-opts b { font-size: 15px; }
+  .gs-opts small { font-size: 14px; }
+  .gs-cost b { font-size: 18px; }
 }
 @media (max-height: 600px) {
   .gs-words { min-height: 84px; margin-top: 10px; }
@@ -85,6 +124,5 @@
 @media (prefers-reduced-motion: reduce) {
   .gs *, .gs *::before, .gs *::after { animation: none !important; transition: none !important; }
   .gs-star { opacity: .8; }
-  .gs-claim span { position: relative; z-index: 1; }
-.gs-claim::after { display: none; }
+  .gs-claim::after { display: none; }
 }

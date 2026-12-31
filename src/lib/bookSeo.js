@@ -2,6 +2,7 @@
 // crawlers get everything in the first HTML) and by the client page (so the
 // visible FAQ, rating and related lists match the structured data exactly).
 
+import { ETA_WORDS } from "@/lib/deliveryEta";
 import { books } from "@/utils/book";
 import { getReviewsByBook, getAverageRating } from "@/utils/reviews";
 import { BASE_FREE_BOOKMARKS } from "@/utils/orderRewards";
@@ -141,7 +142,7 @@ export function faqsOf(book) {
     },
     {
       q: `How fast is delivery for ${book.name}?`,
-      a: `Orders ship within a day. Most of India receives them in 4–9 days, Maharashtra in 1–5 days, and Faster delivery brings it to 1–6 days (1–3 in Maharashtra). In Delhi, Mumbai, Kolkata, Chennai, Bengaluru and Hyderabad, Thunder delivery gets it to you in 1–2 days, with your delivery charges refunded if it's late. ${freeLine}.`,
+      a: `Orders ship within a day. Standard delivery takes ${ETA_WORDS.standard}. Faster delivery takes ${ETA_WORDS.faster}. In Delhi, Mumbai, Kolkata, Chennai, Bengaluru and Hyderabad, Thunder delivery gets it to you in 1–2 days, with your delivery charges refunded if it's late. ${freeLine}.`,
     },
     {
       q: `Can I buy ${book.name} with Cash on Delivery?`,
@@ -214,7 +215,7 @@ export function bookJsonLd(book) {
         deliveryTime: {
           "@type": "ShippingDeliveryTime",
           handlingTime: { "@type": "QuantitativeValue", minValue: 0, maxValue: 1, unitCode: "DAY" },
-          transitTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 9, unitCode: "DAY" },
+          transitTime: { "@type": "QuantitativeValue", minValue: 1, maxValue: 12, unitCode: "DAY" },
         },
       },
     },

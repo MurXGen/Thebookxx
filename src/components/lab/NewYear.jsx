@@ -13,6 +13,13 @@ function left(s) {
   if (s > 60) return `${Math.floor(s / 60)} min ${two(s % 60)} sec`;
   return `${s} sec`;
 }
+// The clock in the banner: hours, minutes, seconds
+const parts = (s) => [
+  ...(s >= DAY ? [[Math.floor(s / DAY), "d"]] : []),
+  [two(Math.floor((s % DAY) / 3600)), "h"],
+  [two(Math.floor((s % 3600) / 60)), "m"],
+  [two(s % 60), "s"],
+];
 // How much of 2026 is crossed out: up to the middle of the 6, and through the
 // rest of it during the last day
 const cutAt = (s) => (s <= 0 ? 1 : 0.97 - 0.13 * Math.min(1, s / DAY));
@@ -30,10 +37,17 @@ function Crossing({ s, cut }) {
           <b>2026 is nearly done</b>
           {s ? (
             <span className="ny-time" key="time">
-              2027 in <em className={s <= 300 ? "near" : undefined}>{left(s)}</em>
+              2027 in{" "}
+              <em>
+                {parts(s).map(([n, u]) => (
+                  <i key={u}>{n}<small>{u}</small></i>
+                ))}
+              </em>
             </span>
           ) : (
-            <span key="first">Thanks for all the stories.</span>
+            <span className="ny-time" key="first">
+              2027 in <em>{["h", "m", "s"].map((u) => <i key={u}>--<small>{u}</small></i>)}</em>
+            </span>
           )}
         </p>
       </div>
@@ -92,7 +106,7 @@ const Still = () => (
   </div>
 );
 
-const WAIT = 10000; // the page loads in peace; the timer comes after this
+const WAIT = 1500; // after midnight: the page loads in peace, then the scene plays
 const loadScene = () => import("./NewYearScene");
 const buzz = (p) => {
   try {
@@ -100,8 +114,8 @@ const buzz = (p) => {
   } catch {}
 };
 
-// The New Year banner on the homepage, under the delivery facts: 2026 being crossed out, after ten
-// seconds the time to midnight (India time), then the last minute, 3-2-1, the
+// The New Year banner on the homepage, at the very top: 2026 being crossed out
+// with the time left to midnight (India time), then the last minute, 3-2-1, the
 // blast, and from then on the 2027 scene. before: was it still 2026 when the server made the page?
 export default function NewYear({ before = true }) {
   const box = useRef(null);
@@ -133,15 +147,15 @@ export default function NewYear({ before = true }) {
       const boom = s === 0 && last !== null && last <= 3 && !document.hidden;
       last = s;
       setNow((v) => (v.s === s ? v : { ...v, s, cut: cutAt(s), over: s === 0, boom }));
-      if (s > 0) timer = setTimeout(tick, s > DAY + 30 ? 20000 : (ms % 1000 || 1000) + 8);
+      if (s > 0) timer = setTimeout(tick, (ms % 1000 || 1000) + 8);
     };
     const back = () => !document.hidden && last && tick();
     document.addEventListener("visibilitychange", back);
     const rest = end - Date.now();
     // The line starts crossing 2026 out as soon as the page is ready
     const first = requestAnimationFrame(() => setNow((v) => ({ ...v, over: rest <= 0, cut: cutAt(rest / 1000) })));
-    // Nobody should miss the last minute because of the wait
-    const wait = test || (rest > 0 && rest < 70000) ? 0 : Math.max(0, WAIT - performance.now());
+    // The countdown starts at once
+    const wait = test || rest > 0 ? 0 : Math.max(0, WAIT - performance.now());
     timer = setTimeout(tick, wait);
     return () => {
       clearTimeout(timer);

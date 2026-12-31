@@ -1,8 +1,11 @@
 "use client";
 // Express at the offer price, shown in the bag for orders up to ₹999. Claiming
-// it ticks Faster delivery; skipping leaves the order on Standard.
+// it ticks Faster delivery; skipping leaves the order on Standard. When Thunder
+// reaches the shopper's pincode it's a second option, at its usual price.
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { AnimatePresence } from "framer-motion";
+import { Truck, Zap } from "lucide-react";
 import PromoShow, { clamp, drawSprite, FADE, TURN } from "@/components/PromoShow";
 import useInBrowser from "@/lib/useInBrowser";
 
@@ -94,39 +97,71 @@ function drawScene(ctx, imgs, t, W, H) {
   drawWatch(ctx, imgs.watch, t - 0.15, W / 2 + S * 0.27, H * 0.5, S * 0.72, alpha);
 }
 
-export default function ExpressOffer({ open, price, was, when, usual, onApply, onClose }) {
+// thunder: { price, when, plus } or null. plus = the standard charge that still
+// applies with it, when Express would have replaced that.
+// onApply("express" | "thunder")
+export default function ExpressOffer({ open, price, was, when, usual, thunder, onApply, onClose }) {
   const inBrowser = useInBrowser();
+  const [pick, setPick] = useState("express");
   if (!inBrowser) return null;
+  const speedy = !!thunder && pick === "thunder";
+  const options = thunder && (
+    <div className="gs-opts" role="radiogroup" aria-label="Delivery speed">
+      {[
+        { k: "express", Icon: Truck, name: "Express delivery", when, price, was },
+        { k: "thunder", Icon: Zap, name: "Thunder delivery", when: thunder.when, price: thunder.price, plus: thunder.plus },
+      ].map((o) => (
+        <button key={o.k} type="button" role="radio" aria-checked={pick === o.k} data-no-busy onClick={() => setPick(o.k)}>
+          <o.Icon size={24} aria-hidden="true" />
+          <span>
+            <b>{o.name}</b>
+            <small>Arrives {o.when}</small>
+          </span>
+          <span className="gs-cost">
+            <b>
+              {o.was > 0 && <s>₹{o.was}</s>} ₹{o.price}
+            </b>
+            {o.plus > 0 && <small>+ ₹{o.plus} delivery</small>}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
   return createPortal(
     <AnimatePresence>
       {open && (
         <PromoShow
           tab="Limited offer"
-          title={`Limited offer: Express delivery for ₹${price} instead of ₹${was}. Arrives ${when}${usual ? ` instead of ${usual} with standard delivery` : ""}.`}
+          title={`Limited offer: Express delivery for ₹${price} instead of ₹${was}. ${thunder ? `Or Thunder delivery for ₹${thunder.price}, arrives ${thunder.when}. Express arrives` : "Arrives"} ${when}${usual ? ` instead of ${usual} with standard delivery` : ""}.`}
           sheets={SHEETS}
           draw={drawScene}
           loop={LOOP}
           stillAt={1.5}
           words={
             <div>
-              <b>Express delivery</b>
+              <b>{thunder ? "Get your books sooner" : "Express delivery"}</b>
               {usual && (
                 <span className="gs-usual">
                   Standard <s>{usual}</s>
                 </span>
               )}
-              <span className="gs-pill gs-when">
-                Arrives <i>{when}</i>
-              </span>
+              {!thunder && (
+                <span className="gs-pill gs-when">
+                  Arrives <i>{when}</i>
+                </span>
+              )}
             </div>
           }
           stage={
-            <p className="gs-price">
-              <s>₹{was}</s> <b>₹{price}</b>
-            </p>
+            !thunder && (
+              <p className="gs-price">
+                <s>₹{was}</s> <b>₹{price}</b>
+              </p>
+            )
           }
-          claim={`Claim it at ₹${price}`}
-          onApply={onApply}
+          options={options}
+          claim={speedy ? `Add Thunder for ₹${thunder.price}` : thunder ? `Claim Express at ₹${price}` : `Claim it at ₹${price}`}
+          onApply={() => onApply(speedy ? "thunder" : "express")}
           onClose={onClose}
         />
       )}

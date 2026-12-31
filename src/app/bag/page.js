@@ -835,6 +835,7 @@ function BagContent() {
   const thunderOkBag = isThunderPincode(bagPin);
   const thunderActive = billFaster && billThunder && thunderOkBag;
   const thunderChargeBag = thunderCharge(standardDeliveryCharge, cartBooks);
+  const thunderExtraBag = Math.max(0, thunderChargeBag - standardDeliveryCharge);
   const bagThunderEta = thunderEta();
   // The faster-speed charge actually picked (Thunder or Faster).
   const fasterDeliveryCharge = thunderActive ? thunderChargeBag : regularFasterCharge;
@@ -1048,15 +1049,21 @@ function BagContent() {
     }, 60); // after the saved add-ons are read
     return () => clearTimeout(t);
   }, [expressOffer]);
-  const claimExpress = () => {
+  const claimExpress = (kind) => {
+    const thunder = kind === "thunder" && thunderOkBag;
     setShowExpress(false);
     setBillFaster(true);
-    setBillThunder(false);
-    trackOfferClaim("Express delivery offer");
-    trackEvent("express_offer_claimed", { cart_value: finalPayable });
-    showToast(`Faster delivery added for ₹${expressFee(totalDiscounted + walletTopUp)}. Pay online to keep it.`, "success");
+    setBillThunder(thunder);
+    trackOfferClaim(thunder ? "Thunder delivery" : "Express delivery offer");
+    trackEvent("express_offer_claimed", { cart_value: finalPayable, speed: thunder ? "thunder" : "express" });
+    showToast(
+      thunder
+        ? `Thunder delivery added for ₹${thunderExtraBag}. Pay online to keep it.`
+        : `Faster delivery added for ₹${expressFee(totalDiscounted + walletTopUp)}. Pay online to keep it.`,
+      "success",
+    );
     setTimeout(() => {
-      const el = document.querySelector(".bgt-fast");
+      const el = document.querySelector(thunder ? ".bgt-thd" : ".bgt-fast");
       if (!el) return;
       el.scrollIntoView({ behavior: "smooth", block: "center" });
       el.classList.add("bga-flash");
@@ -1381,7 +1388,7 @@ Thank you!
     const speed = !snap
       ? deliveryLabel
       : snap.thunder
-        ? `⚡ ${snap.thunderName || "Thunder"}`
+        ? `⚡ ${snap.thunderName || "Thunder"}${eta}`
         : snap.faster
           ? `Faster · ${windowText(days.faster)}${eta}`
           : `Standard · ${windowText(days.standard)}${eta}`;
@@ -1405,7 +1412,7 @@ Thank you!
         ].filter(Boolean);
 
     const orderMessage = [
-      `🛒 *New order · TheBookX*\n${orderId ? `🆔 ${orderId}\n` : ""}🕐 ${tgTime()}`,
+      `${opts.codAsk ? "💵 *COD approval needed · TheBookX*" : "🛒 *New order · TheBookX*"}\n${orderId ? `🆔 ${orderId}\n` : ""}🕐 ${tgTime()}`,
       tgCustomer(addressData),
       `📚 *Items (${count})*\n${itemsBlock}${qrLines ? `\n${qrLines}` : ""}`,
       extras.length || snap?.note
@@ -1417,7 +1424,11 @@ Thank you!
       `💰 *Total: ₹${grandTotal}*\n${snap ? `💳 ${opts.verifyButtons && !snap.advance ? "UPI · QR shown, not confirmed yet" : tgText(snapshotPayLine(snap, paymentType))}` : payLine}${
         snap?.codCollect > 0 ? `\n💵 *Collect at door: ₹${snap.codCollect}*` : ""
       }\n🚚 ${tgText(speed)}`,
-      opts.verifyButtons ? "Tap Passed once the payment is in, or Failed if it isn't." : "",
+      opts.codAsk
+        ? "Order is above the COD limit and the customer is waiting. Tap *Passed* to approve COD, or *Failed* to say no."
+        : opts.verifyButtons
+          ? `Tap Passed once the payment is in, or Failed if it isn't.${opts.afterCodAsk ? " They asked for COD first and now chose to pay online: ignore the older COD message." : ""}`
+          : "",
     ]
       .filter(Boolean)
       .join("\n\n");
@@ -1435,7 +1446,7 @@ Thank you!
       // (which owns the bot + webhook) reads `actionButtons` + `orderId` and
       // sends the message with the inline keyboard; a tap then sets the sheet
       // status to Processing (pass) or Unconfirmed (fail). See the client note.
-      ...(opts.verifyButtons
+      ...(opts.verifyButtons || opts.codAsk
         ? { actionButtons: "verify", orderId: addressData.orderId || "" }
         : {}),
     });
@@ -1837,6 +1848,13 @@ Thank you!
         was={expressOldPrice}
         when={etaWin.fastDates}
         usual={etaWin.stdDates}
+        thunder={
+          thunderOkBag && {
+            price: thunderExtraBag,
+            when: bagThunderEta.dateText,
+            plus: expressReplacesStandard(totalDiscounted + walletTopUp, hasOneRupeeItem) ? standardDeliveryCharge : 0,
+          }
+        }
         onApply={claimExpress}
         onClose={() => setShowExpress(false)}
       />
@@ -1942,7 +1960,7 @@ Thank you!
                 setBillFaster(on);
                 setBillThunder(on);
               }}
-              thunderFee={Math.max(0, thunderChargeBag - standardDeliveryCharge)}
+              thunderFee={thunderExtraBag}
               thunderDays={bagThunderEta.days}
               thunderDate={bagThunderEta.dateText}
               thunderAvailable={thunderOkBag}

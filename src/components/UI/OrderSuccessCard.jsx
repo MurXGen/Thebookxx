@@ -32,7 +32,7 @@ import { savedOk, updateOrderRow } from "@/utils/googleFormOrder";
 import { encodeAddonsField, BOOKMARK_UNIT } from "@/utils/addonsField";
 import { showToast } from "@/context/ToastContext";
 import ContactDetailsPrompt from "@/components/UI/ContactDetailsPrompt";
-import { etaRangeFor, fmtEtaDate, fmtEtaRange, getDeliveryEta } from "@/lib/deliveryEta";
+import { fmtEtaDate, fmtEtaRange, orderEtaWindow, placedFromOrderId, toIst } from "@/lib/deliveryEta";
 import { AppPromoCard } from "@/components/AppInstall";
 
 const slugify = (t) =>
@@ -297,9 +297,13 @@ export default function OrderSuccessCard({
     }
   };
 
-  // Expected arrival, the same dates as checkout and the order page.
+  // Expected arrival, the same dates as the order page.
   const regionAddr = { state: address.state, city: address.city, pincode: address.pincode };
-  const etaFor = (faster) => getDeliveryEta({ range: etaRangeFor({ ...regionAddr, faster }) });
+  const [seenMs] = useState(() => Date.now());
+  const etaFor = (faster) => {
+    const w = orderEtaWindow({ placedMs: placedFromOrderId(orderId) || seenMs, addr: regionAddr, express: faster });
+    return { from: toIst(w.from), to: toIst(w.by) };
+  };
   const datesFor = (faster) => {
     const e = etaFor(faster);
     return fmtEtaRange(e.from, e.to);

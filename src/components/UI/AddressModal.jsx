@@ -110,10 +110,12 @@ import DeliveryEtaStripe from "@/components/DeliveryEtaStripe";
 import { saveLastOrder } from "@/components/HomeResumeStrip";
 import { trackEvent } from "@/lib/ga";
 import { askNotifyPermission, copyUpiId } from "@/utils/upiApps";
+import { CodLimitSheet, CodRequest } from "@/components/UI/CodApproval";
+import { clearCodPending, codSignature, readCodPending, saveCodPending } from "@/utils/codPending";
 import { savePendingUpi, clearPendingUpi } from "@/utils/pendingUpi";
 import { rewardNote } from "@/utils/orderRewards";
 import { PAYMENT_PENDING_STATUS, markPaymentPending } from "@/lib/paymentPending";
-import { deliveryWindows, isFastRegion, windowText, etaRangeFor, getDeliveryEta, fmtEtaDate, fmtEtaRange, orderEtaWindow, placedFromOrderId, toIst } from "@/lib/deliveryEta";
+import { deliveryWindows, windowText, etaRangeFor, getDeliveryEta, fmtEtaDate, fmtEtaRange, orderEtaWindow, placedFromOrderId, toIst } from "@/lib/deliveryEta";
 import { isThunderPincode, thunderCharge, thunderEta, thunderDeliveryType } from "@/lib/thunderDelivery";
 
 // WhatsApp buttons on the UPI QR screen are hidden for now; the order page
@@ -809,6 +811,11 @@ export default function AddressModal({
   // Thunder on: "select" (payment card) or "place" (from the UPI QR screen).
   const [codSwitch, setCodSwitch] = useState(null);
   const codPlaceRef = useRef(false);
+  // COD above the limit: "limit" (offer ₹99 now) → "check" (bill) → "wait" for
+  // the team's approval → placed, or "no". See components/UI/CodApproval.
+  const [codAsk, setCodAsk] = useState("");
+  const [codAskOid, setCodAskOid] = useState("");
+  const codAskBefore = useRef(null); // speed + gift wrap to put back if they pay online
   // Gift wrap is prepaid-only: picking full COD with gift wrap on opens a
   // sheet ("select" = from the payment cards, "place" = from the UPI screen).
   const [giftCod, setGiftCod] = useState(null);
@@ -1066,41 +1073,44 @@ export default function AddressModal({
   // success card (which shows its own animated tick). No separate splash.
   // Called DIRECTLY (synchronously) from each success point so it always runs.
   const successHandedRef = useRef(false);
+  // What the success card shows for this order
+  const orderCtx = (oid, pay, pending) => ({
+    orderId: oid,
+    phone: String(phone || "").replace(/\D/g, "").slice(-10),
+    name,
+    // What they gave at checkout — the success card asks for any missing.
+    email: String(email || "").trim(),
+    altPhone: String(altPhone || "").replace(/\D/g, "").slice(-10),
+    address: { address, city, state, pincode },
+    books: (cartBooks || []).map((b) => ({
+      id: b.id,
+      name: b.name,
+      image: b.image,
+      qty: b.qty || 1,
+      price: b.discountedPrice,
+    })),
+    baseTotal:
+      pay === "COD"
+        ? codTotalWithFee
+        : pay === "ADV"
+          ? advanceOrderTotal
+          : upiTotalForFlow,
+    faster: fasterDelivery,
+    bookmarkQty,
+    freeBookmarks,
+    // Payment not verified yet: the success card shows its "Order placed ·
+    // processing in a few minutes" variant (no second loader).
+    pending,
+  });
   const finishToSuccess = (oidArg, payment, { pending = false } = {}) => {
     if (successHandedRef.current) return;
     successHandedRef.current = true;
     clearPendingUpi(); // order handed off: nothing to resume after a reload
+    clearCodPending();
     const digits = String(phone || "").replace(/\D/g, "").slice(-10);
     const oid = oidArg || placedOrderId || upiOrderRef || "";
     const pay = payment || paySel || "COD";
-    const ctx = {
-      orderId: oid,
-      phone: digits,
-      name,
-      // What they gave at checkout — the success card asks for any missing.
-      email: String(email || "").trim(),
-      altPhone: String(altPhone || "").replace(/\D/g, "").slice(-10),
-      address: { address, city, state, pincode },
-      books: (cartBooks || []).map((b) => ({
-        id: b.id,
-        name: b.name,
-        image: b.image,
-        qty: b.qty || 1,
-        price: b.discountedPrice,
-      })),
-      baseTotal:
-        pay === "COD"
-          ? codTotalWithFee
-          : pay === "ADV"
-            ? advanceOrderTotal
-            : upiTotalForFlow,
-      faster: fasterDelivery,
-      bookmarkQty,
-      freeBookmarks,
-      // Payment not verified yet: the success card shows its "Order placed ·
-      // processing in a few minutes" variant (no second loader).
-      pending,
-    };
+    const ctx = orderCtx(oid, pay, pending);
     // NOTE: do NOT clear the cart here — the bag early-returns an empty-bag view
     // when the cart is empty, which would unmount the success card before it can
     // show. The bag clears the cart when the success modal is dismissed instead.
@@ -1979,6 +1989,13 @@ export default function AddressModal({
   const checkoutOidRef = useRef("");
   const draftedOidsRef = useRef(new Set());
   const ensureCheckoutOid = () => {
+    // The same books they already asked COD for → that same order row, so
+    // paying ₹99 instead never makes a second order.
+    const asked = checkoutOidRef.current ? null : readCodPending();
+    if (asked && asked.sig === codSignature(cartBooks, fullAddress, pincode)) {
+      checkoutOidRef.current = asked.oid;
+      draftedOidsRef.current.add(asked.oid);
+    }
     if (!checkoutOidRef.current) checkoutOidRef.current = `ORD${Date.now()}`;
     return checkoutOidRef.current;
   };
@@ -2066,6 +2083,17 @@ export default function AddressModal({
     };
   };
 
+  const redeemCoupon = () => {
+    if (!appliedCoupon?.code || couponRedeemedRef.current) return;
+    couponRedeemedRef.current = true;
+    saveBagCoupon(null); // used up — don't carry it to the next order
+    fetch("/api/coupons", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "redeem", code: appliedCoupon.code }),
+    }).catch(() => {});
+  };
+
   const submitToGoogleForm = async (
     paymentType,
     isFaster = fasterDelivery,
@@ -2079,15 +2107,7 @@ export default function AddressModal({
     if (confirmed) setPlacedOrderId(orderId);
 
     // Count the coupon redemption once, only when the order is actually placed.
-    if (confirmed && appliedCoupon?.code && !couponRedeemedRef.current) {
-      couponRedeemedRef.current = true;
-      saveBagCoupon(null); // used up — don't carry it to the next order
-      fetch("/api/coupons", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "redeem", code: appliedCoupon.code }),
-      }).catch(() => {});
-    }
+    if (confirmed) redeemCoupon();
 
     // UPSERT: if a row for this checkout id was already written (a draft, or an
     // earlier method the shopper switched away from), UPDATE it in place instead
@@ -2494,16 +2514,16 @@ export default function AddressModal({
   };
 
   // Extra details for the shop's alerts.
-  const contactExtra = () => ({
+  const contactExtra = (isFaster = fasterDelivery) => ({
     state,
     altPhone,
     email,
     receiver: /^[6-9]\d{9}$/.test(recvNumber) ? recvNumber : "",
-    etaText: etaTextFor(fasterDelivery),
+    etaText: etaTextFor(isFaster),
   });
 
   // Sends the Telegram notification for a COD order (no WhatsApp redirect).
-  const notifyCODToTelegram = async (isFaster) => {
+  const notifyCODToTelegram = async (isFaster, opts) => {
     if (!notifyTelegram) return;
     try {
       const addressData = {
@@ -2514,7 +2534,7 @@ export default function AddressModal({
         address: fullAddress,
         district,
         area,
-        ...contactExtra(),
+        ...contactExtra(isFaster),
         fasterDelivery: isFaster,
         giftWrap,
         orderId: codConfirmRef.current?.oid || placedOrderId || "",
@@ -2530,7 +2550,7 @@ export default function AddressModal({
         );
         shortLink = await shortenUrl(link);
       }
-      await notifyTelegram(addressData, "COD", isFaster, giftWrap, shortLink);
+      await notifyTelegram(addressData, "COD", isFaster, giftWrap, shortLink, opts);
     } catch (e) {
       console.error("COD Telegram notification failed:", e);
     }
@@ -2570,7 +2590,7 @@ export default function AddressModal({
         fasterDelivery,
         giftWrap,
         "",
-        { verifyButtons: true },
+        { verifyButtons: true, afterCodAsk: codAskOid === oid },
       );
     } catch (e) {
       console.error("UPI QR Telegram (buttons) notification failed:", e);
@@ -2670,6 +2690,75 @@ export default function AddressModal({
     submitToGoogleForm("COD", isFaster, true, oid);
     notifyCODToTelegram(isFaster);
     triggerCODSuccess(isFaster, oid);
+  };
+
+  // ── COD above the limit: ask the team first ────────────────────────────────
+  const openCodCheck = () => {
+    if (!isFormValid()) {
+      setCodAsk("");
+      showToast(validationMessage(), "error");
+      return;
+    }
+    codAskBefore.current = { faster: fasterDelivery, thunder: thunderPick, gift: giftWrap || giftWrapSelected };
+    // COD ships Standard, without gift wrap (same as every COD order)
+    setFasterDelivery(false);
+    setThunderPick(false);
+    setGiftWrap(false);
+    setAdvanceMode(false);
+    setCodAsk("check");
+    trackEvent("cod_ask_opened", { amount: codStdTotal });
+  };
+  const leaveCodAsk = () => {
+    const b = codAskBefore.current;
+    if (b) {
+      setFasterDelivery(b.faster);
+      setThunderPick(b.thunder);
+      setGiftWrap(b.gift);
+    }
+    codAskBefore.current = null;
+    setCodAsk("");
+  };
+  const codOrder = () => ({
+    oid: codAskOid,
+    phone: String(phone || "").replace(/\D/g, "").slice(-10),
+    name,
+    address: [fullAddress, city, state, pincode].filter(Boolean).join(", "),
+    books: (cartBooks || []).map((b) => ({ id: b.id, name: b.name, qty: b.qty || 1, price: b.discountedPrice, image: typeof b.image === "string" ? b.image : b.image?.src || "" })),
+    bill: buildBillSnapshot("COD", false),
+  });
+  // The row is saved as Unconfirmed; the team's yes turns it into Processing.
+  const sendCodAsk = () => {
+    const oid = ensureCheckoutOid();
+    codConfirmRef.current = { oid, isFaster: false };
+    submitToGoogleForm("COD", false, false, oid);
+    notifyCODToTelegram(false, { codAsk: true });
+    persistLogin();
+    const ctx = orderCtx(oid, "COD", false);
+    saveCodPending({ ...codOrder(), oid, ctx, sig: codSignature(cartBooks, fullAddress, pincode) });
+    setCodAskOid(oid);
+    setCodAsk("wait");
+    trackEvent("cod_ask_sent", { amount: codTotalWithFee });
+  };
+  const codAskAnswered = (a) => {
+    if (a === "no") {
+      clearCodPending();
+      // A rejected row is closed: the next try is a new order.
+      checkoutOidRef.current = "";
+      setCodAsk("no");
+      return;
+    }
+    trackPurchase({ cartItems: cartBooks, totalAmount: netPayable, paymentId: codAskOid });
+    redeemCoupon();
+    setCodAsk("");
+    setShowPaySelect(false);
+    triggerCODSuccess(false, codAskOid);
+  };
+  const codAskToAdvance = () => {
+    const asked = readCodPending();
+    if (asked) saveCodPending({ ...asked, switched: true });
+    leaveCodAsk();
+    setPaySel("ADV");
+    beginPayment("ADV");
   };
 
   // Chose a specific UPI app (Paytm / PhonePe / GPay / Other) → log the order
@@ -3683,7 +3772,7 @@ export default function AddressModal({
                   <span className="dtype-head">Delivery type</span>
                   {/* Current delivery type — a highlighted stripe above Faster
                       delivery so shoppers always see the included standard option
-                      (free, 4–9 days). Dims when Faster is the active choice. */}
+                      (free). Dims when Faster is the active choice. */}
                   <button
                     type="button"
                     role="radio"
@@ -3937,15 +4026,10 @@ export default function AddressModal({
                   {/* Cash on Delivery — unavailable with Faster delivery */}
                   <button
                     type="button"
-                    aria-disabled={codBlocked}
                     onClick={() => {
                       if (codBlocked) {
-                        setPaySel(defaultPaySel());
-                        showToast(
-                          `Pay ₹${codAdvanceAmount} now and the rest at delivery, or pay online in full.`,
-                          "info",
-                          { title: `Cash on Delivery isn't available on orders of ₹${COD_MAX_ORDER}+` },
-                        );
+                        setCodAsk("limit");
+                        trackEvent("cod_limit_shown", { amount: codStdTotal });
                         return;
                       }
                       if (fasterDelivery) {
@@ -3983,7 +4067,7 @@ export default function AddressModal({
                       <span className="pay-perks">
                         {codBlocked ? (
                           <span className="pay-perk pay-perk-ic pay-perk-red">
-                            Not available on orders of ₹{COD_MAX_ORDER}+ · Pay ₹{codAdvanceAmount} now instead
+                            Needs our approval above ₹{COD_MAX_ORDER - 1}
                           </span>
                         ) : fasterDelivery ? (
                           <span className="pay-perk pay-perk-ic pay-perk-red">
@@ -4011,21 +4095,6 @@ export default function AddressModal({
                       {paySel === "COD" && <Check size={13} strokeWidth={3} />}
                     </span>
                   </button>
-                  {codBlocked && (
-                    <a
-                      className="pm2-cod-ask"
-                      href={`https://wa.me/917710892108?text=${encodeURIComponent(
-                        `Hi TheBookX, I'd like Cash on Delivery for my order of ₹${codStdTotal}` +
-                          ` (${codBookCount} book${codBookCount === 1 ? "" : "s"})` +
-                          `${name ? ` — ${name}` : ""}${pincode ? `, pincode ${pincode}` : ""}. Can you allow COD?`,
-                      )}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => trackEvent("cod_ask_whatsapp", { amount: codStdTotal })}
-                    >
-                      Really need Cash on Delivery? <b>Ask us on WhatsApp</b>
-                    </a>
-                  )}
                 </div>
 
                 {/* More books like the ones in the bag — 2-row scrolling grid,
@@ -5525,6 +5594,36 @@ export default function AddressModal({
           </AnimatePresence>,
           document.body,
         )}
+      </Fragment>
+
+      {/* ========== COD above the limit ========== */}
+      <Fragment key="cod-ask">
+        {codAsk === "limit" ? (
+          <CodLimitSheet
+            limit={COD_MAX_ORDER}
+            advance={codAdvanceAmount}
+            atDoor={advanceAtDoor}
+            fee={codFeeStd}
+            onAdvance={codAskToAdvance}
+            onAsk={openCodCheck}
+            onClose={() => setCodAsk("")}
+          />
+        ) : codAsk ? (
+          <CodRequest
+            stage={codAsk}
+            order={codOrder()}
+            advance={codAdvanceAmount}
+            dropped={[
+              codAskBefore.current?.faster && (codAskBefore.current.thunder ? tEta.name : "Faster delivery"),
+              codAskBefore.current?.gift && "Gift wrap",
+            ].filter(Boolean)}
+            onSend={sendCodAsk}
+            onAnswer={codAskAnswered}
+            onAdvance={codAskToAdvance}
+            onLater={() => window.location.assign(`/profile/${String(phone || "").replace(/\D/g, "").slice(-10)}/orders/${encodeURIComponent(codAskOid)}`)}
+            onClose={leaveCodAsk}
+          />
+        ) : null}
       </Fragment>
 
       {/* ========== Gift wrap needs a prepaid / ₹99-advance order ========== */}
@@ -7067,7 +7166,6 @@ export function CODSuccessModal({
   // The same dates as the bag, checkout and the order page. An invoice opened
   // later counts from the day the order was placed.
   const destAddr = { state: address, city: `${city || ""} ${address || ""}`, pincode };
-  const fastRegion = isFastRegion(destAddr);
   const [openedMs] = useState(() => Date.now());
   const placedMs = placedFromOrderId(orderRefIn) || openedMs;
   const etaWinOf = (express) => orderEtaWindow({ placedMs, addr: destAddr, express });
@@ -7176,7 +7274,7 @@ export function CODSuccessModal({
     const itemsList = (cartBooks || [])
       .map((b, i) => `${i + 1}. ${b.name} × ${b.qty}`)
       .join("\n");
-    const msg = ` My TheBookX order is confirmed!\n\n ${fastRegion ? `Delivery by ${deliveryByDate}` : `Delivery within ${winStart}–${winEnd} days`}\n ${name}, ${address}, ${city} - ${pincode}\n\nItems:\n${itemsList}\n\nTotal: ₹${totalAmount}\n\nShop books from ₹1 https://thebookx.in`;
+    const msg = ` My TheBookX order is confirmed!\n\n Delivery by ${deliveryByDate}\n ${name}, ${address}, ${city} - ${pincode}\n\nItems:\n${itemsList}\n\nTotal: ₹${totalAmount}\n\nShop books from ₹1 https://thebookx.in`;
     if (navigator.share) {
       navigator
         .share({ title: "My TheBookX order", text: msg })
@@ -7424,18 +7522,12 @@ export function CODSuccessModal({
                           one card for a single, consistent delivery block. */}
                       <div className="ok-eta-group">
                         <strong className="ok-eta-title">
-                          {fastRegion
-                            ? `Arriving ${deliveryRange}`
-                            : `Arriving within ${winStart}–${winEnd} days`}
+                          Arriving {deliveryRange}
                         </strong>
 
                         <div className="ok-eta-meta">
-                          {fastRegion && (
-                            <>
-                              <span className="ok-eta-sub">{deliveryWindow}</span>
-                              <span className="ok-eta-mdot">·</span>
-                            </>
-                          )}
+                          <span className="ok-eta-sub">{deliveryWindow}</span>
+                          <span className="ok-eta-mdot">·</span>
                           <span
                             className={`ok-badge${localFaster ? " fast" : ""}`}
                           >
@@ -7449,15 +7541,7 @@ export function CODSuccessModal({
                           <div className="ok-upgrade">
                             <span className="ok-upgrade-txt">
                               <Zap size={13} />{" "}
-                              {fastRegion ? (
-                                <>
-                                  Faster by <b>{fasterRangeStr}</b> · {windowText([fasterWin.min, fasterWin.max])}
-                                </>
-                              ) : (
-                                <>
-                                  Faster · <b>{windowText([fasterWin.min, fasterWin.max])}</b>
-                                </>
-                              )}
+                              Faster by <b>{fasterRangeStr}</b> · {windowText([fasterWin.min, fasterWin.max])}
                             </span>
                             <button
                               type="button"
@@ -7482,9 +7566,7 @@ export function CODSuccessModal({
                           <Info size={15} />
                           <span className="ok-present-body">
                             <strong>
-                              {fastRegion
-                                ? `Be available on ${deliveryRange}`
-                                : `Be available over the next ${winEnd} days`}
+                              Be available on {deliveryRange}
                             </strong>
                             <span className="ok-present-desc">
                               Please be at this address to receive your order.
@@ -7495,7 +7577,7 @@ export function CODSuccessModal({
                                 onClick={() => {
                                   const msg = `Hi TheBookX, I need a different delivery date for my order.${
                                     orderRef ? `\n\nOrder ID: ${orderRef}` : ""
-                                  }\nName: ${name || ""}\nPhone: +91 ${phone || ""}\nCurrent window: ${fastRegion ? deliveryRange : `${winStart}–${winEnd} days`}`;
+                                  }\nName: ${name || ""}\nPhone: +91 ${phone || ""}\nCurrent window: ${deliveryRange}`;
                                   window.open(
                                     `https://wa.me/917710892108?text=${encodeURIComponent(msg)}`,
                                     "_blank",
@@ -7802,9 +7884,7 @@ export function CODSuccessModal({
 
                     <div className="rcpt-eta-line">
                       {fasterDelivery ? <Zap size={12} /> : <Truck size={12} />}
-                      {fastRegion
-                        ? `Est. delivery ${deliveryRange} · ${deliveryWindow}`
-                        : `Est. delivery within ${winStart}–${winEnd} days`}
+                      Est. delivery {deliveryRange} · {deliveryWindow}
                     </div>
 
                     <div className="rcpt-barcode" aria-hidden="true" />

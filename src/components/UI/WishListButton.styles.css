@@ -12,11 +12,3 @@
   cursor: pointer;
   z-index: 5;
 }
-
-.ripple {
-  position: absolute;
-  inset: 0;
-  background: rgba(255, 0, 0, 0.25);
-  border-radius: 50%;
-  z-index: 1;
-}

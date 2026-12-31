@@ -11,6 +11,8 @@ import RegisterSW from "@/components/RegisterSW";
 // import SplashScreen from "@/components/UI/SplashScreen"; // splash paused
 import GlobalHaptics from "@/components/UI/GlobalHaptics";
 import ClickFeedback from "@/components/UI/ClickFeedback";
+import ArrowSlide from "@/components/UI/ArrowSlide";
+import CodResume from "@/components/UI/CodResume";
 import ImageShimmer from "@/components/ImageShimmer";
 import PhonePasteFix from "@/components/PhonePasteFix";
 import ShareSheetHost from "@/components/UI/ShareSheet";
@@ -307,6 +309,7 @@ export default function RootLayout({ children }) {
               {/* Tap feedback: top bar on navigation + spinner on busy buttons */}
               <Suspense fallback={null}>
                 <ClickFeedback />
+                <ArrowSlide />
           <ImageShimmer />
               </Suspense>
               {/* Pasted phone numbers (+91 / 0 / spaces) → clean 10 digits, in every number box */}
@@ -317,6 +320,8 @@ export default function RootLayout({ children }) {
               {process.env.SITE_ROLE !== "admin" && <PwaPushAsk />}
               {/* First visit (home / book page): free delivery + bookmarks gift */}
               {process.env.SITE_ROLE !== "admin" && <GiftOfferPrompt />}
+              {/* A COD request waiting for our yes / no */}
+              {process.env.SITE_ROLE !== "admin" && <CodResume />}
               <AnalyticsTracker />
               {/* Monsoon rain effect — temporarily disabled. Re-enable by
                   uncommenting the line below. */}

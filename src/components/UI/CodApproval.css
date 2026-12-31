@@ -1,0 +1,77 @@
+/* COD above the limit: sheet + full screen ("Marker" theme), drawn in <body> */
+.cda, .cda :is(button, p, a, b, small, dt, dd, li, span) { font-family: var(--lab-sans), system-ui, sans-serif; }
+.cda { --green: #0f7049; color: var(--brand-900); }
+.cda *, .cda *::before { box-sizing: border-box; }
+.cda :is(h2, h3, p, ol, ul, dl, dd) { margin: 0; padding: 0; list-style: none; }
+.cda :is(h2, h3), .cda h2 span { font-family: var(--lab-display), system-ui, sans-serif; font-weight: 700; letter-spacing: -.03em; color: var(--brand-900); }
+.cda button { cursor: pointer; }
+.cda :is(a, button):focus-visible { outline: 3px solid var(--brand-900); outline-offset: 2px; }
+.cda-mark { position: relative; display: inline-block; isolation: isolate; white-space: nowrap; padding: 0 .14em; }
+.cda-mark::before { content: ""; position: absolute; z-index: -1; inset: .06em 0 0; background: var(--brand-500); clip-path: polygon(1.2% 4%, 100% 0, 98.8% 95%, 0 100%); }
+
+.cda-back { position: fixed; inset: 0; z-index: 2147483200; display: flex; align-items: flex-end; justify-content: center; background: rgba(31, 18, 6, .56); }
+.cda-sheet { position: relative; width: 100%; max-width: 560px; max-height: 94dvh; overflow-y: auto; padding: 24px 20px calc(20px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; background: #fff; }
+.cda-x { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 14px; background: var(--brand-100); color: var(--brand-900); }
+.cda-sheet h2 { padding-right: 50px; font-size: clamp(22px, 6.2vw, 28px); line-height: 1.22; }
+.cda-sheet > p { margin-top: 10px; font-size: 17px; line-height: 1.4; color: var(--brand-800); }
+.cda-split { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 18px; padding: 16px 12px; border-radius: 18px; background: var(--brand-100); }
+.cda-split span { font-size: 16px; text-align: center; }
+.cda-split b { display: block; font-family: var(--lab-display), system-ui, sans-serif; font-size: 30px; line-height: 1.15; letter-spacing: -.03em; }
+.cda-split i { font-size: 26px; font-style: normal; font-weight: 700; }
+.cda .cda-save { display: flex; align-items: center; justify-content: center; gap: 7px; font-weight: 700; color: var(--green); }
+.cda-main, .cda-alt { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 56px; border: 0; border-radius: 16px; font-size: 18px; font-weight: 700; color: var(--brand-900); }
+.cda-main { background: var(--brand-500); }
+.cda-sheet .cda-main { margin-top: 18px; }
+.cda-alt { border: 2px solid var(--brand-300); background: #fff; font-size: 17px; }
+.cda-sheet .cda-alt { flex-direction: column; gap: 1px; margin-top: 10px; padding: 9px 12px; }
+.cda-alt small { font-size: 15px; font-weight: 500; color: var(--brand-800); }
+
+.cda-page { position: fixed; inset: 0; z-index: 2147483200; display: flex; flex-direction: column; background: #fff; }
+.cda-page header { display: flex; align-items: center; gap: 4px; min-height: 58px; padding: 5px max(8px, calc(50vw - 296px)); background: var(--brand-100); }
+.cda-page header button { display: grid; place-items: center; width: 48px; height: 48px; border: 0; background: none; color: inherit; }
+.cda-page header b { font-size: 18px; font-weight: 700; }
+.cda-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.cda-top { padding: 10px max(20px, calc(50vw - 280px)) 24px; background: var(--brand-100); }
+.cda-top h2 { font-size: clamp(27px, 7.6vw, 38px); line-height: 1.14; }
+.cda-top p { margin-top: 9px; font-size: 17px; line-height: 1.42; color: var(--brand-800); }
+.cda-top:is(.is-wait, .is-no) { text-align: center; }
+.cda-ic { position: relative; display: grid; place-items: center; width: 80px; height: 80px; margin: 6px auto 16px; border-radius: 26px; background: var(--brand-500); }
+.is-no .cda-ic { background: #fff; color: #b3261e; }
+/* the clock turns on its own hand */
+.is-wait .cda-ic svg { transform-origin: 50% 50%; animation: cdaTick 6s linear infinite; }
+@keyframes cdaTick { to { transform: rotate(360deg); } }
+.cda-steps { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 22px !important; font-size: 15px; font-weight: 600; line-height: 1.25; }
+.cda-steps::before { content: ""; position: absolute; top: 14px; left: 17%; right: 17%; border-top: 3px dotted var(--brand-400); }
+.cda-steps li { position: relative; display: grid; justify-items: center; align-content: start; gap: 7px; }
+.cda-steps i { display: grid; place-items: center; width: 31px; height: 31px; border: 3px solid var(--brand-300); border-radius: 50%; background: #fff; }
+.cda-steps .done i { border-color: var(--green); background: var(--green); color: #fff; }
+.cda-steps .now i { border-color: var(--brand-500); }
+.cda-steps .now i::before { content: ""; width: 13px; height: 13px; border-radius: 50%; background: var(--brand-500); animation: cdaNow 1.4s ease-in-out infinite; }
+@keyframes cdaNow { 50% { transform: scale(.45); } }
+.cda-in { padding: 20px max(20px, calc(50vw - 280px)) 26px; }
+.cda-in h3 { font-size: 21px; }
+.cda-note { margin-bottom: 18px !important; padding: 12px 14px; border-radius: 14px; background: var(--brand-50); font-size: 16px; line-height: 1.4; }
+.cda-books li { display: flex; align-items: center; gap: 13px; padding: 10px 0; font-size: 16px; line-height: 1.3; }
+.cda-books img { flex: none; width: 44px; height: 64px; object-fit: cover; border-radius: 3px 6px 6px 3px; background: var(--brand-50); }
+.cda-books span { flex: 1; min-width: 0; }
+.cda-books small { font-size: 15px; font-weight: 700; }
+.cda-books b { font-weight: 700; }
+.cda-bill { margin-top: 10px !important; padding-top: 10px !important; border-top: 2px dashed var(--brand-300); }
+.cda-bill div { display: flex; justify-content: space-between; gap: 14px; padding: 5px 0; font-size: 16.5px; }
+.cda-bill dt { color: var(--brand-800); }
+.cda-bill dd { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cda-bill .less dd { color: var(--green); }
+.cda-bill .total { align-items: baseline; margin-top: 8px; padding-top: 13px; border-top: 2px solid var(--brand-900); font-size: 18px; }
+.cda-bill .total dt { font-weight: 700; color: inherit; }
+.cda-bill .total dd { font-family: var(--lab-display), system-ui, sans-serif; font-size: 26px; font-weight: 700; letter-spacing: -.03em; }
+.cda-addr { display: flex; gap: 11px; margin-top: 20px !important; font-size: 16px; line-height: 1.42; overflow-wrap: anywhere; }
+.cda-addr svg { flex: none; margin-top: 2px; }
+.cda-addr b { display: block; font-weight: 700; }
+.cda-oid { margin-top: 16px !important; font-size: 15px; color: var(--brand-800); }
+.cda-page footer { display: grid; gap: 10px; padding: 13px max(20px, calc(50vw - 280px)) calc(13px + env(safe-area-inset-bottom)); background: #fff; box-shadow: 0 -4px 22px rgba(60, 34, 8, .13); }
+.cda-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cda-two > * { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 50px; border: 0; border-radius: 15px; background: var(--brand-100); color: var(--brand-900); font-size: 16px; font-weight: 700; text-decoration: none; }
+.cda-two a { background: #e2f6e9; color: #0b4b27; }
+@media (min-width: 640px) { .cda-back { align-items: center; } .cda-sheet { border-radius: 26px; } }
+@media (max-width: 340px) { .cda-split { gap: 8px; } .cda-split b { font-size: 25px; } .cda-alt, .cda-main { font-size: 16px; } .cda-steps { font-size: 14px; } .cda-two > * { font-size: 15px; } }
+@media (prefers-reduced-motion: reduce) { .cda * , .cda *::before { animation: none !important; } }

@@ -1,7 +1,7 @@
 /* My QuickReads ("Marker" theme). Frame: components/account/, covers: .qcov in
    components/quickreads/QuickReadsSection.styles.css. Scoped to .mq. */
 .mq .acct-in { padding-bottom: 32px; }
-.mq.has-bag { padding-bottom: 180px; }
+.mq.has-bag { padding-bottom: 214px; }
 .mq h2 { font-size: clamp(23px, 2.4vw, 28px); font-weight: 700; line-height: 1.2; letter-spacing: -.03em; }
 .mq :is(ul, ol) { list-style: none; margin: 0; padding: 0; }
 .mq-load { display: grid; gap: 16px; padding: 26px 0; }
@@ -85,5 +85,5 @@ button.mq-plan:hover { background: var(--brand-400); }
   .mq .mq-list, .mq .mq-now { grid-template-columns: 1fr; }
   .mq-find-row { flex-direction: column; }
   .mq-num { flex: none; }
-  .mq-bag { bottom: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  .mq-bag { bottom: calc(110px + env(safe-area-inset-bottom, 0px)); }
 }

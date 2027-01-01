@@ -4428,6 +4428,24 @@ html:has(.my-orders-page.mo-glass) {
   .my-orders-page.mo-glass .sx-hscroll:not(.mid) { -webkit-mask-image: none; mask-image: none; }
 }
 
+/* Visitors and carts share one scroller. Their headings stay put while the bars
+   move, and one line marks the chosen hour in both. */
+.my-orders-page.mo-glass .vh-sync .sx-hscroll-in { padding-top: 0; }
+.my-orders-page.mo-glass .vh-pin { position: sticky; left: 0; z-index: 2; width: 100cqw; margin-bottom: 20px; pointer-events: none; }
+.my-orders-page.mo-glass .vh-pin-2 { margin-top: 20px; }
+.my-orders-page.mo-glass .vh-pin :is(.vh-h, .vh-legend) > span { background: var(--adm-surface); box-shadow: 0 0 0 4px var(--adm-surface); }
+.my-orders-page.mo-glass .vh-sync .vh-bars { position: relative; }
+.my-orders-page.mo-glass .vh-sync .vh-col.at { background: var(--adm-accent-soft); opacity: 1; }
+.my-orders-page.mo-glass .vh-sync .vh-x { z-index: 2; }
+.my-orders-page.mo-glass .vh-sync .vh-x span { background: var(--adm-surface); }
+.my-orders-page.mo-glass .vh-sync.mid .vh-line { bottom: 44px; }
+.my-orders-page.mo-glass .vh-line { position: absolute; top: 62px; bottom: 22px; z-index: 1; width: 0; margin-left: -1px; border-left: 2px dashed var(--brand-500); pointer-events: none; transition: left 0.18s ease; }
+.my-orders-page.mo-glass .vh-read { display: flex; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-top: 14px; padding: 11px 14px; border-radius: 12px; background: var(--adm-surface-2); font-size: 14px; line-height: 1.45; color: var(--adm-ink-2); }
+.my-orders-page.mo-glass .vh-read b { color: var(--adm-ink-1); font-variant-numeric: tabular-nums; }
+.my-orders-page.mo-glass .vh-read > b { flex: none; }
+.my-orders-page.mo-glass .vh-read p { margin: 0; text-align: right; }
+@media (prefers-reduced-motion: reduce) { .my-orders-page.mo-glass .vh-line { transition: none; } }
+
 /* ==========================================================================
    Orders header v2 — calmer, grouped
    Row 1: status pills (scroll) · date dropdown

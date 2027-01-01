@@ -276,3 +276,13 @@
   .hm-table thead th { font-size: 11.5px; }
   .hm-table :is(th, td) { padding-left: 5px; }
 }
+
+/* Handling and packing */
+.hm-fees-t { margin-bottom: 16px !important; font-size: 14px; color: var(--adm-ink-3); }
+.hm-fees-t b { margin-right: 4px; font: 700 25px/1.25 var(--lab-display), var(--lab-sans), sans-serif; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--adm-ink-1); }
+.hm-fees .hm-bar-t i { transition: width 0.35s ease; }
+.hm-dates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: 420px; margin-bottom: 16px; }
+.hm-dates label { display: grid; gap: 5px; min-width: 0; font-size: 13.5px; font-weight: 600; color: var(--adm-ink-2); }
+.hm-dates input { width: 100%; min-width: 0; box-sizing: border-box; min-height: 44px; padding: 0 11px !important; border: 1px solid var(--adm-hairline); border-radius: 11px; background: var(--adm-surface-2); color: var(--adm-ink-1); font: 500 15px var(--lab-sans), sans-serif; color-scheme: light; }
+.mo-dark .hm-dates input { color-scheme: dark; }
+@media (prefers-reduced-motion: reduce) { .hm-fees .hm-bar-t i { transition: none; } }

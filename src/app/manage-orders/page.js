@@ -7,6 +7,8 @@ import { estimatePostage, fmtRs, RATES_EFFECTIVE } from "@/utils/indiaPostRates"
 import { personAgeOf } from "@/components/manage-orders/AgeGroupsCard";
 import { LiveNum } from "@/components/manage-orders/HomeHero";
 import { hourSlots, useCenterNow } from "@/components/manage-orders/centerNow";
+import VisitorsByHour, { HourAxis } from "@/components/manage-orders/HourVisitors";
+import FeesCard from "@/components/manage-orders/FeesCard";
 import { CustomersTab, FulfilmentTab, ProductsTab, SalesTab, TodoNow } from "@/components/manage-orders/HomeTabs";
 // The "To do now" box on Home. Hidden for now (28 Dec 2026): set to true to show it.
 const SHOW_TODO_NOW = false;
@@ -1695,7 +1697,6 @@ function An2Section({ title, sub, right, wide, range, className = "", children }
 
 // Store visitors by the hour they first landed (Timers tab), converted vs
 // not — a minimal stacked bar under "Orders by hour". Read-only.
-const visitsCache = new Map(); // days → { at, data }
 // Hourly analytics: Orders · Revenue · Visitors tabs. Bars grow in one after
 // another the first time the chart scrolls into view, then glide to new values
 // on every refresh instead of jumping.
@@ -1845,29 +1846,6 @@ function PhoneHero({ t, range }) {
   );
 }
 
-
-// Hour names under the bars, with the day named where it changes.
-function HourAxis({ slots, focus, isToday, className = "" }) {
-  const n = slots.length;
-  const from = slots[0];
-  return (
-    <div className={`td-hours-x sx-hours-x${isToday ? " days" : ""} ${className}`} aria-hidden="true">
-      {slots.map((h, i) => (
-        <span key={h} style={{ left: `${((i + 0.5) / n) * 100}%` }} className={`${h === focus ? "on" : ""}${(h - focus) % 2 ? " skip" : ""}`}>
-          {hourLabel((h + 24) % 24).replace(" ", "")}
-        </span>
-      ))}
-      {isToday &&
-        [["Yesterday", from <= -2 ? from : null], ["Today", 0], ["Tomorrow", n + from > 25 ? 24 : null]].map(([t, h]) =>
-          h == null ? null : (
-            <em key={t} style={{ left: `${((h - from) / n) * 100}%` }}>
-              {t}
-            </em>
-          ),
-        )}
-    </div>
-  );
-}
 
 function HourPanel({ hours, hoursRev, prevHours, prevRev, usual, isToday, hourNow, minNow, label, visitorDays }) {
   const [tab, setTab] = useState(() => {
@@ -2162,103 +2140,6 @@ function SxKvList({ title, info, rows, loading = false, bars = false, sub = "" }
   );
 }
 
-function VisitorsByHour({ days = 1 }) {
-  const [st, setSt] = useState({ days: 0, data: null, err: false });
-  useEffect(() => {
-    let stop = false;
-    const hit = visitsCache.get(days);
-    if (hit && Date.now() - hit.at < 120000) return;
-    let code = "";
-    try {
-      code = sessionStorage.getItem("admin_code") || localStorage.getItem("admin_code") || "";
-    } catch {}
-    fetch(`/api/admin/visits?days=${days}`, { headers: { "x-admin-code": code }, cache: "no-store" })
-      .then((r) => r.json())
-      .then((j) => {
-        if (stop) return;
-        if (!j?.ok) return setSt({ days, data: null, err: true });
-        visitsCache.set(days, { at: Date.now(), data: j });
-        setSt({ days, data: j, err: false });
-      })
-      .catch(() => !stop && setSt({ days, data: null, err: true }));
-    return () => {
-      stop = true;
-    };
-  }, [days]);
-  const mine = st.days === days;
-  const data = (mine && st.data) || visitsCache.get(days)?.data || null;
-  const err = mine && st.err && !data;
-
-  const hl = (h) => `${h % 12 === 0 ? 12 : h % 12} ${h < 12 ? "am" : "pm"}`;
-  const hours = data?.hours || [];
-  const top = Math.max(1, ...hours.map((x) => x.visits));
-  const peak = hours.reduce((bi, x, i, arr) => (x.visits > (arr[bi]?.visits || 0) ? i : bi), 0);
-  const rate = data?.visits ? Math.round((data.converted / data.visits) * 1000) / 10 : 0;
-  const nowH = new Date().getHours();
-  const slots = hourSlots(days === 1, nowH);
-  const prev = slots[0] < 0 ? data?.prev || [] : [];
-  const vTop = Math.max(top, ...prev.slice(slots[0]).map((x) => x.visits));
-  const focus = days === 1 ? nowH : peak;
-  const scRef = useCenterNow(`${days}|${focus}|${!!data}`);
-  return (
-    <div className="vh">
-      <div className="td-card-h td-hh vh-h">
-        <span>Visitors by hour{days === 1 ? " today" : ` · last ${days} days`}</span>
-        {data && (
-          <span className="td-hh-stats">
-            <b>{data.visits}</b> landed · <b>{rate}%</b> ordered
-          </span>
-        )}
-      </div>
-      {err ? (
-        <div className="vh-empty">Couldn’t load visitors from the Timers tab.</div>
-      ) : !data ? (
-        <div className="sx-skel-bars" role="status" aria-label="Loading visitors">
-          {Array.from({ length: 24 }, (_, i) => (
-            <i key={i} style={{ height: `${22 + ((i * 37) % 60)}%`, animationDelay: `${i * 40}ms` }} />
-          ))}
-        </div>
-      ) : (
-        <>
-          <div className="vh-legend">
-            <span><i className="vh-dot conv" /> Ordered <b>{data.converted}</b></span>
-            <span><i className="vh-dot not" /> Didn’t order <b>{data.visits - data.converted}</b></span>
-            {data.visits > 0 && <span className="vh-peak">Peak <b>{hl(peak)}</b></span>}
-          </div>
-          <div className={`sx-hscroll${days === 1 ? " mid" : ""}`} ref={scRef}>
-          <div className="sx-hscroll-in" style={{ "--n": slots.length }}>
-          <div className="vh-bars sx-grow-in" role="img" aria-label={`${data.visits} visitors, ${data.converted} ordered`}>
-            {slots.map((h, k) => {
-              const i = (h + 24) % 24;
-              const x = (h < 0 ? prev[i] : h > 23 ? null : hours[i]) || { visits: 0, converted: 0 };
-              const later = days === 1 && h > nowH;
-              const not = x.visits - x.converted;
-              return (
-                <span
-                  key={h}
-                  style={{ "--i": k }}
-                  className={`vh-col${later ? " later" : ""}${h < 0 ? " prev" : ""}${days === 1 && h === nowH ? " now" : ""}`}
-                  data-mid={h === focus ? "" : undefined}
-                  data-tip={later || (h < 0 && !data.prev) ? undefined : `${h < 0 ? "Yesterday, " : ""}${hl(i)} – ${hl((i + 1) % 24)}: ${x.visits} landed · ${x.converted} ordered · ${not} didn’t`}
-                >
-                  <span className="vh-stack" style={{ height: `${x.visits ? Math.max(6, (x.visits / vTop) * 100) : 0}%` }}>
-                    {not > 0 && <i className="not" style={{ flexGrow: not }} />}
-                    {x.converted > 0 && <i className="conv" style={{ flexGrow: x.converted }} />}
-                  </span>
-                </span>
-              );
-            })}
-          </div>
-          <HourAxis slots={slots} focus={focus} isToday={days === 1} className="vh-x" />
-          </div>
-          </div>
-        </>
-      )}
-      {data?.carts && <CartsByHour carts={data.carts} days={days} hl={hl} nowH={nowH} />}
-    </div>
-  );
-}
-
 // Order's state / city, tidied (trimmed, title-cased) so "karnataka " and
 // "Karnataka" group together.
 const tidyPlace = (v) =>
@@ -2445,167 +2326,6 @@ function GrossProfitSheet({ orders, title, total, onClose }) {
         </div>
       </div>
     </AdminSheet>
-  );
-}
-
-// Bags started per hour ("Abandoned Cart" tab), ordered vs still in the bag.
-function CartsByHour({ carts, days, hl, nowH }) {
-  const [selH, setSelH] = useState(null); // hour whose carts are listed below
-  const hours = carts.hours || [];
-  const top = Math.max(1, ...hours.map((x) => x.carts));
-  const peak = hours.reduce((bi, x, i, arr) => (x.carts > (arr[bi]?.carts || 0) ? i : bi), 0);
-  const open = carts.total - carts.converted;
-  const rate = carts.total ? Math.round((carts.converted / carts.total) * 1000) / 10 : 0;
-  const slots = hourSlots(days === 1, nowH);
-  const prev = slots[0] < 0 ? carts.prev || [] : [];
-  const vTop = Math.max(top, ...prev.slice(slots[0]).map((x) => x.carts));
-  const focus = days === 1 ? nowH : peak;
-  const scRef = useCenterNow(`${days}|${focus}`);
-  return (
-    <div className="vh vh-carts">
-      <div className="td-card-h td-hh vh-h">
-        <span>Carts by hour{days === 1 ? " today" : ` · last ${days} days`}</span>
-        <span className="td-hh-stats">
-          <b>{carts.total}</b> started · <b>{rate}%</b> ordered
-        </span>
-      </div>
-      <div className="vh-legend">
-        <span><i className="vh-dot conv" /> Ordered <b>{carts.converted}</b></span>
-        <span>
-          <i className="vh-dot ab" /> Abandoned <b>{open}</b>
-          {carts.openValue > 0 && <> · ₹{carts.openValue.toLocaleString("en-IN")}</>}
-        </span>
-        {carts.total > 0 && <span className="vh-peak">Peak <b>{hl(peak)}</b></span>}
-      </div>
-      <div className={`sx-hscroll${days === 1 ? " mid" : ""}`} ref={scRef}>
-      <div className="sx-hscroll-in" style={{ "--n": slots.length }}>
-      <div className="vh-bars" role="img" aria-label={`${carts.total} carts, ${carts.converted} ordered, ${open} abandoned`}>
-        {slots.map((h) => {
-          const i = (h + 24) % 24;
-          const own = h >= 0 && h < 24;
-          const x = (h < 0 ? prev[i] : own ? hours[i] : null) || { carts: 0, converted: 0 };
-          const later = days === 1 && h > nowH;
-          const ab = x.carts - x.converted;
-          return (
-            <span
-              key={h}
-              className={`vh-col${later ? " later" : ""}${h < 0 ? " prev" : ""}${days === 1 && h === nowH ? " now" : ""}${own && selH === i ? " sel" : ""}`}
-              data-mid={h === focus ? "" : undefined}
-              data-tip={later || (h < 0 && !carts.prev) ? undefined : `${h < 0 ? "Yesterday, " : ""}${hl(i)} – ${hl((i + 1) % 24)}: ${x.carts} carts · ${x.converted} ordered · ${ab} abandoned`}
-              onMouseEnter={(e) => {
-                if (own && x.carts && e.nativeEvent?.pointerType !== "touch") setSelH(i);
-              }}
-              onClick={() => own && x.carts && setSelH((cur) => (cur === i ? null : i))}
-            >
-              <span className="vh-stack" style={{ height: `${x.carts ? Math.max(6, (x.carts / vTop) * 100) : 0}%` }}>
-                {ab > 0 && <i className="ab" style={{ flexGrow: ab }} />}
-                {x.converted > 0 && <i className="conv" style={{ flexGrow: x.converted }} />}
-              </span>
-            </span>
-          );
-        })}
-      </div>
-      <HourAxis slots={slots} focus={focus} isToday={days === 1} className="vh-x" />
-      </div>
-      </div>
-      {selH !== null ? (
-        <CartHourList carts={carts} h={selH} days={days} hl={hl} onClose={() => setSelH(null)} />
-      ) : carts.total > 0 && carts.list ? (
-        <div className="vc-hint">Tap a bar to see its carts, books and offers</div>
-      ) : null}
-    </div>
-  );
-}
-
-// The carts started in one hour: who (name / phone), the books in the bag,
-// offers claimed, bag value, and whether it turned into an order.
-function CartHourList({ carts, h, days, hl, onClose }) {
-  const list = (carts.list || []).filter((c) => c.h === h);
-  // Abandoned first (they need a nudge), newest first inside each group.
-  const rows = [...list].sort((a, b) => Number(a.ordered) - Number(b.ordered) || b.at - a.at);
-  const open = list.filter((c) => !c.ordered);
-  const openVal = open.reduce((s, c) => s + (c.value || 0), 0);
-  const ordVal = list.filter((c) => c.ordered).reduce((s, c) => s + (c.value || 0), 0);
-  const rs = (n) => `₹${Math.round(n || 0).toLocaleString("en-IN")}`;
-  const when = (t) => {
-    const d = new Date(t);
-    const time = d.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
-    return days === 1 ? time : `${d.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} · ${time}`;
-  };
-  return (
-    <div className="vc-panel">
-      <div className="vc-head">
-        <div>
-          <b>{hl(h)} – {hl((h + 1) % 24)}</b>
-          <span>
-            {list.length} cart{list.length === 1 ? "" : "s"} · {list.length - open.length} ordered · {open.length} abandoned
-          </span>
-        </div>
-        <button type="button" className="vc-x" onClick={onClose} aria-label="Close cart list">
-          <X size={15} />
-        </button>
-      </div>
-      <div className="vc-sum">
-        <span className="vc-sum-ab">Abandoned <b>{rs(openVal)}</b></span>
-        <span className="vc-sum-ok">Ordered <b>{rs(ordVal)}</b></span>
-      </div>
-      {!rows.length ? (
-        <div className="vc-empty">No cart details for this hour.</div>
-      ) : (
-        <ul className="vc-list">
-          {rows.map((c, i) => {
-            const books = c.books ? c.books.split(/,\s+/).filter(Boolean) : [];
-            const offers = c.offers ? c.offers.split(/,\s*/).filter(Boolean) : [];
-            return (
-              <li key={`${c.at}-${i}`} className={`vc-row ${c.ordered ? "ok" : "ab"}`}>
-                <div className="vc-top">
-                  <div className="vc-who">
-                    <b>{c.name || (c.phone ? "Shopper" : "Unknown shopper")}</b>
-                    {c.phone ? (
-                      <span className="vc-phone">
-                        <a href={`tel:+91${c.phone}`}><Phone size={11} /> {c.phone}</a>
-                        <a
-                          className="vc-wa"
-                          href={`https://wa.me/91${c.phone}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          <MessageCircle size={11} /> WhatsApp
-                        </a>
-                      </span>
-                    ) : (
-                      <span className="vc-nophone">No number{c.device ? ` · device …${c.device}` : ""}</span>
-                    )}
-                  </div>
-                  <div className="vc-val">
-                    <b>{rs(c.value)}</b>
-                    <span className={`vc-badge ${c.ordered ? "ok" : "ab"}`}>
-                      {c.ordered ? (c.orderId ? `Ordered · ${c.orderId}` : "Ordered") : "Abandoned"}
-                    </span>
-                  </div>
-                </div>
-                {books.length > 0 && (
-                  <div className="vc-books">
-                    <span className="vc-lbl">{c.items || books.length} book{(c.items || books.length) === 1 ? "" : "s"}</span>
-                    {books.join(" · ")}
-                  </div>
-                )}
-                <div className="vc-meta">
-                  <span>{when(c.at)}</span>
-                  {offers.length ? (
-                    offers.map((o) => (
-                      <span key={o} className="vc-offer"><Gift size={11} /> {o}</span>
-                    ))
-                  ) : (
-                    <span className="vc-nooffer">No offer claimed</span>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </div>
   );
 }
 
@@ -17015,6 +16735,12 @@ export default function ManageOrdersPage() {
                       onClose={() => setProfitOpen(false)}
                     />
                   )}
+                  <FeesCard
+                    orders={orders}
+                    dateOf={getOrderDate}
+                    counted={isCountedStatus}
+                    loading={loading && !orders.length}
+                  />
                   <div className="sx-pair sx-pair-stack">
                     <HourPanel
                       hours={t.hours}
@@ -17031,7 +16757,7 @@ export default function ManageOrdersPage() {
                           : W
                             ? W.kind === "day"
                               ? W.start.toLocaleDateString("en-IN", { day: "numeric", month: "short" })
-                              : `${hdr.dates} · ${t.N} days`
+                              : `${hdr.dates}${t.N === 1 ? "" : ` · ${t.N} days`}`
                             : `Last ${t.N} days`
                       }
                       visitorDays={!W || W.current ? t.N : 0}
